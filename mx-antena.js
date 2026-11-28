@@ -424,6 +424,7 @@ function procesarCapturaColor(dProc, frame, soloPrueba, frames) {
   if (soloPrueba) {
     _ultTxtAnt = "TEST: " + colNom; _ultTxtTs = ts;
     mostrarAvisoAnt("🧪 Test color: " + colNom);
+    hablarAnt("Color " + colNom.toLowerCase(), false);
     enviarTelemetria();
     if (cfg.calibracionVivo && !_wuBusy) {
       try {

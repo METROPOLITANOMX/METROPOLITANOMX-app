@@ -16,9 +16,11 @@ function entrarAdmin() {
     if (!ok) { msg.style.color = "#ff4d5e"; msg.textContent = "Clave incorrecta."; return; }
     document.getElementById("modalAdminAuth").style.display = "none";
     document.getElementById("adminApp").style.display = "block";
-    cargarAccesoCfgDir();
     cargarRaizAdmin();
     actualizarEstadoServiciosAdmin();
+    cargarSolicitudesPagoAdmin();
+    cargarCodigosActivosAdmin();
+    cargarPruebasGratisAdmin();
   }).catch(function(err) {
     msg.style.color = "#ff4d5e";
     msg.textContent = "No se pudo verificar la clave: " + (err && err.message ? err.message : "error de conexión");
@@ -230,53 +232,111 @@ function borrarMundialDir() {
   });
 }
 
-function generarClaveAdmin() {
-  if (!window.crypto || !window.crypto.getRandomValues) {
-    document.getElementById("msgClaveAdmin").style.color = "#ff6b6b";
-    document.getElementById("msgClaveAdmin").textContent = "Este navegador no permite generar claves seguras.";
-    return;
+function crearCodigoManualAdmin() {
+  var clave = document.getElementById("claveAdmin").value.trim().toUpperCase();
+  var dias = Number(document.getElementById("diasCaducidadAdmin").value);
+  var nombre = document.getElementById("nombreClienteAdmin").value.trim();
+  var whatsapp = document.getElementById("whatsappClienteAdmin").value.trim();
+  var msg = document.getElementById("msgClaveAdmin");
+  if (clave.indexOf("PILOTO") !== 0 && clave.indexOf("DIRECCION") !== 0) {
+    msg.style.color = "#ff6b6b"; msg.textContent = "El código debe empezar por PILOTO o DIRECCION."; return;
   }
-  var bytes = new Uint8Array(8);
-  window.crypto.getRandomValues(bytes);
-  var suffix = Array.prototype.map.call(bytes, function(b){ return b.toString(16).padStart(2, "0"); }).join("").toUpperCase();
-  var clave = "DIRECCION" + suffix;
-  document.getElementById("claveAdmin").value = clave;
-  document.getElementById("msgClaveAdmin").style.color = "#20c997";
-  document.getElementById("msgClaveAdmin").textContent = "Clave generada. Actívala como código de invitación para usarla.";
+  if (!/^[A-Z0-9_-]+$/.test(clave)) { msg.style.color = "#ff6b6b"; msg.textContent = "Usa solo letras, números, guiones o guiones bajos."; return; }
+  var caducidad = isFinite(dias) && dias > 0 ? ahoraSrv() + Math.round(dias * 86400000) : null;
+  var data = { activo: true, dispositivos: [], cliente_nombre: nombre, cliente_whatsapp: whatsapp, caducidad: caducidad, fecha: ahoraSrv() };
+  fbJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + ".json", { method: "PUT", body: JSON.stringify(data) }).then(function() {
+    msg.style.color = "#20c997"; msg.textContent = "Código creado y activo: " + clave;
+    document.getElementById("claveAdmin").value = ""; cargarCodigosActivosAdmin();
+  }).catch(function(err) { msg.style.color = "#ff6b6b"; msg.textContent = err.message || "No se pudo crear el código."; });
 }
 
-function validarClaveAdmin() {
-  var clave = document.getElementById("claveAdmin").value.trim();
-  var msg = document.getElementById("msgClaveAdmin");
-  var rol = mxRolClaveInstalacion(clave);
-  if (!/^[A-Z0-9_-]+$/i.test(clave)) {
-    msg.style.color = "#ff6b6b";
-    msg.textContent = "Código no válido: usa solo letras, números, guiones o guiones bajos.";
-    return;
-  }
-  var codigoActivo = document.getElementById("inpCodAcceso").value.trim();
-  var estaActiva = document.getElementById("selModoAcceso").value === "CODIGO" && clave === codigoActivo;
-  msg.style.color = "#20c997";
-  msg.textContent = (estaActiva ? "Clave activa válida. " : "Formato válido; todavía no está activada. ") +
-    (rol === "DIRECCION" ? "Habilita Dirección y Antenas." : "Dirección y Antenas permanecerán ocultas.") +
-    (estaActiva ? "" : " Pulsa ACTIVAR COMO CLAVE DE INVITACIÓN para usarla.");
+function limpiarWhatsappAdmin(txt) {
+  var n = String(txt || "").replace(/\D/g, "");
+  if (n.length === 9) n = "34" + n;
+  return n;
+}
+function abrirWhatsappCodigo(nombre, whatsapp, codigo) {
+  var n = limpiarWhatsappAdmin(whatsapp);
+  var appUrl = location.href.replace(/admin\.html.*$/, "index.html");
+  var texto = "Hola " + nombre + ", tu Bizum para Metropolitano MX ha sido verificado. Tu código personal de acceso es: " + codigo + " — Entra aquí e introdúcelo desde el móvil donde vayas a usarla: " + appUrl;
+  window.open("https://wa.me/" + n + "?text=" + encodeURIComponent(texto), "_blank");
 }
 
-function usarClaveAdmin() {
-  var clave = document.getElementById("claveAdmin").value.trim();
-  var rol = mxRolClaveInstalacion(clave);
-  var msg = document.getElementById("msgClaveAdmin");
-  if (!/^[A-Z0-9_-]+$/i.test(clave)) {
-    msg.style.color = "#ff6b6b";
-    msg.textContent = "Introduce un código válido (letras, números, guiones o guiones bajos).";
-    return;
-  }
-  document.getElementById("selModoAcceso").value = "CODIGO";
-  document.getElementById("inpCodAcceso").value = clave;
-  guardarAccesoCfg(true).then(function(ok) {
-    msg.style.color = ok ? "#20c997" : "#ff6b6b";
-    msg.textContent = ok ? (rol === "DIRECCION" ? "Código aplicado. Habilita Dirección y Antenas." : "Código aplicado. Dirección y Antenas permanecerán ocultas.") : "No se pudo activar la clave.";
-  });
+function cargarSolicitudesPagoAdmin() {
+  var el = document.getElementById("listaSolicitudesPago");
+  fbJson(FB_BASE + "solicitudes_pago.json").then(function(data) {
+    data = data || {};
+    var keys = Object.keys(data).sort(function(a,b){ return Number(data[b].fecha || 0) - Number(data[a].fecha || 0); });
+    el.innerHTML = keys.length ? keys.map(function(k) {
+      var s = data[k] || {}, fecha = s.fecha ? new Date(Number(s.fecha)).toLocaleString("es-ES") : "--";
+      var completada = s.estado === "completada";
+      var codigo = esc(s.codigo_asignado || "");
+      return '<div class="fila" style="align-items:flex-start;gap:6px"><div style="flex:1"><b>' + esc(s.nombre || "Sin nombre") + '</b> · ' + esc(s.whatsapp || "") + '<br><span style="color:#ffc107">' + esc(s.plan || "") + '</span> · ' + fecha + '<br>Estado: ' + (completada ? "completada" : "pendiente") +
+        (!completada ? '<input id="solCod_' + esc(k) + '" placeholder="PILOTO-... o DIRECCION-..." style="margin-top:5px;width:100%">' : "") +
+        '</div><div style="display:flex;flex-direction:column;gap:4px">' +
+        (!completada ? '<button onclick="crearCodigoSolicitudAdmin(\'' + esc(k) + '\')" style="background:#20c997;color:#000;padding:5px;font-size:10px">CREAR Y ACTIVAR</button><button onclick="eliminarSolicitudAdmin(\'' + esc(k) + '\')" style="background:#3a1c1c;color:#ff6b6b;padding:5px;font-size:10px">ELIMINAR</button>' :
+          '<button onclick="abrirWhatsappCodigo(\'' + escJs(s.nombre || "") + '\',\'' + escJs(s.whatsapp || "") + '\',\'' + escJs(codigo) + '\')" style="background:#25D366;color:#000;padding:5px;font-size:10px">📱 ENVIAR WHATSAPP</button>') +
+        '</div></div>';
+    }).join("") : '<div style="color:#777;font-size:11px">No hay solicitudes.</div>';
+  }).catch(function(){ el.innerHTML = '<div style="color:#ff6b6b;font-size:11px">Error cargando solicitudes.</div>'; });
+}
+
+function crearCodigoSolicitudAdmin(id) {
+  var input = document.getElementById("solCod_" + id), clave = input ? input.value.trim().toUpperCase() : "";
+  if (!clave || (clave.indexOf("PILOTO") !== 0 && clave.indexOf("DIRECCION") !== 0)) { alert("Escribe un código que empiece por PILOTO o DIRECCION."); return; }
+  fbJson(FB_BASE + "solicitudes_pago/" + encodeURIComponent(id) + ".json").then(function(s) {
+    if (!s) throw new Error("Solicitud no encontrada.");
+    var data = { activo:true, dispositivos:[], cliente_nombre:s.nombre || "", cliente_whatsapp:s.whatsapp || "", caducidad:null, fecha:ahoraSrv() };
+    return fbJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + ".json", { method:"PUT", body:JSON.stringify(data) }).then(function() {
+      return fbJson(FB_BASE + "solicitudes_pago/" + encodeURIComponent(id) + ".json", { method:"PATCH", body:JSON.stringify({ estado:"completada", codigo_asignado:clave }) });
+    }).then(function() { cargarSolicitudesPagoAdmin(); cargarCodigosActivosAdmin(); });
+  }).catch(function(err){ alert(err.message || "Error creando código."); });
+}
+function eliminarSolicitudAdmin(id) {
+  if (!confirm("¿Eliminar esta solicitud de pago?")) return;
+  fbJson(FB_BASE + "solicitudes_pago/" + encodeURIComponent(id) + ".json", { method:"DELETE" }).then(cargarSolicitudesPagoAdmin).catch(function(){});
+}
+
+function cargarCodigosActivosAdmin() {
+  var el = document.getElementById("listaCodigosActivos");
+  fbJson(FB_BASE + "codigos_acceso.json").then(function(data) {
+    data = data || {};
+    var keys = Object.keys(data).sort();
+    el.innerHTML = keys.length ? keys.map(function(k) {
+      var c = data[k] || {}, dev = Array.isArray(c.dispositivos) ? c.dispositivos : [], rol = k.indexOf("DIRECCION") === 0 ? "DIRECCION" : "PILOTO";
+      var cad = c.caducidad == null ? "permanente" : new Date(Number(c.caducidad)).toLocaleDateString("es-ES");
+      return '<div class="fila" style="align-items:flex-start"><div style="flex:1"><b style="color:#0dcaf0">' + esc(k) + '</b> · ' + rol + '<br><span>' + dev.length + '/2 dispositivos · ' + (c.activo ? "activo" : "desactivado") + ' · caduca: ' + cad + '</span></div><div style="display:flex;flex-direction:column;gap:4px">' +
+        '<button onclick="liberarDispositivosAdmin(\'' + esc(k) + '\')" style="background:#25303b;color:#ffc107;padding:5px;font-size:10px">LIBERAR</button>' +
+        '<button onclick="alternarCodigoAdmin(\'' + esc(k) + '\',' + (c.activo ? "false" : "true") + ')" style="background:#25303b;color:#ddd;padding:5px;font-size:10px">' + (c.activo ? "DESACTIVAR" : "ACTIVAR") + '</button>' +
+        '<button onclick="abrirWhatsappCodigo(\'' + escJs(c.cliente_nombre || "") + '\',\'' + escJs(c.cliente_whatsapp || "") + '\',\'' + esc(k) + '\')" style="background:#25D366;color:#000;padding:5px;font-size:10px">📱 WHATSAPP</button>' +
+        '<button onclick="eliminarCodigoAdmin(\'' + esc(k) + '\')" style="background:#3a1c1c;color:#ff6b6b;padding:5px;font-size:10px">ELIMINAR</button></div></div>';
+    }).join("") : '<div style="color:#777;font-size:11px">No hay códigos.</div>';
+  }).catch(function(){ el.innerHTML = '<div style="color:#ff6b6b;font-size:11px">Error cargando códigos.</div>'; });
+}
+function liberarDispositivosAdmin(k) {
+  if (!confirm("¿Liberar los dispositivos vinculados a " + k + "?")) return;
+  fbJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(k) + "/dispositivos.json", { method:"PUT", body:"[]" }).then(cargarCodigosActivosAdmin).catch(function(){});
+}
+function alternarCodigoAdmin(k, activo) {
+  fbJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(k) + "/activo.json", { method:"PUT", body:JSON.stringify(activo) }).then(cargarCodigosActivosAdmin).catch(function(){});
+}
+function eliminarCodigoAdmin(k) {
+  if (!confirm("¿Eliminar definitivamente el código " + k + "?")) return;
+  fbJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(k) + ".json", { method:"DELETE" }).then(cargarCodigosActivosAdmin).catch(function(){});
+}
+function cargarPruebasGratisAdmin() {
+  var el = document.getElementById("listaPruebasGratis");
+  fbJson(FB_BASE + "pruebas_gratuitas.json").then(function(data) {
+    data = data || {}; var keys = Object.keys(data).filter(function(k){ return data[k] && Number(data[k].fecha_fin || 0) > Date.now(); });
+    el.innerHTML = keys.length ? keys.map(function(k) {
+      var p = data[k];
+      return '<div class="fila"><div><b style="font-size:10px">' + esc(k) + '</b><br>Fin: ' + new Date(Number(p.fecha_fin)).toLocaleString("es-ES") + '</div><button onclick="resetearPruebaAdmin(\'' + esc(k) + '\')" style="background:#3a1c1c;color:#ff6b6b;padding:5px 7px;font-size:10px">ELIMINAR / RESETEAR</button></div>';
+    }).join("") : '<div style="color:#777;font-size:11px">No hay pruebas activas.</div>';
+  }).catch(function(){ el.innerHTML = '<div style="color:#ff6b6b;font-size:11px">Error cargando pruebas.</div>'; });
+}
+function resetearPruebaAdmin(k) {
+  if (!confirm("¿Eliminar y resetear esta prueba gratuita?")) return;
+  fbJson(FB_BASE + "pruebas_gratuitas/" + encodeURIComponent(k) + ".json", { method:"DELETE" }).then(cargarPruebasGratisAdmin).catch(function(){});
 }
 
 function habilitarAccesoAdminLocal() {

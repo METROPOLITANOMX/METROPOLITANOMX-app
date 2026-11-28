@@ -8,6 +8,23 @@ function FB_CIRC() { return FB_ROOT + "/circuitos/" + circAct; }
 var rolSel = "PILOTO", modA = "LOGIN", gpsCirc = null, _ultRepTs = 0;
 var accesoCfg = { modo: "ABIERTO", codigo: "" };
 var esIngles = !(navigator.language || "es").toLowerCase().startsWith("es");
+var planPagoActual = "piloto";
+
+function obtenerDeviceId() {
+  var id = localStorage.getItem("mxp_device_id");
+  if (!id) {
+    id = "dev_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 12);
+    localStorage.setItem("mxp_device_id", id);
+  }
+  return id;
+}
+
+function rolDeClaveLicencia(clave) {
+  var c = String(clave || "").trim().toUpperCase();
+  if (c.indexOf("DIRECCION") === 0) return "DIRECCION";
+  if (c.indexOf("PILOTO") === 0) return "PILOTO";
+  return "";
+}
 
 function registrarPreparacionRedOficial() {
   localStorage.setItem("mxp_red_oficial_preparada", "1");
@@ -52,54 +69,144 @@ function aplicarRestriccionesInstalacion() {
 }
 
 function activarPwaSiPermitido() {
-  var m = accesoCfg.modo || "ABIERTO";
   var protocoloWeb = location.protocol === "http:" || location.protocol === "https:";
-  var codOk = (localStorage.getItem("mxp_inv_ok") === accesoCfg.codigo && accesoCfg.codigo);
-  var permitido = (m === "ABIERTO") || (m === "CODIGO" && codOk);
-  var ban = document.getElementById("banAcceso");
-  var boxCod = document.getElementById("boxCodInst");
+  if (!document.querySelector('link[rel="manifest"]')) {
+    var lk = document.createElement("link"); lk.rel = "manifest"; lk.href = "manifest.json"; document.head.appendChild(lk);
+  }
+  if (protocoloWeb && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function(){});
+}
 
-  if (codOk) aplicarClaveInstalacion(accesoCfg.codigo);
+function mostrarAccesoLicenciado(clave, pruebaActiva) {
+  var rol = pruebaActiva ? "PILOTO" : rolDeClaveLicencia(clave);
+  localStorage.setItem("mxp_inst_role", rol);
+  localStorage.setItem("mxp_inv_ok", clave || "PRUEBA");
   aplicarRestriccionesInstalacion();
-
-  if (m === "PAUSADO") {
-    ban.style.display = "block";
-    ban.textContent = esIngles ? "🔒 New downloads & sign-ups paused by Race Direction" : "🔒 Altas e instalaciones nuevas pausadas por Direccion";
-    boxCod.style.display = "none";
-    if (protocoloWeb && "serviceWorker" in navigator) navigator.serviceWorker.getRegistrations().then(function(rs){ rs.forEach(function(r){ r.unregister(); }); }).catch(function(){});
-  } else if (m === "CODIGO" && !codOk) {
-    ban.style.display = "block";
-    ban.textContent = esIngles ? "🔑 Invite code required from Race Direction for new accounts/install" : "🔑 Nuevas cuentas e instalacion requieren codigo de Direccion";
-    boxCod.style.display = "block";
-  } else {
-    ban.style.display = "none";
-    boxCod.style.display = "none";
+  activarPwaSiPermitido();
+  document.getElementById("banAcceso").style.display = "none";
+  document.getElementById("boxCodInst").style.display = "none";
+  document.getElementById("menu").style.display = "flex";
+  if (pruebaActiva) {
+    document.getElementById("banAcceso").style.display = "block";
+    document.getElementById("banAcceso").style.borderColor = "#20c997";
+    document.getElementById("banAcceso").style.color = "#20c997";
   }
+}
 
-  if (permitido) {
-    if (!document.querySelector('link[rel="manifest"]')) {
-      var lk = document.createElement("link"); lk.rel = "manifest"; lk.href = "manifest.json"; document.head.appendChild(lk);
+function bloquearAccesoLicencia() {
+  localStorage.removeItem("mxp_inst_role");
+  localStorage.removeItem("mxp_inv_ok");
+  aplicarRestriccionesInstalacion();
+  document.getElementById("banAcceso").style.display = "block";
+  document.getElementById("banAcceso").style.borderColor = "#ff4d5e";
+  document.getElementById("banAcceso").style.color = "#ff8787";
+  document.getElementById("banAcceso").textContent = "🔒 Activa tu aplicación con un código o inicia la prueba gratuita.";
+  document.getElementById("boxCodInst").style.display = "block";
+  document.getElementById("menu").style.display = "flex";
+  comprobarPruebaExistente();
+}
+
+function comprobarPruebaExistente() {
+  var id = obtenerDeviceId();
+  fbJson(FB_BASE + "pruebas_gratuitas/" + encodeURIComponent(id) + ".json").then(function(p) {
+    var btn = document.getElementById("btnPruebaMes"), msg = document.getElementById("msgPruebaMes");
+    if (p && p.usada === true) {
+      var cad = Number(p.fecha_fin || 0);
+      if (cad > Date.now()) {
+        var dias = Math.max(1, Math.ceil((cad - Date.now()) / 86400000));
+        if (btn) btn.style.display = "none";
+        if (msg) { msg.style.color = "#20c997"; msg.textContent = "Prueba activa: " + dias + " días restantes."; }
+      } else {
+        if (btn) btn.style.display = "none";
+        if (msg) { msg.style.color = "#ffc107"; msg.textContent = "Tu mes de prueba ha finalizado."; }
+      }
+    } else {
+      if (btn) btn.style.display = "block";
+      if (msg) msg.textContent = "";
     }
-    if (protocoloWeb && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function(){});
+  }).catch(function(){});
+}
+
+function comprobarLicenciaAlCargar() {
+  var deviceId = obtenerDeviceId(), clave = String(localStorage.getItem("mxp_inv_ok") || "").trim().toUpperCase();
+  if (clave && clave !== "PRUEBA") {
+    fbJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + ".json").then(function(c) {
+      var dispositivos = Array.isArray(c && c.dispositivos) ? c.dispositivos : [];
+      if (c && c.activo === true && dispositivos.indexOf(deviceId) >= 0 && (c.caducidad == null || Number(c.caducidad) >= Date.now())) {
+        mostrarAccesoLicenciado(clave, false);
+      } else {
+        comprobarPruebaAlCargar();
+      }
+    }).catch(comprobarPruebaAlCargar);
+  } else {
+    comprobarPruebaAlCargar();
   }
+}
+
+function comprobarPruebaAlCargar() {
+  var id = obtenerDeviceId();
+  fbJson(FB_BASE + "pruebas_gratuitas/" + encodeURIComponent(id) + ".json").then(function(p) {
+    if (p && p.usada === true && Number(p.fecha_fin || 0) > Date.now()) {
+      var dias = Math.max(1, Math.ceil((Number(p.fecha_fin) - Date.now()) / 86400000));
+      mostrarAccesoLicenciado("", true);
+      var ban = document.getElementById("banAcceso");
+      ban.textContent = "🎁 PRUEBA GRATUITA · Te quedan " + dias + " días.";
+    } else {
+      bloquearAccesoLicencia();
+    }
+  }).catch(bloquearAccesoLicencia);
 }
 
 function desbloquearInstalacion() {
-  var c = document.getElementById("inpCodInst").value.trim(), msg = document.getElementById("msgCodInst");
-  if (!c || c !== accesoCfg.codigo) { msg.style.color = "#ff4d5e"; msg.textContent = "Codigo incorrecto"; return; }
-  localStorage.setItem("mxp_inv_ok", c);
-  var rol = aplicarClaveInstalacion(c);
-  aplicarRestriccionesInstalacion();
-  msg.style.color = "#20c997";
-  msg.textContent = rol === "DIRECCION" ? "✅ Código aceptado. Dirección y Antenas habilitadas; instalación preparada para la Red de Circuitos Oficiales." : "✅ Código aceptado. Dirección y Antenas permanecen ocultas.";
-  activarPwaSiPermitido();
+  var clave = document.getElementById("inpCodInst").value.trim().toUpperCase();
+  var msg = document.getElementById("msgCodInst"), deviceId = obtenerDeviceId();
+  var rol = rolDeClaveLicencia(clave);
+  if (!rol) { msg.style.color = "#ff4d5e"; msg.textContent = "El código debe empezar por PILOTO o DIRECCION."; return; }
+  msg.style.color = "#0dcaf0"; msg.textContent = "Verificando...";
+  fbJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + ".json").then(function(c) {
+    if (!c || c.activo !== true) throw new Error("Código no válido o inactivo.");
+    if (c.caducidad != null && Number(c.caducidad) < Date.now()) throw new Error("Este código ha caducado.");
+    var dispositivos = Array.isArray(c.dispositivos) ? c.dispositivos.slice() : [];
+    if (dispositivos.indexOf(deviceId) >= 0) {
+      localStorage.setItem("mxp_inv_ok", clave);
+      mostrarAccesoLicenciado(clave, false);
+      msg.style.color = "#20c997";
+      msg.textContent = "✅ Código aceptado en este dispositivo.";
+      return;
+    }
+    if (dispositivos.length >= 2) throw new Error("Este código ya ha alcanzado el límite máximo de 2 dispositivos. Contacta con el administrador para liberar un dispositivo");
+    dispositivos.push(deviceId);
+    return fbJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + "/dispositivos.json", {
+      method: "PUT", body: JSON.stringify(dispositivos)
+    }).then(function() {
+      localStorage.setItem("mxp_inv_ok", clave);
+      mostrarAccesoLicenciado(clave, false);
+      msg.style.color = "#20c997";
+      msg.textContent = dispositivos.length === 1 ? "✅ Código activado. Te queda 1 dispositivo disponible." : "✅ Código activado. Has usado 2 de 2 dispositivos.";
+    });
+  }).catch(function(err) {
+    msg.style.color = "#ff4d5e"; msg.textContent = err.message || "No se pudo validar el código.";
+  });
 }
 
-function cargarAccesoConfig() {
-  return fbJson(FB_ROOT + "/config/acceso.json?t=" + Date.now()).then(function(a) {
-    if (a && a.modo) accesoCfg = a;
-    activarPwaSiPermitido();
-  }).catch(function(){ activarPwaSiPermitido(); });
+function activarPruebaGratuita() {
+  var id = obtenerDeviceId(), inicio = ahoraSrv(), fin = inicio + (30 * 86400000);
+  var msg = document.getElementById("msgPruebaMes");
+  fbJson(FB_BASE + "pruebas_gratuitas/" + encodeURIComponent(id) + ".json").then(function(p) {
+    if (p && p.usada === true) {
+      msg.style.color = "#ffc107";
+      msg.textContent = Number(p.fecha_fin || 0) > Date.now() ? "Esta prueba ya está activa." : "Tu mes de prueba ha finalizado.";
+      return;
+    }
+    return fbJson(FB_BASE + "pruebas_gratuitas/" + encodeURIComponent(id) + ".json", {
+      method: "PUT", body: JSON.stringify({ fecha_inicio: inicio, fecha_fin: fin, usada: true })
+    }).then(function() {
+      localStorage.setItem("mxp_inv_ok", "PRUEBA");
+      mostrarAccesoLicenciado("", true);
+      var ban = document.getElementById("banAcceso");
+      ban.textContent = "🎁 PRUEBA GRATUITA · Te quedan 30 días.";
+      msg.style.color = "#20c997"; msg.textContent = "Prueba gratuita activada por 30 días.";
+    });
+  }).catch(function(err) { msg.style.color = "#ff4d5e"; msg.textContent = "No se pudo activar la prueba: " + (err.message || "error"); });
 }
 
 function aplicarIdioma() {
@@ -117,7 +224,6 @@ function aplicarIdioma() {
   document.getElementById("aNom").placeholder = "Rider name";
   document.getElementById("aClv").placeholder = "Password";
   document.getElementById("aPin").placeholder = "Recovery PIN (4 digits)";
-  document.getElementById("aCodInv").placeholder = "Invite code from Direction";
   document.getElementById("lblRecClv").textContent = "Remember user & password";
   document.getElementById("lblRecDir").textContent = "Remember password on this phone";
   document.getElementById("bEntrar").textContent = "SIGN IN";
@@ -134,7 +240,7 @@ function aplicarIdioma() {
 }
 
 function abrir(id) {
-  ["menu", "pAuth", "pRec", "pDir", "pGuia", "pCirc", "pGlobal", "pRep"].forEach(function(x) {
+  ["menu", "pAuth", "pRec", "pDir", "pGuia", "pCirc", "pGlobal", "pRep", "pPago"].forEach(function(x) {
     var el = document.getElementById(x); if (el) el.style.display = (x === id) ? (x === "menu" ? "flex" : "block") : "none";
   });
 }
@@ -167,8 +273,7 @@ function modoAuth(m) {
   modA = m;
   document.getElementById("tReg").className = "tab" + (m === "REG" ? " act" : "");
   document.getElementById("aPin").style.display = (m === "REG") ? "block" : "none";
-  var needCod = (m === "REG" && accesoCfg.modo === "CODIGO" && localStorage.getItem("mxp_inv_ok") !== accesoCfg.codigo);
-  document.getElementById("aCodInv").style.display = needCod ? "block" : "none";
+  document.getElementById("aCodInv").style.display = "none";
   document.getElementById("bEntrar").textContent = esIngles ? (m === "LOGIN" ? "SIGN IN" : "CREATE MY ACCOUNT") : (m === "LOGIN" ? "ENTRAR" : "CREAR MI CUENTA");
   document.getElementById("mAuth").textContent = "";
 }
@@ -189,16 +294,10 @@ function syncCuentaIdx(uid, nombre, rol, bloqueado, ts) {
 function procesarAuth() {
   var nom = document.getElementById("aNom").value.trim().slice(0, 40), uid = nom.toLowerCase().replace(/[^a-z0-9]/g, "");
   var clv = document.getElementById("aClv").value.trim(), pin = document.getElementById("aPin").value.trim();
-  var cod = document.getElementById("aCodInv").value.trim(), msg = document.getElementById("mAuth");
+  var msg = document.getElementById("mAuth");
 
   if (!uid || !clv) { msg.style.color = "#ff4d5e"; msg.textContent = esIngles ? "Enter name & password" : "Rellena nombre y clave"; return; }
   if (modA === "REG") {
-    if (accesoCfg.modo === "PAUSADO") { msg.style.color = "#ff4d5e"; msg.textContent = "Altas nuevas pausadas por Direccion"; return; }
-    if (accesoCfg.modo === "CODIGO" && localStorage.getItem("mxp_inv_ok") !== accesoCfg.codigo) {
-      if (!cod || cod !== accesoCfg.codigo) { msg.style.color = "#ff4d5e"; msg.textContent = "Codigo de invitacion incorrecto"; return; }
-      localStorage.setItem("mxp_inv_ok", cod); activarPwaSiPermitido();
-      aplicarClaveInstalacion(cod); aplicarRestriccionesInstalacion();
-    }
     if (!/^\d{4}$/.test(pin)) { msg.style.color = "#ff4d5e"; msg.textContent = esIngles ? "Enter 4-digit PIN" : "Pon un PIN de 4 numeros"; return; }
   }
   msg.style.color = "#0dcaf0"; msg.textContent = esIngles ? "Connecting..." : "Conectando...";
@@ -329,6 +428,50 @@ function verMapaCircuito() {
 }
 function limpiarIcono(t) { return String(t || "").replace(/^(🏁|🌍)\s*/, "").trim(); }
 
+function mostrarSolicitudPago() {
+  elegirPlanPago("piloto");
+  abrir("pPago");
+}
+function elegirPlanPago(plan) {
+  planPagoActual = plan === "direccion" ? "direccion" : "piloto";
+  document.getElementById("planPiloto").style.background = planPagoActual === "piloto" ? "#20c997" : "#25303b";
+  document.getElementById("planPiloto").style.color = planPagoActual === "piloto" ? "#000" : "#ddd";
+  document.getElementById("planDireccion").style.background = planPagoActual === "direccion" ? "#0dcaf0" : "#25303b";
+  document.getElementById("planDireccion").style.color = planPagoActual === "direccion" ? "#000" : "#ddd";
+  document.getElementById("pagoImporte").textContent = "Importe: " + (planPagoActual === "piloto" ? "2" : "10") + " €";
+}
+function copiarBizum() {
+  var txt = "605284773";
+  var ok = function() {
+    var msg = document.getElementById("mPago"); msg.style.color = "#20c997"; msg.textContent = "✓ Número Bizum copiado.";
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok).catch(function(){});
+  else {
+    var ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); ok(); } catch (e) {}
+    ta.remove();
+  }
+}
+function limpiarWhatsappTexto(txt) {
+  var n = String(txt || "").replace(/\D/g, "");
+  if (n.length === 9) n = "34" + n;
+  if (n.indexOf("+") === 0) n = n.replace(/\D/g, "");
+  return n;
+}
+function solicitarCodigoBizum() {
+  var nombre = document.getElementById("pagoNombre").value.trim(), whatsapp = document.getElementById("pagoWhatsapp").value.trim();
+  var msg = document.getElementById("mPago");
+  if (!nombre || !whatsapp) { msg.style.color = "#ff4d5e"; msg.textContent = "Rellena Nombre y WhatsApp."; return; }
+  var plan = planPagoActual, importe = plan === "piloto" ? "2" : "10";
+  var solicitud = { nombre: nombre, whatsapp: whatsapp, plan: plan, estado: "pendiente", codigo_asignado: "", fecha: ahoraSrv() };
+  msg.style.color = "#0dcaf0"; msg.textContent = "Registrando solicitud...";
+  fbJson(FB_BASE + "solicitudes_pago.json", { method: "POST", body: JSON.stringify(solicitud) }).then(function() {
+    msg.style.color = "#20c997"; msg.textContent = "✓ Solicitud registrada. Ya puedes enviar el comprobante.";
+    var texto = "Hola, acabo de hacer el Bizum para Metropolitano MX - Plan " + (plan === "piloto" ? "Piloto" : "Dirección") + " (" + importe + " €). Mi nombre es " + nombre + " y quiero recibir mi código en este WhatsApp: " + whatsapp + ". Adjunto el comprobante.";
+    window.open("https://wa.me/34605284773?text=" + encodeURIComponent(texto), "_blank");
+  }).catch(function(err) { msg.style.color = "#ff4d5e"; msg.textContent = "No se pudo registrar: " + (err.message || "error"); });
+}
+
 function cambiarCircuitoIdx(val) {
   var s = document.getElementById("selCircuitoIdx"); circAct = val || "METROPOLITANO";
   circNom = (s && s.options[s.selectedIndex]) ? limpiarIcono(s.options[s.selectedIndex].text) : circAct;
@@ -433,8 +576,8 @@ function cargarPaddock() {
 
 aplicarIdioma();
 aplicarRestriccionesInstalacion();
-cargarAccesoConfig();
 cargarListaCircuitos();
 actualizarEstadoSala();
 comprobarGpsCercano();
+comprobarLicenciaAlCargar();
 setInterval(actualizarEstadoSala, 2500);

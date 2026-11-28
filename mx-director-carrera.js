@@ -5,26 +5,29 @@ function hablarYAntenas(texto, conBeep, tambienLocal, urgente) {
   fetch(FB + "/sala/megafonia.json", { method: "PUT", body: JSON.stringify({ id: "mg_" + ahoraSrv() + "_" + Math.random().toString(36).slice(2, 5), ts: ahoraSrv(), texto: texto, beep: !!conBeep, urgente: !!(urgente || conBeep) }) }).catch(function(){});
 }
 
-// Las órdenes de voz exigen la palabra "comando" o "director" al inicio; sin ella el dictado sigue yendo a megafonía.
 function ejecutarComandoVozDirector(texto) {
   var t = String(texto || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[.,;:!?¡¿]/g, " ").replace(/\s+/g, " ").trim();
-  var m = t.match(/^(comando|director)\b\s*(.*)$/);
-  if (!m) return null;
-  var o = m[2], acciones = [
-    [/\b(parar|para|deten|detener|stop|alto)\b/, "Manga detenida", function() { cmdSala("ESPERA"); }],
-    [/\b(warm ?up|calentamiento)\b/, "Iniciando warm up", function() { cmdSala("WARMUP"); }],
-    [/\b(valla|salida|parrilla)\b/, "Valla MX", function() { cmdSala("VALLA_MX"); }],
-    [/\bradar\b/, "Radar", function() { toggleRadarDir(); }],
-    [/\bcalibr/, "Calibrar cámaras", function() { calibrarAmbas10s(); }],
-    [/\bmodo (todo|cualquiera)\b/, "Modo todo", function() { setModoAnt("TODO"); }],
-    [/\bmodo (garaje|color)\b/, "Modo garaje", function() { setModoAnt("GAR"); }],
-    [/\bmodo (hibrido|mixto)\b/, "Modo híbrido", function() { setModoAnt("HIBRIDO"); }],
-    [/\bmodo (warm ?up|firmas)\b/, "Modo firmas warm up", function() { setModoAnt("WARMUP"); }]
+  t = t.replace(/^(comando|director)\s+/, "");
+  var o = t, acciones = [
+    [/\biniciar (warm ?up|calentamiento)\b|^calentamiento$/, "Iniciando warm up", function() { cmdSala("WARMUP"); }],
+    [/\b(valla mx|valla|salida)\b/, "Valla MX", function() { cmdSala("VALLA_MX"); }],
+    [/\b(parar manga|detener|parar|deten|stop|alto)\b/, "Manga detenida", function() { cmdSala("ESPERA"); }],
+    [/\bnueva manga\b/, "Nueva manga", function() { nuevaMangaDir(); }],
+    [/\bbandera amarilla\b/, "Bandera amarilla", function() { ponerBandera("AMARILLA"); }],
+    [/\b(bandera verde|pista abierta)\b/, "Pista abierta", function() { ponerBandera("VERDE"); }],
+    [/\bultima vuelta\b/, "Última vuelta", function() { ponerBandera("CUADROS"); hablarYAntenas("Ultima vuelta", true, true, true); }],
+    [/\btodos a boxes\b/, "Todos a boxes", function() { cmdSala("ESPERA"); hablarYAntenas("Todos a boxes", true, true, true); }],
+    [/\bmodo carrera normal\b/, "Modo carrera normal", function() { cambiarModoJuegoVoz("NORMAL"); }],
+    [/\bmodo bomba reloj\b/, "Modo bomba reloj", function() { cambiarModoJuegoVoz("BOMBA"); }],
+    [/\bmodo eliminacion\b/, "Modo eliminación", function() { cambiarModoJuegoVoz("ELIM"); }],
+    [/\bmodo rey de la pista\b/, "Modo rey de la pista", function() { cambiarModoJuegoVoz("REY"); }],
+    [/\bmodo superpole\b/, "Modo superpole", function() { cambiarModoJuegoVoz("SUPERPOLE"); }],
+    [/\bmodo ruleta loca\b/, "Modo ruleta loca", function() { cambiarModoJuegoVoz("RULETA"); }]
   ];
   for (var i = 0; i < acciones.length; i++) {
     if (acciones[i][0].test(o)) { acciones[i][2](); return acciones[i][1]; }
   }
-  return "";
+  return null;
 }
 
 function toggleDictadoMicro() {
@@ -40,7 +43,7 @@ function toggleDictadoMicro() {
     var cmd = ejecutarComandoVozDirector(txt);
     if (cmd !== null) {
       lbl.style.color = cmd ? "#20c997" : "#ffc107";
-      lbl.textContent = cmd ? "🎙️ Orden ejecutada: " + cmd : "Orden no reconocida: \"" + txt + "\". Di «comando» + warm up, valla, parar, radar, calibrar o modo.";
+      lbl.textContent = "🎙️ Orden ejecutada: " + cmd;
       return;
     }
     document.getElementById("inpMega").value = txt; enviarMegafonia(txt, true); lbl.style.color = "#20c997"; lbl.textContent = "📢 Enviado: \"" + txt + "\"";
@@ -131,6 +134,12 @@ function lanzarRuletaManual() {
   var ret = pool[Math.floor(Math.random() * pool.length)], rnd = Math.floor(ahoraSrv() / 1000);
   fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ modoJuego: "RULETA", ruleta: { ronda: rnd, titulo: ret.tit, texto: ret.tit + ": " + ret.txt, voz: ret.voz, ts: ahoraSrv() }, dirTs: ahoraSrv(), dirSession: dirSessionId }) }).catch(function(){});
   hablarYAntenas(ret.voz, true);
+}
+function cambiarModoJuegoVoz(modo) {
+  if (!rootCache.sala) rootCache.sala = {};
+  rootCache.sala.modoJuego = modo;
+  fetch(FB + "/sala.json", { method:"PATCH", body:JSON.stringify({ modoJuego:modo, dirTs:ahoraSrv(), dirSession:dirSessionId }) }).catch(function(){});
+  hablarYAntenas("Modalidad " + modo.toLowerCase() + " activada", false, true, false);
 }
 function nuevaMangaDir() {
   Object.keys(rootCache.pilotos || {}).forEach(function(k){ fetch(FB + "/pilotos/" + k + ".json", { method: "PATCH", body: JSON.stringify({ vueltas: 0, ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, sensorOk: false, eliminado: false }) }).catch(function(){}); });

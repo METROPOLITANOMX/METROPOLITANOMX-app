@@ -126,6 +126,16 @@
             <button onclick="vibrar();cerrarSalaAmistosa()" style="background:#272727;color:#ddd;padding:11px">CERRAR SALA</button>
           </div>
         </div>
+        <div id="amWarmupTray" style="display:none;margin-top:8px;background:#151820;border:1px solid #353b47;border-radius:9px;padding:8px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <b style="color:#ffc107;font-size:11px">🎨 CAPTURAS WARM-UP</b>
+            <div style="display:flex;gap:4px">
+              <button onclick="refrescarCapturasWarmupAmistosa()" style="width:auto;background:#25303b;color:#0dcaf0;padding:5px 8px;font-size:10px">ACTUALIZAR</button>
+              <button onclick="limpiarCapturasWarmupAmistosa()" style="width:auto;background:#3a1c1c;color:#ff6b6b;padding:5px 8px;font-size:10px">VACIAR</button>
+            </div>
+          </div>
+          <div id="listaCapturasWarmupAmistosa" style="margin-top:6px"></div>
+        </div>
         <div style="font-size:10px;color:#0dcaf0;font-weight:bold;margin:8px 0 4px">📡 ANTENAS COMPARTIDAS</div>
         <div class="grid2">
           <button onclick="vibrar();ofrecerAntenaAmistosa('META')" style="background:#202b35;color:#0dcaf0;padding:9px">📱 USAR COMO META</button>

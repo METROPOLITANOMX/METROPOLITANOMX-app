@@ -14,6 +14,7 @@ var avisoLipoP = false, avisoFinManga = false, _ultVtasSinc = -1, _ultLapSinc = 
 var _bombaExplotada = false, _ultRondaElim = 0, _ultRondaRuleta = 0;
 var _ultMegaIdP = "", _ultReacTsP = 0, _esRoot = null, _lastSalaSig = "";
 var amistosaId = "", amistosaCache = {}, _esAmistosa = null, _amEventosVistos = {}, _amLockVta = {}, _amUltFin = "", _amRadarPaso = null;
+var _amWarmupCapturas = {};
 
 fbJson(FB_ROOT + "/cuentas_idx/" + uid + ".json").then(function(ix){
   if (ix && ix.bloqueado) { alert("⛔ Tu cuenta ha sido bloqueada por Direccion."); salirPiloto(); return; }
@@ -347,6 +348,13 @@ function renderSalaAmistosa() {
       radarBtn.textContent = status === "RADAR" ? "⏹ DETENER RADAR" : "📡 ACTIVAR RADAR";
       radarBtn.disabled = status !== "RADAR" && status !== "ESPERA" && status !== "FINISHED";
     }
+    var tray = document.getElementById("amWarmupTray");
+    if (tray) tray.style.display = "block";
+    refrescarCapturasWarmupAmistosa();
+  }
+  else {
+    var trayNoHost = document.getElementById("amWarmupTray");
+    if (trayNoHost) trayNoHost.style.display = "none";
   }
   var radarStatus = document.getElementById("amRadarStatus"), radarKmh = Number(sala.radarLastKmh || 0), radarMax = Number(sala.radarMaxKmh || 0);
   if (radarStatus) {
@@ -372,6 +380,53 @@ function renderSalaAmistosa() {
     document.getElementById("amUltimoResultado").innerHTML += "<br><b style='color:#ffc107'>🏁 RESULTADO AMISTOSO GUARDADO</b><br>" +
       (result.res || []).map(function(r, i) { return (i + 1) + "º " + esc(r.nombre) + " · " + (r.vueltas || 0) + "v · " + fmt(r.mejorMs); }).join("<br>");
   }
+}
+
+function refrescarCapturasWarmupAmistosa() {
+  if (!usarSalaAmistosa() || uid !== amistosaCache.hostUid) return;
+  fbJson(rutaSalaAmistosa() + "/warmup_capturas.json?t=" + Date.now()).then(function(data) {
+    _amWarmupCapturas = data || {};
+    pintarCapturasWarmupAmistosa();
+  }).catch(function(){});
+}
+function pintarCapturasWarmupAmistosa() {
+  var el = document.getElementById("listaCapturasWarmupAmistosa");
+  if (!el) return;
+  var pilots = amistosaCache.pilotos || {}, garage = amistosaCache.garaje || {};
+  var opts = Object.keys(pilots).filter(function(k){ return pilots[k] && pilots[k].nombre; }).map(function(k){
+    return '<option value="' + esc(k) + '">#' + esc(pilots[k].dorsal || "1") + " " + esc(pilots[k].nombre) + '</option>';
+  }).join("");
+  var keys = Object.keys(_amWarmupCapturas).sort(function(a,b){ return (_amWarmupCapturas[b].ts || 0) - (_amWarmupCapturas[a].ts || 0); });
+  el.innerHTML = keys.length ? keys.map(function(k) {
+    var c = _amWarmupCapturas[k] || {}, swatches = (c.colores || []).map(function(cl){
+      return '<span style="display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid #fff;background:' + esc(cl.hex || "#fff") + ';margin-right:3px"></span>';
+    }).join("");
+    return '<div class="pad-card" style="padding:6px;margin-bottom:6px"><div style="font-size:10px;color:#0dcaf0">' + esc(c.antNom || c.antId || "ANTENA") + ' · ' + new Date(c.ts || Date.now()).toLocaleTimeString("es-ES") + '</div>' +
+      (c.img ? '<img src="' + c.img + '" style="height:90px">' : "") +
+      '<div>' + swatches + ' <b style="color:#ffc107">' + esc(c.colorNom || "") + '</b></div>' +
+      '<select id="selAmCap_' + esc(k) + '" style="margin:5px 0;padding:6px">' + (opts || '<option value="">Sin pilotos</option>') + '</select>' +
+      '<div class="grid2"><button onclick="asignarCapturaWarmupAmistosa(\'' + esc(k) + '\')" style="background:#20c997;color:#000;padding:6px;font-size:10px">ASIGNAR FIRMA</button><button onclick="descartarCapturaWarmupAmistosa(\'' + esc(k) + '\')" style="background:#3a1c1c;color:#ff6b6b;padding:6px;font-size:10px">DESCARTAR</button></div></div>';
+  }).join("") : '<div style="color:#777;font-size:11px">Sin capturas.</div>';
+}
+function asignarCapturaWarmupAmistosa(k) {
+  var c = _amWarmupCapturas[k], sel = document.getElementById("selAmCap_" + k), pUid = sel ? sel.value : "";
+  if (!c || !pUid) { alert("Selecciona un piloto."); return; }
+  if (!Array.isArray(c.colores) || !c.colores.length) { alert("Esta captura no contiene un color válido."); return; }
+  var aid = c.antId === "ant_2" ? "ant_2" : "ant_1";
+  var gar = amistosaCache.garaje || {}, actual = (gar[pUid] && gar[pUid].firmasWarmup) || {};
+  var arr = Array.isArray(actual[aid]) ? actual[aid].slice() : [];
+  arr.push({ ts:c.ts || ahoraSrv(), colores:c.colores }); if (arr.length > 6) arr = arr.slice(-6);
+  escribirSalaAmistosa(rutaSalaAmistosa() + "/garaje/" + pUid + "/firmasWarmup/" + aid + ".json", "PUT", arr).then(function(){
+    descartarCapturaWarmupAmistosa(k); mxHablar("Captura Warm-Up asignada", vozP);
+  }).catch(mostrarErrorSalaAmistosa);
+}
+function descartarCapturaWarmupAmistosa(k) {
+  delete _amWarmupCapturas[k];
+  escribirSalaAmistosa(rutaSalaAmistosa() + "/warmup_capturas/" + k + ".json", "DELETE", null).then(pintarCapturasWarmupAmistosa).catch(function(){});
+}
+function limpiarCapturasWarmupAmistosa() {
+  if (!confirm("¿Vaciar todas las capturas Warm-Up?")) return;
+  escribirSalaAmistosa(rutaSalaAmistosa() + "/warmup_capturas.json", "DELETE", null).then(function(){ _amWarmupCapturas = {}; pintarCapturasWarmupAmistosa(); }).catch(mostrarErrorSalaAmistosa);
 }
 
 function asegurarOrganizadorAmistoso() {

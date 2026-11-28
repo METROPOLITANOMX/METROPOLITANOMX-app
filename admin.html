@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Control administrativo - Metropolitano MX</title>
 <link rel="stylesheet" href="mx.css?v=202611281500">
+<script>
+if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") location.replace("index.html");
+</script>
 <style>
   .admin-wrap{max-width:940px;margin:0 auto}
   .admin-wrap .top,.admin-wrap .acc-box,.admin-wrap .card{max-width:940px}
@@ -72,16 +75,8 @@
         <div id="listaSalaDir" style="margin-bottom:10px">Sin pilotos en sala.</div>
 
         <div class="box-sub" style="border-color:#ffc107">
-          <b style="color:#ffc107;font-size:11px">📲 CONTROL DE DESCARGAS Y ALTAS NUEVAS</b>
-          <div class="grid2" style="margin-top:6px">
-            <select id="selModoAcceso" onchange="guardarAccesoCfg()" style="margin:0">
-              <option value="ABIERTO">🟢 ABIERTO (Libre)</option>
-              <option value="CODIGO">🔑 CON CODIGO INVITACION</option>
-              <option value="PAUSADO">🔴 PAUSADO (Paralizar)</option>
-            </select>
-            <input id="inpCodAcceso" placeholder="Código libre o con DIRECCION para habilitar Dirección y Antenas" style="margin:0" onchange="guardarAccesoCfg()">
-          </div>
-          <button onclick="vibrar();guardarAccesoCfg(true)" style="width:100%;margin-top:6px;background:#ffc107;color:#000;font-size:10px">💾 APLICAR CONTROL DE DESCARGAS</button>
+          <b style="color:#ffc107;font-size:11px">📲 ACCESO UNIFICADO</b>
+          <div style="font-size:11px;color:#bbb;margin-top:5px">Los accesos se gestionan exclusivamente desde /codigos_acceso y /pruebas_gratuitas.</div>
         </div>
 
         <div class="grid2" style="margin-top:8px">
@@ -122,17 +117,36 @@
     </section>
 
     <section class="acc-box" style="border-color:#20c997">
-      <div class="acc-head"><b style="color:#20c997">🔑 GENERADOR Y VALIDADOR DE CLAVES</b></div>
+      <div class="acc-head"><b style="color:#20c997">🔑 CLAVES MANUALES, PAGOS Y PRUEBAS</b></div>
       <div class="acc-body">
-        <div class="grid2">
-          <div style="font-size:11px;color:#bbb;padding:7px">Puedes escribir tu propia clave. Si incluye <b style="color:#20c997">DIRECCION</b>, habilita Dirección y Antenas.</div>
-          <button onclick="generarClaveAdmin()" style="background:#20c997;color:#000">GENERAR CLAVE</button>
+        <div class="box-sub" style="border-color:#20c997">
+          <b style="color:#20c997;font-size:11px">CREAR CLAVE MANUAL DIRECTA</b>
+          <div class="grid2" style="margin-top:6px">
+            <input id="claveAdmin" autocomplete="off" spellcheck="false" placeholder="PILOTO-NOMBRE o DIRECCION-CIRCUITO" style="margin:0">
+            <input id="diasCaducidadAdmin" type="number" min="1" placeholder="Días caducidad (vacío = permanente)" style="margin:0">
+          </div>
+          <input id="nombreClienteAdmin" placeholder="Nombre del cliente" style="margin-top:6px">
+          <input id="whatsappClienteAdmin" placeholder="WhatsApp del cliente" style="margin-top:6px">
+          <button onclick="crearCodigoManualAdmin()" style="margin-top:6px;background:#20c997;color:#000">CREAR Y ACTIVAR CÓDIGO</button>
         </div>
-        <div class="key-row">
-          <input id="claveAdmin" autocomplete="off" spellcheck="false" placeholder="Escribe tu clave manual o genera una">
-          <button onclick="validarClaveAdmin()" style="background:#0dcaf0;color:#000">VALIDAR</button>
+
+        <div class="box-sub" style="margin-top:8px;border-color:#ffc107">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <b style="color:#ffc107;font-size:11px">SOLICITUDES DE PAGO</b>
+            <button onclick="cargarSolicitudesPagoAdmin()" style="width:auto;background:#25303b;color:#0dcaf0;padding:5px 8px;font-size:10px">🔄 REFRESCAR</button>
+          </div>
+          <div id="listaSolicitudesPago" style="margin-top:6px">Cargando...</div>
         </div>
-        <button onclick="usarClaveAdmin()" style="margin-top:6px;background:#ffc107;color:#000">ACTIVAR COMO CLAVE DE INVITACION</button>
+
+        <div class="box-sub" style="margin-top:8px;border-color:#0dcaf0">
+          <b style="color:#0dcaf0;font-size:11px">CÓDIGOS ACTIVOS</b>
+          <div id="listaCodigosActivos" style="margin-top:6px">Cargando...</div>
+        </div>
+
+        <div class="box-sub" style="margin-top:8px;border-color:#fd7e14">
+          <b style="color:#fd7e14;font-size:11px">PRUEBAS GRATUITAS ACTIVAS</b>
+          <div id="listaPruebasGratis" style="margin-top:6px">Cargando...</div>
+        </div>
         <div id="msgClaveAdmin" class="admin-msg"></div>
       </div>
     </section>

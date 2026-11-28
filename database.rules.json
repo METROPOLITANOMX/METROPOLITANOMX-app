@@ -190,6 +190,32 @@
           ".write": "newData.hasChildren(['ts', 'rol']) && (!newData.hasChild('nom') || (newData.child('nom').isString() && newData.child('nom').val().length <= 40))"
         }
       }
+    },
+    "codigos_acceso": {
+      ".read": false,
+      ".write": false,
+      "$codigo": {
+        ".read": true,
+        ".write": "newData.val() === null || (newData.hasChildren(['activo', 'dispositivos', 'cliente_nombre', 'cliente_whatsapp', 'caducidad', 'fecha']) && newData.child('activo').isBoolean() && newData.child('dispositivos').isList() && newData.child('dispositivos').numChildren() <= 2 && newData.child('cliente_nombre').isString() && newData.child('cliente_whatsapp').isString() && (!newData.hasChild('caducidad') || newData.child('caducidad').isNumber() || newData.child('caducidad').val() === null) && newData.child('fecha').isNumber())",
+        "dispositivos": {
+          ".write": "newData.val() === null || (newData.isList() && newData.numChildren() <= 2)"
+        }
+      }
+    },
+    "pruebas_gratuitas": {
+      ".read": false,
+      ".write": false,
+      "$deviceId": {
+        ".read": true,
+        ".write": "newData.val() === null || (!data.exists() && newData.hasChildren(['fecha_inicio', 'fecha_fin', 'usada']) && newData.child('fecha_inicio').isNumber() && newData.child('fecha_fin').isNumber() && newData.child('usada').val() === true)"
+      }
+    },
+    "solicitudes_pago": {
+      ".read": true,
+      ".write": true,
+      "$pushId": {
+        ".write": "newData.val() === null || (newData.hasChildren(['nombre', 'whatsapp', 'plan', 'estado', 'codigo_asignado', 'fecha']) && newData.child('nombre').isString() && newData.child('whatsapp').isString() && newData.child('plan').isString() && newData.child('estado').isString() && newData.child('codigo_asignado').isString() && newData.child('fecha').isNumber())"
+      }
     }
   }
 }
