@@ -22,26 +22,6 @@ function forzarRelevoDir() {
   verificarClaveDir(clv).then(function(ok) { if (!ok) { msg.style.color = "#ff4d5e"; msg.textContent = "Clave incorrecta"; return; } document.getElementById("modalDirOcupado").style.display = "none"; iniciarDirector(); });
 }
 
-function cargarAccesoCfgDir() {
-  return fbJson(FB_ROOT + "/config/acceso.json?t=" + Date.now()).then(function(a) {
-    if (!a) return; if (a.modo) document.getElementById("selModoAcceso").value = a.modo; if (a.codigo) document.getElementById("inpCodAcceso").value = a.codigo;
-  }).catch(function(err) {
-    var msg = document.getElementById("msgAdminDatos");
-    if (msg) { msg.style.color = "#ff4d5e"; msg.textContent = "No se pudo cargar el control de descargas: " + (err.message || "error de red"); }
-  });
-}
-function guardarAccesoCfg(avisar) {
-  var modo = document.getElementById("selModoAcceso").value, cod = document.getElementById("inpCodAcceso").value.trim();
-  return fbJson(FB_ROOT + "/config/acceso.json", { method: "PUT", body: JSON.stringify({ modo: modo, codigo: cod, ts: ahoraSrv() }) })
-    .then(function(){ if (avisar) alert("Control de descargas actualizado (" + modo + ") ✓"); return true; })
-    .catch(function(err) {
-      var msg = document.getElementById("msgAdminDatos");
-      if (msg) { msg.style.color = "#ff4d5e"; msg.textContent = "No se pudo guardar el control de descargas: " + (err.message || "error de red"); }
-      if (avisar) alert("No se pudo guardar el control de descargas.");
-      return false;
-    });
-}
-
 function filaCuentaHtml(k, u) {
   var nom = u.nombre || k;
   return "<div class='fila'><span><b>" + esc(nom) + "</b> (" + esc(u.rol || "PILOTO") + ") " + (u.bloqueado ? "⛔" : "✅") + "</span>" +
@@ -97,6 +77,6 @@ function cargarVisitasDir() {
 }
 function cambiarClaveDir() {
   var nw = document.getElementById("inpNuevaClaveDir").value.trim(); if (nw.length < 4) { alert("Usa al menos 4 caracteres."); return; }
-  hashTxt(nw).then(function(h){ return fbJson(FB_ROOT + "/config/dirHash.json", { method: "PUT", body: JSON.stringify(h) }); })
+  hashTxt(nw).then(function(h){ return fbAdminJson(FB_ROOT + "/config/dirHash.json", { method: "PUT", body: JSON.stringify(h) }); })
     .then(function(){ document.getElementById("inpNuevaClaveDir").value = ""; alert("🔐 Clave actualizada SHA-256 ✓"); }).catch(function(){ alert("Error"); });
 }

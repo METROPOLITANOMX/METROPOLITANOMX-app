@@ -23,11 +23,11 @@
       "config": {
         "dirHash": {
           ".read": true,
-          ".write": "newData.isString() && newData.val().length <= 80"
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && newData.isString() && newData.val().length <= 80"
         },
         "acceso": {
           ".read": true,
-          ".write": "newData.hasChild('modo') && newData.child('modo').isString() && newData.child('modo').val().length <= 20 && (!newData.hasChild('codigo') || (newData.child('codigo').isString() && newData.child('codigo').val().length <= 30))"
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && newData.hasChild('modo') && newData.child('modo').isString() && newData.child('modo').val().length <= 20 && (!newData.hasChild('codigo') || (newData.child('codigo').isString() && newData.child('codigo').val().length <= 30))"
         },
         "perfiles_camara": {
           ".read": true,
@@ -192,29 +192,39 @@
       }
     },
     "codigos_acceso": {
-      ".read": false,
+      ".read": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
       ".write": false,
       "$codigo": {
-        ".read": true,
-        ".write": "newData.val() === null || (newData.hasChildren(['activo', 'dispositivos', 'cliente_nombre', 'cliente_whatsapp', 'caducidad', 'fecha']) && newData.child('activo').isBoolean() && newData.child('dispositivos').isList() && newData.child('dispositivos').numChildren() <= 2 && newData.child('cliente_nombre').isString() && newData.child('cliente_whatsapp').isString() && (!newData.hasChild('caducidad') || newData.child('caducidad').isNumber() || newData.child('caducidad').val() === null) && newData.child('fecha').isNumber())",
+        ".read": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+        ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+        "activo": {
+          ".read": true
+        },
+        "caducidad": {
+          ".read": true
+        },
         "dispositivos": {
-          ".write": "newData.val() === null || (newData.isList() && newData.numChildren() <= 2)"
+          ".read": true,
+          ".write": "newData.child('0').isString() && !newData.child('2').exists() && ((!data.exists() && !newData.child('1').exists()) || (data.child('0').val() === newData.child('0').val() && newData.child('1').isString()))",
+          "$deviceIndex": {
+            ".validate": "$deviceIndex === '0' || $deviceIndex === '1'"
+          }
         }
       }
     },
     "pruebas_gratuitas": {
-      ".read": false,
+      ".read": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
       ".write": false,
       "$deviceId": {
         ".read": true,
-        ".write": "newData.val() === null || (!data.exists() && newData.hasChildren(['fecha_inicio', 'fecha_fin', 'usada']) && newData.child('fecha_inicio').isNumber() && newData.child('fecha_fin').isNumber() && newData.child('usada').val() === true)"
+        ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' ? newData.val() === null : (!data.exists() && newData.hasChildren(['fecha_inicio', 'fecha_fin', 'usada']) && newData.child('fecha_inicio').isNumber() && newData.child('fecha_fin').isNumber() && newData.child('fecha_fin').val() === newData.child('fecha_inicio').val() + 2592000000 && newData.child('usada').val() === true)"
       }
     },
     "solicitudes_pago": {
-      ".read": true,
-      ".write": true,
+      ".read": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+      ".write": false,
       "$pushId": {
-        ".write": "newData.val() === null || (newData.hasChildren(['nombre', 'whatsapp', 'plan', 'estado', 'codigo_asignado', 'fecha']) && newData.child('nombre').isString() && newData.child('whatsapp').isString() && newData.child('plan').isString() && newData.child('estado').isString() && newData.child('codigo_asignado').isString() && newData.child('fecha').isNumber())"
+        ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' || (!data.exists() && newData.hasChildren(['nombre', 'whatsapp', 'plan', 'estado', 'codigo_asignado', 'fecha']) && newData.child('nombre').isString() && newData.child('nombre').val().length > 0 && newData.child('nombre').val().length <= 80 && newData.child('whatsapp').isString() && newData.child('whatsapp').val().length <= 30 && (newData.child('plan').val() === 'piloto' || newData.child('plan').val() === 'direccion') && newData.child('estado').val() === 'pendiente' && newData.child('codigo_asignado').val() === '' && newData.child('fecha').isNumber())"
       }
     }
   }

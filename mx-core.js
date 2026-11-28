@@ -1,5 +1,7 @@
 var FB_BASE = "https://metropolitano-mx-circuit-default-rtdb.firebaseio.com/";
 var FB_ROOT = FB_BASE + "mx_pro";
+var FB_API_KEY = "AIzaSyBPS5h0t4uX7ENX6xhqI6G5sbDxS0_Ewlc";
+var MX_ADMIN_UID = "CqjwKHGExpVeTMwtNl72LyRFyhd2";
 var _offSrv = 0;
 
 function mxRolClaveInstalacion(clave) {

@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Control administrativo - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202611281500">
+<link rel="stylesheet" href="mx.css?v=202611282315">
 <style>
   .admin-wrap{max-width:940px;margin:0 auto}
   .admin-wrap .top,.admin-wrap .acc-box,.admin-wrap .card{max-width:940px}
@@ -25,9 +25,11 @@
     <div class="modal-box" style="text-align:center">
       <h3 style="color:#0dcaf0;margin:0 0 8px">🔐 ACCESO ADMINISTRATIVO</h3>
       <form onsubmit="event.preventDefault();entrarAdmin()">
-        <input id="inpAdminClave" type="password" autocomplete="current-password" placeholder="Clave de Dirección">
+        <input id="inpAdminEmail" type="email" autocomplete="username" placeholder="Correo de administrador">
+        <input id="inpAdminClave" type="password" autocomplete="current-password" placeholder="Contraseña Firebase Authentication">
         <button type="submit" style="width:100%;background:#0dcaf0;color:#000">ENTRAR</button>
       </form>
+      <div style="font-size:10px;color:#888;margin-top:6px">La Web API Key del proyecto debe configurarse en FB_API_KEY dentro de mx-core.js.</div>
       <div id="msgAdminAuth" class="admin-msg"></div>
       <button onclick="location.href='index.html'" style="width:100%;background:#2b2b2b;color:#ccc;margin-top:8px">VOLVER</button>
     </div>
@@ -73,7 +75,9 @@
 
         <div class="box-sub" style="border-color:#ffc107">
           <b style="color:#ffc107;font-size:11px">📲 ACCESO UNIFICADO</b>
-          <div style="font-size:11px;color:#bbb;margin-top:5px">Los accesos se gestionan exclusivamente desde /codigos_acceso y /pruebas_gratuitas.</div>
+          <div id="estadoDescargaLibre" style="font-size:11px;color:#bbb;margin-top:5px">Comprobando descarga libre...</div>
+          <button id="btnDescargaLibre" onclick="alternarDescargaLibreAdmin()" style="margin-top:6px;background:#20c997;color:#000">ACTIVAR DESCARGA LIBRE</button>
+          <div style="font-size:10px;color:#777;margin-top:4px">La descarga libre concede acceso con perfil Piloto a los dispositivos nuevos; los códigos válidos mantienen su rol asignado.</div>
         </div>
 
         <div class="grid2" style="margin-top:8px">
@@ -167,8 +171,8 @@
     </section>
   </main>
 
-<script src="mx-core.js?v=202611281500"></script>
-<script src="mx-director-admin.js?v=202611281500"></script>
-<script src="mx-admin.js?v=202611281500"></script>
+<script src="mx-core.js?v=202611282315"></script>
+<script src="mx-director-admin.js?v=202611282315"></script>
+<script src="mx-admin.js?v=202611282315"></script>
 </body>
 </html>

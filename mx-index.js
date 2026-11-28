@@ -6,7 +6,9 @@ localStorage.setItem("mxp_circ_nom", circNom);
 function FB_CIRC() { return FB_ROOT + "/circuitos/" + circAct; }
 
 var rolSel = "PILOTO", modA = "LOGIN", gpsCirc = null, _ultRepTs = 0;
-var accesoCfg = { modo: "ABIERTO", codigo: "" };
+var accesoCfg = { modo: "CODIGO" };
+var accesoLiberado = false;
+var accesoLibrePermitido = false;
 var esIngles = !(navigator.language || "es").toLowerCase().startsWith("es");
 var planPagoActual = "piloto";
 
@@ -24,6 +26,16 @@ function rolDeClaveLicencia(clave) {
   if (c.indexOf("DIRECCION") === 0) return "DIRECCION";
   if (c.indexOf("PILOTO") === 0) return "PILOTO";
   return "";
+}
+function leerCodigoPublico(clave) {
+  var ruta = FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + "/";
+  return Promise.all([
+    fbJson(ruta + "activo.json"),
+    fbJson(ruta + "dispositivos.json").catch(function(){ return []; }),
+    fbJson(ruta + "caducidad.json")
+  ]).then(function(datos) {
+    return { activo: datos[0], dispositivos: Array.isArray(datos[1]) ? datos[1] : [], caducidad: datos[2] };
+  });
 }
 
 function registrarPreparacionRedOficial() {
@@ -77,31 +89,34 @@ function activarPwaSiPermitido() {
 }
 
 function mostrarAccesoLicenciado(clave, pruebaActiva) {
-  var rol = pruebaActiva ? "PILOTO" : rolDeClaveLicencia(clave);
+  var rol = pruebaActiva ? "PILOTO" : (rolDeClaveLicencia(clave) || "PILOTO");
+  accesoLiberado = true;
   localStorage.setItem("mxp_inst_role", rol);
-  localStorage.setItem("mxp_inv_ok", clave || "PRUEBA");
+  if (clave) localStorage.setItem("mxp_inv_ok", clave);
+  else if (pruebaActiva) localStorage.setItem("mxp_inv_ok", "PRUEBA");
+  else localStorage.removeItem("mxp_inv_ok");
   aplicarRestriccionesInstalacion();
   activarPwaSiPermitido();
-  document.getElementById("banAcceso").style.display = "none";
   document.getElementById("boxCodInst").style.display = "none";
   document.getElementById("menu").style.display = "flex";
+  document.querySelector(".top-bar").style.display = "flex";
   if (pruebaActiva) {
     document.getElementById("banAcceso").style.display = "block";
     document.getElementById("banAcceso").style.borderColor = "#20c997";
     document.getElementById("banAcceso").style.color = "#20c997";
+  } else {
+    document.getElementById("banAcceso").style.display = "none";
   }
 }
 
 function bloquearAccesoLicencia() {
+  accesoLiberado = false;
   localStorage.removeItem("mxp_inst_role");
   localStorage.removeItem("mxp_inv_ok");
   aplicarRestriccionesInstalacion();
-  document.getElementById("banAcceso").style.display = "block";
-  document.getElementById("banAcceso").style.borderColor = "#ff4d5e";
-  document.getElementById("banAcceso").style.color = "#ff8787";
-  document.getElementById("banAcceso").textContent = "🔒 Activa tu aplicación con un código o inicia la prueba gratuita.";
+  document.getElementById("menu").style.display = "none";
+  document.querySelector(".top-bar").style.display = "none";
   document.getElementById("boxCodInst").style.display = "block";
-  document.getElementById("menu").style.display = "flex";
   comprobarPruebaExistente();
 }
 
@@ -127,19 +142,32 @@ function comprobarPruebaExistente() {
 }
 
 function comprobarLicenciaAlCargar() {
+  fbJson(FB_ROOT + "/config/acceso.json?t=" + Date.now()).then(function(config) {
+    accesoCfg = config || { modo: "CODIGO" };
+    accesoLibrePermitido = accesoCfg.descargaLibre === true;
+    comprobarCodigoGuardadoOPrueba();
+  }).catch(function() {
+    accesoCfg = { modo: "CODIGO" };
+    accesoLibrePermitido = false;
+    comprobarCodigoGuardadoOPrueba();
+  });
+}
+
+function comprobarCodigoGuardadoOPrueba() {
   var deviceId = obtenerDeviceId(), clave = String(localStorage.getItem("mxp_inv_ok") || "").trim().toUpperCase();
   if (clave && clave !== "PRUEBA") {
-    fbJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + ".json").then(function(c) {
+    leerCodigoPublico(clave).then(function(c) {
       var dispositivos = Array.isArray(c && c.dispositivos) ? c.dispositivos : [];
       if (c && c.activo === true && dispositivos.indexOf(deviceId) >= 0 && (c.caducidad == null || Number(c.caducidad) >= Date.now())) {
         mostrarAccesoLicenciado(clave, false);
-      } else {
-        comprobarPruebaAlCargar();
-      }
-    }).catch(comprobarPruebaAlCargar);
-  } else {
-    comprobarPruebaAlCargar();
-  }
+      } else continuarAccesoSinCodigo();
+    }).catch(continuarAccesoSinCodigo);
+  } else continuarAccesoSinCodigo();
+}
+
+function continuarAccesoSinCodigo() {
+  if (accesoLibrePermitido) mostrarAccesoLicenciado("", false);
+  else comprobarPruebaAlCargar();
 }
 
 function comprobarPruebaAlCargar() {
@@ -162,7 +190,7 @@ function desbloquearInstalacion() {
   var rol = rolDeClaveLicencia(clave);
   if (!rol) { msg.style.color = "#ff4d5e"; msg.textContent = "El código debe empezar por PILOTO o DIRECCION."; return; }
   msg.style.color = "#0dcaf0"; msg.textContent = "Verificando...";
-  fbJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + ".json").then(function(c) {
+  leerCodigoPublico(clave).then(function(c) {
     if (!c || c.activo !== true) throw new Error("Código no válido o inactivo.");
     if (c.caducidad != null && Number(c.caducidad) < Date.now()) throw new Error("Este código ha caducado.");
     var dispositivos = Array.isArray(c.dispositivos) ? c.dispositivos.slice() : [];
@@ -240,6 +268,14 @@ function aplicarIdioma() {
 }
 
 function abrir(id) {
+  if (id === "menu" && !accesoLiberado) {
+    ["menu", "pAuth", "pRec", "pDir", "pGuia", "pCirc", "pGlobal", "pRep", "pPago"].forEach(function(x) {
+      var ocultar = document.getElementById(x); if (ocultar) ocultar.style.display = "none";
+    });
+    document.getElementById("boxCodInst").style.display = "block";
+    return;
+  }
+  document.getElementById("boxCodInst").style.display = "none";
   ["menu", "pAuth", "pRec", "pDir", "pGuia", "pCirc", "pGlobal", "pRep", "pPago"].forEach(function(x) {
     var el = document.getElementById(x); if (el) el.style.display = (x === id) ? (x === "menu" ? "flex" : "block") : "none";
   });
