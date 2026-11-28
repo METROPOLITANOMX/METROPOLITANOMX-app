@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202611282315-admin-auth";
+var CACHE_NAME = "mxp-cache-v202611290015-test-dossier";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
@@ -8,6 +8,7 @@ var ESSENTIAL_SHELL = [
   "./admin.html",
   "./manual.html",
   "./dossier_administrador.html",
+  "./dossier_pruebas.html",
   "./piloto.html",
   "./vivo.html",
   "./mx.css",

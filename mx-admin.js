@@ -7,6 +7,11 @@ var rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}
 var adminIdToken = "", adminRefreshToken = "", adminTokenExpira = 0;
 
 document.getElementById("txtCircAdmin").textContent = "🏁 " + circNom;
+var apiKeyStatus = document.getElementById("txtApiKeyStatus");
+if (apiKeyStatus) {
+  apiKeyStatus.textContent = FB_API_KEY ? "✓ Web API Key configurada. Inicia sesión con Firebase Authentication." : "Falta configurar FB_API_KEY en mx-core.js.";
+  apiKeyStatus.style.color = FB_API_KEY ? "#20c997" : "#ff6b6b";
+}
 
 function entrarAdmin() {
   var email = document.getElementById("inpAdminEmail").value.trim();

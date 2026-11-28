@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090a0c">
+<title>Dossier de pruebas - Metropolitano MX</title>
+<link rel="stylesheet" href="mx.css?v=202611290015">
+<style>
+  body{padding:16px;align-items:stretch}
+  main{width:100%;max-width:980px;margin:0 auto}
+  h1{font-size:23px;color:#ffc107}
+  h2{font-size:18px;color:#0dcaf0;border-bottom:1px solid #343946;padding-bottom:7px;margin-top:26px}
+  h3{font-size:14px;color:#20c997;margin:18px 0 8px}
+  p,li{font-size:13px;line-height:1.55}
+  .card{display:block;max-width:none;margin-bottom:12px}
+  .notice{border:1px solid #ff922b;background:#2c1c0c;color:#ffe8cc;border-radius:10px;padding:12px}
+  .ok{border-color:#20c997;background:#10231f}
+  .muted{color:#aaa}
+  .toc{display:flex;flex-wrap:wrap;gap:8px}
+  .toc a{color:#0dcaf0}
+  .tests{list-style:none;padding:0;margin:0}
+  .tests li{border-bottom:1px solid #292d36;padding:8px 2px}
+  .tests label{display:block;cursor:pointer}
+  .tests input{width:auto;margin:0 7px 0 0;vertical-align:middle;accent-color:#20c997}
+  .tests strong{color:#20c997}
+  .badge{color:#ffc107;font-size:10px;font-weight:bold}
+  .record{width:100%;border-collapse:collapse;font-size:12px}
+  .record th,.record td{border:1px solid #3a3f4a;padding:7px;text-align:left;vertical-align:top}
+  .record th{color:#0dcaf0}
+  code{color:#ffe066;overflow-wrap:anywhere}
+  @media print{
+    body{background:#fff!important;color:#111!important;padding:0}
+    main{max-width:none}
+    .card,.notice{background:#fff!important;color:#111!important;box-shadow:none;border:1px solid #aaa}
+    h1,h2,h3,.tests strong,.record th,.muted,.badge{color:#111!important}
+    .toc,.no-print{display:none!important}
+    .tests li{break-inside:avoid;border-color:#ccc}
+    a{color:#111!important;text-decoration:none}
+  }
+</style>
+</head>
+<body>
+<main>
+  <section class="card">
+    <h1>Dossier de pruebas de la aplicación</h1>
+    <p><b>Metropolitano MX Pro · Edición 29/11/2026</b></p>
+    <p>Esta lista sirve para comprobar, paso a paso y sin conocimientos técnicos, las funciones principales de la app. Marca cada casilla cuando hayas hecho la prueba y el resultado coincida con lo indicado.</p>
+    <p class="notice"><b>Antes de empezar: protege los datos reales.</b> Haz las pruebas de carreras, cuentas, códigos y pagos con usuarios y datos de prueba. No pulses «Borrar tiempos», «Borrar ranking», «Eliminar», «Resetear prueba» ni cambies claves en producción si no tienes copia o no sabes restaurarlos. No hagas un Bizum real como prueba. Coloca los móviles fuera de la trayectoria y bien sujetos.</p>
+    <p class="notice ok"><b>Importante:</b> una pantalla puede abrir aunque Firebase no esté guardando los cambios. Para dar una prueba por superada, comprueba también el resultado en el otro móvil o al volver a cargar la pantalla.</p>
+  </section>
+
+  <section class="card">
+    <h2>Cómo preparar las pruebas</h2>
+    <ul>
+      <li>Usa la web publicada y con conexión a internet para las pruebas normales.</li>
+      <li>Ten, si es posible, dos móviles: uno para Dirección o Antena y otro para Piloto o En Vivo.</li>
+      <li>Prepara una cuenta de piloto de prueba, una moto de prueba y un circuito de prueba. No uses nombres, teléfonos ni datos personales de clientes.</li>
+      <li>Permite cámara, micrófono y ubicación solo cuando la prueba los necesite. Si el navegador pregunta, concede permiso y comprueba también qué ocurre si se deniega.</li>
+      <li>Las pruebas con cámara y detección necesitan una moto o un objeto de color vivo, buena luz y una cámara fija. No uses una persona en la pista para probar detección.</li>
+      <li>En pruebas de datos compartidos, deja abiertas las dos pantallas y espera unos segundos a que se actualicen.</li>
+      <li>Las casillas se pueden marcar en pantalla; para conservar una copia, usa la opción del navegador <b>Imprimir → Guardar como PDF</b>.</li>
+    </ul>
+    <div class="toc no-print">
+      <a href="#inicio">Inicio y acceso</a><a href="#cuentas">Cuentas</a><a href="#admin">Administrador</a>
+      <a href="#piloto">Piloto</a><a href="#garaje">Garaje y tiempos</a><a href="#antenas">Antenas</a>
+      <a href="#direccion">Dirección</a><a href="#amistosas">Mangas amistosas</a><a href="#vivo">En Vivo</a>
+      <a href="#global">Ranking y Paddock</a><a href="#movil">Móvil y conexión</a><a href="#cierre">Registro final</a>
+    </div>
+  </section>
+
+  <section class="card" id="inicio">
+    <h2>1. Inicio, código y tipo de acceso</h2>
+    <p class="muted">Haz estas pruebas con códigos temporales creados para la prueba. No compartas ni publiques códigos de clientes.</p>
+    <ul class="tests">
+      <li><label><input type="checkbox"><b>1.1 Primera apertura sin activar.</b> Abre la app en un navegador o móvil sin código ni prueba. <strong>Correcto si:</strong> aparece la pantalla para activar el acceso y no se muestran las opciones normales antes de activarlo.</label></li>
+      <li><label><input type="checkbox"><b>1.2 Código inventado.</b> Escribe un código que no exista. <strong>Correcto si:</strong> aparece un aviso y la portada normal sigue bloqueada.</label></li>
+      <li><label><input type="checkbox"><b>1.3 Código de Piloto válido.</b> Activa un código de prueba que empiece por PILOTO. <strong>Correcto si:</strong> se abre la portada y permite entrar como piloto; Dirección y Antenas no aparecen ni se abren pegando su dirección directa.</label></li>
+      <li><label><input type="checkbox"><b>1.4 Código de Dirección válido.</b> En otro navegador de prueba, activa un código de prueba que habilite DIRECCION. <strong>Correcto si:</strong> se abre la portada y permite llegar a Dirección y Antenas, que siguen pidiendo su clave propia cuando corresponda.</label></li>
+      <li><label><input type="checkbox"><b>1.5 Código desactivado o caducado.</b> Desactiva un código temporal en Admin o utiliza uno de prueba caducado. <strong>Correcto si:</strong> no activa un dispositivo nuevo.</label></li>
+      <li><label><input type="checkbox"><b>1.6 Límite de dispositivos.</b> Activa el mismo código temporal en el primer y segundo dispositivo y prueba un tercero. <strong>Correcto si:</strong> los dos permitidos funcionan y el tercero recibe un aviso claro; no uses un código real para esta prueba.</label></li>
+      <li><label><input type="checkbox"><b>1.7 Liberar dispositivos de un código.</b> Desde Admin, libera los dispositivos de un código de prueba y vuelve a activarlo en el móvil de prueba. <strong>Correcto si:</strong> el móvil vuelve a poder activarlo.</label></li>
+      <li><label><input type="checkbox"><b>1.8 Prueba gratuita.</b> En un dispositivo de prueba sin acceso, activa el mes gratuito. <strong>Correcto si:</strong> se abre la app y Admin muestra la prueba como activa con inicio y fin.</label></li>
+      <li><label><input type="checkbox"><b>1.9 No repetir la prueba gratuita.</b> En ese mismo dispositivo intenta activarla de nuevo. <strong>Correcto si:</strong> no crea una segunda prueba.</label></li>
+      <li><label><input type="checkbox"><b>1.10 Descarga libre.</b> En Admin activa la descarga libre y prueba en un navegador nuevo; luego desactívala y repite en otro navegador nuevo. <strong>Correcto si:</strong> solo el primero consigue entrar gratis como Piloto; no se le muestran Dirección ni Antenas por esa opción.</label></li>
+      <li><label><input type="checkbox"><b>1.11 Recordar la activación.</b> Cierra y vuelve a abrir la app en el dispositivo ya activado. <strong>Correcto si:</strong> conserva el acceso sin volver a pedir el código en cada apertura.</label></li>
+      <li><label><input type="checkbox"><b>1.12 Ayuda e instalación.</b> Abre la guía desde Inicio y revisa cómo instalar en el móvil. <strong>Correcto si:</strong> la guía aparece, se puede cerrar y volver a Inicio.</label></li>
+      <li><label><input type="checkbox"><b>1.13 Selección de circuito.</b> Cambia entre el circuito disponible y uno local de prueba. <strong>Correcto si:</strong> el circuito elegido queda visible y las pantallas posteriores muestran el mismo circuito.</label></li>
+    </ul>
+  </section>
+
+  <section class="card" id="cuentas">
+    <h2>2. Cuentas de piloto, recuperación y solicitudes</h2>
+    <ul class="tests">
+      <li><label><input type="checkbox"><b>2.1 Crear cuenta de prueba.</b> Crea una cuenta con un nombre de prueba, contraseña y PIN de cuatro cifras. <strong>Correcto si:</strong> accede y el nombre aparece en la pantalla de Piloto.</label></li>
+      <li><label><input type="checkbox"><b>2.2 Datos incompletos.</b> Intenta enviar el formulario sin nombre, contraseña o PIN cuando se solicite. <strong>Correcto si:</strong> la app explica qué falta y no crea una cuenta incompleta.</label></li>
+      <li><label><input type="checkbox"><b>2.3 Entrar y salir.</b> Cierra sesión y vuelve a entrar con la cuenta de prueba. <strong>Correcto si:</strong> la cuenta vuelve a abrir con sus datos guardados.</label></li>
+      <li><label><input type="checkbox"><b>2.4 Contraseña incorrecta.</b> Intenta entrar con una contraseña equivocada. <strong>Correcto si:</strong> no entra y muestra un aviso entendible.</label></li>
+      <li><label><input type="checkbox"><b>2.5 Recuperar contraseña.</b> Recupera la cuenta de prueba con su nombre y PIN correcto, y luego prueba un PIN incorrecto. <strong>Correcto si:</strong> el PIN correcto permite cambiar la contraseña; el incorrecto no la cambia.</label></li>
+      <li><label><input type="checkbox"><b>2.6 Recordar acceso.</b> Activa y desactiva «Recordar usuario y contraseña» usando solo una cuenta de prueba. <strong>Correcto si:</strong> la opción cambia el comportamiento de ese dispositivo y no afecta a otras cuentas.</label></li>
+      <li><label><input type="checkbox"><b>2.7 Crear circuito local válido.</b> Rellena nombre, ciudad/país, superficie, trazado y longitud con datos de prueba. <strong>Correcto si:</strong> lo crea, lo selecciona y aparece en la lista.</label></li>
+      <li><label><input type="checkbox"><b>2.8 Crear circuito con datos incompletos.</b> Deja campos necesarios vacíos o introduce longitud no válida. <strong>Correcto si:</strong> la app avisa y no guarda un circuito incompleto.</label></li>
+      <li><label><input type="checkbox"><b>2.9 Club de aficionados.</b> Abre Club de Aficionados sin iniciar una cuenta de piloto. <strong>Correcto si:</strong> muestra la pantalla pública sin convertir al visitante en piloto.</label></li>
+      <li><label><input type="checkbox"><b>2.10 Solicitud de código, plan Piloto.</b> Completa una solicitud de prueba con nombre y teléfono ficticios. <strong>Correcto si:</strong> se crea como pendiente y no activa por sí sola el acceso.</label></li>
+      <li><label><input type="checkbox"><b>2.11 Solicitud de código, plan Dirección.</b> Selecciona el otro plan y verifica importe y datos antes de enviar. <strong>Correcto si:</strong> el plan e importe mostrados coinciden con la opción elegida.</label></li>
+      <li><label><input type="checkbox"><b>2.12 Validar solicitud incompleta.</b> Intenta enviar la solicitud sin completar los datos obligatorios. <strong>Correcto si:</strong> la app muestra el error y no crea una solicitud vacía.</label></li>
+      <li><label><input type="checkbox"><b>2.13 Número de Bizum.</b> Usa «Copiar número Bizum» y pégalo en una nota vacía. <strong>Correcto si:</strong> se copia el número que aparece en la pantalla; no hagas un pago real de prueba.</label></li>
+      <li><label><input type="checkbox"><b>2.14 Buzón de reportes.</b> Envía una sugerencia de prueba, sin datos personales. <strong>Correcto si:</strong> aparece confirmación y el reporte se puede consultar desde Admin.</label></li>
+    </ul>
+  </section>
+
+  <section class="card" id="admin">
+    <h2>3. Panel de administrador</h2>
+    <p class="notice"><b>Acciones delicadas:</b> bloquear o borrar cuentas, cambiar la clave de Dirección, eliminar códigos, resetear pruebas y borrar rankings o tiempos. Hazlas únicamente con datos de prueba y con copia de seguridad.</p>
+    <ul class="tests">
+      <li><label><input type="checkbox"><b>3.1 Acceso correcto.</b> Entra en <code>admin.html</code> con el correo y contraseña de administrador. <strong>Correcto si:</strong> aparece el panel y no vuelve a pedir credenciales.</label></li>
+      <li><label><input type="checkbox"><b>3.2 Acceso incorrecto.</b> Comprueba que una contraseña errónea no abre el panel. <strong>Correcto si:</strong> muestra un error y mantiene ocultos los controles.</label></li>
+      <li><label><input type="checkbox"><b>3.3 Cuenta sin permiso de admin.</b> Si existe una cuenta Firebase de prueba no administradora, intenta entrar con ella. <strong>Correcto si:</strong> no puede ver ni manejar los datos administrativos.</label></li>
+      <li><label><input type="checkbox"><b>3.4 Estado de servicios.</b> Pulsa «Actualizar estado». <strong>Correcto si:</strong> muestra conexión, base de datos, Service Worker y caché; sin errores cuando el móvil está conectado.</label></li>
+      <li><label><input type="checkbox"><b>3.5 Datos del circuito.</b> Revisa circuito, pilotos conectados y estado de pista; actualiza mientras una cuenta de prueba entra y sale. <strong>Correcto si:</strong> la lista y el estado cambian.</label></li>
+      <li><label><input type="checkbox"><b>3.6 Limpiar pilotos desconectados.</b> En el circuito de prueba, deja una cuenta desconectada y pulsa «Limpiar offline». <strong>Correcto si:</strong> retira solo los desconectados y conserva los activos.</label></li>
+      <li><label><input type="checkbox"><b>3.7 Corregir vueltas o expulsar piloto.</b> Con un piloto de prueba en el circuito de prueba, ajusta una vuelta y expúlsalo. <strong>Correcto si:</strong> la corrección aparece y el piloto de prueba deja la parrilla.</label></li>
+      <li><label><input type="checkbox"><b>3.8 Cambiar descarga libre.</b> Activa y desactiva la opción y observa el texto de estado. <strong>Correcto si:</strong> el estado cambia y un dispositivo nuevo sigue la política elegida.</label></li>
+      <li><label><input type="checkbox"><b>3.9 Buscar cuentas.</b> Busca el nombre exacto de una cuenta de prueba y uno inexistente. <strong>Correcto si:</strong> encuentra la primera e informa que no encuentra la segunda.</label></li>
+      <li><label><input type="checkbox"><b>3.10 Bloquear y desbloquear cuenta de prueba.</b> Bloquea una cuenta creada para la prueba, comprueba el acceso y luego restáurala. <strong>Correcto si:</strong> el bloqueo impide el acceso y al desbloquearla vuelve a funcionar.</label></li>
+      <li><label><input type="checkbox"><b>3.11 Visitas recientes.</b> Abre la lista después de usar la app con la cuenta de prueba. <strong>Correcto si:</strong> muestra la visita reciente con rol y fecha sin mostrar contraseñas.</label></li>
+      <li><label><input type="checkbox"><b>3.12 Ver reportes.</b> Abre el reporte enviado en la prueba anterior. <strong>Correcto si:</strong> aparece el texto esperado; elimina solo el reporte de prueba si lo limpias.</label></li>
+      <li><label><input type="checkbox"><b>3.13 GPS del circuito.</b> En una copia o circuito de prueba, guarda la ubicación y comprueba que no se muestra error. <strong>Correcto si:</strong> guarda la ubicación elegida; no cambies el GPS real del circuito para probar.</label></li>
+      <li><label><input type="checkbox"><b>3.14 Crear código manual válido.</b> Crea un código temporal PILOTO y uno DIRECCION, con caducidad de prueba. <strong>Correcto si:</strong> aparecen activos y cada uno habilita el perfil previsto.</label></li>
+      <li><label><input type="checkbox"><b>3.15 Rechazar código mal formado.</b> Prueba un código sin prefijo PILOTO/DIRECCION y otro con símbolos no permitidos. <strong>Correcto si:</strong> muestra el motivo y no crea ningún código.</label></li>
+      <li><label><input type="checkbox"><b>3.16 Solicitudes de pago.</b> Refresca la lista y localiza la solicitud de prueba. Genera un código para ella. <strong>Correcto si:</strong> queda marcada como completada y enseña el código asignado.</label></li>
+      <li><label><input type="checkbox"><b>3.17 Códigos activos.</b> Comprueba que el código nuevo aparece, desactívalo y vuelve a activarlo. <strong>Correcto si:</strong> cada estado se refleja también al probar el acceso desde un dispositivo nuevo.</label></li>
+      <li><label><input type="checkbox"><b>3.18 Quitar un código de prueba.</b> Elimina un código creado solo para la prueba. <strong>Correcto si:</strong> desaparece de la lista y ya no permite activar un dispositivo nuevo.</label></li>
+      <li><label><input type="checkbox"><b>3.19 Pruebas gratuitas.</b> Localiza la prueba creada y comprueba fechas. Usa «Resetear» solo en un dispositivo/cuenta de prueba. <strong>Correcto si:</strong> la lista se actualiza y la prueba se puede empezar de nuevo en el dispositivo de prueba.</label></li>
+      <li><label><input type="checkbox"><b>3.20 Acceso de Dirección en este dispositivo.</b> Pulsa «Habilitar Dirección y Antenas aquí» y vuelve a Inicio. <strong>Correcto si:</strong> aparecen en ese navegador; otro teléfono sin habilitar sigue sin obtener ese permiso.</label></li>
+      <li><label><input type="checkbox"><b>3.21 Caché local.</b> Comprueba que hay caché, pulsa «Borrar caché local» y recarga conectado a internet. <strong>Correcto si:</strong> la app vuelve a cargar; tus cuentas, mangas y datos de Firebase siguen ahí.</label></li>
+      <li><label><input type="checkbox"><b>3.22 Limpiezas globales.</b> En una instalación de prueba revisa «Borrar Hotlap», «Borrar tiempos del día» y «Borrar ranking mundial». <strong>Correcto si:</strong> los avisos de confirmación son claros y solo se borran los datos elegidos. No lo pruebes en producción.</label></li>
+    </ul>
+  </section>
+
+  <section class="card" id="piloto">
+    <h2>4. Pantalla de Piloto y carrera</h2>
+    <ul class="tests">
+      <li><label><input type="checkbox"><b>4.1 Entrar en Sala Pista.</b> Entra con el piloto de prueba. <strong>Correcto si:</strong> aparecen circuito, estado de pista, posición, vueltas y conexiones.</label></li>
+      <li><label><input type="checkbox"><b>4.2 Actualización en directo.</b> Cambia el estado desde Dirección. <strong>Correcto si:</strong> Piloto lo muestra sin cerrar y volver a abrir la página.</label></li>
+      <li><label><input type="checkbox"><b>4.3 Vuelta manual.</b> En una sesión de prueba pulsa «+ Vuelta». <strong>Correcto si:</strong> el número de vueltas aumenta una vez y el registro se refleja en Dirección y En Vivo.</label></li>
+      <li><label><input type="checkbox"><b>4.4 Foto-Finish sin captura.</b> Antes de hacer una pasada, abre Foto-Finish. <strong>Correcto si:</strong> explica que aún no hay imagen, sin dejar la ventana bloqueada.</label></li>
+      <li><label><input type="checkbox"><b>4.5 Foto-Finish con captura.</b> Tras una pasada detectada, vuelve a abrirla. <strong>Correcto si:</strong> aparece la última imagen, antena/piloto y hora cuando esos datos estén disponibles.</label></li>
+      <li><label><input type="checkbox"><b>4.6 Audio y voz.</b> Toca el botón de audio y activa/desactiva Voz. <strong>Correcto si:</strong> suena la confirmación y los avisos de prueba se oyen solo cuando Voz está activada.</label></li>
+      <li><label><input type="checkbox"><b>4.7 Modo Sol.</b> Activa y desactiva el modo de alta visibilidad. <strong>Correcto si:</strong> cambia la legibilidad y el botón se puede revertir.</label></li>
+      <li><label><input type="checkbox"><b>4.8 Modo Bolsillo.</b> Actívalo y mantén pulsado el desbloqueo durante dos segundos. <strong>Correcto si:</strong> la pantalla se oscurece y vuelve al soltar después del tiempo requerido.</label></li>
+      <li><label><input type="checkbox"><b>4.9 Guía y salir.</b> Abre la guía, ciérrala y sal de la cuenta. <strong>Correcto si:</strong> vuelve a la pantalla correcta y la sesión termina sin borrar los tiempos.</label></li>
+      <li><label><input type="checkbox"><b>4.10 Aviso de batería prolongada.</b> En una sesión controlada deja la app en pista durante 12 minutos. <strong>Correcto si:</strong> aparece o se oye el recordatorio previsto; esta prueba es larga y opcional.</label></li>
+    </ul>
+  </section>
+
+  <section class="card" id="garaje">
+    <h2>5. Garaje, colores, reglajes y tiempos</h2>
+    <ul class="tests">
+      <li><label><input type="checkbox"><b>5.1 Crear y cambiar de moto.</b> Añade dos motos de prueba, cambia la activa, guarda y recarga. <strong>Correcto si:</strong> las dos fichas permanecen y la moto elegida sigue activa.</label></li>
+      <li><label><input type="checkbox"><b>5.2 Datos de moto.</b> Cambia modelo, dorsal y disciplina entre MX y Supermoto. <strong>Correcto si:</strong> cada dato queda guardado y se muestra en las otras pantallas.</label></li>
+      <li><label><input type="checkbox"><b>5.3 Fotografías.</b> Añade fotos de lado izquierdo, lado derecho, frontal y detalle; cambia y elimina una foto de prueba. <strong>Correcto si:</strong> cada imagen aparece en su posición y la eliminación solo quita la seleccionada.</label></li>
+      <li><label><input type="checkbox"><b>5.4 Permiso de cámara del Garaje.</b> Captura una imagen con permiso y repite denegándolo. <strong>Correcto si:</strong> con permiso abre la cámara; sin permiso informa del problema sin romper la pantalla.</label></li>
+      <li><label><input type="checkbox"><b>5.5 Captura de colores.</b> Usa «Capturar colores» con una moto bien iluminada, prueba recorte y deshacer. <strong>Correcto si:</strong> guarda los colores elegidos en la moto y permite corregir una selección.</label></li>
+      <li><label><input type="checkbox"><b>5.6 Paleta de colores.</b> Añade y elimina colores con la paleta. <strong>Correcto si:</strong> el Garaje muestra los tonos seleccionados y estos pueden usarse para identificar al piloto.</label></li>
+      <li><label><input type="checkbox"><b>5.7 Reglajes.</b> Rellena terreno, horquilla, amortiguador, piñón/corona, neumáticos y MS6X; guarda y vuelve a entrar. <strong>Correcto si:</strong> conserva lo escrito.</label></li>
+      <li><label><input type="checkbox"><b>5.8 Compartir reglaje.</b> Usa la opción de WhatsApp con datos de prueba. <strong>Correcto si:</strong> prepara un texto legible sin enviarlo automáticamente.</label></li>
+      <li><label><input type="checkbox"><b>5.9 Publicar en Paddock.</b> Publica solo una moto de prueba y comprueba la ficha desde otro dispositivo. <strong>Correcto si:</strong> aparecen moto, piloto, foto y reglaje; recuerda que el Paddock es público.</label></li>
+      <li><label><input type="checkbox"><b>5.10 Pestaña Tiempos.</b> Revisa mejor vuelta, regularidad, vueltas, rango e historial. <strong>Correcto si:</strong> los datos coinciden con las vueltas de prueba.</label></li>
+      <li><label><input type="checkbox"><b>5.11 Comparar piloto.</b> Compara con otro piloto de prueba. <strong>Correcto si:</strong> se distinguen los tiempos, diferencias y reglajes disponibles.</label></li>
+      <li><label><input type="checkbox"><b>5.12 Descargar historial.</b> Descarga la imagen de resultados de un día de prueba. <strong>Correcto si:</strong> se genera una imagen que se puede abrir y compartir.</label></li>
+    </ul>
+  </section>
+
+  <section class="card" id="antenas">
+    <h2>6. Antenas y cámaras</h2>
+    <ul class="tests">
+      <li><label><input type="checkbox"><b>6.1 Seleccionar Meta.</b> En un móvil fijo elige «Antena 1 (Meta)». <strong>Correcto si:</strong> muestra ese puesto y el estado de conexión.</label></li>
+      <li><label><input type="checkbox"><b>6.2 Seleccionar Refuerzo.</b> En el segundo móvil elige «Antena 2 (Refuerzo)». <strong>Correcto si:</strong> Dirección identifica las dos antenas por separado.</label></li>
+      <li><label><input type="checkbox"><b>6.3 Antena temporal y Rodar solo.</b> Prueba cada opción en un móvil de prueba. <strong>Correcto si:</strong> la temporal pide su nombre y Rodar solo permite probar sin el segundo móvil.</label></li>
+      <li><label><input type="checkbox"><b>6.4 Permiso de cámara.</b> Permite la cámara y luego prueba denegarla en un navegador nuevo. <strong>Correcto si:</strong> con permiso aparece imagen; sin permiso la pantalla avisa y ofrece volver a intentarlo después de dar permiso.</label></li>
+      <li><label><input type="checkbox"><b>6.5 Imagen y señal.</b> Coloca la cámara en una posición segura, deja la página abierta y comprueba la imagen desde Dirección. <strong>Correcto si:</strong> hay imagen en vivo, se mantiene proporcionada y la señal indica conexión.</label></li>
+      <li><label><input type="checkbox"><b>6.6 Calibración con pista vacía.</b> Con la zona de paso despejada, inicia calibración desde Dirección. <strong>Correcto si:</strong> termina la cuenta atrás y la antena aparece como preparada.</label></li>
+      <li><label><input type="checkbox"><b>6.7 Detección de color.</b> En un entorno controlado pasa una moto de prueba con colores vivos por la zona de cámara. <strong>Correcto si:</strong> se ve un evento de paso y se identifica el color esperado.</label></li>
+      <li><label><input type="checkbox"><b>6.8 Evitar falsas detecciones.</b> Mueve sombras u objetos sin la firma de la moto, sin poner a nadie en la trayectoria. <strong>Correcto si:</strong> no registra vueltas continuamente por el fondo.</label></li>
+      <li><label><input type="checkbox"><b>6.9 Doble cámara.</b> Haz una pasada de prueba por Meta y Refuerzo. <strong>Correcto si:</strong> se registra una sola vuelta, no dos; si una antena se desconecta, la otra sigue detectando.</label></li>
+      <li><label><input type="checkbox"><b>6.10 Voz y audio.</b> Activa/desactiva Audio y Voz y envía un mensaje desde Dirección. <strong>Correcto si:</strong> el sonido llega cuando está habilitado y no se repite cuando está apagado.</label></li>
+      <li><label><input type="checkbox"><b>6.11 Ahorro OLED.</b> Activa OLED y haz doble toque para recuperar la imagen. <strong>Correcto si:</strong> se oscurece y el doble toque devuelve el visor.</label></li>
+      <li><label><input type="checkbox"><b>6.12 Salir y volver.</b> Sal de Antena y vuelve a asignar el puesto. <strong>Correcto si:</strong> libera el móvil y permite volver a conectarlo sin duplicar la antena.</label></li>
+    </ul>
+  </section>
+
+  <section class="card" id="direccion">
+    <h2>7. Dirección: cámaras, mangas, tiempos y seguridad</h2>
+    <ul class="tests">
+      <li><label><input type="checkbox"><b>7.1 Clave de Dirección correcta e incorrecta.</b> Prueba ambas en un entorno seguro. <strong>Correcto si:</strong> la correcta abre los controles y la incorrecta no.</label></li>
+      <li><label><input type="checkbox"><b>7.2 Dirección única.</b> Abre Dirección desde un móvil; intenta abrirla en un segundo navegador. <strong>Correcto si:</strong> avisa que ya hay Dirección activa y solo permite tomar el relevo con la clave correcta. No pruebes el relevo durante una carrera real.</label></li>
+      <li><label><input type="checkbox"><b>7.3 Pestañas y checklist.</b> Recorre Dirección, En Pista, Garaje y Tiempos. <strong>Correcto si:</strong> cada pestaña abre su contenido y el checklist refleja los pilotos/cámaras de prueba.</label></li>
+      <li><label><input type="checkbox"><b>7.4 Test vivo.</b> Inicia y detén la vista de cámaras. <strong>Correcto si:</strong> aparece y desaparece la imagen de prueba sin desconectar la cámara.</label></li>
+      <li><label><input type="checkbox"><b>7.5 Bloqueo de controles.</b> Bloquea y desbloquea los ajustes de cámara. <strong>Correcto si:</strong> el botón cambia de estado y evita cambios accidentales mientras está bloqueado.</label></li>
+      <li><label><input type="checkbox"><b>7.6 Perfiles de luz.</b> Prueba Sol, Sombra y Poca luz. <strong>Correcto si:</strong> se aplican ajustes y la imagen se puede revisar antes de competir.</label></li>
+      <li><label><input type="checkbox"><b>7.7 Métodos de detección.</b> Prueba Cualquier paso, Color Garaje, Firmas Warm-Up e Híbrido con la misma pasada de prueba. <strong>Correcto si:</strong> el modo seleccionado aparece como activo y no se producen duplicados evidentes.</label></li>
+      <li><label><input type="checkbox"><b>7.8 Ajustes de cámara.</b> Prueba orientación vertical/horizontal, uno/dos/tres colores y los controles de sensibilidad, contraste, tolerancia y retardo. <strong>Correcto si:</strong> los valores cambian, se guardan y la imagen responde sin bloquear la página.</label></li>
+      <li><label><input type="checkbox"><b>7.9 Perfil guardado.</b> Guarda un perfil de prueba, selecciónalo y elimínalo en el entorno de prueba. <strong>Correcto si:</strong> los valores se restauran y solo desaparece el perfil seleccionado.</label></li>
+      <li><label><input type="checkbox"><b>7.10 Warm-Up oficial.</b> Con al menos una cámara conectada y calibrada, inicia Warm-Up. <strong>Correcto si:</strong> comienza la cuenta de tres minutos, el estado se comparte y al terminar llama a parrilla.</label></li>
+      <li><label><input type="checkbox"><b>7.11 Warm-Up sin cámara.</b> En una prueba controlada desconecta todas las cámaras y pulsa Warm-Up. <strong>Correcto si:</strong> explica que hace falta una cámara lista y no inicia una sesión engañosa.</label></li>
+      <li><label><input type="checkbox"><b>7.12 Capturas Warm-Up.</b> Genera una pasada de prueba, refresca la bandeja, asigna la captura al piloto correcto y descarta otra captura de prueba. <strong>Correcto si:</strong> se conserva la asignada, se elimina la descartada y la firma aparece asociada al piloto.</label></li>
+      <li><label><input type="checkbox"><b>7.13 Valla MX.</b> En circuito de prueba inicia la valla. <strong>Correcto si:</strong> Piloto y En Vivo muestran la cuenta atrás, avisos y salida en el momento señalado.</label></li>
+      <li><label><input type="checkbox"><b>7.14 Modos de carrera.</b> En una sesión de prueba selecciona Normal, Bomba Reloj, Eliminación, Rey de la Pista, Superpole y Ruleta Loca. <strong>Correcto si:</strong> el modo elegido aparece en Piloto y En Vivo y la sesión se puede parar. No hagas esta prueba con pilotos reales en pista.</label></li>
+      <li><label><input type="checkbox"><b>7.15 Duraciones y antirrebote.</b> Comprueba 5, 10, 15 minutos y Entreno Libre; prueba cada intervalo mínimo de vuelta. <strong>Correcto si:</strong> el ajuste se guarda y evita contar dos veces un mismo paso demasiado próximo.</label></li>
+      <li><label><input type="checkbox"><b>7.16 Parar manga.</b> Para una sesión de prueba desde Dirección. <strong>Correcto si:</strong> Dirección, Piloto y En Vivo muestran pista en espera.</label></li>
+      <li><label><input type="checkbox"><b>7.17 Nueva manga y guardar campeonato.</b> Con datos de prueba, comprueba el reinicio y guarda una manga. <strong>Correcto si:</strong> la nueva sesión empieza limpia y la manga guardada aparece en el campeonato con los pilotos y puntos esperados.</label></li>
+      <li><label><input type="checkbox"><b>7.18 Banderas y avisos rápidos.</b> Prueba Amarilla, Verde, Pista Abierta, Última Vuelta y Todos a Boxes. <strong>Correcto si:</strong> las pantallas conectadas muestran el estado/mensaje correspondiente y el audio no se superpone.</label></li>
+      <li><label><input type="checkbox"><b>7.19 Megafonía escrita.</b> Envía un mensaje corto y luego uno vacío. <strong>Correcto si:</strong> el mensaje llega a antenas/pilotos y el vacío no se envía.</label></li>
+      <li><label><input type="checkbox"><b>7.20 Dictado por micrófono.</b> Da permiso y dicta un mensaje normal. <strong>Correcto si:</strong> se transcribe y se anuncia; al denegar micrófono, muestra un error claro.</label></li>
+      <li><label><input type="checkbox"><b>7.21 Comandos de voz.</b> En una pista de prueba y con manga parada, di «bandera amarilla», «bandera verde», «parar manga», «nueva manga», «modo carrera normal», «modo bomba reloj», «modo eliminación», «modo rey de la pista», «modo superpole» y «modo ruleta loca». <strong>Correcto si:</strong> cada orden reconocida muestra qué acción ejecutó. No uses «Valla MX» como prueba mientras haya pilotos reales en pista.</label></li>
+      <li><label><input type="checkbox"><b>7.22 Radar.</b> Coloca dos antenas a distancia conocida, escribe esa distancia y haz un paso controlado. <strong>Correcto si:</strong> aparece una velocidad y un máximo de sesión plausibles; no pruebes con vehículos a velocidad peligrosa.</label></li>
+      <li><label><input type="checkbox"><b>7.23 Foto-Finish de Dirección.</b> Abre Foto-Finish antes y después de una pasada con imagen. <strong>Correcto si:</strong> primero informa que no hay foto y luego muestra la captura más reciente.</label></li>
+      <li><label><input type="checkbox"><b>7.24 Bolsillo, guía y salida.</b> Comprueba desbloqueo de bolsillo, guía y salida de Dirección. <strong>Correcto si:</strong> cada acción responde y salir no detiene ni borra una manga accidentalmente.</label></li>
+    </ul>
+  </section>
+
+  <section class="card" id="amistosas">
+    <h2>8. Mangas amistosas</h2>
+    <ul class="tests">
+      <li><label><input type="checkbox"><b>8.1 Crear sala.</b> Desde un piloto de prueba crea una sala amistosa. <strong>Correcto si:</strong> aparece activa con un código de cuatro cifras.</label></li>
+      <li><label><input type="checkbox"><b>8.2 Unirse con código.</b> Desde el segundo móvil introduce el código correcto y luego uno incorrecto. <strong>Correcto si:</strong> el correcto entra y el incorrecto muestra un aviso.</label></li>
+      <li><label><input type="checkbox"><b>8.3 Buscar salas.</b> Actualiza la lista de salas cercanas. <strong>Correcto si:</strong> la sala disponible aparece y se puede seleccionar.</label></li>
+      <li><label><input type="checkbox"><b>8.4 Ubicación.</b> Prueba con GPS permitido y, en otro intento, sin permiso. <strong>Correcto si:</strong> la distancia válida permite entrar y, sin ubicación, se puede usar el código compartido previsto.</label></li>
+      <li><label><input type="checkbox"><b>8.5 Configuración de sala.</b> Cambia modo y duración, guarda y vuelve a abrir la sala. <strong>Correcto si:</strong> los ajustes permanecen visibles para participantes.</label></li>
+      <li><label><input type="checkbox"><b>8.6 Modos amistosos.</b> Comprueba Normal, Bomba Reloj, Eliminación, Rey, Superpole y Ruleta Loca con una sesión de prueba. <strong>Correcto si:</strong> el modo seleccionado se muestra y la manga se puede detener.</label></li>
+      <li><label><input type="checkbox"><b>8.7 Warm-Up y valla amistosos.</b> Inicia el calentamiento y prepara la salida. <strong>Correcto si:</strong> participantes reciben la cuenta y el estado compartido.</label></li>
+      <li><label><input type="checkbox"><b>8.8 Antenas amistosas.</b> Ofrece un móvil como Meta y otro como Refuerzo; concede cámara y deja la página abierta. <strong>Correcto si:</strong> la sala identifica cada puesto y recibe las capturas.</label></li>
+      <li><label><input type="checkbox"><b>8.9 Bandeja de capturas.</b> Actualiza, asigna y descarta una captura de prueba. <strong>Correcto si:</strong> la firma se asigna al piloto correcto y la bandeja se actualiza.</label></li>
+      <li><label><input type="checkbox"><b>8.10 Radar amistoso.</b> Introduce la distancia entre las dos cámaras y realiza un paso de prueba. <strong>Correcto si:</strong> aparece el resultado sin afectar la manga oficial.</label></li>
+      <li><label><input type="checkbox"><b>8.11 Parar y guardar resultado.</b> Termina una manga amistosa. <strong>Correcto si:</strong> aparece en Resultados del Día marcada «Amistosa» y no suma puntos al campeonato oficial ni al Ranking Mundial.</label></li>
+      <li><label><input type="checkbox"><b>8.12 Cerrar y abandonar sala.</b> Prueba «Salir de esta sala» y, desde el anfitrión, «Cerrar sala». <strong>Correcto si:</strong> el participante sale y el anfitrión finaliza la sala para todos.</label></li>
+      <li><label><input type="checkbox"><b>8.13 Modo libre.</b> Sin sala amistosa, comprueba calibrar, Warm-Up, salida y parar. <strong>Correcto si:</strong> permite rodar en modo personal sin crear una sala compartida.</label></li>
+    </ul>
+  </section>
+
+  <section class="card" id="vivo">
+    <h2>9. Pantalla En Vivo, mecánico y participación</h2>
+    <ul class="tests">
+      <li><label><input type="checkbox"><b>9.1 Abrir como espectador.</b> Abre En Vivo en otro móvil sin iniciar sesión. <strong>Correcto si:</strong> muestra el estado público del circuito.</label></li>
+      <li><label><input type="checkbox"><b>9.2 Datos en tiempo real.</b> Registra una vuelta de prueba y cambia el estado de pista. <strong>Correcto si:</strong> posición, vueltas, tiempos y bandera se actualizan en En Vivo.</label></li>
+      <li><label><input type="checkbox"><b>9.3 Ficha de piloto.</b> Toca la fila de un piloto. <strong>Correcto si:</strong> abre la información disponible de moto y reglaje, y se puede cerrar.</label></li>
+      <li><label><input type="checkbox"><b>9.4 Foto-Finish pública.</b> Abre la última foto con y sin captura disponible. <strong>Correcto si:</strong> muestra la imagen cuando existe e informa cuando no existe.</label></li>
+      <li><label><input type="checkbox"><b>9.5 Modo Mecánico.</b> Actívalo, elige un piloto de prueba y cambia de piloto. <strong>Correcto si:</strong> muestra vueltas, tiempos y estado del seleccionado; la voz se puede activar y desactivar.</label></li>
+      <li><label><input type="checkbox"><b>9.6 Porra de vuelta rápida.</b> Con una sesión de prueba disponible, vota por un piloto. <strong>Correcto si:</strong> queda registrado el voto y aparece el resultado según la sesión.</label></li>
+      <li><label><input type="checkbox"><b>9.7 Votación MVP.</b> Vota por el piloto de prueba del día. <strong>Correcto si:</strong> muestra confirmación y actualiza el resultado; no duplica el voto indebidamente.</label></li>
+      <li><label><input type="checkbox"><b>9.8 Mensajes de ánimo.</b> Envía cada mensaje predefinido a todos y luego a un piloto concreto. <strong>Correcto si:</strong> el destino seleccionado coincide y el mensaje aparece en las pantallas destinatarias.</label></li>
+      <li><label><input type="checkbox"><b>9.9 Ovación de grada.</b> En un momento sin carrera real, completa diez toques. <strong>Correcto si:</strong> el contador avanza y al llegar al límite envía una ovación a pista.</label></li>
+      <li><label><input type="checkbox"><b>9.10 Resultados amistosos y oficiales.</b> Compara un resultado amistoso con una manga oficial guardada. <strong>Correcto si:</strong> las amistosas aparecen separadas y etiquetadas; solo las oficiales guardadas alimentan el campeonato.</label></li>
+      <li><label><input type="checkbox"><b>9.11 Guía, Sol y salir.</b> Prueba los tres controles. <strong>Correcto si:</strong> la guía abre, Sol se puede alternar y Salir vuelve a Inicio.</label></li>
+    </ul>
+  </section>
+
+  <section class="card" id="global">
+    <h2>10. Ranking Mundial y Paddock</h2>
+    <ul class="tests">
+      <li><label><input type="checkbox"><b>10.1 Ranking y filtros.</b> Abre Ranking Mundial y filtra Todas, MX Tierra y Supermoto. <strong>Correcto si:</strong> solo aparecen resultados de la categoría seleccionada.</label></li>
+      <li><label><input type="checkbox"><b>10.2 Orden del ranking.</b> Cambia entre tiempo teórico y regularidad/vuelta rápida. <strong>Correcto si:</strong> la lista se reordena y presenta sus datos.</label></li>
+      <li><label><input type="checkbox"><b>10.3 Comparar circuitos.</b> Revisa resultados de circuitos de prueba con longitudes distintas. <strong>Correcto si:</strong> se muestran circuito, disciplina y datos comparables disponibles.</label></li>
+      <li><label><input type="checkbox"><b>10.4 Paddock y filtros.</b> Filtra motos por disciplina. <strong>Correcto si:</strong> cambian las fichas visibles.</label></li>
+      <li><label><input type="checkbox"><b>10.5 Ficha y «Me gusta».</b> Abre una moto de prueba y pulsa Me gusta. <strong>Correcto si:</strong> foto, modelo, piloto y reglaje coinciden; el contador responde.</label></li>
+      <li><label><input type="checkbox"><b>10.6 Volver a Inicio.</b> Cierra cada sección con su botón Volver. <strong>Correcto si:</strong> regresa sin recargar en una pantalla vacía.</label></li>
+    </ul>
+  </section>
+
+  <section class="card" id="movil">
+    <h2>11. Móvil, instalación, conexión y permisos</h2>
+    <ul class="tests">
+      <li><label><input type="checkbox"><b>11.1 Diseño de móvil.</b> Revisa Inicio, Admin, Piloto, Dirección, Antena y En Vivo en pantalla estrecha y ancha. <strong>Correcto si:</strong> botones, textos y listas no se cortan ni quedan fuera de pantalla.</label></li>
+      <li><label><input type="checkbox"><b>11.2 Instalación Android.</b> En Chrome añade la app a la pantalla de inicio y ábrela desde el icono. <strong>Correcto si:</strong> abre la app y conserva la navegación.</label></li>
+      <li><label><input type="checkbox"><b>11.3 Instalación iPhone.</b> En Safari usa Compartir → Añadir a pantalla de inicio. <strong>Correcto si:</strong> se instala y abre. Repite especialmente cámara, audio y pantalla apagada, porque iPhone puede limitar funciones en segundo plano.</label></li>
+      <li><label><input type="checkbox"><b>11.4 Permisos de cámara, micrófono y GPS.</b> Acepta y deniega cada permiso en una prueba separada. <strong>Correcto si:</strong> la función trabaja con permiso y la app explica el problema sin permiso.</label></li>
+      <li><label><input type="checkbox"><b>11.5 Recarga y caché.</b> Recarga cada pantalla y comprueba el estado del Service Worker en Admin. <strong>Correcto si:</strong> la app carga la versión actual y los datos compartidos permanecen.</label></li>
+      <li><label><input type="checkbox"><b>11.6 Sin conexión.</b> Con una pantalla ya cargada, activa modo avión solo para observar el aviso; no inicies carrera ni hagas cambios. <strong>Correcto si:</strong> se entiende que no hay conexión y la app no afirma que haya guardado cambios remotos.</label></li>
+      <li><label><input type="checkbox"><b>11.7 Recuperar conexión.</b> Desactiva modo avión y pulsa actualizar. <strong>Correcto si:</strong> vuelve a conectar y los datos actuales aparecen tras sincronizar.</label></li>
+      <li><label><input type="checkbox"><b>11.8 Cambiar de pantalla.</b> Alterna entre apps y vuelve a Piloto/Antena durante una sesión de prueba. <strong>Correcto si:</strong> la app recupera estado/conexión o indica claramente que hay que volver a conectar.</label></li>
+      <li><label><input type="checkbox"><b>11.9 Audio y voz en navegador.</b> Prueba Chrome Android y Safari iPhone si están disponibles. <strong>Correcto si:</strong> el botón activa sonido tras tocarlo; si el navegador no soporta dictado, se informa en vez de quedarse bloqueado.</label></li>
+    </ul>
+  </section>
+
+  <section class="card" id="seguridad">
+    <h2>12. Comprobaciones de acceso y protección de datos</h2>
+    <p>Estas comprobaciones son para verificar el funcionamiento normal; no intentes forzar accesos ni hacer cambios fuera de las cuentas de prueba.</p>
+    <ul class="tests">
+      <li><label><input type="checkbox"><b>12.1 Admin cerrado al salir.</b> Sal del panel o cierra la sesión del navegador y vuelve a abrir <code>admin.html</code>. <strong>Correcto si:</strong> solicita nuevamente el correo y contraseña; no muestra el panel a un visitante.</label></li>
+      <li><label><input type="checkbox"><b>12.2 Listas administrativas.</b> Inicia sesión con Admin y comprueba solicitudes, códigos y pruebas. Luego cierra sesión. <strong>Correcto si:</strong> Admin las puede consultar y la pantalla de acceso no las muestra.</label></li>
+      <li><label><input type="checkbox"><b>12.3 Cambios administrativos.</b> Intenta cambiar estados de código o solicitud desde una sesión sin Admin. <strong>Correcto si:</strong> Firebase rechaza el cambio.</label></li>
+      <li><label><input type="checkbox"><b>12.4 Solicitud pública.</b> Desde Inicio crea una solicitud de prueba y comprueba su estado desde Admin. <strong>Correcto si:</strong> nace pendiente; el visitante no puede marcarla como pagada ni asignarse un código.</label></li>
+      <li><label><input type="checkbox"><b>12.5 Claves y contraseñas.</b> Comprueba que no se han escrito contraseñas, tokens ni claves privadas en reportes, capturas o mensajes públicos. <strong>Correcto si:</strong> no se ha compartido ningún secreto.</label></li>
+      <li><label><input type="checkbox"><b>12.6 Reglas publicadas.</b> En Realtime Database → Rules confirma que las reglas figuran como publicadas y que el panel Admin puede leer sus listas. <strong>Correcto si:</strong> Admin carga datos y una solicitud no autorizada no puede modificarlos.</label></li>
+    </ul>
+  </section>
+
+  <section class="card" id="cierre">
+    <h2>13. Hoja para anotar el resultado</h2>
+    <p>Si algo falla, apunta el número de prueba, el móvil/navegador y qué esperabas ver. Adjunta una captura sin datos personales. No envíes contraseñas, API keys ni códigos de clientes.</p>
+    <table class="record">
+      <tr><th>Fecha</th><td></td><th>Persona que prueba</th><td></td></tr>
+      <tr><th>Dispositivo y navegador</th><td></td><th>Circuito usado</th><td></td></tr>
+      <tr><th>Pruebas superadas</th><td></td><th>Pruebas fallidas</th><td></td></tr>
+      <tr><th>Incidencia (número)</th><td colspan="3"></td></tr>
+      <tr><th>Qué ocurrió</th><td colspan="3"></td></tr>
+      <tr><th>Qué debería ocurrir</th><td colspan="3"></td></tr>
+      <tr><th>¿Se repitió después?</th><td colspan="3"></td></tr>
+    </table>
+    <h3>Antes de dar la app por lista para una jornada</h3>
+    <ul class="tests">
+      <li><label><input type="checkbox"> Circuito correcto; Admin entra; Dirección y al menos una antena conectan.</label></li>
+      <li><label><input type="checkbox"> Cámara fija y calibrada; piloto de prueba reconocido; no se duplica una vuelta.</label></li>
+      <li><label><input type="checkbox"> Warm-Up, salida, parada, bandera y mensajes probados con dispositivos del día.</label></li>
+      <li><label><input type="checkbox"> Pilotos ven estado y tiempos; En Vivo muestra la sesión correcta.</label></li>
+      <li><label><input type="checkbox"> Teléfonos cargados, permisos concedidos, conexión estable y dispositivos fuera de la trayectoria.</label></li>
+      <li><label><input type="checkbox"> Nadie ha pulsado opciones de borrado ni cambiado códigos/claves reales durante las pruebas.</label></li>
+    </ul>
+    <p class="muted">La detección por cámara depende de la luz, la colocación, el color visible, la conexión y el teléfono. Esta app ayuda a cronometrar y coordinar; no sustituye la supervisión ni las reglas de seguridad de pista.</p>
+    <p class="no-print"><a href="admin.html">Volver a Administración</a></p>
+  </section>
+</main>
+</body>
+</html>
