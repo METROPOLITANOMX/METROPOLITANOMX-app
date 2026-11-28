@@ -13,7 +13,7 @@ var circMeta = { metros: 200, factor: 1.0 }, _ultEvP = {}, _lockVtaLocal = {}, u
 var avisoLipoP = false, avisoFinManga = false, _ultVtasSinc = -1, _ultLapSinc = 0, _tCal10 = null;
 var _bombaExplotada = false, _ultRondaElim = 0, _ultRondaRuleta = 0;
 var _ultMegaIdP = "", _ultReacTsP = 0, _esRoot = null, _lastSalaSig = "";
-var amistosaId = "", amistosaCache = {}, _esAmistosa = null, _amEventosVistos = {}, _amLockVta = {}, _amUltFin = "";
+var amistosaId = "", amistosaCache = {}, _esAmistosa = null, _amEventosVistos = {}, _amLockVta = {}, _amUltFin = "", _amRadarPaso = null;
 
 fbJson(FB_ROOT + "/cuentas_idx/" + uid + ".json").then(function(ix){
   if (ix && ix.bloqueado) { alert("⛔ Tu cuenta ha sido bloqueada por Direccion."); salirPiloto(); return; }
@@ -262,7 +262,7 @@ function unirseSalaAmistosa(codigo, codigoManual) {
 }
 
 function entrarSalaAmistosaLocal(code, room) {
-  amistosaId = code; amistosaCache = room || {};
+  amistosaId = code; amistosaCache = room || {}; _amRadarPaso = null;
   localStorage.setItem("mxp_sala_amistosa_" + circId, code);
   conectarSseAmistosa(); renderSalaAmistosa(); pintarSalaUI();
 }
@@ -307,6 +307,10 @@ function manejarEventoSalaAmistosa(ev) {
   if (_amEventosVistos[key]) return;
   _amEventosVistos[key] = true;
   if (Math.abs(ahoraSrv() - Number(ev.ts)) > 8000) return;
+  if ((amistosaCache.sala || {}).estado === "RADAR") {
+    procesarPasoRadarAmistoso(ev);
+    return;
+  }
   if (ev.pilotoUid && amistosaCache.pilotos && amistosaCache.pilotos[ev.pilotoUid]) registrarVueltaAmistosa(ev.pilotoUid, Number(ev.ts), false);
 }
 
@@ -336,6 +340,28 @@ function renderSalaAmistosa() {
     var mode = document.getElementById("selModoAmistosa"), duration = document.getElementById("selDuracionAmistosa");
     if (document.activeElement !== mode) mode.value = sala.modoJuego || "NORMAL";
     if (document.activeElement !== duration) duration.value = String(Number(sala.duracionMin) || 0);
+    var radarDist = document.getElementById("inpRadarDistAm"), radarBtn = document.getElementById("btnRadarAmistoso");
+    if (radarDist && document.activeElement !== radarDist) radarDist.value = String(Number(sala.radarDist) || 4);
+    if (radarDist) radarDist.disabled = status === "RADAR";
+    if (radarBtn) {
+      radarBtn.textContent = status === "RADAR" ? "⏹ DETENER RADAR" : "📡 ACTIVAR RADAR";
+      radarBtn.disabled = status !== "RADAR" && status !== "ESPERA" && status !== "FINISHED";
+    }
+  }
+  var radarStatus = document.getElementById("amRadarStatus"), radarKmh = Number(sala.radarLastKmh || 0), radarMax = Number(sala.radarMaxKmh || 0);
+  if (radarStatus) {
+    if (status === "RADAR") {
+      radarStatus.textContent = radarKmh > 0
+        ? "📡 RADAR ACTIVO · " + radarKmh.toFixed(1) + " km/h · MÁX " + radarMax.toFixed(1) + " km/h"
+        : "📡 RADAR ACTIVO · Esperando paso por META y REFUERZO";
+      radarStatus.style.color = "#63e6be";
+    } else if (radarKmh > 0) {
+      radarStatus.textContent = "📡 ÚLTIMA VELOCIDAD · " + radarKmh.toFixed(1) + " km/h · MÁX " + radarMax.toFixed(1) + " km/h";
+      radarStatus.style.color = "#ffc107";
+    } else {
+      radarStatus.textContent = "📡 Radar amistoso desactivado";
+      radarStatus.style.color = "#ffc107";
+    }
   }
   var roles = room.rolesAntena || {};
   document.getElementById("amUltimoResultado").innerHTML =
@@ -353,10 +379,84 @@ function asegurarOrganizadorAmistoso() {
   if (uid !== amistosaCache.hostUid) { alert("Solo el organizador puede cambiar la manga."); return false; }
   return true;
 }
+function procesarPasoRadarAmistoso(ev) {
+  var aid = String(ev.antId), ts = Number(ev.ts), anterior = _amRadarPaso;
+  var sala = amistosaCache.sala || {}, distancia = Number(sala.radarDist) || 4;
+  var ventanaMax = Math.min(15000, Math.max(1500, distancia * 500));
+  if ((aid !== "ant_1" && aid !== "ant_2") || !isFinite(ts)) return;
+  if (!anterior || anterior.antId === aid || Math.abs(ts - anterior.ts) > ventanaMax) {
+    _amRadarPaso = { antId: aid, ts: ts };
+    return;
+  }
+  var dt = Math.abs(ts - anterior.ts);
+  if (dt < 60) {
+    _amRadarPaso = { antId: aid, ts: ts };
+    return;
+  }
+  _amRadarPaso = null;
+  var kmh = Math.round((distancia / (dt / 1000) * 3.6) * 10) / 10;
+  var ahora = ahoraSrv(), texto = "Velocidad radar " + Math.round(kmh) + " kilometros por hora";
+  var patch = {
+    radarLastKmh: kmh,
+    radarMaxKmh: Math.max(Number(sala.radarMaxKmh) || 0, kmh),
+    radarLastTs: ahora,
+    radarLastTxt: kmh.toFixed(1) + " km/h",
+    megafonia: { id: "radar-" + ahora + "-" + aid, ts: ahora, texto: texto, beep: true, urgente: true, tipo: "RADAR" }
+  };
+  escribirSalaAmistosa(rutaSalaAmistosa() + "/sala.json", "PATCH", patch).then(function() {
+    Object.assign(sala, patch);
+    renderSalaAmistosa(); pintarSalaUI();
+  }).catch(mostrarErrorSalaAmistosa);
+}
+function toggleRadarAmistoso() {
+  if (!asegurarOrganizadorAmistoso()) return;
+  var sala = amistosaCache.sala || {};
+  if (sala.estado === "RADAR") {
+    _amRadarPaso = null;
+    var ahora = ahoraSrv(), stopPatch = {
+      estado: sala.radarPrevEstado || "ESPERA", tsInicio: 0, tsCuenta: 0,
+      modoDet: sala.radarPrevModoDet || "GAR", radarPrevModoDet: null, radarPrevEstado: null,
+      megafonia: { id: "radar-stop-" + ahora, ts: ahora, texto: "Radar amistoso detenido", beep: false, urgente: false, tipo: "RADAR" }
+    };
+    escribirSalaAmistosa(rutaSalaAmistosa() + "/sala.json", "PATCH", stopPatch).then(function() {
+      Object.assign(sala, stopPatch); renderSalaAmistosa(); pintarSalaUI();
+    }).catch(mostrarErrorSalaAmistosa);
+    return;
+  }
+  if (sala.estado !== "ESPERA" && sala.estado !== "FINISHED") {
+    alert("Detén la manga y espera a que la sala esté libre antes de activar el Radar.");
+    return;
+  }
+  var ahora = ahoraSrv(), roles = amistosaCache.rolesAntena || {}, antenas = amistosaCache.antenas || {};
+  var antenasListas = ["ant_1", "ant_2"].every(function(aid) {
+    var role = roles[aid], ant = antenas[aid];
+    return role && Math.abs(ahora - Number(role.ts || 0)) < 15000 &&
+      ant && Math.abs(ahora - Number(ant.ts || 0)) < 15000 && ant.camOk === true && ant.calibrada === true;
+  });
+  if (!antenasListas) {
+    alert("Conecta y calibra META y REFUERZO, y confirma que ambas cámaras estén activas antes de iniciar el Radar.");
+    return;
+  }
+  var input = document.getElementById("inpRadarDistAm"), distancia = Number(input && input.value);
+  if (!isFinite(distancia) || distancia <= 0 || distancia > 500) {
+    alert("Introduce la distancia real entre antenas, mayor que 0 y hasta 500 metros.");
+    return;
+  }
+  _amRadarPaso = null;
+  var texto = "Radar amistoso activado", patch = {
+    estado: "RADAR", radarPrevEstado: sala.estado || "ESPERA",
+    modoDet: "TODO", radarPrevModoDet: sala.modoDet || "GAR", radarDist: distancia,
+    radarLastKmh: 0, radarMaxKmh: 0, radarLastTs: 0, radarLastTxt: "",
+    megafonia: { id: "radar-start-" + ahora, ts: ahora, texto: texto, beep: true, urgente: false, tipo: "RADAR" }
+  };
+  escribirSalaAmistosa(rutaSalaAmistosa() + "/sala.json", "PATCH", patch).then(function() {
+    Object.assign(sala, patch); renderSalaAmistosa(); pintarSalaUI();
+  }).catch(mostrarErrorSalaAmistosa);
+}
 function guardarConfigSalaAmistosa() {
   if (!asegurarOrganizadorAmistoso()) return;
   var sala = amistosaCache.sala || {}, mode = document.getElementById("selModoAmistosa").value;
-  if (sala.estado === "EN_CURSO" || sala.estado === "WARMUP" || sala.estado === "VALLA_MX") { alert("Espera a que termine la salida o la manga antes de cambiar el modo."); return; }
+  if (sala.estado === "EN_CURSO" || sala.estado === "WARMUP" || sala.estado === "VALLA_MX" || sala.estado === "RADAR") { alert("Espera a que termine la salida, la manga o el Radar antes de cambiar el modo."); return; }
   var duration = Number(document.getElementById("selDuracionAmistosa").value);
   escribirSalaAmistosa(rutaSalaAmistosa() + "/sala.json", "PATCH", { modoJuego: mode, duracionMin: duration, modoDet: "GAR", minLapSec: 5 })
     .then(function() { amistosaCache.sala = Object.assign({}, sala, { modoJuego: mode, duracionMin: duration, modoDet: "GAR", minLapSec: 5 }); renderSalaAmistosa(); pintarSalaUI(); })
@@ -373,6 +473,10 @@ function reiniciarDatosMangaAmistosa() {
 }
 function iniciarWarmupAmistosa() {
   if (!asegurarOrganizadorAmistoso()) return;
+  if ((amistosaCache.sala || {}).estado === "RADAR") {
+    alert("Detén el Radar antes de iniciar el Warm-Up.");
+    return;
+  }
   var ants = amistosaCache.antenas || {}, now = ahoraSrv();
   var online = Object.keys(ants).filter(function(k) { return Math.abs(now - Number(ants[k].ts || 0)) < 15000; });
   if (!online.length || online.some(function(k) { return !ants[k].calibrada; })) {
@@ -381,6 +485,7 @@ function iniciarWarmupAmistosa() {
   }
   reiniciarDatosMangaAmistosa().then(function() {
     var ah = ahoraSrv(), sala = Object.assign({}, amistosaCache.sala || {});
+    _amRadarPaso = null;
     sala.estado = "WARMUP"; sala.tsInicio = ah + 180000; sala.tsCuenta = 0;
     sala.heatId = String(ah); sala.diaKey = claveDiaAmistosa(ah); sala.resultadoId = "";
     sala.ultPasoTs = 0; sala.ultPasoTxt = ""; sala.ruleta = null;
@@ -397,6 +502,7 @@ function iniciarWarmupAmistosa() {
 function salidaVallaAmistosa() {
   if (!asegurarOrganizadorAmistoso()) return;
   var sala = amistosaCache.sala || {};
+  if (sala.estado === "RADAR") { alert("Detén el Radar antes de llamar a los pilotos a la Valla."); return; }
   if (sala.estado === "WARMUP") { alert("Espera a que termine el Warm-Up y llame a los pilotos a parrilla."); return; }
   var ah = ahoraSrv(), tsCuenta = ah + 30000, tsInicio = tsCuenta - 4000 + Math.floor(Math.random() * 5000);
   var patch = { estado: "VALLA_MX", tsCuenta: tsCuenta, tsInicio: tsInicio, heatId: sala.heatId || String(ah), diaKey: sala.diaKey || claveDiaAmistosa(ah), resultadoId: "", ruleta: null };
@@ -450,6 +556,7 @@ function finalizarMangaAmistosa(motivo) {
 }
 function detenerMangaAmistosa() {
   if (!asegurarOrganizadorAmistoso()) return;
+  if ((amistosaCache.sala || {}).estado === "RADAR") { toggleRadarAmistoso(); return; }
   if ((amistosaCache.sala || {}).estado === "EN_CURSO") { finalizarMangaAmistosa("Parada por el organizador"); return; }
   var sala = amistosaCache.sala || {};
   escribirSalaAmistosa(rutaSalaAmistosa() + "/sala.json", "PATCH", { estado: "ESPERA", tsInicio: 0, tsCuenta: 0 })

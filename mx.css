@@ -359,3 +359,38 @@ body.sol button{outline-color:rgba(15,35,50,0.28)}
     transition-duration:0.01ms!important
   }
 }
+
+button:not(.acc-head){
+  box-shadow:0 4px 0 rgba(0,0,0,0.68),0 7px 12px rgba(0,0,0,0.2),inset 0 1px 0 rgba(255,255,255,0.35),inset 0 -2px 0 rgba(0,0,0,0.2)
+}
+button:not(.acc-head)::before{
+  content:"";position:absolute;inset:1px 1px auto;height:44%;border-radius:inherit;
+  background:linear-gradient(180deg,rgba(255,255,255,0.22),rgba(255,255,255,0));pointer-events:none
+}
+button:not(.acc-head):active{
+  transform:translateY(3px);
+  box-shadow:0 1px 0 rgba(0,0,0,0.68),inset 0 1px 0 rgba(255,255,255,0.18)
+}
+button:not(.acc-head):disabled::before{display:none}
+.tab{
+  background:linear-gradient(180deg,#26313d,#18212a);
+  box-shadow:0 3px 0 #070a0d,0 5px 9px rgba(0,0,0,0.25),inset 0 1px 0 rgba(255,255,255,0.13)
+}
+.tab.act{
+  background:linear-gradient(180deg,#67e8f9,#22b8cf);
+  box-shadow:0 3px 0 #087f8c,0 0 15px rgba(48,197,213,0.3),inset 0 1px 0 rgba(255,255,255,0.55)
+}
+.tab:active{transform:translateY(2px)}
+.mx-stop-action{grid-column:span 2;min-height:54px;font-size:14px;letter-spacing:0.35px}
+body.sol button:not(.acc-head){
+  box-shadow:0 4px 0 rgba(20,35,50,0.35),0 7px 12px rgba(20,35,50,0.12),inset 0 1px 0 rgba(255,255,255,0.65),inset 0 -2px 0 rgba(20,35,50,0.15)
+}
+body.sol .tab{
+  background:linear-gradient(180deg,#fff,#e4eaf0);
+  box-shadow:0 3px 0 #9aa8b5,0 5px 9px rgba(20,35,50,0.12),inset 0 1px 0 #fff
+}
+body.sol .tab.act{
+  background:linear-gradient(180deg,#24b8c5,#087f8c);
+  color:#fff;
+  box-shadow:0 3px 0 #075e67,0 0 13px rgba(8,127,140,0.24),inset 0 1px 0 rgba(255,255,255,0.5)
+}
