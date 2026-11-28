@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
+<meta name="theme-color" content="#090a0c">
+<title>Dossier del administrador - Metropolitano MX</title>
+<link rel="stylesheet" href="mx.css?v=202611281500">
+<style>
+  .dossier{max-width:980px;margin:0 auto}
+  .dossier .top,.dossier .card{max-width:980px}
+  .dossier .card{display:block}
+  .dossier h1{margin:0;color:#20c997;font-size:clamp(20px,5vw,30px)}
+  .dossier h2{margin:0 0 9px;color:#0dcaf0;font-size:19px}
+  .dossier h3{margin:18px 0 6px;color:#ffc107;font-size:15px}
+  .dossier p,.dossier li{font-size:13px;line-height:1.62;color:#d9e0e7}
+  .dossier li{margin:4px 0}
+  .dossier ul,.dossier ol{padding-left:22px}
+  .dossier a{color:#52d8e6}
+  .dossier nav{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+  .dossier nav a{display:inline-block;padding:6px 9px;border:1px solid #34404d;border-radius:8px;background:#121922;font-size:11px;text-decoration:none}
+  .dossier .callout{margin:10px 0;padding:10px 12px;border-left:4px solid #0dcaf0;border-radius:7px;background:#111a22;color:#e3eaf0;font-size:12px;line-height:1.55}
+  .dossier .warn{border-left-color:#ff6b6b;background:#211416}
+  .dossier .good{border-left-color:#20c997;background:#102019}
+  .dossier .muted{color:#aab5c2}
+  .dossier .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}
+  .dossier .mini{padding:10px;border:1px solid #2e3945;border-radius:10px;background:#10161d}
+  .dossier .mini b{color:#ffc107}
+  .dossier table{width:100%;border-collapse:collapse;margin:8px 0;font-size:12px}
+  .dossier th,.dossier td{padding:8px;border:1px solid #34404d;text-align:left;vertical-align:top;line-height:1.5}
+  .dossier th{background:#18232d;color:#20c997}
+  .dossier td{color:#d9e0e7}
+  .dossier .step{color:#20c997;font-weight:bold}
+  .dossier .top-actions{display:flex;gap:8px;align-items:center}
+  .dossier .top-actions a{font-size:11px;white-space:nowrap}
+  .dossier .small{font-size:11px}
+  @media(max-width:620px){
+    .dossier table,.dossier tbody,.dossier tr,.dossier td{display:block;width:100%}
+    .dossier thead{display:none}
+    .dossier tr{margin:8px 0;border:1px solid #34404d;border-radius:8px;overflow:hidden}
+    .dossier td{border:0;border-bottom:1px solid #27313b}
+    .dossier td:last-child{border-bottom:0}
+    .dossier td::before{display:block;margin-bottom:3px;color:#20c997;font-weight:bold}
+    .dossier .top-actions{flex-direction:column;align-items:flex-end}
+  }
+  @media print{
+    body{background:#fff!important;color:#111!important;padding:0}
+    .dossier .top-actions,.dossier nav{display:none}
+    .dossier .card,.dossier .mini,.dossier .callout{background:#fff!important;color:#111!important;box-shadow:none;border-color:#aaa}
+    .dossier p,.dossier li,.dossier td{color:#111!important}
+    .dossier h1,.dossier h2,.dossier h3,.dossier th{color:#111!important}
+    a{color:#111!important;text-decoration:none}
+  }
+</style>
+</head>
+<body>
+<main class="dossier">
+  <header class="top">
+    <div>
+      <h1>📘 Dossier del administrador</h1>
+      <div class="muted small">Guía operativa de Metropolitano MX · 28 de noviembre de 2026</div>
+    </div>
+    <div class="top-actions">
+      <a href="admin.html">CONTROL ADMIN</a>
+      <a href="director.html">DIRECCIÓN</a>
+      <a href="index.html">INICIO</a>
+    </div>
+  </header>
+
+  <section class="card">
+    <h2>Cómo utilizar este dossier</h2>
+    <p>Esta guía describe las funciones disponibles en las pantallas actuales y el orden recomendado para administrarlas. Está dirigida a quien configura el acceso, prepara las cámaras y organiza mangas. No sustituye las normas de seguridad de pista ni el manual del fabricante de los teléfonos.</p>
+    <div class="callout warn"><b>Regla principal:</b> primero comprueba circuito, cámaras, calibración, parrilla y audio; después inicia la sesión. No uses las herramientas de borrado como método normal para cerrar una manga.</div>
+    <nav aria-label="Índice del dossier">
+      <a href="#mapa">Mapa de la app</a><a href="#roles">Roles y accesos</a><a href="#preparacion">Preparación</a>
+      <a href="#camaras">Cámaras y color</a><a href="#manga">Manga oficial</a><a href="#amistosa">Sala amistosa</a>
+      <a href="#admin">Consola admin</a><a href="#vivo">Pilotos y En Vivo</a><a href="#fallos">Solución de problemas</a>
+    </nav>
+  </section>
+
+  <section class="card" id="mapa">
+    <h2>1. Mapa funcional de la aplicación</h2>
+    <p>Metropolitano MX está formada por varias pantallas que comparten el estado del circuito mediante Firebase Realtime Database. Las pantallas se actualizan en directo, pero la cámara y los avisos necesitan que cada teléfono permanezca conectado y con la página abierta.</p>
+    <div class="grid">
+      <div class="mini"><b>Inicio — index.html</b><br>Acceso de Piloto, Club de Aficionados, Ranking/Paddock, códigos de instalación, circuitos y accesos a Dirección/Antenas cuando la instalación está habilitada.</div>
+      <div class="mini"><b>Dirección — director.html</b><br>Control oficial del circuito: cámaras, calibración, firmas de color, salidas, cronómetro, clasificación, megafonía, banderas, Radar y resultados.</div>
+      <div class="mini"><b>Antena — antena.html</b><br>En un móvil con cámara: selecciona puesto, recibe órdenes de Dirección, detecta el cruce, envía telemetría y, cuando procede, fotos y lecturas.</div>
+      <div class="mini"><b>Piloto — piloto.html</b><br>Sala de pista, vuelta personal, bolsillo, foto-finish, garaje, tiempos y salas amistosas. El organizador amistoso controla su sala desde aquí.</div>
+      <div class="mini"><b>En Vivo — vivo.html</b><br>Clasificación pública, estado de pista, modo Mecánico, tiempos, fotos, participación de la grada y resultados.</div>
+      <div class="mini"><b>Control administrativo — admin.html</b><br>Estado técnico, gestión de cuentas/accesos, limpieza de datos, claves, GPS del circuito y caché del dispositivo.</div>
+    </div>
+    <div class="callout"><b>Separación importante:</b> Administrador gestiona cuentas y configuración global; Dirección organiza una carrera oficial; el anfitrión de una sala amistosa gestiona únicamente esa sala. Ser administrador no significa que una manga se esté dirigiendo.</div>
+  </section>
+
+  <section class="card" id="roles">
+    <h2>2. Roles, permisos y claves</h2>
+    <table>
+      <thead><tr><th>Rol</th><th>Qué puede hacer</th><th>Qué debe recordar</th></tr></thead>
+      <tbody>
+        <tr><td>Piloto</td><td>Entrar en una pista, consultar clasificación, usar su garaje y tiempos, y crear o unirse a una sala amistosa.</td><td>La cuenta utiliza nombre, contraseña y PIN de recuperación de cuatro cifras. El piloto debe guardar colores en el Garaje si se quiere identificar su moto por color.</td></tr>
+        <tr><td>Club de aficionados</td><td>Ver En Vivo, participar en votaciones y enviar mensajes de grada.</td><td>No es una cuenta de piloto ni reemplaza la pantalla de Dirección.</td></tr>
+        <tr><td>Antena</td><td>Capturar con la cámara trasera y recibir estado, calibración, megafonía y comandos.</td><td>Necesita permiso de cámara, conexión, puesto correcto y pantalla abierta. Para una carrera oficial la instalación debe tener Dirección habilitada.</td></tr>
+        <tr><td>Dirección</td><td>Control oficial de la pista activa, incluyendo salidas y avisos.</td><td>Necesita acceso de instalación y la clave de Dirección. Solo debe haber una Dirección activa por circuito.</td></tr>
+        <tr><td>Administrador</td><td>Entrar en /admin.html y gestionar parámetros globales, cuentas, informes y datos.</td><td>La consola pide la clave de Dirección. La habilitación local de Dirección en un móvil no sustituye esa clave.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Acceso a Dirección y Antenas en un dispositivo</h3>
+    <ol>
+      <li>Abre <a href="admin.html">Control administrativo</a> con la clave autorizada.</li>
+      <li>En «Acceso de admin en este dispositivo», pulsa <b>Habilitar Dirección y Antenas aquí</b>.</li>
+      <li>Vuelve a Inicio. Aparecerán los botones de Dirección y Antenas en ese mismo navegador/dispositivo.</li>
+      <li>Al abrir Dirección se vuelve a solicitar la clave de Dirección, salvo que el navegador la recuerde.</li>
+    </ol>
+    <p class="small muted">La habilitación local guarda un rol en el almacenamiento del navegador de ese dispositivo. No habilita automáticamente otros móviles.</p>
+
+    <h3>Invitaciones y altas</h3>
+    <ul>
+      <li><b>Abierto:</b> se permiten nuevas altas sin código.</li>
+      <li><b>Con código:</b> los nuevos registros necesitan el código configurado. Los usuarios existentes pueden iniciar sesión sin volver a registrarse.</li>
+      <li><b>Pausado:</b> bloquea las altas nuevas y muestra un aviso. No es el botón para detener una carrera y no elimina cuentas existentes.</li>
+      <li>Una clave que contiene la palabra <b>DIRECCION</b> habilita los accesos de Dirección y Antenas en el dispositivo donde se utiliza. Se puede generar desde Control administrativo o escribir una propia con letras, números, guion o guion bajo.</li>
+      <li>«Validar» revisa formato y si el código ya está activo. «Activar como clave de invitación» lo configura como código y cambia el modo a «Con código».</li>
+    </ul>
+
+    <h3>Clave de Dirección y exclusividad de mando</h3>
+    <p>La contraseña de Dirección se comprueba frente a la configuración del circuito. Admin y Dirección solicitan esa clave. La pantalla de Dirección mantiene una sesión activa y renueva su presencia aproximadamente cada siete segundos; una sesión se considera ocupada durante unos veinte segundos desde la última actualización.</p>
+    <ul>
+      <li>Si aparece «Dirección ya activa», confirma primero que el móvil anterior realmente se desconectó.</li>
+      <li>Si la sesión anterior está abandonada, espera a que caduque. Si hace falta tomar el mando de inmediato, usa «Tomar el mando» e introduce la clave.</li>
+      <li>No mantengas dos pantallas de Dirección operando el mismo circuito: podrían enviar órdenes contradictorias.</li>
+      <li>Para cambiar la clave, usa «Cambiar clave de Dirección». La clave nueva debe tener al menos cuatro caracteres; por seguridad, utiliza una frase larga y privada.</li>
+    </ul>
+    <div class="callout warn">La contraseña de la pantalla no equivale por sí sola a permisos de seguridad de Firebase. El acceso real a los datos depende también de las reglas de Realtime Database desplegadas. Antes de abrir el servicio a terceros, revisa esas reglas y prueba los permisos desde Firebase; no publiques claves privadas en este dossier.</div>
+  </section>
+
+  <section class="card" id="preparacion">
+    <h2>3. Preparación de una jornada</h2>
+    <h3>Antes de llegar a pista</h3>
+    <ul>
+      <li>Carga los móviles y baterías externas; deja margen para cámara, pantalla y red durante toda la sesión.</li>
+      <li>Utiliza el sitio HTTPS/PWA publicado. En un archivo local <code>file://</code> algunas funciones del navegador, especialmente cámara y Service Worker, no se comportan como en producción.</li>
+      <li>Comprueba que cada dispositivo tiene Internet. La interfaz básica puede quedar almacenada para abrirse sin conexión, pero la sincronización de carreras, Firebase, telemetría y megafonía necesitan red.</li>
+      <li>Define el circuito activo antes de abrir Dirección o las cámaras. Verifica su nombre en la cabecera de cada pantalla: los datos oficiales están separados por circuito.</li>
+      <li>El organizador oficial debe permanecer en Dirección. El anfitrión amistoso debe permanecer en la pantalla de Piloto con la sala abierta.</li>
+    </ul>
+    <h3>Comprobación de servicios en Admin</h3>
+    <ol>
+      <li>Abre <a href="admin.html">Control administrativo</a>, introduce la clave y pulsa «Actualizar estado».</li>
+      <li><b>Red:</b> es la conectividad que informa el navegador; no garantiza por sí sola que Firebase responda.</li>
+      <li><b>Base de datos:</b> comprueba una respuesta de la sala del circuito seleccionado.</li>
+      <li><b>Service Worker:</b> indica si hay una instalación de la aplicación preparada en el navegador.</li>
+      <li><b>Caché local:</b> cuenta las cachés de la app en ese dispositivo; no mide ni confirma el estado de los datos en la nube.</li>
+    </ol>
+    <div class="callout good">La mejor señal previa es que Dirección vea cámaras recientes y pilotos activos, y que una pasada de prueba aparezca en pantalla antes de abrir oficialmente la manga.</div>
+  </section>
+
+  <section class="card" id="camaras">
+    <h2>4. Puestos de antena y calibración</h2>
+    <h3>Colocación física</h3>
+    <ol>
+      <li>Coloca <b>Antena 1 en Meta</b> y, si se utiliza, <b>Antena 2 como Refuerzo</b>. Para medir velocidad por Radar se necesitan dos puestos.</li>
+      <li>Fija cada móvil con la cámara trasera orientada hacia el paso; evita que el soporte vibre, se mueva o quede al alcance de las motos.</li>
+      <li>Mantén una línea de visión limpia. La tierra, sombras, otras motos y espectadores dentro de la zona de paso pueden afectar a la detección.</li>
+      <li>Utiliza el teléfono en vertical u horizontal según la zona de pista y configura la misma orientación en Dirección.</li>
+      <li>Concede permiso de cámara y deja la pantalla de Antena abierta. El navegador solicita la cámara trasera y busca hasta 60 FPS cuando el dispositivo lo soporta; la tasa real depende del teléfono.</li>
+    </ol>
+    <h3>Selección de puesto</h3>
+    <ul>
+      <li><b>Antena 1 (Meta):</b> puesto principal de meta.</li>
+      <li><b>Antena 2 (Refuerzo):</b> segundo puesto; puede confirmar detecciones y es necesaria junto a otra cámara para Radar de velocidad.</li>
+      <li><b>Antena temporal/Piloto:</b> puesto temporal con nombre propio, útil para pruebas o configuraciones puntuales.</li>
+      <li><b>Rodar solo:</b> modo para una sola persona/dispositivo en meta.</li>
+      <li>Si se elige un puesto equivocado, vuelve al selector desde el botón «Puesto» y asegúrate de que Dirección muestra el rol esperado.</li>
+    </ul>
+    <h3>Calibrar el fondo</h3>
+    <ol>
+      <li>Deja la zona de detección vacía: que no pase ninguna moto durante la cuenta atrás de diez segundos.</li>
+      <li>En Dirección, abre «Laboratorio de cámaras y túnel ROI» y confirma que cada cámara aparece conectada.</li>
+      <li>Pulsa «Calibrar cámaras 10s». Se calibran las cámaras elegibles que están conectadas; una cámara lista basta para el uso normal, las demás quedan como refuerzo.</li>
+      <li>Espera el resultado y comprueba el estado «calibrada»/«lista» en la tarjeta de cada antena.</li>
+      <li>Si el trípode se mueve, cambia el encuadre o varía mucho la luz, vuelve a calibrar con pista despejada.</li>
+    </ol>
+    <p>«Calibrar» aprende el fondo de la zona de cámara; no identifica automáticamente al piloto. Para asociar cruces a una persona se necesita un modo de color y una firma de piloto.</p>
+
+    <h3>Túnel ROI y controles de captura</h3>
+    <ul>
+      <li>El túnel ROI marca el área de imagen donde se lee el color. Ajusta posición y tamaño para cubrir el paso de la moto, no toda la pista.</li>
+      <li>La línea de disparo indica dónde cruza la moto. Sitúala en el primer punto visible y estable, sin recortar el paso.</li>
+      <li>Los botones de ajuste fino y los presets (trasera izquierda, centro, trasera derecha) ayudan a encuadrar. Mantén los controles bloqueados cuando termines para evitar cambios accidentales.</li>
+      <li>La imagen en Dirección mantiene la proporción. Usa las guías visuales del ROI y la lectura de color; no calibres solamente basándote en la barra de movimiento.</li>
+    </ul>
+
+    <h3>Test Vivo, Warm-Up y métodos de captura</h3>
+    <table>
+      <thead><tr><th>Función</th><th>Uso recomendado</th><th>Qué no hace</th></tr></thead>
+      <tbody>
+        <tr><td>Test Vivo</td><td>Prueba de color/lectura sin iniciar una manga ni llamar pilotos a parrilla. Se inicia desde estado ESPERA. Si se desea, activa «Guardar muestras detectadas durante TEST VIVO» y asígnalas después.</td><td>No sustituye a la calibración del fondo ni asigna por sí solo cada muestra a un piloto.</td></tr>
+        <tr><td>Warm-Up</td><td>Rodaje de tres minutos para capturar pasadas reales en movimiento. Después Dirección asigna las capturas a los pilotos y las utiliza como firmas.</td><td>No es la salida oficial. Al acabar avisa a parrilla; todavía hay que accionar Valla MX.</td></tr>
+        <tr><td>Cualquier paso (TODO)</td><td>Prioriza registrar movimiento/pasos aunque no se conozca el color o piloto.</td><td>No atribuye una identidad fiable por color.</td></tr>
+        <tr><td>Color Garaje (GAR)</td><td>Compara la lectura de cámara con los colores guardados en el Garaje de los pilotos.</td><td>Necesita que el garaje tenga colores útiles y que la vista de pista no esté dominada por el fondo.</td></tr>
+        <tr><td>Firmas Warm-Up</td><td>Compara con muestras asignadas desde capturas reales de Warm-Up.</td><td>Una captura sin asignar no es aún una firma de un piloto.</td></tr>
+        <tr><td>Híbrido</td><td>Combina la identificación disponible para ofrecer una alternativa cuando una fuente no tiene una firma válida.</td><td>No corrige una mala colocación de cámara ni una firma equivocada.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Ajustes de detección</h3>
+    <ul>
+      <li><b>Sensibilidad de disparo (2–100 %):</b> umbral de movimiento: un valor bajo exige poco cambio y dispara con más facilidad; un valor alto requiere más movimiento. Elige el valor con pasadas de prueba y revisa también las falsas detecciones.</li>
+      <li><b>Match color (6–100 %):</b> umbral para aceptar proporción de color válido dentro de la región evaluada. Si es demasiado alto puede rechazar pasadas rápidas; si es demasiado bajo puede admitir fondo.</li>
+      <li><b>Sensibilidad píxel/contraste:</b> cantidad de diferencia entre imagen actual y fondo usada como movimiento.</li>
+      <li><b>Tolerancia de color (dE):</b> margen de similitud de color. La iluminación y el brillo alteran el color aparente.</li>
+      <li><b>Retardo de lectura (0–150 ms):</b> retrasa el momento de lectura. Auméntalo solo si la moto aún no está bien situada en el ROI cuando se dispara.</li>
+      <li><b>Anti-viento/golpe:</b> ajusta el filtro ante vibraciones; si está demasiado alto podría descartar movimiento que sí era una moto.</li>
+      <li><b>Prioridad de color:</b> permite priorizar Warm-Up, muestras de Test Vivo o Garaje. La muestra en vivo es opcional; Warm-Up en movimiento suele ser más representativo que una moto parada.</li>
+      <li><b>Uno, dos o tres colores:</b> limita cuántos colores principales se buscan en el perfil.</li>
+    </ul>
+    <p>Los perfiles SOL, SOMBRA y POCA LUZ aplican valores predefinidos. Guarda un perfil con nombre cuando obtengas una configuración reproducible; carga ese perfil antes de reajustar manualmente. Guarda por condiciones y cámara, no como sustituto de una nueva calibración tras mover el teléfono.</p>
+
+    <h3>Asignar una muestra capturada</h3>
+    <ol>
+      <li>Abre «Capturas de color Warm-Up/Test Vivo» en Dirección.</li>
+      <li>Revisa la antena que capturó la imagen, la hora, la muestra de color y la moto visible.</li>
+      <li>Selecciona el piloto correcto y pulsa «Asignar».</li>
+      <li>Si la imagen está vacía, mezcla dos motos o muestra tierra, descártala. No asignes una muestra dudosa: contaminará futuras identificaciones.</li>
+      <li>Confirma que aparece en «Firmas asignadas» para el puesto correcto. Se pueden conservar varias muestras por cámara; elimina solo las que sepas que son erróneas.</li>
+    </ol>
+  </section>
+
+  <section class="card" id="manga">
+    <h2>5. Flujo completo de una manga oficial</h2>
+    <div class="callout"><b>Secuencia recomendada:</b> circuito correcto → Dirección conectada → antena(s) calibrada(s) → pilotos inscritos → prueba de paso → configuración → Warm-Up → asignar firmas → Valla MX → manga → parar y guardar resultado.</div>
+
+    <h3>Fase A — abrir Dirección y revisar control</h3>
+    <ol>
+      <li>En Inicio selecciona el circuito adecuado y abre Dirección.</li>
+      <li>Introduce la clave de Dirección. Si hay una sesión antigua activa, verifica el móvil anterior antes de tomar el mando.</li>
+      <li>Activa <b>Dir-Piloto</b> solo si quien dirige también compite y debe aparecer como piloto. Para un director sin moto, mantenlo apagado.</li>
+      <li>Activa Audio una vez por teléfono. Los navegadores móviles suelen exigir un toque antes de permitir voz o pitidos.</li>
+      <li>Abre el Checklist. Comprueba cámaras listas, pista calibrada, perfil de luz, parrilla y firmas acordes al modo elegido.</li>
+    </ol>
+
+    <h3>Fase B — preparar detección y probar</h3>
+    <ol>
+      <li>Configura orientación, ROI, método de captura y umbral con los teléfonos ya colocados.</li>
+      <li>Usa Test Vivo solo si la sala está en ESPERA. Pasa una moto por el encuadre y comprueba el color leído. Detén el test antes de empezar Warm-Up.</li>
+      <li>Si el método identifica por color, revisa las firmas de Garaje y asigna muestras válidas de Warm-Up/Test Vivo. Si solo quieres registrar cualquier cruce, usa TODO sabiendo que no identifica al piloto por color.</li>
+      <li>Elige la duración (5, 10, 15 minutos o entreno libre), el modo de manga y el anti-rebote apropiado para la longitud de pista.</li>
+    </ol>
+
+    <h3>Fase C — Warm-Up</h3>
+    <ol>
+      <li>Pulsa <b>Warm-Up (3m)</b>. La app verifica que haya al menos una cámara conectada, calibrada y disponible.</li>
+      <li>Los pilotos ruedan y las cámaras capturan las pasadas pertinentes. Las lecturas se ven en las bandejas de Meta/Temporal y Refuerzo.</li>
+      <li>Asigna las muestras válidas a los pilotos mientras el modo de captura las puede usar. Revisa las firmas de cada uno.</li>
+      <li>Al llegar a cero, Dirección anuncia «pilotos a parrilla» y la pista vuelve a ESPERA. Esta transición no baja la Valla.</li>
+    </ol>
+
+    <h3>Fase D — llamada a parrilla con Valla MX</h3>
+    <ol>
+      <li>Cuando la pista y los pilotos estén listos, pulsa <b>Valla MX</b>.</li>
+      <li>La app presenta la cuenta previa de treinta segundos, los avisos hablados y una caída de valla en un momento aleatorio al final.</li>
+      <li>La salida cambia a EN_CURSO automáticamente. Las cámaras y pantallas sincronizan el estado y comienza el tiempo.</li>
+      <li>La cuenta se basa en marcas de tiempo compartidas, no en que cada móvil arranque un cronómetro independiente al pulsar.</li>
+    </ol>
+
+    <h3>Fase E — supervisar y cerrar</h3>
+    <ul>
+      <li>Controla estado, clasificación, sensores, fotos, banderas y avisos. Revisa el Checklist si una cámara deja de enviar telemetría.</li>
+      <li>Cuando acaba la duración configurada, la pantalla muestra FIN MANGA y anuncia bandera a cuadros. En la manga oficial, pulsa <b>Parar Manga</b> para dejar la pista en ESPERA.</li>
+      <li>Si el resultado debe puntuar en el campeonato, pulsa <b>Guardar Manga</b>. El orden se guarda con puntos (25, 22, 20, 18 y sucesivos hasta un mínimo de 1).</li>
+      <li>Antes de pulsar <b>Nueva Manga</b>, guarda primero el resultado que quieras conservar. Nueva Manga pone vueltas/tiempos de la sesión a cero y limpia bloqueos/eventos temporales.</li>
+    </ul>
+    <div class="callout warn">Parar Manga cambia el estado de carrera, pero no es lo mismo que guardar el campeonato. Nueva Manga reinicia datos de la parrilla; no la uses para cerrar una carrera cuyo resultado aún quieras guardar.</div>
+
+    <h3>Modos de juego</h3>
+    <table>
+      <thead><tr><th>Modo</th><th>Comportamiento operativo</th></tr></thead>
+      <tbody>
+        <tr><td>Normal</td><td>Competición por vueltas, tiempos y clasificación convencional.</td></tr>
+        <tr><td>Bomba Reloj</td><td>Cada piloto ve una cuenta de 45 segundos que se renueva al registrar un paso. Al agotarse, la app anuncia la bomba y pide cruzar meta; no es una señal de que se deba ignorar la seguridad de pista.</td></tr>
+        <tr><td>Eliminación</td><td>Cada minuto se elimina al último clasificado que siga activo mientras haya más de un piloto. Revisa el orden y las bajas antes de usarlo.</td></tr>
+        <tr><td>Rey de la Pista</td><td>La comparación de posición/diferencia se basa en mejor vuelta.</td></tr>
+        <tr><td>Superpole</td><td>Modo de vuelta rápida/una vuelta; la referencia de posición se basa en mejor tiempo. No lo confundas con una manga de duración normal.</td></tr>
+        <tr><td>Ruleta Loca MX</td><td>Se anuncian retos periódicos durante la manga y se muestran en las pantallas sincronizadas. Supervisa que los mensajes sean compatibles con las condiciones reales de pista.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Herramientas de control de pista</h3>
+    <ul>
+      <li><b>Parar Manga:</b> envía la pista a ESPERA. Úsalo si hay incidencia o al terminar una manga oficial.</li>
+      <li><b>Nueva Manga:</b> reinicia los datos de carrera para empezar de cero.</li>
+      <li><b>Guardar Manga:</b> añade el resultado a campeonato.</li>
+      <li><b>Bandera amarilla/verde:</b> publica el estado visual y hablado. Utiliza el protocolo de pista además del aviso de la app.</li>
+      <li><b>Pista abierta, última vuelta, todos a boxes:</b> mensajes predefinidos de megafonía; confirma que el mensaje se envió y que el audio está habilitado en las antenas.</li>
+      <li><b>Foto-Finish:</b> consulta la última captura de meta disponible. No sustituyas por ella la comprobación visual en pista.</li>
+      <li><b>Vuelta manual:</b> se usa para corregir/registrar un paso cuando la detección no lo hizo; úsala con el piloto correcto y una hora confirmada.</li>
+    </ul>
+
+    <h3>Radar oficial de velocidad</h3>
+    <ol>
+      <li>Detén la manga y deja el estado libre para Radar.</li>
+      <li>Conecta y calibra dos cámaras; coloca sus líneas de detección con la separación real entre ellas.</li>
+      <li>Introduce en metros la distancia entre las líneas de disparo, no una estimación de la longitud total del teléfono.</li>
+      <li>Pulsa Activar Radar. El modo espera el paso de ambas cámaras y calcula <code>velocidad = distancia / diferencia de tiempo × 3,6</code>.</li>
+      <li>Revisa tiempo entre detecciones, última velocidad y máximo. Para terminar pulsa Parar Radar; luego vuelve a configurar la detección normal y, si corresponde, recalibra.</li>
+    </ol>
+    <p>Radar necesita dos pasos correlacionables. Una cámara aislada puede detectar movimiento, pero no basta para calcular la velocidad entre dos puntos. La precisión depende de la distancia medida, colocación de las líneas, visibilidad, respuesta de cámara y relojes sincronizados.</p>
+
+    <h3>Megafonía</h3>
+    <ul>
+      <li>Usa el micrófono si el navegador ofrece reconocimiento de voz o escribe el mensaje y pulsa el altavoz.</li>
+      <li>Activa Audio en Dirección y en los teléfonos que deban reproducir avisos.</li>
+      <li>La megafonía publica el mensaje en la sala; antenas y pantallas compatibles lo reproducen. No esperes sonido de un teléfono silenciado, bloqueado o sin interacción previa.</li>
+      <li>Habla claro y usa mensajes breves en pista. Para una orden de seguridad usa además la señalización física que corresponda.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="amistosa">
+    <h2>6. Salas amistosas y Radar entre móviles</h2>
+    <p>Una sala amistosa está separada de la manga oficial y de sus datos de campeonato. Se crea desde Piloto cuando no hay una Dirección oficial tomando el circuito.</p>
+    <h3>Crear y organizar una sala</h3>
+    <ol>
+      <li>El anfitrión entra como piloto, verifica que está en el circuito correcto y pulsa <b>Crear Sala</b>.</li>
+      <li>Comparte el código de cuatro cifras. Si hay ubicación GPS, las salas cercanas se pueden descubrir dentro de un radio de 3 km; si no hay GPS, se confirma el código manualmente.</li>
+      <li>Los demás pilotos se unen con el código o desde la lista. Deben estar en el mismo circuito y sala activa.</li>
+      <li>El anfitrión se queda en Piloto. No debe abandonar la pantalla durante la manga: su conexión mantiene el control y procesa eventos de las antenas.</li>
+      <li>Otros participantes pueden prestar teléfonos para Meta y Refuerzo. Reservan el puesto desde la sala y el teléfono abre Antena; el organizador conserva el dispositivo de control.</li>
+      <li>El anfitrión configura modo/duración, inicia Warm-Up, asigna o comprueba colores y después pulsa Valla MX.</li>
+    </ol>
+    <p>En una sala amistosa el Warm-Up dura tres minutos y anuncia parrilla al terminar; luego el anfitrión debe accionar Valla MX. La cuenta de manga amistosa finaliza y guarda automáticamente su resultado al llegar a la duración. También puede detenerse manualmente.</p>
+
+    <h3>Radar amistoso (actualización de la sala)</h3>
+    <ol>
+      <li>Requiere dos puestos: Meta y Refuerzo. Ambos deben tener conexión reciente, cámara activa y pista calibrada.</li>
+      <li>Desde el dispositivo anfitrión introduce la distancia real entre las dos líneas de detección, en metros (0,1–500).</li>
+      <li>Activa Radar desde el panel de la sala. Solo se permite cuando la sala está en espera o la manga anterior está finalizada.</li>
+      <li>Al detectar sucesivamente las dos antenas, la velocidad y el máximo aparecen en la sala para los participantes conectados y se anuncian por megafonía.</li>
+      <li>Para parar, pulsa Detener Radar o el botón general de parar. Se restaura el estado y el método de detección anteriores.</li>
+    </ol>
+    <div class="callout warn">El resultado no tiene valor de radar certificado. Mide con cuidado la distancia física entre las zonas efectivas de disparo, conserva las cámaras inmóviles y no coloques a una persona en la trayectoria para probarlo.</div>
+
+    <h3>Qué significan los controles de la sala</h3>
+    <ul>
+      <li><b>Guardar modo y duración:</b> modifica las opciones de la sala cuando no hay Warm-Up, salida, manga o Radar en curso.</li>
+      <li><b>Warm-Up 3 min:</b> reinicia las vueltas de la nueva manga amistosa y empieza el tiempo de preparación.</li>
+      <li><b>Valla MX:</b> prepara la parrilla y aplica la salida aleatoria.</li>
+      <li><b>Parar y Guardar:</b> detiene una manga en curso y guarda su clasificación amistosa. Si aún no hay manga en curso, devuelve la sala a espera.</li>
+      <li><b>Cerrar sala:</b> finaliza la sala; antes verifica clasificación y resultado. El resultado amistoso se conserva con etiqueta propia y no suma campeonato oficial.</li>
+      <li><b>Salir de esta sala:</b> para participantes. El anfitrión debe cerrar la sala antes de salir.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="admin">
+    <h2>7. Consola administrativa: cada función</h2>
+    <p>Abre <a href="admin.html">/admin.html</a> desde un navegador autorizado. El circuito activo que muestra la cabecera determina dónde se aplican las operaciones de pista. Las opciones de claves, acceso y cuentas son globales; las herramientas de tiempos trabajan sobre el circuito o el día indicado.</p>
+    <h3>Estado de servicios</h3>
+    <ul>
+      <li><b>Actualizar estado:</b> comprueba conectividad del navegador, respuesta de Firebase, registro del Service Worker y cantidad de cachés de la aplicación.</li>
+      <li>Si el navegador dice Conectado pero Firebase no responde, verifica Internet, permisos/reglas de base de datos y el circuito activo.</li>
+      <li>Un Service Worker registrado facilita abrir recursos guardados; no mantiene una manga ni sustituye la conexión en vivo.</li>
+    </ul>
+
+    <h3>Pilotos, cuentas y sala</h3>
+    <table>
+      <thead><tr><th>Control</th><th>Acción</th><th>Precaución</th></tr></thead>
+      <tbody>
+        <tr><td>Actualizar</td><td>Vuelve a cargar sala, pilotos, antenas y estado del circuito.</td><td>Úsalo antes de cambiar datos si la lista parece desactualizada.</td></tr>
+        <tr><td>Limpiar Offline</td><td>Elimina entradas de pilotos que el sistema considera desconectados en este circuito.</td><td>No es un cierre de manga. Comprueba que el piloto no esté temporalmente sin cobertura.</td></tr>
+        <tr><td>-1v</td><td>Resta una vuelta a ese piloto; al llegar a cero también limpia su mejor vuelta y último paso.</td><td>Corrige un doble registro confirmado. No recalcula el campeonato ni los historiales guardados.</td></tr>
+        <tr><td>✕ junto a piloto</td><td>Expulsa su entrada de la parrilla de este circuito.</td><td>No equivale a borrar la cuenta de usuario.</td></tr>
+        <tr><td>Buscar cuenta</td><td>Busca cuentas antiguas por nombre y vuelve a indexarlas si las encuentra.</td><td>El buscador normaliza el nombre; evita cambiar el nombre al intentar buscar.</td></tr>
+        <tr><td>Bloquear / Reactivar</td><td>Actualiza el indicador de bloqueo de la cuenta en el índice y el registro de cuenta.</td><td>El usuario no podrá iniciar sesión después de que su estado se actualice; verifica que la cuenta correcta está seleccionada.</td></tr>
+        <tr><td>Borrar cuenta</td><td>Elimina el registro de cuenta, su índice y su entrada de piloto en el circuito actual.</td><td>Es irreversible desde esta pantalla. No elimina automáticamente todas las motos, resultados históricos o datos de otros circuitos.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Control de descargas y altas nuevas</h3>
+    <ul>
+      <li>Selecciona Abierto, Con código o Pausado y pulsa Aplicar.</li>
+      <li>El campo de código acepta una clave propia. Para que esa clave habilite pantallas de Dirección/Antenas, debe incluir DIRECCION.</li>
+      <li>Generar crea una clave aleatoria de invitación; Validar revisa sintaxis/estado; Activar la configura y pone el acceso en modo Con código.</li>
+      <li>Las decisiones de registro se aplican a nuevas altas. No uses Pausado para cerrar o interrumpir una carrera activa.</li>
+    </ul>
+
+    <h3>Visitas, reportes y GPS</h3>
+    <ul>
+      <li><b>Visitas recientes:</b> muestra el total de registros y hasta las quince visitas más recientes.</li>
+      <li><b>Reportes bugs:</b> lee los reportes enviados desde el buzón de Inicio. «OK» en un reporte lo elimina; anota el problema antes de borrarlo si requiere seguimiento.</li>
+      <li><b>Fijar GPS pista:</b> solicita ubicación al navegador y la guarda para mostrar el circuito en el mapa y apoyar los controles de cercanía de salas.</li>
+    </ul>
+
+    <h3>Limpiezas y su alcance</h3>
+    <table>
+      <thead><tr><th>Botón</th><th>Qué borra o modifica</th><th>Cuándo utilizarlo</th></tr></thead>
+      <tbody>
+        <tr><td>Borrar Hotlap semanal</td><td>Limpia el récord y el último paso visibles en la sala del circuito.</td><td>Solo para reiniciar ese marcador. No es la forma de borrar todo el campeonato.</td></tr>
+        <tr><td>Borrar tiempos del día</td><td>Elimina el campeonato del día, resultados amistosos diarios del circuito, bloqueos/eventos temporales, Foto-Finish y porra; pone el circuito en ESPERA y pone a cero estadísticas de manga de los pilotos presentes.</td><td>Úsalo solo en un reinicio de día autorizado. Es una acción destructiva; confirma circuito y fecha antes de aceptar.</td></tr>
+        <tr><td>Borrar Ranking Mundial</td><td>Elimina el nodo del Ranking Mundial global.</td><td>Solo para mantenimiento extraordinario. No tiene relación con una corrección local de vuelta.</td></tr>
+        <tr><td>Borrar caché local</td><td>Tras confirmar y escribir exactamente «LIMPIAR CACHE», borra cachés de la aplicación en ese navegador/dispositivo.</td><td>Para corregir recursos locales desactualizados. No borra cuentas, resultados ni datos de Firebase; requiere recargar con conexión.</td></tr>
+      </tbody>
+    </table>
+    <div class="callout warn"><b>Sin botón de deshacer:</b> no ejecutes limpiezas de día o del ranking como prueba. Antes de una operación destructiva, detén la manga, confirma circuito/fecha, avisa al responsable y realiza la copia de seguridad que corresponda en la infraestructura de Firebase. La consola de la app no muestra una exportación/recuperación integral.</div>
+
+    <h3>Qué se conserva fuera de la consola</h3>
+    <p>El control de accesos no sustituye una política de copias de seguridad. Las cuentas, garajes, resultados oficiales, resultados amistosos y ranking mundial están en ramas distintas de los datos; borrar una rama no equivale a borrar todo lo asociado a una persona. Documenta por separado cualquier petición de eliminación total de datos.</p>
+  </section>
+
+  <section class="card" id="vivo">
+    <h2>8. Funciones para pilotos, mecánicos y espectadores</h2>
+    <h3>Piloto</h3>
+    <ul>
+      <li><b>Sala Pista:</b> estado, puesto, vuelta en curso, última vuelta, clasificación, antenas y color asignado.</li>
+      <li><b>+ Vuelta:</b> registro manual. En una manga oficial dirigida, el piloto no debe usarlo para duplicar un paso ya registrado; en espera puede iniciar el crono libre si no hay Dirección activa.</li>
+      <li><b>Foto-Finish:</b> consulta la última imagen de meta disponible.</li>
+      <li><b>Bolsillo:</b> oscurece la pantalla para escuchar avisos sin mirar el móvil. Mantén pulsado dos segundos para desbloquear; toca primero Audio en el dispositivo.</li>
+      <li><b>Voz:</b> se habilita mediante interacción inicial y puede apagarse con Voz ON/OFF.</li>
+      <li><b>Garaje:</b> motos, dorsal, fotos, disciplina, color, reglajes y firma. Una firma correcta es clave para la identificación por color.</li>
+      <li><b>Tiempos:</b> rendimiento, regularidad, comparación, resultados del día e información de configuración según disponibilidad del circuito.</li>
+      <li><b>LiPo:</b> el indicador mostrado estima minutos desde el inicio de la manga frente a una referencia de 12 minutos; no es una medición eléctrica del voltaje real de la batería.</li>
+    </ul>
+    <h3>En Vivo y modo Mecánico</h3>
+    <ul>
+      <li>En Vivo muestra la tabla compartida, estado de manga, tiempos, dorsales y colores. Tocar a un piloto permite consultar su reglaje publicado.</li>
+      <li>Modo Mecánico/Pit-Board sigue a un piloto elegido y muestra posición, vueltas, crono, último/mejor tiempo y estimación de batería.</li>
+      <li>Las herramientas de la grada incluyen porra, MVP, ovación y mensajes generales o dirigidos. La megafonía puede llegar a antenas y pantallas compatibles.</li>
+      <li>Los resultados amistosos se presentan por separado y llevan su propia etiqueta; no se convierten en puntos oficiales.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="fallos">
+    <h2>9. Diagnóstico de problemas</h2>
+    <table>
+      <thead><tr><th>Síntoma</th><th>Comprobación ordenada</th><th>Acción segura</th></tr></thead>
+      <tbody>
+        <tr><td>La antena no aparece</td><td>¿Circuito correcto? ¿Puesto seleccionado? ¿Permiso de cámara aceptado? ¿Conexión? ¿La pestaña sigue abierta?</td><td>Vuelve a Antena, selecciona el puesto correcto, concede permiso y revisa telemetría. En una sala amistosa confirma que el puesto sigue reservado.</td></tr>
+        <tr><td>La cámara está en reposo</td><td>Revisa estado de sala, conexión reciente, cámara activa y si hay un solo Director controlando el circuito.</td><td>Activa Test Vivo solo desde ESPERA o inicia Warm-Up desde Dirección. Mantén el móvil de cámara en primer plano y evita que el sistema operativo lo suspenda.</td></tr>
+        <tr><td>Lee el color equivocado</td><td>Comprueba si la captura muestra realmente la moto, el color guardado, el perfil de luz, el ROI y el número de colores.</td><td>Recalibra con pista vacía; ajusta ROI; captura una muestra nítida durante Warm-Up; asigna la muestra al piloto correcto. No ajustes todos los umbrales a la vez.</td></tr>
+        <tr><td>Barra de movimiento sube pero no identifica</td><td>El movimiento y la identidad por color son pruebas diferentes. Comprueba modo distinto de TODO y firma válida.</td><td>Prueba GAR o Firmas Warm-Up, reduce prudentemente el umbral de color si rechaza una pasada real y revisa el resultado en el túnel ROI.</td></tr>
+        <tr><td>Falsos pasos/doble vuelta</td><td>¿Hay sombras, trípode vibrando, fondo sin calibrar o dos cámaras detectando un mismo paso?</td><td>Estabiliza y recalibra; ajusta anti-viento/contraste; revisa anti-rebote de vuelta. Corrige con -1v solo cuando confirmes el error.</td></tr>
+        <tr><td>Warm-Up no arranca</td><td>En oficial: debe haber una cámara reciente, calibrada y operativa. En amistosa: debe haber al menos una antena compartida conectada/calibrada.</td><td>Revisa telemetría y estado de cámara; recalibra la pista vacía. Si la sala está en Radar, detén Radar primero.</td></tr>
+        <tr><td>Radar no da velocidad</td><td>Radar necesita dos cámaras y dos eventos recientes; verifica los dos puestos, calibración, distancia real y movimiento a través de ambas líneas.</td><td>En amistosa revisa conexión y rol Meta/Refuerzo. Repite en zona segura y confirma distancia entre líneas, no entre pantallas.</td></tr>
+        <tr><td>Sin voz o megafonía</td><td>Revisa volumen, mute, permiso de audio y estado de Audio/Voz en cada móvil.</td><td>Toca el botón de Audio una vez en cada dispositivo; prueba un mensaje breve. La lectura en pantalla puede seguir funcionando aunque la voz esté desactivada.</td></tr>
+        <tr><td>Dirección figura ocupada</td><td>Puede seguir viva una sesión anterior con heartbeat reciente.</td><td>Confirma que el director anterior cerró la pantalla; espera a que caduque o toma relevo con autorización. No abras otra sesión en paralelo.</td></tr>
+        <tr><td>No se une a la sala amistosa</td><td>Revisa código de cuatro cifras, circuito, estado ACTIVE y ubicación dentro de 3 km si ambos móviles ofrecen GPS.</td><td>Si no hay ubicación, confirma el código manualmente. El participante debe unirse como piloto antes de ofrecer su móvil como antena.</td></tr>
+        <tr><td>La app parece antigua</td><td>Comprueba conexión y Service Worker desde Admin.</td><td>Recarga con Internet. Si sigue desactualizada, usa Borrar Caché local y vuelve a cargar; eso no elimina datos de carrera en Firebase.</td></tr>
+        <tr><td>Error 401 o permiso denegado</td><td>Es un rechazo del servicio de datos, no un fallo de cámara.</td><td>Detén cambios administrativos y solicita revisión de configuración/reglas de Firebase al responsable técnico.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card" id="seguridad">
+    <h2>10. Datos, seguridad y buenas prácticas</h2>
+    <ul>
+      <li>La clave de Dirección, los códigos de invitación y el PIN de recuperación no se comparten en grupos públicos.</li>
+      <li>Los avisos de la app complementan, no sustituyen, banderas, órdenes de pista ni supervisión humana.</li>
+      <li>Fija los móviles lejos de la trayectoria, con cámara estable y cableado seguro. No entres a pista para corregir una cámara durante una manga.</li>
+      <li>No cambies los perfiles de color, orientación, modo de detección o el circuito cuando haya pilotos en salida/manga, salvo que sea necesario detener por seguridad.</li>
+      <li>Evita compartir públicamente imágenes de pilotos, nombres, ubicaciones exactas o configuraciones privadas sin permiso.</li>
+      <li>Los recursos PWA pueden funcionar sin conexión, pero las nuevas órdenes no deben considerarse recibidas hasta que reaparezca conexión y se vea el estado actualizado en las otras pantallas.</li>
+    </ul>
+    <div class="callout warn"><b>Prioridad ante una incidencia:</b> seguridad física → detener o señalizar la pista → confirmar estado sincronizado → revisar registros y corregir datos. No sacrifiques seguridad intentando rescatar una vuelta o una foto.</div>
+  </section>
+
+  <section class="card">
+    <h2>11. Lista rápida para imprimir</h2>
+    <h3>Antes de abrir</h3>
+    <ul><li>□ Circuito correcto y conexión Firebase comprobada.</li><li>□ Un solo Director oficial; anfitrión amistoso identificado si aplica.</li><li>□ Móviles fijados, cámara trasera, permisos y audio comprobados.</li><li>□ Meta y Refuerzo aparecen con la función física correcta.</li><li>□ Pista vacía durante calibración; al menos una cámara lista para la manga.</li><li>□ Perfil de luz, ROI y método de color probados con una moto.</li><li>□ Pilotos inscritos y colores/firmas revisados.</li></ul>
+    <h3>Durante la manga</h3>
+    <ul><li>□ Warm-Up finalizado y muestras dudosas descartadas.</li><li>□ Valla MX accionada conscientemente; cuenta visible y salida confirmada.</li><li>□ Estado, pilotos, vueltas y antenas bajo observación.</li><li>□ Banderas y mensajes corresponden a la situación real de pista.</li><li>□ Al final, parar la manga oficial y guardar campeonato si corresponde.</li></ul>
+    <h3>Al cerrar</h3>
+    <ul><li>□ Verificar que la sala queda en ESPERA o FINISHED según el flujo utilizado.</li><li>□ Comprobar resultado/Foto-Finish antes de limpiar cualquier dato.</li><li>□ Cerrar sala amistosa desde el anfitrión.</li><li>□ Anotar incidencias en Buzón; no borrar un reporte hasta haberlo documentado.</li><li>□ No borrar tiempos del día/ranking sin autorización y respaldo.</li></ul>
+    <p class="small muted">Este dossier refleja las funciones visibles y flujos implementados en la app a la fecha indicada. Para cambios de Firebase, permisos o infraestructura, consulta al responsable técnico antes de modificar datos de producción.</p>
+  </section>
+</main>
+</body>
+</html>

@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202611281500-radar-ui";
+var CACHE_NAME = "mxp-cache-v202611281501-dossier-admin";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
@@ -7,6 +7,7 @@ var ESSENTIAL_SHELL = [
   "./director.html",
   "./admin.html",
   "./manual.html",
+  "./dossier_administrador.html",
   "./piloto.html",
   "./vivo.html",
   "./mx.css",
