@@ -5,6 +5,28 @@ function hablarYAntenas(texto, conBeep, tambienLocal, urgente) {
   fetch(FB + "/sala/megafonia.json", { method: "PUT", body: JSON.stringify({ id: "mg_" + ahoraSrv() + "_" + Math.random().toString(36).slice(2, 5), ts: ahoraSrv(), texto: texto, beep: !!conBeep, urgente: !!(urgente || conBeep) }) }).catch(function(){});
 }
 
+// Las órdenes de voz exigen la palabra "comando" o "director" al inicio; sin ella el dictado sigue yendo a megafonía.
+function ejecutarComandoVozDirector(texto) {
+  var t = String(texto || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[.,;:!?¡¿]/g, " ").replace(/\s+/g, " ").trim();
+  var m = t.match(/^(comando|director)\b\s*(.*)$/);
+  if (!m) return null;
+  var o = m[2], acciones = [
+    [/\b(parar|para|deten|detener|stop|alto)\b/, "Manga detenida", function() { cmdSala("ESPERA"); }],
+    [/\b(warm ?up|calentamiento)\b/, "Iniciando warm up", function() { cmdSala("WARMUP"); }],
+    [/\b(valla|salida|parrilla)\b/, "Valla MX", function() { cmdSala("VALLA_MX"); }],
+    [/\bradar\b/, "Radar", function() { toggleRadarDir(); }],
+    [/\bcalibr/, "Calibrar cámaras", function() { calibrarAmbas10s(); }],
+    [/\bmodo (todo|cualquiera)\b/, "Modo todo", function() { setModoAnt("TODO"); }],
+    [/\bmodo (garaje|color)\b/, "Modo garaje", function() { setModoAnt("GAR"); }],
+    [/\bmodo (hibrido|mixto)\b/, "Modo híbrido", function() { setModoAnt("HIBRIDO"); }],
+    [/\bmodo (warm ?up|firmas)\b/, "Modo firmas warm up", function() { setModoAnt("WARMUP"); }]
+  ];
+  for (var i = 0; i < acciones.length; i++) {
+    if (acciones[i][0].test(o)) { acciones[i][2](); return acciones[i][1]; }
+  }
+  return "";
+}
+
 function toggleDictadoMicro() {
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition, lbl = document.getElementById("lblMicroEst"), btn = document.getElementById("btnMicroDir");
   if (!SR) { lbl.style.color = "#ff6b6b"; lbl.textContent = "Tu navegador no soporta dictado directo."; return; }
@@ -14,7 +36,14 @@ function toggleDictadoMicro() {
   lbl.style.color = "#20c997"; lbl.textContent = "🎙️ Habla ahora...";
   _recogMicro.onresult = function(ev) {
     var txt = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : "";
-    if (txt) { document.getElementById("inpMega").value = txt; enviarMegafonia(txt, true); lbl.style.color = "#20c997"; lbl.textContent = "📢 Enviado: \"" + txt + "\""; }
+    if (!txt) return;
+    var cmd = ejecutarComandoVozDirector(txt);
+    if (cmd !== null) {
+      lbl.style.color = cmd ? "#20c997" : "#ffc107";
+      lbl.textContent = cmd ? "🎙️ Orden ejecutada: " + cmd : "Orden no reconocida: \"" + txt + "\". Di «comando» + warm up, valla, parar, radar, calibrar o modo.";
+      return;
+    }
+    document.getElementById("inpMega").value = txt; enviarMegafonia(txt, true); lbl.style.color = "#20c997"; lbl.textContent = "📢 Enviado: \"" + txt + "\"";
   };
   _recogMicro.onerror = function(e) { lbl.style.color = "#ff6b6b"; lbl.textContent = "Error microfono (" + (e.error || "permiso") + ")"; };
   _recogMicro.onend = function() { _escuchandoMicro = false; btn.textContent = "🎙️ HABLAR"; btn.style.background = "linear-gradient(180deg,#ff6b6b,#e03131)"; btn.style.color = "#fff"; };

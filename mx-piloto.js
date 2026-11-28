@@ -602,6 +602,28 @@ function ofrecerAntenaAmistosa(tipo) {
   }).catch(mostrarErrorSalaAmistosa);
 }
 
+function difVozAmistosa(pUid, sala, ult, ah, v) {
+  var ord = ordenarPilotos(amistosaCache.pilotos || {}, sala), idx = -1;
+  for (var i = 0; i < ord.length; i++) if (ord[i].id === pUid) { idx = i; break; }
+  if (ord.length < 2 || idx < 0) return "";
+  var ref = idx === 0 ? ord[1] : ord[idx - 1], refV = Number(ref.vueltas || 0), refT = Number(ref.tsUltimoPaso || 0);
+  var mj = sala.modoJuego || "NORMAL", me = ord[idx];
+  if (mj === "REY" || mj === "SUPERPOLE") {
+    if (!ref.mejorMs || !me.mejorMs || Number(ref.mejorMs) === Number(me.mejorMs)) return "";
+    var d = fmtVoz(Math.abs(Number(me.mejorMs) - Number(ref.mejorMs)));
+    return idx === 0 ? ", primero, ventaja de " + d + " sobre " + ref.nombre : ", a " + d + " de " + ref.nombre;
+  }
+  if (idx === 0) {
+    if (refV === v && refT > 0) return ", primero, ventaja de " + fmtVoz(Math.abs(ah - refT)) + " sobre " + ref.nombre;
+    if (refV === v - 1 && ult > 0 && refT > ult) return ", primero, ventaja de " + fmtVoz(refT - ult) + " sobre " + ref.nombre;
+    if (refV < v - 1) return ", primero con " + (v - refV - 1) + " vuelta de ventaja sobre " + ref.nombre;
+    return ", en primera posicion";
+  }
+  if (refV === v && refT > 0 && ah >= refT) return ", a " + fmtVoz(ah - refT) + " de " + ref.nombre;
+  if (refV > v) { var dv = refV - v; return ", a " + dv + (dv === 1 ? " vuelta" : " vueltas") + " de " + ref.nombre; }
+  return "";
+}
+
 function registrarVueltaAmistosa(pUid, evTs, esManual) {
   if (!usarSalaAmistosa()) return;
   var roomPilots = amistosaCache.pilotos || {}, p = roomPilots[pUid], sala = amistosaCache.sala || {}, ah = Number(evTs || ahoraSrv());
@@ -640,6 +662,8 @@ function registrarVueltaAmistosa(pUid, evTs, esManual) {
   Object.assign(p, { vueltas: vueltas, ultimaMs: lap, mejorMs: mejor, tsUltimoPaso: ah, enPista: true, tsActivo: ahoraSrv(), sensorOk: true });
   var patchS = { ultPasoTs: ah, ultPasoTxt: (p.nombre || "Piloto") + " #" + (p.dorsal || "1") + " (" + fmt(mejor) + ")" };
   if (!sala.hotlapMs || lap < Number(sala.hotlapMs)) { patchS.hotlapMs = lap; patchS.hotlapTxt = (p.nombre || "Piloto") + " — " + fmt(lap); }
+  var difTxt = difVozAmistosa(pUid, sala, ult, ah, vueltas);
+  patchS.megafonia = { id: "vta-" + ah + "-" + pUid, ts: ahoraSrv(), texto: (p.nombre || "Piloto") + ", " + fmtVoz(lap) + difTxt, beep: false, urgente: true, tipo: "VUELTA" };
   Object.assign(sala, patchS); _lastSalaSig = "";
   Promise.all([
     escribirSalaAmistosa(rutaSalaAmistosa() + "/pilotos/" + pUid + ".json", "PATCH", p),
