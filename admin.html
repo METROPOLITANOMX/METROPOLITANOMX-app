@@ -146,10 +146,30 @@
         </div>
 
         <div class="box-sub" style="margin-top:8px;border-color:#fd7e14">
-          <b style="color:#fd7e14;font-size:11px">PRUEBAS GRATUITAS ACTIVAS</b>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <b style="color:#fd7e14;font-size:11px">PRUEBAS GRATUITAS</b>
+            <button onclick="cargarPruebasGratisAdmin()" style="width:auto;background:#25303b;color:#0dcaf0;padding:5px 8px;font-size:10px">🔄 ACTUALIZAR</button>
+          </div>
           <div id="listaPruebasGratis" style="margin-top:6px">Cargando...</div>
         </div>
         <div id="msgClaveAdmin" class="admin-msg"></div>
+      </div>
+    </section>
+
+    <section class="acc-box" style="border-color:#20c997">
+      <div class="acc-head"><b style="color:#20c997">💶 PRECIOS DE LAS LICENCIAS</b></div>
+      <div class="acc-body">
+        <div class="grid2">
+          <label style="font-size:11px;color:#bbb">Acceso Piloto (€)
+            <input id="precioPilotoAdmin" type="number" min="0.01" max="9999.99" step="0.01" value="2" style="margin-top:4px">
+          </label>
+          <label style="font-size:11px;color:#bbb">Dirección y Antenas (€)
+            <input id="precioDireccionAdmin" type="number" min="0.01" max="9999.99" step="0.01" value="10" style="margin-top:4px">
+          </label>
+        </div>
+        <button onclick="guardarPreciosLicenciaAdmin()" style="margin-top:6px;background:#20c997;color:#000">💾 GUARDAR PRECIOS</button>
+        <div id="estadoPreciosLicenciaAdmin" class="admin-msg">Precios actuales: 2 € y 10 €.</div>
+        <div style="font-size:10px;color:#777">Se aplican a las nuevas solicitudes. Las solicitudes anteriores conservan el importe con el que se hicieron. La prueba gratuita no cambia.</div>
       </div>
     </section>
 
@@ -174,6 +194,6 @@
 
 <script src="mx-core.js?v=202611282315"></script>
 <script src="mx-director-admin.js?v=202611282315"></script>
-<script src="mx-admin.js?v=202611282315"></script>
+<script src="mx-admin.js?v=202611290034"></script>
 </body>
 </html>

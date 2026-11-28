@@ -42,6 +42,7 @@ function entrarAdmin() {
     cargarCodigosActivosAdmin();
     cargarPruebasGratisAdmin();
     cargarModoDescargaAdmin();
+    cargarPreciosLicenciaAdmin();
   }).catch(function(err) {
     msg.style.color = "#ff4d5e";
     msg.textContent = "No se pudo autenticar: " + (err && err.message ? err.message : "error de conexión");
@@ -295,7 +296,7 @@ function alternarDescargaLibreAdmin() {
   var siguiente = !libre;
   if (!confirm(libre ? "¿Desactivar la descarga libre? Los nuevos accesos requerirán código o prueba." : "¿Permitir que cualquiera acceda gratis con perfil Piloto?")) return;
   fbAdminJson(FB_ROOT + "/config/acceso.json", {
-    method: "PUT", body: JSON.stringify({ modo:siguiente ? "ABIERTO" : "CODIGO", descargaLibre:siguiente, codigo:"", ts:ahoraSrv() })
+    method: "PATCH", body: JSON.stringify({ modo:siguiente ? "ABIERTO" : "CODIGO", descargaLibre:siguiente, codigo:"", ts:ahoraSrv() })
   }).then(cargarModoDescargaAdmin).catch(function(err) {
     status.textContent = "No se pudo actualizar: " + (err.message || "error");
     status.style.color = "#ff6b6b";
@@ -341,7 +342,9 @@ function cargarSolicitudesPagoAdmin() {
       var s = data[k] || {}, fecha = s.fecha ? new Date(Number(s.fecha)).toLocaleString("es-ES") : "--";
       var completada = s.estado === "completada";
       var codigo = esc(s.codigo_asignado || "");
+      var importe = s.importe != null && Number.isFinite(Number(s.importe)) ? Number(s.importe).toLocaleString("es-ES", { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + " €" : "No indicado";
       return '<div class="fila" style="align-items:flex-start;gap:6px"><div style="flex:1"><b>' + esc(s.nombre || "Sin nombre") + '</b> · ' + esc(s.whatsapp || "") + '<br><span style="color:#ffc107">' + esc(s.plan || "") + '</span> · ' + fecha + '<br>Estado: ' + (completada ? "completada" : "pendiente") +
+        '<br>Importe solicitado: ' + esc(importe) +
         (!completada ? '<input id="solCod_' + esc(k) + '" placeholder="PILOTO-... o DIRECCION-..." style="margin-top:5px;width:100%">' : "") +
         '</div><div style="display:flex;flex-direction:column;gap:4px">' +
         (!completada ? '<button onclick="crearCodigoSolicitudAdmin(\'' + esc(k) + '\')" style="background:#20c997;color:#000;padding:5px;font-size:10px">CREAR Y ACTIVAR</button><button onclick="eliminarSolicitudAdmin(\'' + esc(k) + '\')" style="background:#3a1c1c;color:#ff6b6b;padding:5px;font-size:10px">ELIMINAR</button>' :
@@ -397,12 +400,71 @@ function eliminarCodigoAdmin(k) {
 function cargarPruebasGratisAdmin() {
   var el = document.getElementById("listaPruebasGratis");
   fbAdminJson(FB_BASE + "pruebas_gratuitas.json").then(function(data) {
-    data = data || {}; var keys = Object.keys(data).filter(function(k){ return data[k] && Number(data[k].fecha_fin || 0) > Date.now(); });
+    data = data || {};
+    var keys = Object.keys(data).filter(function(k){ return data[k] && typeof data[k] === "object"; }).sort(function(a, b) {
+      return Number(data[b].fecha_inicio || 0) - Number(data[a].fecha_inicio || 0);
+    });
     el.innerHTML = keys.length ? keys.map(function(k) {
-      var p = data[k];
-      return '<div class="fila"><div><b style="font-size:10px">' + esc(k) + '</b><br>Fin: ' + new Date(Number(p.fecha_fin)).toLocaleString("es-ES") + '</div><button onclick="resetearPruebaAdmin(\'' + esc(k) + '\')" style="background:#3a1c1c;color:#ff6b6b;padding:5px 7px;font-size:10px">ELIMINAR / RESETEAR</button></div>';
-    }).join("") : '<div style="color:#777;font-size:11px">No hay pruebas activas.</div>';
+      var p = data[k], inicio = Number(p.fecha_inicio || 0), fin = Number(p.fecha_fin || 0);
+      var estado = fin > ahoraSrv() ? "ACTIVA" : (fin ? "FINALIZADA" : "DATOS INCOMPLETOS");
+      return '<div class="fila"><div><b style="font-size:10px">' + esc(k) + '</b><br>Estado: ' + estado +
+        '<br>Inicio: ' + (inicio ? new Date(inicio).toLocaleString("es-ES") : "--") +
+        '<br>Fin: ' + (fin ? new Date(fin).toLocaleString("es-ES") : "--") +
+        '</div><button onclick="resetearPruebaAdmin(\'' + esc(k) + '\')" style="background:#3a1c1c;color:#ff6b6b;padding:5px 7px;font-size:10px">ELIMINAR / RESETEAR</button></div>';
+    }).join("") : '<div style="color:#777;font-size:11px">No hay pruebas registradas.</div>';
   }).catch(function(err){ el.innerHTML = '<div style="color:#ff6b6b;font-size:11px">Error cargando pruebas (' + esc(err.message || "red") + '). Revisa los permisos de lectura de /pruebas_gratuitas.</div>'; });
+}
+
+function cargarPreciosLicenciaAdmin() {
+  var msg = document.getElementById("estadoPreciosLicenciaAdmin");
+  fbAdminJson(FB_ROOT + "/config/acceso.json?t=" + Date.now()).then(function(config) {
+    config = config || {};
+    var piloto = Number(config.precioPiloto), direccion = Number(config.precioDireccion);
+    document.getElementById("precioPilotoAdmin").value = Number.isFinite(piloto) && piloto >= 0.01 && piloto <= 9999.99 ? piloto : 2;
+    document.getElementById("precioDireccionAdmin").value = Number.isFinite(direccion) && direccion >= 0.01 && direccion <= 9999.99 ? direccion : 10;
+    msg.style.color = "#20c997";
+    msg.textContent = "Precios cargados: " + Number(document.getElementById("precioPilotoAdmin").value).toLocaleString("es-ES") + " € y " + Number(document.getElementById("precioDireccionAdmin").value).toLocaleString("es-ES") + " €.";
+  }).catch(function(err) {
+    msg.style.color = "#ff6b6b";
+    msg.textContent = "No se pudieron cargar los precios: " + (err.message || "error");
+  });
+}
+
+function guardarPreciosLicenciaAdmin() {
+  var piloto = Number(document.getElementById("precioPilotoAdmin").value);
+  var direccion = Number(document.getElementById("precioDireccionAdmin").value);
+  var msg = document.getElementById("estadoPreciosLicenciaAdmin");
+  if (!Number.isFinite(piloto) || piloto < 0.01 || piloto > 9999.99 ||
+      !Number.isFinite(direccion) || direccion < 0.01 || direccion > 9999.99) {
+    msg.style.color = "#ff6b6b";
+    msg.textContent = "Introduce ambos precios entre 0,01 € y 9.999,99 €.";
+    return;
+  }
+  msg.style.color = "#0dcaf0";
+  msg.textContent = "Guardando precios...";
+  var ruta = FB_ROOT + "/config/acceso.json";
+  fbAdminJson(ruta).then(function(config) {
+    config = config || {};
+    return fbAdminJson(ruta, {
+      method: "PATCH",
+      body: JSON.stringify({
+        modo: typeof config.modo === "string" ? config.modo : "CODIGO",
+        descargaLibre: config.descargaLibre === true,
+        codigo: typeof config.codigo === "string" ? config.codigo : "",
+        precioPiloto: piloto,
+        precioDireccion: direccion,
+        ts: ahoraSrv()
+      })
+    });
+  }).then(function() {
+    msg.style.color = "#20c997";
+    msg.textContent = "Precios guardados. Las nuevas solicitudes usarán " +
+      piloto.toLocaleString("es-ES") + " € (Piloto) y " +
+      direccion.toLocaleString("es-ES") + " € (Dirección).";
+  }).catch(function(err) {
+    msg.style.color = "#ff6b6b";
+    msg.textContent = "No se pudieron guardar los precios: " + (err.message || "error");
+  });
 }
 function resetearPruebaAdmin(k) {
   if (!confirm("¿Eliminar y resetear esta prueba gratuita?")) return;

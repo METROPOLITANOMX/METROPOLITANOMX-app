@@ -11,6 +11,30 @@ var accesoLiberado = false;
 var accesoLibrePermitido = false;
 var esIngles = !(navigator.language || "es").toLowerCase().startsWith("es");
 var planPagoActual = "piloto";
+var precioLicenciaPiloto = 2;
+var precioLicenciaDireccion = 10;
+var preciosLicenciaListos = false;
+
+function normalizarCodigoLicencia(clave) {
+  return String(clave || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, "").toUpperCase();
+}
+
+function formatearEuros(importe) {
+  return Number(importe).toLocaleString("es-ES", { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + " €";
+}
+
+function aplicarPreciosLicencia(config) {
+  var piloto = Number(config && config.precioPiloto);
+  var direccion = Number(config && config.precioDireccion);
+  if (Number.isFinite(piloto) && piloto >= 0.01 && piloto <= 9999.99) precioLicenciaPiloto = piloto;
+  if (Number.isFinite(direccion) && direccion >= 0.01 && direccion <= 9999.99) precioLicenciaDireccion = direccion;
+  var importePiloto = document.querySelector("#planPiloto b");
+  var importeDireccion = document.querySelector("#planDireccion b");
+  if (importePiloto) importePiloto.textContent = formatearEuros(precioLicenciaPiloto);
+  if (importeDireccion) importeDireccion.textContent = formatearEuros(precioLicenciaDireccion);
+  preciosLicenciaListos = true;
+  elegirPlanPago(planPagoActual);
+}
 
 function obtenerDeviceId() {
   var id = localStorage.getItem("mxp_device_id");
@@ -22,16 +46,16 @@ function obtenerDeviceId() {
 }
 
 function rolDeClaveLicencia(clave) {
-  var c = String(clave || "").trim().toUpperCase();
+  var c = normalizarCodigoLicencia(clave);
   if (c.indexOf("DIRECCION") === 0) return "DIRECCION";
   if (c.indexOf("PILOTO") === 0) return "PILOTO";
   return "";
 }
 function leerCodigoPublico(clave) {
-  var ruta = FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + "/";
+  var ruta = FB_BASE + "codigos_acceso/" + encodeURIComponent(normalizarCodigoLicencia(clave)) + "/";
   return Promise.all([
     fbJson(ruta + "activo.json"),
-    fbJson(ruta + "dispositivos.json").catch(function(){ return []; }),
+    fbJson(ruta + "dispositivos.json"),
     fbJson(ruta + "caducidad.json")
   ]).then(function(datos) {
     return { activo: datos[0], dispositivos: Array.isArray(datos[1]) ? datos[1] : [], caducidad: datos[2] };
@@ -126,8 +150,8 @@ function comprobarPruebaExistente() {
     var btn = document.getElementById("btnPruebaMes"), msg = document.getElementById("msgPruebaMes");
     if (p && p.usada === true) {
       var cad = Number(p.fecha_fin || 0);
-      if (cad > Date.now()) {
-        var dias = Math.max(1, Math.ceil((cad - Date.now()) / 86400000));
+      if (cad > ahoraSrv()) {
+        var dias = Math.max(1, Math.ceil((cad - ahoraSrv()) / 86400000));
         if (btn) btn.style.display = "none";
         if (msg) { msg.style.color = "#20c997"; msg.textContent = "Prueba activa: " + dias + " días restantes."; }
       } else {
@@ -145,20 +169,22 @@ function comprobarLicenciaAlCargar() {
   fbJson(FB_ROOT + "/config/acceso.json?t=" + Date.now()).then(function(config) {
     accesoCfg = config || { modo: "CODIGO" };
     accesoLibrePermitido = accesoCfg.descargaLibre === true;
+    aplicarPreciosLicencia(accesoCfg);
     comprobarCodigoGuardadoOPrueba();
   }).catch(function() {
     accesoCfg = { modo: "CODIGO" };
     accesoLibrePermitido = false;
+    preciosLicenciaListos = false;
     comprobarCodigoGuardadoOPrueba();
   });
 }
 
 function comprobarCodigoGuardadoOPrueba() {
-  var deviceId = obtenerDeviceId(), clave = String(localStorage.getItem("mxp_inv_ok") || "").trim().toUpperCase();
+  var deviceId = obtenerDeviceId(), clave = normalizarCodigoLicencia(localStorage.getItem("mxp_inv_ok"));
   if (clave && clave !== "PRUEBA") {
     leerCodigoPublico(clave).then(function(c) {
       var dispositivos = Array.isArray(c && c.dispositivos) ? c.dispositivos : [];
-      if (c && c.activo === true && dispositivos.indexOf(deviceId) >= 0 && (c.caducidad == null || Number(c.caducidad) >= Date.now())) {
+      if (c && c.activo === true && dispositivos.indexOf(deviceId) >= 0 && (c.caducidad == null || Number(c.caducidad) >= ahoraSrv())) {
         mostrarAccesoLicenciado(clave, false);
       } else continuarAccesoSinCodigo();
     }).catch(continuarAccesoSinCodigo);
@@ -173,8 +199,8 @@ function continuarAccesoSinCodigo() {
 function comprobarPruebaAlCargar() {
   var id = obtenerDeviceId();
   fbJson(FB_BASE + "pruebas_gratuitas/" + encodeURIComponent(id) + ".json").then(function(p) {
-    if (p && p.usada === true && Number(p.fecha_fin || 0) > Date.now()) {
-      var dias = Math.max(1, Math.ceil((Number(p.fecha_fin) - Date.now()) / 86400000));
+    if (p && p.usada === true && Number(p.fecha_fin || 0) > ahoraSrv()) {
+      var dias = Math.max(1, Math.ceil((Number(p.fecha_fin) - ahoraSrv()) / 86400000));
       mostrarAccesoLicenciado("", true);
       var ban = document.getElementById("banAcceso");
       ban.textContent = "🎁 PRUEBA GRATUITA · Te quedan " + dias + " días.";
@@ -185,14 +211,14 @@ function comprobarPruebaAlCargar() {
 }
 
 function desbloquearInstalacion() {
-  var clave = document.getElementById("inpCodInst").value.trim().toUpperCase();
+  var clave = normalizarCodigoLicencia(document.getElementById("inpCodInst").value);
   var msg = document.getElementById("msgCodInst"), deviceId = obtenerDeviceId();
   var rol = rolDeClaveLicencia(clave);
   if (!rol) { msg.style.color = "#ff4d5e"; msg.textContent = "El código debe empezar por PILOTO o DIRECCION."; return; }
   msg.style.color = "#0dcaf0"; msg.textContent = "Verificando...";
   leerCodigoPublico(clave).then(function(c) {
-    if (!c || c.activo !== true) throw new Error("Código no válido o inactivo.");
-    if (c.caducidad != null && Number(c.caducidad) < Date.now()) throw new Error("Este código ha caducado.");
+    if (!c || c.activo !== true) throw new Error("No se encontró un código activo con ese texto. Introduce el código completo que te dio el administrador, no solo la palabra DIRECCION o PILOTO.");
+    if (c.caducidad != null && Number(c.caducidad) < ahoraSrv()) throw new Error("Este código ha caducado.");
     var dispositivos = Array.isArray(c.dispositivos) ? c.dispositivos.slice() : [];
     if (dispositivos.indexOf(deviceId) >= 0) {
       localStorage.setItem("mxp_inv_ok", clave);
@@ -222,7 +248,7 @@ function activarPruebaGratuita() {
   fbJson(FB_BASE + "pruebas_gratuitas/" + encodeURIComponent(id) + ".json").then(function(p) {
     if (p && p.usada === true) {
       msg.style.color = "#ffc107";
-      msg.textContent = Number(p.fecha_fin || 0) > Date.now() ? "Esta prueba ya está activa." : "Tu mes de prueba ha finalizado.";
+      msg.textContent = Number(p.fecha_fin || 0) > ahoraSrv() ? "Esta prueba ya está activa." : "Tu mes de prueba ha finalizado.";
       return;
     }
     return fbJson(FB_BASE + "pruebas_gratuitas/" + encodeURIComponent(id) + ".json", {
@@ -309,7 +335,8 @@ function modoAuth(m) {
   modA = m;
   document.getElementById("tReg").className = "tab" + (m === "REG" ? " act" : "");
   document.getElementById("aPin").style.display = (m === "REG") ? "block" : "none";
-  document.getElementById("aCodInv").style.display = "none";
+  var campoCodigoInvitacion = document.getElementById("aCodInv");
+  if (campoCodigoInvitacion) campoCodigoInvitacion.style.display = "none";
   document.getElementById("bEntrar").textContent = esIngles ? (m === "LOGIN" ? "SIGN IN" : "CREATE MY ACCOUNT") : (m === "LOGIN" ? "ENTRAR" : "CREAR MI CUENTA");
   document.getElementById("mAuth").textContent = "";
 }
@@ -474,7 +501,8 @@ function elegirPlanPago(plan) {
   document.getElementById("planPiloto").style.color = planPagoActual === "piloto" ? "#000" : "#ddd";
   document.getElementById("planDireccion").style.background = planPagoActual === "direccion" ? "#0dcaf0" : "#25303b";
   document.getElementById("planDireccion").style.color = planPagoActual === "direccion" ? "#000" : "#ddd";
-  document.getElementById("pagoImporte").textContent = "Importe: " + (planPagoActual === "piloto" ? "2" : "10") + " €";
+  var importe = planPagoActual === "piloto" ? precioLicenciaPiloto : precioLicenciaDireccion;
+  document.getElementById("pagoImporte").textContent = "Importe: " + formatearEuros(importe);
 }
 function copiarBizum() {
   var txt = "605284773";
@@ -497,13 +525,14 @@ function limpiarWhatsappTexto(txt) {
 function solicitarCodigoBizum() {
   var nombre = document.getElementById("pagoNombre").value.trim(), whatsapp = document.getElementById("pagoWhatsapp").value.trim();
   var msg = document.getElementById("mPago");
+  if (!preciosLicenciaListos) { msg.style.color = "#ff4d5e"; msg.textContent = "No se pudieron comprobar los precios. Comprueba la conexión y vuelve a intentarlo."; return; }
   if (!nombre || !whatsapp) { msg.style.color = "#ff4d5e"; msg.textContent = "Rellena Nombre y WhatsApp."; return; }
-  var plan = planPagoActual, importe = plan === "piloto" ? "2" : "10";
-  var solicitud = { nombre: nombre, whatsapp: whatsapp, plan: plan, estado: "pendiente", codigo_asignado: "", fecha: ahoraSrv() };
+  var plan = planPagoActual, importe = plan === "piloto" ? precioLicenciaPiloto : precioLicenciaDireccion;
+  var solicitud = { nombre: nombre, whatsapp: whatsapp, plan: plan, importe: importe, estado: "pendiente", codigo_asignado: "", fecha: ahoraSrv() };
   msg.style.color = "#0dcaf0"; msg.textContent = "Registrando solicitud...";
   fbJson(FB_BASE + "solicitudes_pago.json", { method: "POST", body: JSON.stringify(solicitud) }).then(function() {
     msg.style.color = "#20c997"; msg.textContent = "✓ Solicitud registrada. Ya puedes enviar el comprobante.";
-    var texto = "Hola, acabo de hacer el Bizum para Metropolitano MX - Plan " + (plan === "piloto" ? "Piloto" : "Dirección") + " (" + importe + " €). Mi nombre es " + nombre + " y quiero recibir mi código en este WhatsApp: " + whatsapp + ". Adjunto el comprobante.";
+    var texto = "Hola, acabo de hacer el Bizum para Metropolitano MX - Plan " + (plan === "piloto" ? "Piloto" : "Dirección") + " (" + formatearEuros(importe) + "). Mi nombre es " + nombre + " y quiero recibir mi código en este WhatsApp: " + whatsapp + ". Adjunto el comprobante.";
     window.open("https://wa.me/34605284773?text=" + encodeURIComponent(texto), "_blank");
   }).catch(function(err) { msg.style.color = "#ff4d5e"; msg.textContent = "No se pudo registrar: " + (err.message || "error"); });
 }
@@ -545,10 +574,10 @@ function actualizarEstadoSala() {
     var pilAct = Object.keys(pils).filter(function(k){ var p = pils[k]; return p && (p.enPista !== false) && p.tsActivo && Math.abs(ah - Number(p.tsActivo)) < 25000; }).length;
     var pasoRec = !!(s.ultPasoTs && (ah - Number(s.ultPasoTs)) < 600000);
     var sesAct = (s.estado === "EN_CURSO" || s.estado === "WARMUP" || s.estado === "SALIDA_30" || s.estado === "VALLA_MX" || pasoRec);
-    var show = antOk && (pilAct > 0 || sesAct);
-    bv.style.display = show ? "block" : "none";
     var nomC = circNom.split("(")[0].trim();
-    if (show) bv.textContent = "🔴 EN VIVO (" + nomC + ")" + (pilAct > 0 ? (" — " + pilAct + " EN PISTA") : "");
+    var show = antOk && (pilAct > 0 || sesAct);
+    bv.style.display = "block";
+    bv.textContent = "🔴 EN VIVO (" + nomC + ")" + (pilAct > 0 ? (" — " + pilAct + " EN PISTA") : (show ? " — SESIÓN ACTIVA" : " — EN ESPERA"));
     if (bh) bh.textContent = s.hotlapTxt ? ("👑 HOTLAP (" + nomC + "): " + s.hotlapTxt) : ("👑 HOTLAP (" + nomC + "): ¡Se el primero!");
   }).catch(function(){});
 }

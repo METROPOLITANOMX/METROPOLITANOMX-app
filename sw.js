@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202611290015-test-dossier";
+var CACHE_NAME = "mxp-cache-v202611290034-license-fixes";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
