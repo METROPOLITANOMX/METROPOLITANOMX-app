@@ -22,6 +22,7 @@
   body{
     min-height:100vh;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;padding:58px 16px 22px
   }
+  .portada-logo{display:block;width:calc(100% + 32px);max-width:none;height:auto;flex:none}
   .top-bar{position:fixed;top:8px;left:10px;right:10px;display:flex;justify-content:center;align-items:center;z-index:20}
   .top-access{display:flex;justify-content:space-between;align-items:center;min-height:36px;margin-bottom:1px}
   .auth-tabs{justify-content:center}
@@ -77,11 +78,8 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
   <div class="top-bar">
     <button id="btnReportar" class="btn-mini" style="background:linear-gradient(180deg,#2a191c,#191012);color:#ff8787;border-color:#4a282c" onclick="vibrar();abrir('pRep')">📬 BUZÓN</button>
   </div>
+  <img class="portada-logo" src="logo.png" alt="Metropolitano MX">
   <div id="menu" class="box">
-    <header class="lobby-hud">
-      <img src="logo.png" alt="Metropolitano MX">
-      <div><small>MXPRO BROADCAST</small><strong>METROPOLITANO MX</strong><span id="hudCircuito">METROPOLITANO CIRCUIT</span><small id="hudConexion" role="status" aria-live="polite">COMPROBANDO CONEXIÓN</small></div>
-    </header>
     <div class="top-access">
       <button id="btnTopDir" class="btn-mini" onclick="vibrar();abrirDirModal()">🏁 DIRECCION</button>
       <button id="btnTopAnt" class="btn-mini" onclick="vibrar();irAntenas()">📡 ANTENAS</button>
@@ -91,6 +89,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
       <span id="textoCaducidad"></span>
       <button onclick="vibrar();mostrarSolicitudPago(true)" style="width:auto;margin-left:6px;padding:5px 9px;background:#ffc107;color:#000">RENOVAR</button>
     </div>
+    <div class="banner"><span id="hudCircuito">METROPOLITANO CIRCUIT</span> · <span id="hudConexion" role="status" aria-live="polite">COMPROBANDO CONEXIÓN</span></div>
     <div id="banHotlap" class="banner">👑 HOTLAP SEMANAL: Cargando...</div>
     <div id="presenciaIdx" class="banner" style="font-size:11px"></div>
     <button id="btnVivo" class="b-vivo btn-shine" style="display:none" onclick="vibrar();location.href='vivo.html'">🔴 EN VIVO — METROPOLITANO</button>
@@ -101,7 +100,6 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
   </div>
 
   <div id="boxCodInst" class="card" style="border-color:#ffc107">
-    <header class="lobby-hud"><img src="logo.png" alt="Metropolitano MX"><div><small>MXPRO BROADCAST</small><strong>METROPOLITANO MX</strong></div></header>
     <h3 id="lblCodInst" style="font-size:16px;color:#ffc107;text-align:center;margin:0 0 8px">🔑 ACTIVAR METROPOLITANO MX</h3>
     <div style="font-size:11px;color:#bbb;text-align:center;margin-bottom:8px">Introduce el código personal completo que te dio el administrador (por ejemplo, DIRECCION-NOMBRE o PILOTO-NOMBRE). La palabra DIRECCION por sí sola no es un código.</div>
     <input id="inpCodInst" placeholder="PILOTO-... o DIRECCION-..." style="margin:0">
