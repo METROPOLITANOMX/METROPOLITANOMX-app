@@ -37,6 +37,18 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
   .cap-card{background:#101218;border:1px solid #333947;border-radius:9px;padding:8px;margin-bottom:7px}
   .cap-row{display:flex;gap:8px;align-items:center}
   .cap-row img{width:92px;height:64px;object-fit:cover;border-radius:6px;border:1px solid #444;background:#000;flex-shrink:0}
+  .carrera-table-wrap{overflow-x:auto;border:1px solid #3c4656;border-radius:9px}
+  .carrera-table{width:100%;border-collapse:collapse;min-width:560px;font-size:11px;text-align:left}
+  .carrera-table th{background:#242b36;color:#ffd65a;font-size:10px;padding:8px 7px;white-space:nowrap}
+  .carrera-table td{padding:9px 7px;border-top:1px solid #343946;vertical-align:middle}
+  .carrera-table td:nth-child(n+4),.carrera-table th:nth-child(n+4){text-align:right}
+  .carrera-table tbody tr:nth-child(even){background:rgba(255,255,255,0.04)}
+  .carrera-estado{font-size:10px;white-space:nowrap}
+  body.sol .carrera-table th{background:#343b46;color:#ffe066}
+  body.sol .carrera-table td{border-color:#aaa}
+  body.sol .carrera-table .tv-rp{color:#087f5b}
+  body.sol .carrera-ayuda{color:#495057!important}
+  body.sol #avisoCarreraDir{color:#974700!important}
 </style>
 </head>
 <body>
@@ -116,6 +128,23 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           <span id="arw_acc_chk">▼</span>
         </button>
         <div id="acc_chk" class="acc-body"><div id="bodyChecklist" class="chk-grid"></div></div>
+      </div>
+
+      <div class="acc-box" style="border-color:#ffc107">
+        <button class="acc-head" onclick="vibrar();toggleAcc('acc_carrera')">
+          <span><b style="color:#ffc107">🏁 PARTICIPANTES Y TIEMPOS DE MANGA</b> <small id="resumenCarreraDir" style="color:#0dcaf0;margin-left:6px">0 pilotos</small></span>
+          <span id="arw_acc_carrera">▼</span>
+        </button>
+        <div id="acc_carrera" class="acc-body">
+          <div class="carrera-ayuda" style="font-size:10px;color:#aaa;margin-bottom:7px">Pilotos registrados en la sala actual. Desliza la tabla para ver todos los tiempos.</div>
+          <div class="carrera-table-wrap">
+            <table class="carrera-table">
+              <thead><tr><th>POS.</th><th>PILOTO</th><th>ESTADO</th><th>VUELTAS</th><th>ÚLTIMA</th><th>MEJOR</th></tr></thead>
+              <tbody id="tablaCarreraDir"><tr><td colspan="6">Todavía no hay pilotos en la sala.</td></tr></tbody>
+            </table>
+          </div>
+          <div id="avisoCarreraDir" style="display:none;font-size:10px;color:#ffa94d;margin-top:7px">Cualquier paso no identifica por color: los pasos anónimos se asignan al primer piloto de la clasificación.</div>
+        </div>
       </div>
 
       <div id="labCamaras" class="acc-box sliders-locked" style="border-color:#0dcaf0">
@@ -307,6 +336,6 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
 <script src="mx-director-cam.js?v=202611291000"></script>
 <script src="mx-director-carrera.js?v=202611290300"></script>
 <script src="mx-director-admin.js?v=202611281500"></script>
-<script src="mx-director-main.js?v=202611291000"></script>
+<script src="mx-director-main.js?v=202611291100"></script>
 </body>
 </html>

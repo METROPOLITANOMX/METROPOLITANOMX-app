@@ -140,8 +140,32 @@ function pintarChecklist(antsAct, pils, s) {
   }).join("");
 }
 
+function pintarControlCarreraDir() {
+  var sala = rootCache.sala || {}, todos = rootCache.pilotos || {};
+  var clasificados = ordenarPilotos(todos, sala), incluidos = Object.create(null);
+  clasificados.forEach(function(p){ incluidos[p.id] = true; });
+  var restantes = Object.keys(todos).filter(function(id){ return !incluidos[id] && todos[id] && todos[id].nombre; }).map(function(id) {
+    return Object.assign({}, todos[id], { id: id, activo: false });
+  });
+  var pilotos = clasificados.concat(restantes);
+  var activos = pilotos.filter(function(p){ return p.activo; }).length;
+  document.getElementById("resumenCarreraDir").textContent = pilotos.length + " pilotos · " + activos + " en pista";
+  var html = pilotos.map(function(p, ix) {
+    var estadoPista = p.activo ? "🟢 En pista" : (p.enPista === false ? "⚪ Fuera de pista" : "⚪ Sin señal");
+    var estado = p.eliminado ? "💀 Eliminado · " + estadoPista : estadoPista;
+    var posicion = ix < clasificados.length ? (ix + 1) + "º" : "—";
+    var vueltas = Math.max(0, Number(p.vueltas) || 0);
+    return '<tr><td><b>' + posicion + '</b></td><td><span class="mx-plate">#' + esc(p.dorsal || "--") + '</span> <b>' + esc(p.nombre) + '</b></td>' +
+      '<td class="carrera-estado">' + estado + '</td><td>' + vueltas + '</td><td>' + fmt(Number(p.ultimaMs)) + '</td><td class="tv-rp">' + fmt(Number(p.mejorMs)) + '</td></tr>';
+  }).join("") || '<tr><td colspan="6">Todavía no hay pilotos en la sala.</td></tr>';
+  var tabla = document.getElementById("tablaCarreraDir");
+  if (tabla.innerHTML !== html) tabla.innerHTML = html;
+  document.getElementById("avisoCarreraDir").style.display = (sala.modoDet || "TODO") === "TODO" ? "block" : "none";
+}
+
 function pintarDirUI() {
   var s = rootCache.sala || {}, pils = ordenarPilotos(rootCache.pilotos, s), gar = rootCache.garaje || {}, ah = ahoraSrv();
+  pintarControlCarreraDir();
   var testActual = s.estado === "TEST";
   if (testOn !== testActual) {
     testOn = testActual;
@@ -362,7 +386,7 @@ function iniciarDirector() {
     }).catch(function(err){ mostrarErrorCmdCamDir("Sincronización de Dirección", err); }).finally(function(){ _dirRootPollBusy = false; });
   }, 5000);
 
-  setInterval(function(){ pintarAntenasTel(); pintarChecklist(); }, 1000);
+  setInterval(function(){ pintarAntenasTel(); pintarChecklist(); pintarControlCarreraDir(); }, 1000);
   setInterval(function() {
     actualizarCronosDir();
     if (!dirPilotoOn) return;
