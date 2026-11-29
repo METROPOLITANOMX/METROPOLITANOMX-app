@@ -74,6 +74,12 @@
           }
         }
       },
+      "sectores_circuito": {
+        "$circId": {
+          ".read": true,
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+        }
+      },
       "amistosas": {
         "$circId": {
           ".read": true,
@@ -205,9 +211,22 @@
         },
         "dispositivos": {
           ".read": true,
-          ".write": "newData.child('0').isString() && !newData.child('2').exists() && ((!data.exists() && !newData.child('1').exists()) || (data.child('0').val() === newData.child('0').val() && newData.child('1').isString()))",
+          ".write": "data.parent().child('activo').val() === true && newData.child('0').isString() && !newData.child('2').exists() && ((!data.exists() && !newData.child('1').exists()) || (data.child('0').val() === newData.child('0').val() && newData.child('1').isString()))",
           "$deviceIndex": {
-            ".validate": "$deviceIndex === '0' || $deviceIndex === '1'"
+            ".read": true,
+            ".write": "data.parent().parent().child('activo').val() === true && !data.exists() && newData.val() === true && data.parent().numChildren() < (data.parent().parent().child('dispositivosMax').isNumber() ? data.parent().parent().child('dispositivosMax').val() : 2)",
+            ".validate": "$deviceIndex === '0' || $deviceIndex === '1' || $deviceIndex.matches(/^dev_[A-Za-z0-9_-]{1,76}$/)"
+          }
+        },
+        "dispositivosMax": {
+          ".read": true,
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100"
+        },
+        "roles_dispositivo": {
+          "$deviceId": {
+            ".read": true,
+            ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+            ".validate": "newData.hasChildren(['perfil']) && (newData.child('perfil').val() === 'PILOTO' || newData.child('perfil').val() === 'DIRECCION' || newData.child('perfil').val() === 'ANTENA')"
           }
         }
       }

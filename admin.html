@@ -124,9 +124,11 @@
         <div class="box-sub" style="border-color:#20c997">
           <b style="color:#20c997;font-size:11px">CREAR CLAVE MANUAL DIRECTA</b>
           <div class="grid2" style="margin-top:6px">
-            <input id="claveAdmin" autocomplete="off" spellcheck="false" placeholder="PILOTO-NOMBRE o DIRECCION-CIRCUITO" style="margin:0">
+            <input id="claveAdmin" autocomplete="off" spellcheck="false" placeholder="PILOTO-NOMBRE, DIRECCION-CIRCUITO o ANTENA-NOMBRE" style="margin:0">
             <input id="diasCaducidadAdmin" type="number" min="1" placeholder="Días caducidad (vacío = permanente)" style="margin:0">
+            <input id="dispositivosMaxAdmin" type="number" min="1" max="100" step="1" value="2" placeholder="Máx. dispositivos (1-100)" style="margin:0">
           </div>
+          <div style="font-size:10px;color:#999;margin-top:4px">El perfil ANTENA deja el móvil sin acceso a Piloto y Dirección. Después de activarlo, asígnale su perfil en la lista de códigos.</div>
           <input id="nombreClienteAdmin" placeholder="Nombre del cliente" style="margin-top:6px">
           <input id="whatsappClienteAdmin" placeholder="WhatsApp del cliente" style="margin-top:6px">
           <button onclick="crearCodigoManualAdmin()" style="margin-top:6px;background:#20c997;color:#000">CREAR Y ACTIVAR CÓDIGO</button>
@@ -143,6 +145,16 @@
         <div class="box-sub" style="margin-top:8px;border-color:#0dcaf0">
           <b style="color:#0dcaf0;font-size:11px">CÓDIGOS ACTIVOS</b>
           <div id="listaCodigosActivos" style="margin-top:6px">Cargando...</div>
+        </div>
+
+        <div class="box-sub" style="margin-top:8px;border-color:#845ef7">
+          <b style="color:#b197fc;font-size:11px">SECTORES DEL CIRCUITO ACTIVO</b>
+          <div style="font-size:10px;color:#aaa;margin:4px 0">Un teléfono por punto de sector. Circuito: <span id="sectoresCircuitoAdmin"></span></div>
+          <div class="grid2">
+            <input id="numeroSectoresAdmin" type="number" min="0" max="100" step="1" value="0" aria-label="Número de sectores del circuito">
+            <button onclick="guardarSectoresAdmin()" style="background:#5f3dc4;color:#fff">💾 GUARDAR NÚMERO</button>
+          </div>
+          <div id="estadoSectoresAdmin" class="admin-msg"></div>
         </div>
 
         <div class="box-sub" style="margin-top:8px;border-color:#fd7e14">
@@ -194,6 +206,6 @@
 
 <script src="mx-core.js?v=202611282315"></script>
 <script src="mx-director-admin.js?v=202611282315"></script>
-<script src="mx-admin.js?v=202611290034"></script>
+<script src="mx-admin.js?v=202611290200"></script>
 </body>
 </html>

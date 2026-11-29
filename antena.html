@@ -12,7 +12,7 @@
 <script>
 var paramsInst = new URLSearchParams(location.search);
 var salaAmistosaInst = /^\d{4}$/.test(paramsInst.get("amistosa") || "") && (paramsInst.get("puesto") === "ant_1" || paramsInst.get("puesto") === "ant_2");
-if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && !salaAmistosaInst) {
+if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getItem("mxp_inst_role") !== "ANTENA" && !salaAmistosaInst) {
   document.documentElement.classList.add("mx-install-block");
   location.replace("index.html");
 }
@@ -43,10 +43,13 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && !salaAmistosaInst) 
     <div class="caja">
       <div style="font-size:17px;font-weight:bold;color:#ffc107;margin-bottom:6px">📡 CONFIGURAR ANTENA</div>
       <div id="txtCircModal" style="font-size:11px;color:#0dcaf0;margin-bottom:12px">Circuito: METROPOLITANO</div>
-      <button onclick="vibrar();elegirRanura('ant_1','ANTENA 1 (META)')" style="width:100%;background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;margin-bottom:8px;box-shadow:0 4px 0 #087f5b">📡 ANTENA 1 (META)</button>
-      <button onclick="vibrar();elegirRanura('ant_2','ANTENA 2 (REFUERZO)')" style="width:100%;background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000;margin-bottom:8px;box-shadow:0 4px 0 #087990">📡 ANTENA 2 (REFUERZO)</button>
-      <button onclick="vibrar();elegirTemporal()" style="width:100%;background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff;margin-bottom:8px;box-shadow:0 4px 0 #362078">📱 ANTENA TEMPORAL / PILOTO</button>
-      <button onclick="vibrar(25);iniciarModoSolo()" style="width:100%;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;margin-bottom:10px;box-shadow:0 4px 0 #8a5600">🏁 RODAR SOLO (1 MOVIL EN META)</button>
+      <button id="btnPuestoMeta" onclick="vibrar();elegirRanura('ant_1','ANTENA 1 (META)')" style="width:100%;background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;margin-bottom:8px;box-shadow:0 4px 0 #087f5b">📡 ANTENA 1 (META)</button>
+      <button id="btnPuestoRefuerzo" onclick="vibrar();elegirRanura('ant_2','ANTENA 2 (REFUERZO)')" style="width:100%;background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000;margin-bottom:8px;box-shadow:0 4px 0 #087990">📡 ANTENA 2 (REFUERZO)</button>
+      <button id="btnPuestoRadar" onclick="vibrar();elegirRanura('radar','RADAR')" style="width:100%;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;margin-bottom:8px;box-shadow:0 4px 0 #8a5600">📡 RADAR (TERCER MÓVIL)</button>
+      <button id="btnPuestoSectores" onclick="vibrar();abrirSelectorSectores()" style="width:100%;background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff;margin-bottom:8px;box-shadow:0 4px 0 #362078">⏱️ SECTORES</button>
+      <div id="listaSectoresAntena" style="display:none;margin:0 0 8px"></div>
+      <button id="btnPuestoTemporal" onclick="vibrar();elegirTemporal()" style="width:100%;background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff;margin-bottom:8px;box-shadow:0 4px 0 #362078">📱 ANTENA TEMPORAL / PILOTO</button>
+      <button id="btnModoSolo" onclick="vibrar(25);iniciarModoSolo()" style="width:100%;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;margin-bottom:10px;box-shadow:0 4px 0 #8a5600">🏁 RODAR SOLO (1 MOVIL EN META)</button>
       <button onclick="vibrar();location.href='index.html'" style="width:100%;background:#2b2b2b;color:#ccc;padding:9px;font-size:11px">VOLVER</button>
     </div>
   </div>
@@ -81,12 +84,13 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && !salaAmistosaInst) 
 
   <div class="panel">
     <div id="lblEstado" style="font-size:15px;font-weight:bold;color:#ffc107;margin-bottom:4px">SELECCIONA PUESTO</div>
+    <button onclick="vibrar();reintentarCamaraAntena()" style="background:#343a40;color:#fff;padding:6px 10px;font-size:10px;margin-bottom:4px">🔄 REINTENTAR CÁMARA</button>
     <div id="lblDatos" style="font-size:11px;color:#0dcaf0;font-family:monospace">MODO: ESPERA | MOV: 0% | DISPARO: 7%</div>
     <div id="lblMegaAnt" style="font-size:11px;color:#20c997;margin-top:4px;min-height:14px"></div>
     <div style="font-size:10px;color:#888;margin-top:4px">Pulsa 🌙 OLED tras calibrar para evitar calor bajo el sol.</div>
   </div>
 
 <script src="mx-core.js?v=202611281500"></script>
-<script src="mx-antena.js?v=202611281500"></script>
+<script src="mx-antena.js?v=202611290300"></script>
 </body>
 </html>

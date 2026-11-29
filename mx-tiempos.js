@@ -77,7 +77,17 @@
       var infoR = this.actualizarRango(), todas = [];
       _s.hist.forEach(function(d){ if (Array.isArray(d.vtas)) todas = todas.concat(d.vtas); });
       var mej = todas.length ? Math.min.apply(null, todas) : 0, med = todas.length ? (todas.reduce(function(a, b){ return a + b; }, 0) / todas.length) : 0;
+      var pilotoActual = (_s.cfg.getRoot().pilotos || {})[_s.cfg.uid] || {}, datosSectores = pilotoActual.sectores || {};
+      var parciales = Array.isArray(datosSectores.parciales) && datosSectores.parciales.length ? datosSectores.parciales : [];
+      if (!parciales.length && Array.isArray(datosSectores.historial) && datosSectores.historial.length) {
+        var ultimoHistorialSector = datosSectores.historial[datosSectores.historial.length - 1];
+        if (ultimoHistorialSector && Array.isArray(ultimoHistorialSector.parciales)) parciales = ultimoHistorialSector.parciales;
+      }
       stM.textContent = fmt(mej);
+      var listaParciales = document.getElementById("listaParcialesPiloto");
+      if (listaParciales) listaParciales.innerHTML = parciales.length
+        ? parciales.map(function(x){ return '<div class="fila"><span>' + esc(x.desde || "META") + ' → SECTOR ' + esc(x.sector) + '</span><b style="color:#b197fc">' + (Number(x.ms) / 1000).toFixed(2) + ' s</b></div>'; }).join("")
+        : '<div style="color:#777;font-size:12px">Sin parciales identificados todavía. En modo «Cualquier paso» los cruces no se asignan a pilotos.</div>';
       document.getElementById("stReg").textContent = med > 0 ? Math.max(50, Math.min(100, Math.round((mej / med) * 100))) + "%" : "--%";
       document.getElementById("stVtas").textContent = infoR.tot;
       document.getElementById("stRango").textContent = infoR.rng;

@@ -1,5 +1,10 @@
 var _antUltTxtTimers = {}, _antUltTxtTs = {}, _calibracionFeed = false;
 var _camImgLastTs = { ant_1: 0, ant_2: 0 }, _camImgPollBusy = { ant_1: false, ant_2: false };
+function antenaVideoEnVivo(a, ahora) {
+  if (!a || a.camOk !== true) return false;
+  var frameTs = Number(a.frameTs || 0), edad = Number(ahora || ahoraSrv()) - frameTs;
+  return frameTs > 0 && edad >= 0 && edad < 4000 && Number(a.videoWidth || 0) > 0;
+}
 document.getElementById("dualCamsSlot").innerHTML = ["ant_1", "ant_2"].map(function(aid, ix) {
   var tit = ix === 0 ? "📡 ANTENA 1 (META)" : "📡 ANTENA 2 (REFUERZO)", col = ix === 0 ? "#38d9a9" : "#3bc9db";
   var fields = [["rx", "TUNEL X", 30, 0, 85], ["ry", "TUNEL Y", 15, 0, 85], ["rw", "ANCHO W", 25, 10, 80], ["rh", "ALTO H", 65, 10, 85]];
@@ -84,6 +89,11 @@ function asegurarVideoCalibracion() {
   });
 }
 function calibrarUna(aid) {
+  var a = (rootCache.antenas || {})[aid];
+  if (!a || Math.abs(ahoraSrv() - Number(a.ts || 0)) >= 15000 || !antenaVideoEnVivo(a)) {
+    alert("No se puede calibrar: la cámara " + (aid === "ant_1" ? "Meta" : "de refuerzo") + " no está transmitiendo fotogramas. Revisa el teléfono y pulsa «Reintentar cámara».");
+    return;
+  }
   asegurarVideoCalibracion().then(function() {
     return fetchCmdCamDir(FB + "/sala/cmd.json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), antId: aid, calibrar: true, roi: leerRoiObj(aid) }) }, "Calibrar antena");
   }).then(function() {
@@ -94,10 +104,10 @@ function calibrarAmbas10s() {
   desbloquearAudioD(false); if (_tCalAmbas) return;
   var camarasActivas = Object.keys(rootCache.antenas || {}).filter(function(aid) {
     var a = rootCache.antenas[aid];
-    return (aid === "ant_1" || aid === "ant_2") && a && Math.abs(ahoraSrv() - Number(a.ts || 0)) < 15000 && a.camOk !== false;
+    return (aid === "ant_1" || aid === "ant_2") && a && Math.abs(ahoraSrv() - Number(a.ts || 0)) < 15000 && antenaVideoEnVivo(a);
   });
-  if (!camarasActivas.length) {
-    alert("Conecta al menos una cámara antes de calibrar. Las cámaras adicionales son opcionales.");
+  if (camarasActivas.indexOf("ant_1") < 0) {
+    alert("Conecta la cámara Meta y comprueba que transmite fotogramas antes de calibrar. La cámara de refuerzo es opcional.");
     return;
   }
   _tCalAmbas = true;
@@ -295,8 +305,9 @@ function pintarAntenasTel() {
         if (_ultMovida[aid] !== a.movidaTs) { _ultMovida[aid] = a.movidaTs; hablarYAntenas("Antena " + (aid === "ant_1" ? "1" : "2") + " movida", false); }
       } else {
         var mAct = a.modoActivo || md, mOk = (mAct === md);
-        tel.style.color = !mOk ? "#ff6b6b" : (a.calibrada ? "#00e676" : "#ffc107");
-        var videoEstado = typeof a.camOk === "boolean" ? (a.camOk ? " | VIDEO: OK" : " | VIDEO: SIN SEÑAL") : "";
+        var videoOk = antenaVideoEnVivo(a, ah);
+        tel.style.color = !mOk || (a.camOk === true && !videoOk) ? "#ff6b6b" : (a.calibrada && videoOk ? "#00e676" : "#ffc107");
+        var videoEstado = videoOk ? " | VIDEO: EN DIRECTO " + (Number(a.fps) || 0) + " FPS" : " | VIDEO: SIN FOTOGRAMAS";
         tel.textContent = (a.calibrada ? "✅ CAL" : "⚠️ SIN CAL") + " [" + mAct + (mOk ? " ✓" : " ⏳") + "] | MOV:" + (a.mov || 0) + "% | P:" + (a.pasos || 0) + videoEstado + (msg ? (" | " + msg) : "");
       }
     } else { tel.style.color = "#888"; tel.textContent = "Desconectada"; }

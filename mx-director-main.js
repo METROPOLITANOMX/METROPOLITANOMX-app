@@ -58,7 +58,7 @@ function salirDirector() {
   Promise.all(ops).finally(function(){ localStorage.removeItem("mxp_dir_ok"); location.href = "index.html"; });
 }
 function ayudaDir() {
-  alert("DIRECCION PRO:\n1. Revisa la lista de estado antes de empezar: basta una camara conectada, calibrada y con señal; las adicionales son refuerzo.\n2. En el laboratorio ajusta el tunel ROI y calibra. TEST VIVO permite probar el color; activa «Guardar muestras» si quieres asignarlas luego a un piloto.\n3. Elige prioridad de color: Warm-Up en movimiento, muestras de TEST o Garaje. Se usan otras firmas solo si falta la preferida.\n4. Sensibilidad, color, contraste, luz y orientacion se ajustan por separado; en interior deja el control de viento en OFF.\n5. WARM-UP dura 3 minutos y al terminar llama a los pilotos a parrilla. VALLA MX es la unica salida de Direccion y baja en un momento aleatorio. RADAR requiere dos camaras.");
+  alert("DIRECCION PRO:\n1. Antes de lanzar VALLA MX, completa la checklist: la cámara Meta debe transmitir en directo y estar calibrada, debe haber un piloto activo y una firma de color si el modo la necesita. La cámara de refuerzo es opcional; «Normal» es el perfil de luz predeterminado.\n2. En el laboratorio ajusta el tunel ROI y calibra. TEST VIVO permite probar el color; activa «Guardar muestras» si quieres asignarlas luego a un piloto.\n3. Elige prioridad de color: Warm-Up en movimiento, muestras de TEST o Garaje. Se usan otras firmas solo si falta la preferida.\n4. Sensibilidad, color, contraste, luz y orientacion se ajustan por separado; en interior deja el control de viento en OFF.\n5. WARM-UP dura 3 minutos y al terminar llama a los pilotos a parrilla. VALLA MX es la unica salida de Direccion y baja en un momento aleatorio. Para Radar, activa el tercer móvil y mide su distancia a Meta. Configura los sectores desde Admin; con color se guardan parciales por piloto y con «Cualquier paso» los cruces son anónimos.");
 }
 
 function aplicarModoDirPilotoUI(limpiarUid) {
@@ -101,20 +101,49 @@ function inscribirDirPiloto() {
   }).catch(function(){});
 }
 
-function pintarChecklist(antsAct, pils, s) {
-  var readyAnts = antsAct.filter(function(k){ var a = rootCache.antenas[k]; return a && a.calibrada && a.camOk !== false; });
-  var calOk = readyAnts.length > 0;
+function obtenerChecklistManga() {
+  var s = rootCache.sala || {}, ah = ahoraSrv(), meta = (rootCache.antenas || {}).ant_1;
+  var metaReciente = !!(meta && Math.abs(ah - Number(meta.ts || 0)) < 15000);
+  var metaEnVivo = metaReciente && antenaVideoEnVivo(meta, ah);
+  var metaCalibrada = metaEnVivo && meta.calibrada === true;
+  var pils = ordenarPilotos(rootCache.pilotos, s), activos = pils.filter(function(p){ return p.activo; });
   var gar = rootCache.garaje || {}, md = s.modoDet || "TODO";
-  var colOk = (md === "TODO") || pils.some(function(p){ var g = gar[p.id]; return g && ((g.colores && g.colores.length) || g.firmasWarmup || g.firmasVivo); });
-  var pasos = [
-    { ok: calOk, txt: "1. Cámaras: " + readyAnts.length + " lista(s) de " + antsAct.length + " conectada(s); las demás son refuerzo" },
-    { ok: !!(s.perfilLuz && s.perfilLuz.nombre), txt: "2. Perfil Luz (" + esc((s.perfilLuz && s.perfilLuz.nombre) || "Normal") + ")" },
-    { ok: calOk, txt: "3. Pista vacia calibrada" },
-    { ok: pils.some(function(p){ return p.activo; }), txt: "4. Parrilla (" + pils.filter(function(p){ return p.activo; }).length + " activos)" },
-    { ok: colOk, txt: "5. Firmas (" + esc(md) + ")" },
-    { ok: s.estado === "EN_CURSO" || s.estado === "SALIDA_30" || s.estado === "VALLA_MX", txt: "6. Manga lanzada" }
+  var firmaValida = activos.some(function(p) {
+    var g = gar[p.id] || {};
+    if (Array.isArray(g.colores) && g.colores.length) return true;
+    return ["firmasWarmup", "firmasVivo"].some(function(campo) {
+      var firmas = g[campo] || {};
+      return Object.keys(firmas).some(function(aid) {
+        return Array.isArray(firmas[aid]) && firmas[aid].some(function(f){ return f && Array.isArray(f.colores) && f.colores.length > 0; });
+      });
+    });
+  });
+  var colorOk = md === "TODO" || md === "RADAR" || firmaValida;
+  var perfil = (s.perfilLuz && s.perfilLuz.nombre) || "Normal (predeterminado)";
+  var estadoMeta = !metaReciente ? "desconectada" : !metaEnVivo ? "sin fotogramas actuales" : "transmitiendo";
+  var requisitos = [
+    { ok: metaEnVivo, txt: "1. Meta: " + estadoMeta },
+    { ok: metaCalibrada, txt: "2. Meta: pista vacía calibrada" },
+    { ok: true, txt: "3. Perfil de luz: " + esc(perfil) },
+    { ok: activos.length > 0, txt: "4. Parrilla: " + activos.length + " piloto(s) activo(s)" },
+    { ok: colorOk, txt: "5. Firmas de color: " + (colorOk && (md === "TODO" || md === "RADAR") ? "no necesarias (" + esc(md) + ")" : (firmaValida ? "preparadas (" + esc(md) + ")" : "falta una firma para " + esc(md))) }
   ];
-  document.getElementById("bodyChecklist").innerHTML = pasos.map(function(st){ return '<div class="chk-item' + (st.ok ? ' chk-ok' : '') + '">' + (st.ok ? '✅' : '⏳') + ' <span>' + st.txt + '</span></div>'; }).join("");
+  var mangaIniciada = s.estado === "EN_CURSO" || s.estado === "SALIDA_30" || s.estado === "VALLA_MX";
+  return {
+    requisitos: requisitos,
+    completo: requisitos.every(function(r){ return r.ok; }),
+    faltantes: requisitos.filter(function(r){ return !r.ok; }).map(function(r){ return r.txt; }),
+    metaLista: metaCalibrada,
+    mangaIniciada: mangaIniciada
+  };
+}
+
+function pintarChecklist(antsAct, pils, s) {
+  var estado = obtenerChecklistManga();
+  var pasos = estado.requisitos.concat([{ info: true, txt: "Estado de manga: " + (estado.mangaIniciada ? "iniciada" : "pendiente de lanzamiento") }]);
+  document.getElementById("bodyChecklist").innerHTML = pasos.map(function(st){
+    return '<div class="chk-item' + (st.ok ? ' chk-ok' : '') + '">' + (st.info ? 'ℹ️' : (st.ok ? '✅' : '⏳')) + ' <span>' + st.txt + '</span></div>';
+  }).join("");
 }
 
 function pintarDirUI() {
@@ -130,14 +159,25 @@ function pintarDirUI() {
   }
   var antsAct = pintarAntenasTel();
   aplicarBanderaUI(s, "banBanderaAmDir");
+  var radarActivo = !!s.radarActivo || s.estado === "RADAR";
   if ((s.estado || "ESPERA") === "RADAR") {
     var radarKmh = Number(s.radarLastKmh || 0), radarMax = Number(s.radarMaxKmh || 0);
     document.getElementById("lblEstadoGlobDir").textContent = radarKmh > 0
       ? "📡 RADAR: " + radarKmh.toFixed(1) + " km/h · MÁX " + radarMax.toFixed(1) + " km/h"
       : "📡 RADAR (" + (s.radarDist || 10) + "m) · ESPERANDO CÁMARAS";
   }
-  else if ((s.estado || "ESPERA") !== "WARMUP") document.getElementById("lblEstadoGlobDir").textContent = (s.estado || "ESPERA") + " • " + (s.modoDet || "TODO");
-  var bRad = document.getElementById("btnRadarDir"), elRD = document.getElementById("inpRadarDist"), elRR = document.getElementById("lblRadarResDir"), esRad = (s.estado === "RADAR");
+  else if ((s.estado || "ESPERA") !== "WARMUP") {
+    var statusDir = (s.estado || "ESPERA") + " • " + (s.modoDet || "TODO");
+    if (radarActivo) statusDir += " · RADAR " + (Number(s.radarLastKmh || 0) > 0 ? Number(s.radarLastKmh).toFixed(1) + " km/h · MÁX " + Number(s.radarMaxKmh || 0).toFixed(1) + " km/h" : "esperando");
+    document.getElementById("lblEstadoGlobDir").textContent = statusDir;
+  }
+  var bRad = document.getElementById("btnRadarDir"), elRD = document.getElementById("inpRadarDist"), elRR = document.getElementById("lblRadarResDir"), esRad = radarActivo;
+  var puestoRadarEstado = document.getElementById("radarPuestoEstadoDir"), puestoRadar = (rootCache.antenas || {}).radar;
+  if (puestoRadarEstado) {
+    var radarConectado = puestoRadar && Math.abs(ah - Number(puestoRadar.ts || 0)) < 15000;
+    puestoRadarEstado.textContent = radarConectado ? "📱 Móvil Radar conectado" + (puestoRadar.camOk === false ? " · cámara sin señal" : "") : "📱 Móvil Radar desconectado";
+    puestoRadarEstado.style.color = radarConectado ? (puestoRadar.camOk === false ? "#ffc107" : "#20c997") : "#aaa";
+  }
   if (bRad) {
     bRad.textContent = esRad ? "🔴 PARAR RADAR" : "📡 ACTIVAR RADAR";
     bRad.style.background = esRad ? "linear-gradient(180deg,#ff6b6b,#e03131)" : "linear-gradient(180deg,#3bc9db,#0dcaf0)";
@@ -179,16 +219,30 @@ function pintarDirUI() {
   previewRoi("ant_1"); previewRoi("ant_2");
   pintarChecklist(antsAct, pils, s);
 
-  var pilSig = pils.map(function(p){ return p.id + ":" + p.vueltas + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado; }).join("|");
+  var pilSig = pils.map(function(p){ return p.id + ":" + p.vueltas + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado + ":" + (p.sectores && p.sectores.baseTs || 0) + ":" + (p.sectores && Array.isArray(p.sectores.parciales) ? p.sectores.parciales.map(function(x){ return x.ts; }).join(",") : ""); }).join("|");
   if (pilSig !== _lastPilSig) {
     _lastPilSig = pilSig;
     var hPil = "";
     pils.forEach(function(p, ix) {
       if (dirPilotoOn && p.id === uid) document.getElementById("vivoPosP").textContent = p.eliminado ? "💀 ELIM" : ((ix + 1) + "º / " + pils.length);
       var dot = p.activo ? "🟢" : "⚪", g = gar[p.id] || {}, pl = '<span class="mx-plate' + (g.disc === "SM" ? " sm" : "") + '">#' + esc(p.dorsal || "--") + '</span>', sw = renderSwatches(g);
-      hPil += '<div class="fila' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '"><span>' + dot + ' <b>' + (ix + 1) + 'º</b> ' + pl + sw + '<b>' + esc(p.nombre) + '</b> (' + (p.vueltas || 0) + 'v)</span><b class="tv-rp">' + fmt(p.mejorMs) + '</b></div>';
+      var parciales = p.sectores && Array.isArray(p.sectores.parciales) && p.sectores.parciales.length ? p.sectores.parciales : [];
+      if (!parciales.length && p.sectores && Array.isArray(p.sectores.historial) && p.sectores.historial.length) {
+        var ultimoHistorialSector = p.sectores.historial[p.sectores.historial.length - 1];
+        if (ultimoHistorialSector && Array.isArray(ultimoHistorialSector.parciales)) parciales = ultimoHistorialSector.parciales;
+      }
+      var htmlSectores = parciales.length ? '<div style="font-size:10px;color:#b197fc;margin:3px 0 0 20px">⏱️ ' + parciales.map(function(x){ return esc(x.desde) + ' → ' + esc("SECTOR " + x.sector) + ': ' + (Number(x.ms) / 1000).toFixed(2) + 's'; }).join(' · ') + '</div>' : '';
+      hPil += '<div class="fila' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '"><span>' + dot + ' <b>' + (ix + 1) + 'º</b> ' + pl + sw + '<b>' + esc(p.nombre) + '</b> (' + (p.vueltas || 0) + 'v)</span><b class="tv-rp">' + fmt(p.mejorMs) + '</b></div>' + htmlSectores;
     });
     document.getElementById("listaSalaPiloto").innerHTML = hPil || '<div style="color:#777;font-size:12px">Ningun piloto en sala.</div>';
+  }
+  var boxSectores = document.getElementById("resumenSectoresDir");
+  if (boxSectores) {
+    var eventosSectores = rootCache.eventos || {}, filasSectores = Object.keys(eventosSectores).filter(function(aid){ return /^sector_\d+$/.test(aid) && eventosSectores[aid] && eventosSectores[aid].ts; }).sort(function(a, b){ return Number(a.slice(7)) - Number(b.slice(7)); });
+    boxSectores.innerHTML = filasSectores.length ? '<b style="font-size:10px;color:#b197fc">ÚLTIMOS CRUCES DE SECTOR</b>' + filasSectores.map(function(aid) {
+      var ev = eventosSectores[aid], piloto = ev.pilotoUid && rootCache.pilotos[ev.pilotoUid];
+      return '<div style="font-size:10px;color:#ccc;padding:3px 0;border-top:1px solid #343946">' + esc(aid.replace("_", " ").toUpperCase()) + ' · ' + (piloto ? esc(piloto.nombre) + ' (#' + esc(piloto.dorsal || "--") + ')' : 'Cruce anónimo (sin color identificado)') + ' · ' + new Date(Number(ev.ts)).toLocaleTimeString("es-ES") + '</div>';
+    }).join("") : "";
   }
 
   if (dirPilotoOn) {

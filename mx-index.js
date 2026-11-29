@@ -49,17 +49,61 @@ function rolDeClaveLicencia(clave) {
   var c = normalizarCodigoLicencia(clave);
   if (c.indexOf("DIRECCION") === 0) return "DIRECCION";
   if (c.indexOf("PILOTO") === 0) return "PILOTO";
+  if (c.indexOf("ANTENA") === 0) return "ANTENA";
   return "";
 }
-function leerCodigoPublico(clave) {
+function leerCodigoPublico(clave, deviceId) {
   var ruta = FB_BASE + "codigos_acceso/" + encodeURIComponent(normalizarCodigoLicencia(clave)) + "/";
   return Promise.all([
     fbJson(ruta + "activo.json"),
     fbJson(ruta + "dispositivos.json"),
-    fbJson(ruta + "caducidad.json")
+    fbJson(ruta + "caducidad.json"),
+    fbJson(ruta + "dispositivosMax.json"),
+    deviceId ? fbJson(ruta + "roles_dispositivo/" + encodeURIComponent(deviceId) + ".json") : Promise.resolve(null)
   ]).then(function(datos) {
-    return { activo: datos[0], dispositivos: Array.isArray(datos[1]) ? datos[1] : [], caducidad: datos[2] };
+    return { activo: datos[0], dispositivos: datos[1] || {}, caducidad: datos[2], dispositivosMax: datos[3], rolDispositivo: datos[4] };
   });
+}
+function listarDispositivosCodigo(dispositivos) {
+  if (Array.isArray(dispositivos)) return dispositivos.filter(function(id){ return typeof id === "string" && id; });
+  if (!dispositivos || typeof dispositivos !== "object") return [];
+  var ids = [];
+  Object.keys(dispositivos).forEach(function(key) {
+    if (dispositivos[key] === true) ids.push(key);
+    else if (typeof dispositivos[key] === "string" && dispositivos[key]) ids.push(dispositivos[key]);
+  });
+  return ids;
+}
+function codigoContieneDispositivo(c, deviceId) {
+  if (Array.isArray(c.dispositivos)) return c.dispositivos.indexOf(deviceId) >= 0;
+  return !!(c.dispositivos && (c.dispositivos[deviceId] === true || Object.keys(c.dispositivos).some(function(key){ return c.dispositivos[key] === deviceId; })));
+}
+function registrarDispositivoCodigo(clave, deviceId, c) {
+  var ids = listarDispositivosCodigo(c.dispositivos), max = Number(c.dispositivosMax);
+  if (ids.indexOf(deviceId) >= 0) return Promise.resolve();
+  if (!Number.isInteger(max) || max < 1) max = 2;
+  if (ids.length >= max) return Promise.reject(new Error("Este código ya ha alcanzado su límite de " + max + " dispositivo(s). Contacta con el administrador."));
+  var ruta = FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + "/dispositivos/";
+  if (c.dispositivosMax != null) {
+    return fbJson(ruta + encodeURIComponent(deviceId) + ".json", { method:"PUT", body:"true" });
+  }
+  var legacy = Array.isArray(c.dispositivos) ? c.dispositivos.slice() : [];
+  legacy.push(deviceId);
+  return fbJson(ruta.slice(0, -1) + ".json", { method:"PUT", body:JSON.stringify(legacy) });
+}
+function mostrarPendienteAsignacion(clave, deviceId) {
+  accesoLiberado = false;
+  localStorage.setItem("mxp_inv_ok", clave);
+  localStorage.removeItem("mxp_inst_role");
+  localStorage.removeItem("mxp_ant_slot");
+  aplicarRestriccionesInstalacion();
+  document.getElementById("menu").style.display = "none";
+  document.querySelector(".top-bar").style.display = "none";
+  document.getElementById("boxCodInst").style.display = "block";
+  document.getElementById("lblCodInst").textContent = "DISPOSITIVO REGISTRADO";
+  var msg = document.getElementById("msgCodInst");
+  msg.style.color = "#ffc107";
+  msg.textContent = "Este móvil (" + deviceId.slice(-8) + ") está pendiente de que Admin le asigne un perfil. Cuando lo haga, vuelve a pulsar ACTIVAR APP.";
 }
 
 function registrarPreparacionRedOficial() {
@@ -96,12 +140,12 @@ function aplicarClaveInstalacion(clave) {
 }
 
 function aplicarRestriccionesInstalacion() {
-  var habilitada = localStorage.getItem("mxp_inst_role") === "DIRECCION";
-  document.documentElement.classList.toggle("mx-restricted-install", !habilitada);
-  ["btnTopDir", "btnTopAnt"].forEach(function(id) {
-    var el = document.getElementById(id);
-    if (el) el.style.display = habilitada ? "" : "none";
-  });
+  var rol = localStorage.getItem("mxp_inst_role"), habilitada = rol === "DIRECCION", antenaOnly = rol === "ANTENA";
+  document.documentElement.classList.toggle("mx-restricted-install", !habilitada && !antenaOnly);
+  document.documentElement.classList.toggle("mx-antenna-only", antenaOnly);
+  var dir = document.getElementById("btnTopDir"), ant = document.getElementById("btnTopAnt");
+  if (dir) dir.style.display = habilitada ? "" : "none";
+  if (ant) ant.style.display = habilitada || antenaOnly ? "" : "none";
 }
 
 function activarPwaSiPermitido() {
@@ -112,10 +156,12 @@ function activarPwaSiPermitido() {
   if (protocoloWeb && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function(){});
 }
 
-function mostrarAccesoLicenciado(clave, pruebaActiva) {
-  var rol = pruebaActiva ? "PILOTO" : (rolDeClaveLicencia(clave) || "PILOTO");
+function mostrarAccesoLicenciado(clave, pruebaActiva, rolForzado, puestoAntena) {
+  var rol = rolForzado || (pruebaActiva ? "PILOTO" : (rolDeClaveLicencia(clave) || "PILOTO"));
   accesoLiberado = true;
   localStorage.setItem("mxp_inst_role", rol);
+  if (rol === "ANTENA" && puestoAntena) localStorage.setItem("mxp_ant_slot", puestoAntena);
+  else localStorage.removeItem("mxp_ant_slot");
   if (clave) localStorage.setItem("mxp_inv_ok", clave);
   else if (pruebaActiva) localStorage.setItem("mxp_inv_ok", "PRUEBA");
   else localStorage.removeItem("mxp_inv_ok");
@@ -180,15 +226,24 @@ function comprobarLicenciaAlCargar() {
 }
 
 function comprobarCodigoGuardadoOPrueba() {
+  if (localStorage.getItem("mxp_admin_dir_local") === "1") {
+    mostrarAccesoLicenciado("", false, "DIRECCION");
+    return;
+  }
   var deviceId = obtenerDeviceId(), clave = normalizarCodigoLicencia(localStorage.getItem("mxp_inv_ok"));
   if (clave && clave !== "PRUEBA") {
-    leerCodigoPublico(clave).then(function(c) {
-      var dispositivos = Array.isArray(c && c.dispositivos) ? c.dispositivos : [];
-      if (c && c.activo === true && dispositivos.indexOf(deviceId) >= 0 && (c.caducidad == null || Number(c.caducidad) >= ahoraSrv())) {
-        mostrarAccesoLicenciado(clave, false);
+    leerCodigoPublico(clave, deviceId).then(function(c) {
+      if (c && c.activo === true && codigoContieneDispositivo(c, deviceId) && (c.caducidad == null || Number(c.caducidad) >= ahoraSrv())) {
+        aplicarPerfilCodigo(clave, deviceId, c);
       } else continuarAccesoSinCodigo();
     }).catch(continuarAccesoSinCodigo);
   } else continuarAccesoSinCodigo();
+}
+
+function aplicarPerfilCodigo(clave, deviceId, c) {
+  var assignment = c.rolDispositivo || {}, rol = assignment.perfil || (rolDeClaveLicencia(clave) === "ANTENA" ? "" : rolDeClaveLicencia(clave));
+  if (!rol) { mostrarPendienteAsignacion(clave, deviceId); return; }
+  mostrarAccesoLicenciado(clave, false, rol, assignment.puesto || "");
 }
 
 function continuarAccesoSinCodigo() {
@@ -214,28 +269,20 @@ function desbloquearInstalacion() {
   var clave = normalizarCodigoLicencia(document.getElementById("inpCodInst").value);
   var msg = document.getElementById("msgCodInst"), deviceId = obtenerDeviceId();
   var rol = rolDeClaveLicencia(clave);
-  if (!rol) { msg.style.color = "#ff4d5e"; msg.textContent = "El código debe empezar por PILOTO o DIRECCION."; return; }
+  if (!rol) { msg.style.color = "#ff4d5e"; msg.textContent = "El código debe empezar por PILOTO, DIRECCION o ANTENA."; return; }
   msg.style.color = "#0dcaf0"; msg.textContent = "Verificando...";
-  leerCodigoPublico(clave).then(function(c) {
+  leerCodigoPublico(clave, deviceId).then(function(c) {
     if (!c || c.activo !== true) throw new Error("No se encontró un código activo con ese texto. Introduce el código completo que te dio el administrador, no solo la palabra DIRECCION o PILOTO.");
     if (c.caducidad != null && Number(c.caducidad) < ahoraSrv()) throw new Error("Este código ha caducado.");
-    var dispositivos = Array.isArray(c.dispositivos) ? c.dispositivos.slice() : [];
-    if (dispositivos.indexOf(deviceId) >= 0) {
+    return (codigoContieneDispositivo(c, deviceId) ? Promise.resolve() : registrarDispositivoCodigo(clave, deviceId, c)).then(function() {
       localStorage.setItem("mxp_inv_ok", clave);
-      mostrarAccesoLicenciado(clave, false);
+      if (rol === "ANTENA" && !(c.rolDispositivo && c.rolDispositivo.perfil)) {
+        mostrarPendienteAsignacion(clave, deviceId);
+        return;
+      }
+      aplicarPerfilCodigo(clave, deviceId, c);
       msg.style.color = "#20c997";
       msg.textContent = "✅ Código aceptado en este dispositivo.";
-      return;
-    }
-    if (dispositivos.length >= 2) throw new Error("Este código ya ha alcanzado el límite máximo de 2 dispositivos. Contacta con el administrador para liberar un dispositivo");
-    dispositivos.push(deviceId);
-    return fbJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + "/dispositivos.json", {
-      method: "PUT", body: JSON.stringify(dispositivos)
-    }).then(function() {
-      localStorage.setItem("mxp_inv_ok", clave);
-      mostrarAccesoLicenciado(clave, false);
-      msg.style.color = "#20c997";
-      msg.textContent = dispositivos.length === 1 ? "✅ Código activado. Te queda 1 dispositivo disponible." : "✅ Código activado. Has usado 2 de 2 dispositivos.";
     });
   }).catch(function(err) {
     msg.style.color = "#ff4d5e"; msg.textContent = err.message || "No se pudo validar el código.";
@@ -294,6 +341,7 @@ function aplicarIdioma() {
 }
 
 function abrir(id) {
+  if (localStorage.getItem("mxp_inst_role") === "ANTENA" && id !== "menu") return;
   if (id === "menu" && !accesoLiberado) {
     ["menu", "pAuth", "pRec", "pDir", "pGuia", "pCirc", "pGlobal", "pRep", "pPago"].forEach(function(x) {
       var ocultar = document.getElementById(x); if (ocultar) ocultar.style.display = "none";
@@ -308,7 +356,8 @@ function abrir(id) {
 }
 
 function irAntenas() {
-  if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") return;
+  var rol = localStorage.getItem("mxp_inst_role");
+  if (rol !== "DIRECCION" && rol !== "ANTENA") return;
   localStorage.setItem("mxp_circ_id", circAct); localStorage.setItem("mxp_circ_nom", circNom); location.href = "antena.html";
 }
 
@@ -321,6 +370,7 @@ function abrirDirModal() {
 }
 
 function abrirAuth(rol) {
+  if (localStorage.getItem("mxp_inst_role") === "ANTENA") return;
   rolSel = rol;
   document.getElementById("titAuth").textContent = esIngles ? (rol === "PILOTO" ? "RIDER ACCESS" : "MX FAN CLUB") : (rol === "PILOTO" ? "ACCESO PILOTO PROMOTO" : "CLUB AFICIONADOS MX");
   document.getElementById("aNom").value = localStorage.getItem("mxp_rec_nom") || "";
@@ -594,7 +644,7 @@ function comprobarGpsCercano() {
   }, function(){}, { timeout: 5000 });
 }
 
-function abrirGlobal(sub) { abrir("pGlobal"); verSubGlobal(sub || "MUN"); }
+function abrirGlobal(sub) { if (localStorage.getItem("mxp_inst_role") === "ANTENA") return; abrir("pGlobal"); verSubGlobal(sub || "MUN"); }
 function verSubGlobal(sub) {
   document.getElementById("subGMun").style.display = (sub === "MUN") ? "block" : "none";
   document.getElementById("subGPad").style.display = (sub === "PAD") ? "block" : "none";

@@ -61,6 +61,8 @@
   .pad-card{background:#151820;border:1px solid #323746;border-radius:10px;padding:8px;margin-bottom:8px;text-align:left}
   .pad-card img{width:100%;height:150px;object-fit:contain;background:#000;border-radius:7px;margin-bottom:6px;display:block}
   html.mx-restricted-install #btnTopDir,html.mx-restricted-install #btnTopAnt{display:none!important}
+  html.mx-antenna-only .top-bar,html.mx-antenna-only #btnTopDir,html.mx-antenna-only #banAcceso,html.mx-antenna-only #banHotlap,
+  html.mx-antenna-only #btnVivo,html.mx-antenna-only #btnPiloto,html.mx-antenna-only #btnAfi,html.mx-antenna-only #btnGlobal{display:none!important}
 </style>
 <script>
 if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElement.classList.add("mx-restricted-install");
@@ -201,7 +203,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
     </div>
     <input id="pagoNombre" type="text" placeholder="Tu nombre" style="margin-top:8px">
     <input id="pagoWhatsapp" type="tel" placeholder="WhatsApp donde recibir el código" inputmode="tel">
-    <div style="background:#3a1c1c;border:1px solid #ff4d5e;border-radius:9px;padding:9px;margin:8px 0;color:#ffd8d8;font-size:11px;font-weight:bold">⚠️ Importante: Cuando recibas tu código, introdúcelo directamente en el móvil donde vayas a usar la app, ya que quedará vinculado a ese dispositivo (máximo 2 dispositivos por código).</div>
+    <div style="background:#3a1c1c;border:1px solid #ff4d5e;border-radius:9px;padding:9px;margin:8px 0;color:#ffd8d8;font-size:11px;font-weight:bold">⚠️ Importante: Cuando recibas tu código, introdúcelo en cada móvil que vayas a usar. El administrador configura el límite de dispositivos de cada código.</div>
     <div style="background:#191c23;border:1px solid #ff922b;border-radius:9px;padding:10px">
       <div style="color:#ff922b;font-weight:bold;text-align:center">PAGO ÚNICO POR BIZUM</div>
       <div style="font-size:18px;text-align:center;margin:6px 0"><b id="pagoBizum">605 284 773</b></div>
@@ -237,6 +239,6 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
   </div>
 
 <script src="mx-core.js?v=202611282315"></script>
-<script src="mx-index.js?v=202611290034"></script>
+<script src="mx-index.js?v=202611290200"></script>
 </body>
 </html>

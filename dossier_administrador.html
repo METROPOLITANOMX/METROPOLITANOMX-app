@@ -121,6 +121,8 @@
       <li><b>Pausado:</b> bloquea las altas nuevas y muestra un aviso. No es el botón para detener una carrera y no elimina cuentas existentes.</li>
       <li>Una clave que contiene la palabra <b>DIRECCION</b> habilita los accesos de Dirección y Antenas en el dispositivo donde se utiliza. Se puede generar desde Control administrativo o escribir una propia con letras, números, guion o guion bajo.</li>
       <li>«Validar» revisa formato y si el código ya está activo. «Activar como clave de invitación» lo configura como código y cambia el modo a «Con código».</li>
+      <li>En «Códigos activos», Admin puede cambiar el límite de dispositivos de cada clave y asignar a cada móvil el perfil Piloto, Dirección o Solo Antena. Un móvil Solo Antena solo ofrece los puestos de antena, Radar y Sectores.</li>
+      <li>En «Sectores del circuito activo», configura de 0 a 100 puestos para el circuito mostrado. Usa 0 para desactivarlos; el número debe estar guardado antes de elegir un puesto Sector en el teléfono.</li>
     </ul>
 
     <h3>Clave de Dirección y exclusividad de mando</h3>
@@ -159,7 +161,7 @@
     <h2>4. Puestos de antena y calibración</h2>
     <h3>Colocación física</h3>
     <ol>
-      <li>Coloca <b>Antena 1 en Meta</b> y, si se utiliza, <b>Antena 2 como Refuerzo</b>. Para medir velocidad por Radar se necesitan dos puestos.</li>
+      <li>Coloca <b>Antena 1 en Meta</b> y, si se utiliza, <b>Antena 2 como Refuerzo</b>. El Radar oficial usa un tercer móvil y mide la distancia indicada desde Meta; puede funcionar durante la manga sin detener el cronometraje de vueltas.</li>
       <li>Fija cada móvil con la cámara trasera orientada hacia el paso; evita que el soporte vibre, se mueva o quede al alcance de las motos.</li>
       <li>Mantén una línea de visión limpia. La tierra, sombras, otras motos y espectadores dentro de la zona de paso pueden afectar a la detección.</li>
       <li>Utiliza el teléfono en vertical u horizontal según la zona de pista y configura la misma orientación en Dirección.</li>
@@ -168,7 +170,9 @@
     <h3>Selección de puesto</h3>
     <ul>
       <li><b>Antena 1 (Meta):</b> puesto principal de meta.</li>
-      <li><b>Antena 2 (Refuerzo):</b> segundo puesto; puede confirmar detecciones y es necesaria junto a otra cámara para Radar de velocidad.</li>
+      <li><b>Antena 2 (Refuerzo):</b> segundo puesto para reforzar detecciones.</li>
+      <li><b>Radar:</b> tercer móvil dedicado a detectar el paso a la distancia configurada desde Meta; Dirección muestra velocidad y velocidad máxima.</li>
+      <li><b>Sectores:</b> Admin configura el número de puntos y se coloca un móvil en cada uno. Los tiempos parciales por piloto se guardan cuando se identifica el color; en «Cualquier paso» los cruces se muestran como anónimos.</li>
       <li><b>Antena temporal/Piloto:</b> puesto temporal con nombre propio, útil para pruebas o configuraciones puntuales.</li>
       <li><b>Rodar solo:</b> modo para una sola persona/dispositivo en meta.</li>
       <li>Si se elige un puesto equivocado, vuelve al selector desde el botón «Puesto» y asegúrate de que Dirección muestra el rol esperado.</li>

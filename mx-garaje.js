@@ -85,6 +85,10 @@ var mxGar = (function() {
             '<div class="stat"><div>RANGO</div><b id="stRango" class="tiempos-value">ROOKIE</b></div>' +
           '</div>' +
           '<section class="tiempos-section">' +
+            '<h3>⏱️ PARCIALES DE SECTORES</h3>' +
+            '<div id="listaParcialesPiloto" class="tiempos-list"></div>' +
+          '</section>' +
+          '<section class="tiempos-section">' +
             '<h3>🏆 CAMPEONATO DEL DÍA</h3>' +
             '<div id="boxCampDia" class="tiempos-list"></div>' +
           '</section>' +

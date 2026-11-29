@@ -108,6 +108,31 @@ function inscribirPilotoAuto() {
 }
 
 function rutaSalaAmistosa() { return FB_ROOT + "/amistosas/" + circId + "/" + amistosaId; }
+function evaluarChecklistSalidaP(ants, pilotos, sala, garaje) {
+  var ah = ahoraSrv(), meta = (ants || {}).ant_1, tsMeta = meta ? Number(meta.ts || 0) : 0;
+  var frameTs = meta ? Number(meta.frameTs || 0) : 0, edadFrame = ah - frameTs;
+  var metaOnline = !!(meta && Math.abs(ah - tsMeta) < 15000);
+  var metaEnVivo = metaOnline && meta.camOk === true && frameTs > 0 && edadFrame >= 0 && edadFrame < 4000 && Number(meta.videoWidth || 0) > 0;
+  var metaLista = metaEnVivo && meta.calibrada === true;
+  var activos = ordenarPilotos(pilotos || {}, sala || {}).filter(function(p){ return p.activo; });
+  var firmas = garaje || {}, modo = (sala && sala.modoDet) || "TODO";
+  var firmaOk = activos.some(function(p) {
+    var g = firmas[p.id] || {};
+    if (Array.isArray(g.colores) && g.colores.length) return true;
+    return ["firmasWarmup", "firmasVivo"].some(function(campo) {
+      var datos = g[campo] || {};
+      return Object.keys(datos).some(function(aid) {
+        return Array.isArray(datos[aid]) && datos[aid].some(function(f){ return f && Array.isArray(f.colores) && f.colores.length > 0; });
+      });
+    });
+  });
+  var faltan = [];
+  if (!metaEnVivo) faltan.push("la cámara Meta no transmite fotogramas");
+  if (!metaLista) faltan.push("la pista Meta no está calibrada");
+  if (!activos.length) faltan.push("no hay pilotos activos");
+  if (modo !== "TODO" && modo !== "RADAR" && !firmaOk) faltan.push("falta una firma de color para " + modo);
+  return { metaLista: metaLista, completo: faltan.length === 0, faltan: faltan };
+}
 function direccionOficialActiva() {
   var s = rootCache.sala || {};
   return !!(s.dirTs && Math.abs(ahoraSrv() - Number(s.dirTs)) < 30000);
@@ -532,10 +557,9 @@ function iniciarWarmupAmistosa() {
     alert("Detén el Radar antes de iniciar el Warm-Up.");
     return;
   }
-  var ants = amistosaCache.antenas || {}, now = ahoraSrv();
-  var online = Object.keys(ants).filter(function(k) { return Math.abs(now - Number(ants[k].ts || 0)) < 15000; });
-  if (!online.length || online.some(function(k) { return !ants[k].calibrada; })) {
-    alert("Conecta y calibra al menos una antena compartida antes del Warm-Up.");
+  var checklist = evaluarChecklistSalidaP(amistosaCache.antenas, amistosaCache.pilotos, amistosaCache.sala, amistosaCache.garaje);
+  if (!checklist.metaLista) {
+    alert("Conecta la cámara Meta, comprueba que transmite fotogramas y calibra la pista antes del Warm-Up. La cámara de refuerzo es opcional.");
     return;
   }
   reiniciarDatosMangaAmistosa().then(function() {
@@ -559,6 +583,11 @@ function salidaVallaAmistosa() {
   var sala = amistosaCache.sala || {};
   if (sala.estado === "RADAR") { alert("Detén el Radar antes de llamar a los pilotos a la Valla."); return; }
   if (sala.estado === "WARMUP") { alert("Espera a que termine el Warm-Up y llame a los pilotos a parrilla."); return; }
+  var checklist = evaluarChecklistSalidaP(amistosaCache.antenas, amistosaCache.pilotos, sala, amistosaCache.garaje);
+  if (!checklist.completo) {
+    alert("No se puede lanzar la manga amistosa. Completa estos requisitos:\n\n• " + checklist.faltan.join("\n• "));
+    return;
+  }
   var ah = ahoraSrv(), tsCuenta = ah + 30000, tsInicio = tsCuenta - 4000 + Math.floor(Math.random() * 5000);
   var patch = { estado: "VALLA_MX", tsCuenta: tsCuenta, tsInicio: tsInicio, heatId: sala.heatId || String(ah), diaKey: sala.diaKey || claveDiaAmistosa(ah), resultadoId: "", ruleta: null };
   if ((sala.modoJuego || "NORMAL") === "RULETA" && typeof RULETA_RETOS !== "undefined" && RULETA_RETOS.length) {
@@ -740,13 +769,16 @@ function cmdSalaAmistosa(est) {
     alert("Esta sala tiene controles propios. Usa Warm-Up, Valla MX y Parar dentro del panel de la sala amistosa.");
     return;
   }
-  var ants = rootCache.antenas || {}, aks = Object.keys(ants).filter(function(k){ return Math.abs(ahoraSrv() - Number(ants[k].ts || 0)) < 15000; });
-  if (est === "WARMUP" && (!aks.length || aks.some(function(k){ return !ants[k].calibrada; }))) {
+  var checklist = evaluarChecklistSalidaP(rootCache.antenas, rootCache.pilotos, rootCache.sala, rootCache.garaje);
+  if (est === "WARMUP" && !checklist.metaLista) {
     mxHablar("Calibra primero la pista vacia antes de iniciar el warm up", vozP);
-    alert(!aks.length ? "⚠️ Conecta y calibra primero una antena antes de iniciar el Warm-Up." : "⚠️ Calibra primero la pista vacia antes de iniciar el Warm-Up.");
+    alert("⚠️ Conecta la cámara Meta, comprueba que transmite fotogramas y calibra la pista antes de iniciar el Warm-Up.");
     return;
   }
-  if ((est === "SALIDA_30" || est === "VALLA_MX") && aks.length && aks.some(function(k){ return !ants[k].calibrada; })) { alert("⚠️ Calibra primero la pista vacia."); return; }
+  if ((est === "SALIDA_30" || est === "VALLA_MX") && !checklist.completo) {
+    alert("⚠️ No se puede lanzar la manga. Completa estos requisitos:\n\n• " + checklist.faltan.join("\n• "));
+    return;
+  }
   avisoFinManga = false; avisoLipoP = false; _bombaExplotada = false; _ultRondaElim = 0; _ultRondaRuleta = 0; ultSegSemP = -99; _ultSecWuP = -1; _wuFinAvisoP = false; _salidaShowHasta = 0;
   var ahCmd = ahoraSrv();
   var pay = { estado: est, tsInicio: 0, tsCuenta: 0, ruleta: null };

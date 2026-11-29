@@ -70,15 +70,18 @@ function verFotoFinish() {
 
 function cmdSala(est) {
   desbloquearAudioD(false);
-  var ants = rootCache.antenas || {}, aks = Object.keys(ants).filter(function(k){ return Math.abs(ahoraSrv() - Number(ants[k].ts || 0)) < 15000; });
-  var readyAks = aks.filter(function(k){ return !!ants[k].calibrada && ants[k].camOk !== false; });
-  if (est === "WARMUP" && !readyAks.length) {
+  var checklist = obtenerChecklistManga();
+  if (est === "WARMUP" && !checklist.metaLista) {
     mxHablar("Calibra primero la pista vacia antes de iniciar el warm up");
-    alert(!aks.length ? "⚠️ Conecta y calibra al menos una cámara antes de iniciar el Warm-Up." : "⚠️ Ninguna cámara conectada está lista. Calibra una y comprueba su señal; las demás pueden quedar como refuerzo.");
+    alert("⚠️ Antes del Warm-Up, conecta la cámara Meta, comprueba que transmite fotogramas y calibra la pista vacía. La antena de refuerzo es opcional.");
     return;
   }
-  if ((est === "SALIDA_30" || est === "VALLA_MX") && aks.length && !readyAks.length) {
-    alert("⚠️ No hay ninguna cámara conectada y calibrada. Comprueba al menos una antes de iniciar la salida."); return;
+  if ((est === "SALIDA_30" || est === "VALLA_MX") && !checklist.completo) {
+    var msgChecklist = "⚠️ No se puede lanzar la manga. Completa la checklist:\n\n• " + checklist.faltantes.join("\n• ");
+    var estadoDir = document.getElementById("lblEstadoGlobDir");
+    if (estadoDir) estadoDir.textContent = "⛔ Checklist incompleta: " + checklist.faltantes.join(" · ");
+    alert(msgChecklist);
+    return;
   }
   _radarArm = null;
   _ultRondaElim = 0; _ultRondaRuleta = 0; _bombaExplotada = false; avisoLipoP = false; avisoFinManga = false; _ultSecLoc = -999; _ultSecWu = -1; _wuFinAviso = false; _salidaShowHasta = 0;
@@ -160,7 +163,7 @@ function guardarDistRadar() {
   if (!d || d < 1) d = 1; if (d > 500) d = 500;
   if (el) el.value = d;
   localStorage.setItem("mxp_radar_dist", String(d));
-  if (rootCache.sala && rootCache.sala.estado === "RADAR") {
+  if (rootCache.sala && (rootCache.sala.radarActivo || rootCache.sala.estado === "RADAR")) {
     rootCache.sala.radarDist = d;
     fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ radarDist: d, dirTs: ahoraSrv(), dirSession: dirSessionId }) }).catch(function(){});
   }
@@ -169,10 +172,15 @@ function guardarDistRadar() {
 function toggleRadarDir() {
   desbloquearAudioD(false);
   var s = rootCache.sala || {}, lbl = document.getElementById("lblRadarResDir");
-  if (s.estado === "RADAR") {
+  if (s.radarActivo || s.estado === "RADAR") {
     _radarArm = null; _radarMaxKmh = 0;
-    var restModo = _radarPrevModo || "TODO"; _radarPrevModo = "";
-    var payOff = { estado: "ESPERA", modoDet: restModo, radarLastTxt: "", verVivo: false, dirTs: ahoraSrv(), dirSession: dirSessionId };
+    var payOff;
+    if (s.estado === "RADAR") {
+      var restModo = _radarPrevModo || "TODO"; _radarPrevModo = "";
+      payOff = { estado: "ESPERA", modoDet: restModo, radarActivo: false, radarLastTxt: "", verVivo: false, dirTs: ahoraSrv(), dirSession: dirSessionId };
+    } else {
+      payOff = { radarActivo: false, radarLastKmh: 0, radarMaxKmh: 0, radarLastTxt: "", dirTs: ahoraSrv(), dirSession: dirSessionId };
+    }
     Object.assign(s, payOff);
     if (lbl) lbl.textContent = "Velocidad medida: -- km/h";
     fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(payOff) }).catch(function(){});
@@ -184,11 +192,9 @@ function toggleRadarDir() {
   if (!d || d < 1) d = 10; if (d > 500) d = 500;
   if (elD) elD.value = d;
   localStorage.setItem("mxp_radar_dist", String(d));
-  _radarPrevModo = s.modoDet || "TODO";
   _radarArm = null; _radarMaxKmh = 0;
-  _ultRondaElim = 0; _ultRondaRuleta = 0; _salidaShowHasta = 0;
-  var txtW = "📡 Radar activo (" + d + " m) — Esperando paso por ambas camaras...";
-  var payOn = { estado: "RADAR", modoDet: "TODO", tsInicio: 0, tsCuenta: 0, ruleta: null, radarDist: d, radarMaxKmh: 0, radarLastKmh: 0, radarLastTxt: txtW, verVivo: true, dirTs: ahoraSrv(), dirSession: dirSessionId };
+  var txtW = "📡 Radar activo (" + d + " m) — Esperando Meta y Radar...";
+  var payOn = { radarActivo: true, radarDist: d, radarMaxKmh: 0, radarLastKmh: 0, radarLastTxt: txtW, dirTs: ahoraSrv(), dirSession: dirSessionId };
   if (!rootCache.sala) rootCache.sala = {};
   Object.assign(rootCache.sala, payOn);
   if (lbl) lbl.textContent = txtW;
@@ -197,18 +203,22 @@ function toggleRadarDir() {
   hablarYAntenas("Modo radar activado a " + d + " metros", true, true, true);
 }
 
-function procesarPasoRadar(ev) {
+function procesarPasoRadar(ev, modoAntiguo) {
   if (!ev || !ev.antId || !ev.ts) return;
   var ts = Number(ev.ts), ant = ev.antId, lbl = document.getElementById("lblRadarResDir");
-  if (!_radarArm || _radarArm.antId === ant || Math.abs(ts - _radarArm.ts) > 15000) {
+  var valido = modoAntiguo ? (ant === "ant_1" || ant === "ant_2") : (ant === "ant_1" || ant === "radar");
+  if (!valido) return;
+  var mismoPuesto = _radarArm && _radarArm.antId === ant;
+  if (!_radarArm || mismoPuesto || Math.abs(ts - _radarArm.ts) > 15000) {
     _radarArm = { antId: ant, ts: ts };
-    if (lbl) lbl.textContent = "⏱️ " + (ant === "ant_1" ? "Camara 1" : (ant === "ant_2" ? "Camara 2" : ant)) + " detectada — Esperando 2ª camara...";
+    if (lbl) lbl.textContent = "⏱️ " + (ant === "ant_1" ? "Meta" : "Radar") + " detectado — Esperando el otro puesto...";
     return;
   }
   var dt = Math.abs(ts - _radarArm.ts);
   if (dt < 60) return;
   _radarArm = null;
   var s = rootCache.sala || {}, elD = document.getElementById("inpRadarDist");
+  _radarMaxKmh = Math.max(_radarMaxKmh, Number(s.radarMaxKmh) || 0);
   var dist = Number((elD && elD.value) || s.radarDist || localStorage.getItem("mxp_radar_dist") || 10);
   if (!dist || dist <= 0) dist = 10;
   var kmh = (dist / (dt / 1000)) * 3.6;
@@ -307,6 +317,28 @@ function registrarVueltaDir(pUid, evTs, esManual) {
     });
   }).catch(function(){});
 }
+function registrarParcialSector(ev, esMeta) {
+  var p = ev && ev.pilotoUid ? (rootCache.pilotos || {})[ev.pilotoUid] : null;
+  var ts = Number(ev && ev.ts);
+  if (!p || p.eliminado || !ts) return;
+  var previo = p.sectores || {}, parciales = Array.isArray(previo.parciales) ? previo.parciales.slice() : [];
+  var historial = Array.isArray(previo.historial) ? previo.historial.slice() : [];
+  var siguiente;
+  if (esMeta) {
+    if (parciales.length) {
+      historial.push({ vuelta: Number(p.vueltas || 0), parciales: parciales, ts: ts });
+      if (historial.length > 20) historial = historial.slice(-20);
+    }
+    siguiente = { baseTs: ts, base: "META", parciales: [], historial: historial };
+  } else {
+    if (!previo.baseTs || ts <= Number(previo.baseTs)) return;
+    var numero = Number(String(ev.antId).replace("sector_", "")), nombre = "SECTOR " + numero;
+    parciales.push({ sector: numero, desde: previo.base || "META", ms: ts - Number(previo.baseTs), ts: ts });
+    siguiente = { baseTs: ts, base: nombre, parciales: parciales.slice(-100), historial: historial };
+  }
+  p.sectores = siguiente;
+  fetch(FB + "/pilotos/" + encodeURIComponent(ev.pilotoUid) + ".json", { method: "PATCH", body: JSON.stringify({ sectores: siguiente }) }).catch(function(){});
+}
 function calidadColorEvento(ev) {
   var sat = Number(ev && ev.colorSaturation) || 0, area = Number(ev && ev.colorArea) || 0;
   return Number(ev && ev.colorQuality) || (sat * area);
@@ -357,7 +389,14 @@ function manejarEventoAntena(ev) {
   _ultEvD[ev.antId] = ev.ts;
   if (Math.abs(ahoraSrv() - Number(ev.ts)) < 6000) {
     var s = rootCache.sala || {};
-    if (s.estado === "RADAR") { procesarPasoRadar(ev); return; }
+    if (s.estado === "RADAR") { procesarPasoRadar(ev, true); return; }
+    if (s.radarActivo && s.estado === "EN_CURSO" && (ev.antId === "ant_1" || ev.antId === "radar")) procesarPasoRadar(ev, false);
+    if (ev.antId === "radar") return;
+    if (/^sector_\d+$/.test(ev.antId)) {
+      if (s.estado === "EN_CURSO" && ev.pilotoUid) registrarParcialSector(ev, false);
+      return;
+    }
+    if (ev.antId === "ant_1" && s.estado === "EN_CURSO" && ev.pilotoUid) registrarParcialSector(ev, true);
     if (s.estado === "WARMUP" || s.estado === "TEST") return;
     var md = s.modoDet || "TODO";
     if (md !== "TODO" && !ev.pilotoUid) return;

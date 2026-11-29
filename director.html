@@ -233,7 +233,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           </div>
 
           <div class="box-sub" style="border-color:#0dcaf0;margin-top:8px">
-            <b style="color:#0dcaf0;font-size:11px">📡 MODO RADAR (VELOCIDAD ENTRE 2 CAMARAS)</b>
+            <b style="color:#0dcaf0;font-size:11px">📡 MODO RADAR (META + TERCER MÓVIL)</b>
             <div style="display:flex;gap:6px;align-items:center;margin-top:6px">
               <div style="width:115px">
                 <div style="font-size:9px;color:#aaa;margin-bottom:2px">DISTANCIA (m):</div>
@@ -241,7 +241,8 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
               </div>
               <button id="btnRadarDir" onclick="vibrar(25);toggleRadarDir()" style="flex:1;background:#262626;color:#0dcaf0;padding:11px 8px;font-size:11px;margin-top:12px">📡 RADAR: OFF</button>
             </div>
-            <div id="lblRadarResDir" style="font-size:14px;font-weight:bold;color:#0dcaf0;background:#090b0f;border:1px solid #2b384a;border-radius:8px;padding:8px;margin-top:7px;text-align:center">📡 Radar en espera (Cam 1 ↔ Cam 2)</div>
+            <div id="lblRadarResDir" style="font-size:14px;font-weight:bold;color:#0dcaf0;background:#090b0f;border:1px solid #2b384a;border-radius:8px;padding:8px;margin-top:7px;text-align:center">📡 Radar en espera (Meta ↔ Radar)</div>
+            <div id="radarPuestoEstadoDir" style="font-size:10px;color:#aaa;margin-top:5px;text-align:center">📱 Móvil Radar: desconectado</div>
           </div>
 
           <div class="box-sub">
@@ -291,7 +292,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           <button onclick="vibrar(25);sumarVueltaManualDir()" class="btn-shine" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;font-size:10px;padding:11px 4px;box-shadow:0 4px 0 #087f5b">+ VUELTA</button>
         </div>
       </div>
-      <div class="card"><b style="color:#ffc107;font-size:12px">CLASIFICACION EN VIVO</b><div id="listaSalaPiloto" style="margin-top:6px"></div></div>
+      <div class="card"><b style="color:#ffc107;font-size:12px">CLASIFICACION EN VIVO</b><div id="listaSalaPiloto" style="margin-top:6px"></div><div id="resumenSectoresDir" style="margin-top:8px"></div></div>
     </div>
 
     <div id="secDir_garaje" style="display:none"><div id="slotGaraje"></div></div>
@@ -299,12 +300,12 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
   </div>
 
 <script src="mx-core.js?v=202611281500"></script>
-<script src="mx-garaje.js?v=202611281500"></script>
+<script src="mx-garaje.js?v=202611290200"></script>
 <script src="mx-garaje-color.js?v=202611281500"></script>
-<script src="mx-tiempos.js?v=202611281500"></script>
-<script src="mx-director-cam.js?v=202611281500"></script>
-<script src="mx-director-carrera.js?v=202611281500"></script>
+<script src="mx-tiempos.js?v=202611290200"></script>
+<script src="mx-director-cam.js?v=202611290300"></script>
+<script src="mx-director-carrera.js?v=202611290300"></script>
 <script src="mx-director-admin.js?v=202611281500"></script>
-<script src="mx-director-main.js?v=202611281500"></script>
+<script src="mx-director-main.js?v=202611290300"></script>
 </body>
 </html>
