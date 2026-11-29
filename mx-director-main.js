@@ -22,6 +22,7 @@ var warmupCaps = {}, perfilesCam = {}, circMeta = { metros: 200, factor: 1.0 };
 var testOn = false, _slidersLocked = true, _tabDir = "control", _dirIniciado = false;
 var _ultEvD = {}, _ultCruceAntD = {}, _lockVtaD = {}, _ultRondaElim = 0, _ultRondaRuleta = 0, _ultMovida = {};
 var _tCalAmbas = null, _esRoot = null, _esImg1 = null, _esImg2 = null, _esWu = null;
+var _dirRootPollBusy = false;
 var _roiInit = false, _recogMicro = null, _escuchandoMicro = false;
 var _ultVtasSinc = -1, _ultLapSinc = 0, _bombaExplotada = false, avisoLipoP = false, avisoFinManga = false;
 var _ultSecLoc = -999, _ultSecWu = -1, _wuFinAviso = false, _salidaShowHasta = 0, _ultReacTsP = 0, _lastWuSig = "", _lastPilSig = "";
@@ -339,7 +340,7 @@ function iniciarDirector() {
         if (esImg && esImg.readyState === 1 && Date.now() - (_camImgLastTs[aid] || 0) < 2500) return;
         if (_camImgPollBusy[aid]) return;
         _camImgPollBusy[aid] = true;
-        fbJson(FB_IMG + "/" + aid + ".json?t=" + Date.now()).then(function(d){
+        fetchCmdCamDir(FB_IMG + "/" + aid + ".json?t=" + Date.now(), { cache: "no-store" }, "Recibir vídeo " + aid).then(function(resp){ return resp.json(); }).then(function(d){
           var im = document.getElementById("img_" + aid);
           if (d && d.img) { _camImgLastTs[aid] = Date.now(); im.src = d.img; }
           else if (!d) { _camImgLastTs[aid] = Date.now(); im.removeAttribute("src"); }
@@ -353,13 +354,17 @@ function iniciarDirector() {
   }, 2500);
 
   setInterval(function() {
-    if (_esRoot && _esRoot.readyState === 1) return;
-    fbJson(FB + ".json?t=" + Date.now()).then(function(r) {
+    if ((_esRoot && _esRoot.readyState === 1) || _dirRootPollBusy) return;
+    _dirRootPollBusy = true;
+    mxFetchConTimeout(FB + ".json?t=" + Date.now(), { cache: "no-store" }, 7000).then(function(resp) {
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      return resp.json();
+    }).then(function(r) {
       if (!r) return;
       rootCache = { sala: r.sala || {}, antenas: r.antenas || {}, pilotos: r.pilotos || {}, garaje: r.garaje || {}, campeonato: r.campeonato || {}, eventos: r.eventos || {} };
       Object.keys(rootCache.eventos).forEach(function(aid){ manejarEventoAntena(rootCache.eventos[aid]); });
       pintarDirUI(); pintarBandejasWarmup(); if (_tabDir === "tiempos") mxGar.pintarTiempos();
-    }).catch(function(){});
+    }).catch(function(err){ mostrarErrorCmdCamDir("Sincronización de Dirección", err); }).finally(function(){ _dirRootPollBusy = false; });
   }, 5000);
 
   setInterval(function() {

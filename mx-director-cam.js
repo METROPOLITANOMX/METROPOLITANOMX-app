@@ -1,5 +1,6 @@
 var _antUltTxtTimers = {}, _antUltTxtTs = {}, _calibracionFeed = false;
 var _camImgLastTs = { ant_1: 0, ant_2: 0 }, _camImgPollBusy = { ant_1: false, ant_2: false };
+var _ultimoErrorCmdCamDir = "", _ultimoErrorCmdCamDirTs = 0;
 function antenaVideoEnVivo(a, ahora) {
   if (!a || a.camOk !== true) return false;
   var frameTs = Number(a.frameTs || 0), edad = Number(ahora || ahoraSrv()) - frameTs;
@@ -68,12 +69,25 @@ function enviarRoiAnt(aid) {
 }
 function mostrarErrorCmdCamDir(accion, err) {
   var msg = accion + ": " + ((err && err.message) || "sin conexión con Firebase");
+  var ahora = Date.now();
+  if (msg === _ultimoErrorCmdCamDir && ahora - _ultimoErrorCmdCamDirTs < 5000) return;
+  _ultimoErrorCmdCamDir = msg; _ultimoErrorCmdCamDirTs = ahora;
   var estado = document.getElementById("lblEstadoGlobDir");
   if (estado) estado.textContent = "❌ " + msg;
 }
 function fetchCmdCamDir(url, opciones, accion) {
-  return fetch(url, opciones).then(function(resp) {
-    if (!resp.ok) throw new Error("HTTP " + resp.status);
+  return mxFetchConTimeout(url, opciones, 7000).then(function(resp) {
+    if (!resp.ok) return resp.text().then(function(texto) {
+      var detalle = texto || "";
+      try {
+        var datos = JSON.parse(texto);
+        if (datos && datos.error) detalle = datos.error;
+      } catch (e) {}
+      detalle = String(detalle).slice(0, 180);
+      throw new Error("HTTP " + resp.status + (detalle ? ": " + detalle : ""));
+    }, function() {
+      throw new Error("HTTP " + resp.status);
+    });
     return resp;
   }).catch(function(err) {
     mostrarErrorCmdCamDir(accion, err);
@@ -293,7 +307,7 @@ function pintarAntenasTel() {
     }
     var colorTxt = document.getElementById("colorTxt_" + aid), colorDot = document.getElementById("colorDot_" + aid), colorPct = document.getElementById("colorPct_" + aid);
     if (colorTxt && colorDot && colorPct) {
-      var cn = a && a.colorNom, colorHex = { ROJO: "#ff3b30", AZUL: "#1687ff", AMARILLO: "#ffd400", NARANJA: "#ff7900", VERDE: "#00d26a", MORADO: "#a855f7" };
+      var cn = a && a.colorNom, colorHex = { ROJO: "#ff3b30", AZUL: "#1687ff", CIAN: "#00cfe8", AMARILLO: "#ffd400", NARANJA: "#ff7900", VERDE: "#00d26a", MORADO: "#a855f7" };
       colorTxt.textContent = cn ? "CAPTANDO " + cn + " VIVO" : "ESPERANDO COLOR VIVO";
       colorDot.style.background = colorHex[cn] || "#343a40";
       colorPct.textContent = cn ? "DOMINANTE " + (Number(a.colorRatio) || 0) + "% DE COLOR VIVO" : "";

@@ -55,6 +55,27 @@ function fbJson(url, opt) {
     return r.json();
   });
 }
+function mxFetchConTimeout(url, opciones, tiempoMs) {
+  var opts = Object.assign({}, opciones || {});
+  if (typeof AbortController === "undefined") return fetch(url, opts);
+  var timeout = Math.max(1000, Number(tiempoMs) || 8000);
+  var controller = new AbortController(), agotado = false;
+  var timer = setTimeout(function() {
+    agotado = true;
+    controller.abort();
+  }, timeout);
+  opts.signal = controller.signal;
+  return fetch(url, opts).catch(function(err) {
+    if (agotado) {
+      var timeoutError = new Error("Sin respuesta tras " + Math.ceil(timeout / 1000) + " s");
+      timeoutError.name = "TimeoutError";
+      throw timeoutError;
+    }
+    throw err;
+  }).finally(function() {
+    clearTimeout(timer);
+  });
+}
 function fmt(ms) {
   if (!ms || ms <= 0) return "--";
   var csTot = Math.round(ms / 10);
