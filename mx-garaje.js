@@ -26,6 +26,7 @@ var mxGar = (function() {
           '</div>' +
           (_s.cfg.allowEditNom ? '<div><label style="font-size:10px;color:#0dcaf0">NOMBRE EN PARRILLA</label><input id="gNomPil" placeholder="Nombre Piloto"></div>' : '') +
           '<select id="selMotoGar" onchange="mxGar.cambiarMoto(this.value)"></select>' +
+          '<div id="escenaGaraje"></div>' +
           '<select id="gDisc" style="color:#0dcaf0;font-weight:bold"><option value="MX">🏍️ DISCIPLINA: MX TIERRA (MOTOCROSS)</option><option value="SM">🏁 DISCIPLINA: SM SUPERMOTO (ASFALTO)</option></select>' +
           '<div class="grid2"><div><label style="font-size:10px;color:#aaa">MODELO</label><input id="gMod" placeholder="Losi Promoto-MX"></div><div><label style="font-size:10px;color:#aaa">DORSAL</label><input id="gDor" placeholder="46"></div></div>' +
           '<div style="font-size:11px;color:#0dcaf0;font-weight:bold;margin:4px 0 6px">📸 GALERIA DE TU MOTO (4 FOTOS EN DIRECTO)</div>' +
@@ -115,6 +116,9 @@ var mxGar = (function() {
 
   function pintarFotos() {
     var m = _s.motos[_s.idx] || _s.motos[0], fts = Array.isArray(m.fotos) ? m.fotos : ["", "", "", ""], nom = ["LADO IZQ", "LADO DER", "FRONTAL", "DETALLE"];
+    var escena = document.getElementById("escenaGaraje");
+    if (escena) escena.innerHTML = mxHangarHtml(m, fts.slice(0, 3).find(Boolean) || fts[3]);
+    if (_s.cfg.onGarageChange) _s.cfg.onGarageChange();
     document.getElementById("gridFotosGar").innerHTML = [0, 1, 2, 3].map(function(i) {
       if (fts[i]) return '<div class="foto-slot" onclick="vibrar();mxGar.abrirCamFoto(' + i + ')"><img src="' + fts[i] + '" alt="Foto"><button class="foto-del" onclick="event.stopPropagation();vibrar();mxGar.borrarFoto(' + i + ')">✕</button><div class="foto-lbl">' + nom[i] + '</div></div>';
       return '<div class="foto-slot" onclick="vibrar();mxGar.abrirCamFoto(' + i + ')"><div style="font-size:22px">📷</div><div>FOTO ' + (i + 1) + ' (' + nom[i] + ')</div></div>';
@@ -295,7 +299,7 @@ var mxGar = (function() {
       var m = _s.motos[_s.idx] || _s.motos[0], pid = _s.cfg.uid + "_" + _s.idx, foto = (Array.isArray(m.fotos) ? m.fotos.find(Boolean) : "") || "", rng = this.actualizarRango().rng;
       fbJson(FB_ROOT + "/paddock/" + pid + ".json", {
         method: "PATCH",
-        body: JSON.stringify({ modelo: (m.modelo || "Losi Promoto-MX").slice(0, 60), dorsal: m.dorsal || "1", piloto: _s.cfg.getNom(), circuito: _s.cfg.circNom, disc: m.disc || "MX", mvp: rng, setupTxt: setupTxt(m).slice(0, 290), ts: ahoraSrv() })
+        body: JSON.stringify({ modelo: (m.modelo || "Losi Promoto-MX").slice(0, 60), dorsal: m.dorsal || "1", piloto: _s.cfg.getNom(), circuito: _s.cfg.circNom, disc: m.disc || "MX", colores: m.colores || [], mvp: rng, setupTxt: setupTxt(m).slice(0, 290), ts: ahoraSrv() })
       }).then(function() {
         if (foto) return fetch(FB_ROOT + "/paddock_fotos/" + pid + ".json", { method: "PUT", body: JSON.stringify({ img: foto, ts: ahoraSrv() }) });
       }).then(function() {

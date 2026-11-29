@@ -17,22 +17,10 @@
 <meta name="twitter:title" content="METROPOLITANO MX — Cronometraje y Telemetría RC">
 <meta name="twitter:description" content="Cronómetro por cámara, Radar de velocidad y Dirección de carrera para Losi Promoto-MX y Supermoto. ¡Prueba 1 mes gratis!">
 <meta name="twitter:image" content="https://metropolitanomx.github.io/METROPOLITANOMX-app/logo.png">
-<link rel="stylesheet" href="mx.css?v=202611292300">
+<link rel="stylesheet" href="mx.css?v=202611300100">
 <style>
   body{
-    background-image:
-      url("logo.png"),
-      radial-gradient(circle at 50% 0%,rgba(255,193,7,0.12),transparent 58%),
-      linear-gradient(27deg,#15171c 5px,transparent 5px),
-      linear-gradient(207deg,#15171c 5px,transparent 5px),
-      linear-gradient(27deg,#1e2128 5px,transparent 5px),
-      linear-gradient(207deg,#1e2128 5px,transparent 5px),
-      linear-gradient(90deg,#111317 10px,transparent 10px),
-      linear-gradient(#111317 25%,#0b0c0f 25%,#0b0c0f 50%,transparent 50%,transparent 75%,#181a20 75%,#181a20);
-    background-position:center 54px,0 0,0 5px,10px 0,0 10px,10px 5px,0 0,0 0;
-    background-size:min(calc(100vw - 32px),500px) auto,100% 100%,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px;
-    background-repeat:no-repeat,no-repeat,repeat,repeat,repeat,repeat,repeat,repeat;
-    min-height:100vh;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;padding:calc(min(calc(100vw - 32px),500px) + 72px) 16px 22px
+    min-height:100vh;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;padding:58px 16px 22px
   }
   .top-bar{position:fixed;top:8px;left:10px;right:10px;display:flex;justify-content:center;align-items:center;z-index:20}
   .top-access{display:flex;justify-content:space-between;align-items:center;min-height:36px;margin-bottom:1px}
@@ -62,17 +50,38 @@
   .pad-card img{width:100%;height:150px;object-fit:contain;background:#000;border-radius:7px;margin-bottom:6px;display:block}
   html.mx-restricted-install #btnTopDir,html.mx-restricted-install #btnTopAnt{display:none!important}
   html.mx-antenna-only .top-bar,html.mx-antenna-only #btnTopDir,html.mx-antenna-only #banAcceso,html.mx-antenna-only #banHotlap,
-  html.mx-antenna-only #btnVivo,html.mx-antenna-only #btnPiloto,html.mx-antenna-only #btnAfi,html.mx-antenna-only #btnGlobal{display:none!important}
+  html.mx-antenna-only #btnVivo,html.mx-antenna-only #btnPiloto,html.mx-antenna-only #btnAfi,html.mx-antenna-only #btnGlobal,html.mx-antenna-only #btnPaddock{display:none!important}
 </style>
+<noscript><style>#mxSplash{display:none}</style></noscript>
 <script>
 if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElement.classList.add("mx-restricted-install");
 </script>
 </head>
 <body>
+  <div id="mxSplash" class="mx-splash" role="status" aria-label="Inicializando telemetría MXPRO">
+    <div class="mx-splash-content">
+      <img src="logo.png" alt="">
+      <strong>METROPOLITANO MX</strong>
+      <div class="mx-splash-progress"><span></span></div>
+      <small>INICIALIZANDO TELEMETRÍA MXPRO...</small>
+    </div>
+  </div>
+  <script>
+    setTimeout(function() {
+      var splash = document.getElementById("mxSplash");
+      if (!splash) return;
+      splash.classList.add("mx-splash-out");
+      setTimeout(function(){ splash.remove(); }, 600);
+    }, 1500);
+  </script>
   <div class="top-bar">
     <button id="btnReportar" class="btn-mini" style="background:linear-gradient(180deg,#2a191c,#191012);color:#ff8787;border-color:#4a282c" onclick="vibrar();abrir('pRep')">📬 BUZÓN</button>
   </div>
   <div id="menu" class="box">
+    <header class="lobby-hud">
+      <img src="logo.png" alt="Metropolitano MX">
+      <div><small>MXPRO BROADCAST</small><strong>METROPOLITANO MX</strong><span id="hudCircuito">METROPOLITANO CIRCUIT</span><small id="hudConexion" role="status" aria-live="polite">COMPROBANDO CONEXIÓN</small></div>
+    </header>
     <div class="top-access">
       <button id="btnTopDir" class="btn-mini" onclick="vibrar();abrirDirModal()">🏁 DIRECCION</button>
       <button id="btnTopAnt" class="btn-mini" onclick="vibrar();irAntenas()">📡 ANTENAS</button>
@@ -89,9 +98,11 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
     <button id="btnPiloto" class="b-pil btn-shine" onclick="vibrar(25);abrirAuth('PILOTO')">🏍️ PILOTO PROMOTO</button>
     <button id="btnAfi" class="b-afi" onclick="vibrar();abrirAuth('AFICIONADO')">🎟️ CLUB AFICIONADOS (EN VIVO)</button>
     <button id="btnGlobal" class="b-glo" onclick="vibrar();abrirGlobal('MUN')">🌍 RANKING Y PADDOCK MUNDIAL</button>
+    <button id="btnPaddock" class="b-glo" onclick="vibrar();abrirGlobal('PAD')">🏍️ PADDOCK MUNDIAL</button>
   </div>
 
   <div id="boxCodInst" class="card" style="border-color:#ffc107">
+    <header class="lobby-hud"><img src="logo.png" alt="Metropolitano MX"><div><small>MXPRO BROADCAST</small><strong>METROPOLITANO MX</strong></div></header>
     <h3 id="lblCodInst" style="font-size:16px;color:#ffc107;text-align:center;margin:0 0 8px">🔑 ACTIVAR METROPOLITANO MX</h3>
     <div style="font-size:11px;color:#bbb;text-align:center;margin-bottom:8px">Introduce el código personal completo que te dio el administrador (por ejemplo, DIRECCION-NOMBRE o PILOTO-NOMBRE). La palabra DIRECCION por sí sola no es un código.</div>
     <input id="inpCodInst" placeholder="PILOTO-... o DIRECCION-..." style="margin:0">
@@ -253,8 +264,8 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
     <button id="btnGuiaCer" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:13px" onclick="vibrar();abrir('menu')">CERRAR</button>
   </div>
 
-<script src="mx-core.js?v=202611292300"></script>
+<script src="mx-core.js?v=202611300100"></script>
 <script src="mx-presencia.js?v=202611292200"></script>
-<script src="mx-index.js?v=202611292300"></script>
+<script src="mx-index.js?v=202611300100"></script>
 </body>
 </html>

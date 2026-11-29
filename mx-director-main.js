@@ -164,6 +164,7 @@ function pintarControlCarreraDir() {
 
 function pintarDirUI() {
   var s = rootCache.sala || {}, pils = ordenarPilotos(rootCache.pilotos, s, true), gar = rootCache.garaje || {}, ah = ahoraSrv();
+  sincronizarMinLapDir(s);
   pintarControlCarreraDir();
   var testActual = s.estado === "TEST";
   if (testOn !== testActual) {

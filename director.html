@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Dirección Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202611292300">
+<link rel="stylesheet" href="mx.css?v=202611300100">
 <style>html.mx-install-block body{display:none!important}</style>
 <script>
 if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
@@ -277,7 +277,9 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
             <select id="selJuego" onchange="cfgDir()"><option value="NORMAL">Carrera Normal</option><option value="BOMBA">💣 Bomba Reloj (45s)</option><option value="ELIM">💀 Eliminacion (60s)</option><option value="REY">👑 Rey de la Pista</option><option value="SUPERPOLE">⏱️ Superpole (1 Vuelta)</option><option value="RULETA">🎲 Ruleta Loca MX</option><option value="ENTRENAMIENTO">⏱️ Entrenamiento Libre</option></select>
             <select id="selDur" onchange="cfgDir()"><option value="5">5 Minutos</option><option value="10" selected>10 Minutos</option><option value="15">15 Minutos</option><option value="20">20 Minutos</option><option value="30">30 Minutos</option><option value="0">Sin límite</option></select>
           </div>
-          <select id="selMinLap" onchange="cfgDir()"><option value="4">Anti-rebote vuelta min: 4s</option><option value="5" selected>Anti-rebote vuelta min: 5s</option><option value="8">Anti-rebote vuelta min: 8s</option><option value="12">Anti-rebote vuelta min: 12s (Circuito MX 1/4)</option><option value="18">Anti-rebote vuelta min: 18s (Pista larga)</option></select>
+          <label for="selMinLap">Anti-rebote mínimo entre vueltas (segundos)</label>
+          <input id="selMinLap" type="number" min="1" max="300" step="1" inputmode="numeric" value="5" oninput="programarMinLapDir()" onchange="guardarMinLapDir()">
+          <div id="estadoMinLapDir" role="status" aria-live="polite"></div>
           <label for="maxLapSec">Tiempo máximo de vuelta (segundos; 0 desactiva)</label>
           <input id="maxLapSec" type="number" min="0" step="any" value="60" onchange="guardarMaxLapDir()">
           <div class="grid2">
@@ -358,16 +360,16 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
     <div id="secDir_tiempos" style="display:none"><div id="slotTiempos"></div></div>
   </div>
 
-<script src="mx-core.js?v=202611292300"></script>
+<script src="mx-core.js?v=202611300100"></script>
 <script src="mx-presencia.js?v=202611292200"></script>
 <script src="mx-monitor.js?v=202611292300"></script>
-<script src="mx-garaje.js?v=202611292300"></script>
+<script src="mx-garaje.js?v=202611300100"></script>
 <script src="mx-garaje-color.js?v=202611281500"></script>
 <script src="mx-tiempos.js?v=202611292300"></script>
-<script src="mx-director-cam.js?v=202611292300"></script>
+<script src="mx-director-cam.js?v=202611300100"></script>
 <script src="mx-director-carrera.js?v=202611292300"></script>
 <script src="mx-director-admin.js?v=202611292100"></script>
 <script src="mx-director-monitor.js?v=202611292300"></script>
-<script src="mx-director-main.js?v=202611292300"></script>
+<script src="mx-director-main.js?v=202611300100"></script>
 </body>
 </html>

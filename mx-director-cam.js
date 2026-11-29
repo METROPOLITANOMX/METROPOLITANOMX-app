@@ -187,6 +187,64 @@ function guardarMaxLapDir() {
     .catch(function(){});
 }
 
+var temporizadorMinLapDir = null, guardandoMinLapDir = 0, aplicandoMinLapDir = false;
+function programarMinLapDir() {
+  clearTimeout(temporizadorMinLapDir);
+  var el = document.getElementById("selMinLap"), estado = document.getElementById("estadoMinLapDir");
+  if (!mxMinLapValido(el.value)) { estado.textContent = "Introduce un número entero entre 1 y 300 segundos."; return; }
+  estado.textContent = "Pendiente de guardar...";
+  temporizadorMinLapDir = setTimeout(guardarMinLapDir, 800);
+}
+function guardarMinLapDir() {
+  clearTimeout(temporizadorMinLapDir);
+  var el = document.getElementById("selMinLap"), estado = document.getElementById("estadoMinLapDir"), valor = el.value;
+  if (!mxMinLapValido(valor)) { estado.textContent = "Introduce un número entero entre 1 y 300 segundos."; return; }
+  guardandoMinLapDir++;
+  estado.textContent = "Guardando anti-rebote...";
+  mxGuardarMinLap(circId, FB, valor).then(function() {
+    if (!rootCache.sala) rootCache.sala = {};
+    rootCache.sala.minLapSec = rootCache.sala.minLapConfiguradoSec = Number(valor);
+    if (el.value === valor) estado.textContent = "Guardado en este dispositivo y en el circuito.";
+  }).catch(function(err) {
+    console.error("No se pudo guardar el anti-rebote:", err);
+    estado.textContent = "No se pudo guardar en el circuito: " + err.message + ". Revisa la conexión y vuelve a editar el valor.";
+  }).finally(function() { guardandoMinLapDir--; });
+}
+function sincronizarMinLapDir(s) {
+  var el = document.getElementById("selMinLap"), estado = document.getElementById("estadoMinLapDir");
+  if (!el || document.activeElement === el || guardandoMinLapDir) return;
+  var configurado = mxMinLapValido(s.minLapConfiguradoSec) ? Number(s.minLapConfiguradoSec) :
+    (mxMinLapValido(s.minLapSec) ? Number(s.minLapSec) : mxMinLapLocal(circId));
+  var enCurso = (s.monitor && s.monitor.estado === "ACTIVO") || (s.estado && s.estado !== "ESPERA" && s.estado !== "FINISHED");
+  el.value = String(enCurso && mxMinLapValido(s.minLapSec) ? Number(s.minLapSec) : configurado);
+  if (enCurso && mxMinLapValido(s.minLapSec) && Number(s.minLapSec) !== configurado) estado.textContent = "El ajuste del circuito (" + configurado + " s) se aplicará al terminar la sesión.";
+  if (mxMinLapValido(s.minLapConfiguradoSec) || mxMinLapValido(s.minLapSec)) {
+    try { if (localStorage.getItem("mxp_minlap_" + circId) !== String(configurado)) localStorage.setItem("mxp_minlap_" + circId, String(configurado)); }
+    catch (err) { console.error("No se pudo guardar el anti-rebote local:", err); estado.textContent = "No se pudo guardar el ajuste en este dispositivo: " + err.message; }
+  }
+  if (mxMinLapValido(s.minLapConfiguradoSec) && Number(s.minLapSec) !== configurado &&
+      !enCurso && !aplicandoMinLapDir) {
+    aplicandoMinLapDir = true;
+    fetch(FB + "/sala.json", { headers:{ "X-Firebase-ETag":"true" }, cache:"no-store" })
+      .then(function(r) {
+        if (!r.ok) throw new Error("Firebase HTTP " + r.status);
+        var etag = r.headers.get("ETag");
+        if (!etag) throw new Error("Firebase no devolvió la versión de la sala");
+        return r.json().then(function(actual) {
+          if (!actual || (actual.monitor && actual.monitor.estado === "ACTIVO") || (actual.estado && actual.estado !== "ESPERA" && actual.estado !== "FINISHED") ||
+              !mxMinLapValido(actual.minLapConfiguradoSec) || Number(actual.minLapSec) === Number(actual.minLapConfiguradoSec)) return;
+          actual.minLapSec = Number(actual.minLapConfiguradoSec);
+          return fetch(FB + "/sala.json", { method:"PUT", headers:{ "If-Match":etag }, body:JSON.stringify(actual) }).then(function(res) {
+            if (res.status === 412) return;
+            if (!res.ok) throw new Error("Firebase HTTP " + res.status);
+          });
+        });
+      })
+      .catch(function(err){ console.error("No se pudo aplicar el anti-rebote:", err); estado.textContent = "No se pudo aplicar el anti-rebote guardado: " + err.message; })
+      .finally(function(){ aplicandoMinLapDir = false; });
+  }
+}
+
 function cfgDir() {
   var monitor = rootCache.sala && rootCache.sala.monitor;
   var bloqueado = monitor && monitor.estado === "ACTIVO";
@@ -198,7 +256,7 @@ function cfgDir() {
     method: "PATCH",
     body: JSON.stringify({
       modoJuego: monitor ? monitor.modo : juego.value, duracionMin: monitor ? Number(monitor.duracionMin) || 0 : Number(dur.value) || 0,
-      minLapSec: Number(document.getElementById("selMinLap").value) || 5, sensPct: Number(document.getElementById("rngSens").value) || 7,
+      sensPct: Number(document.getElementById("rngSens").value) || 7,
       colorPct: Number(document.getElementById("rngColorPct").value) || 25, pxDiff: Number(document.getElementById("rngPxDiff").value) || 45,
       prioridadColor: document.getElementById("selPrioridadColor").value || "WARMUP",
       calibracionVivo: document.getElementById("chkCalibracionVivo").checked,

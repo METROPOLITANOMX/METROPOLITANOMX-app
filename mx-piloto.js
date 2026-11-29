@@ -8,7 +8,7 @@ if (!uid) location.href = "index.html";
 document.getElementById("txtNomTop").textContent = miNom.toUpperCase();
 document.getElementById("txtCircTop").textContent = "🏁 " + circNom;
 
-var vozP = true, _tabAct = "sala", rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {} };
+var vozP = true, _tabAct = "showroom", rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {} };
 var circMeta = { metros: 200, factor: 1.0 }, _ultEvP = {}, _lockVtaLocal = {}, ultSegSemP = -99, _ultSecWuP = -1, _wuFinAvisoP = false, _salidaShowHasta = 0;
 var avisoLipoP = false, avisoFinManga = false, _ultVtasSinc = -1, _ultLapSinc = 0, _tCal10 = null;
 var _bombaExplotada = false, _ultRondaElim = 0, _ultRondaRuleta = 0;
@@ -76,12 +76,29 @@ function ayudaTab() {
 function verTab(t) {
   if (_soloIndividual && t !== "sala") { alert("Detén la sesión individual antes de cambiar de pestaña."); return; }
   _tabAct = t; if (t !== "garaje") mxGar.cerrarCamaras();
-  ["sala", "garaje", "tiempos"].forEach(function(x){ document.getElementById("sec_" + x).style.display = (x === t) ? "block" : "none"; });
+  ["showroom", "sala", "garaje", "tiempos"].forEach(function(x){ document.getElementById("sec_" + x).style.display = (x === t) ? "block" : "none"; });
+  document.getElementById("tShow").className = "tab" + (t === "showroom" ? " act" : "");
   document.getElementById("tSala").className = "tab" + (t === "sala" ? " act" : "");
   document.getElementById("tGar").className = "tab" + (t === "garaje" ? " act" : "");
   document.getElementById("tTmp").className = "tab" + (t === "tiempos" ? " act" : "");
   if (t === "garaje") mxGar.pintarGaraje();
   if (t === "tiempos") mxGar.pintarTiempos();
+  if (t === "showroom") pintarShowroom();
+}
+
+function abrirAccesoGaraje(id) {
+  verTab("garaje");
+  if (_tabAct !== "garaje") return;
+  var el = document.getElementById(id);
+  if (el) el.scrollIntoView({ behavior:"smooth", block:"center" });
+}
+function pintarShowroom() {
+  var moto = mxGar._s.motos[mxGar._s.idx] || {}, fotos = Array.isArray(moto.fotos) ? moto.fotos : [], vueltas = Number(moto.vtas) || 0;
+  var hud = document.getElementById("showroomHud"), escena = document.getElementById("showroomEscena");
+  if (!hud || !escena) return;
+  hud.innerHTML = '<div class="showroom-pilot">' + mxPlacaTv(moto.dorsal, moto) + '<strong>' + esc(miNom) + '</strong><span>' + esc(mxGar.actualizarRango().rng) + '</span></div>' +
+    '<div class="showroom-info">' + esc(moto.modelo || "Losi Promoto-MX") + ' · ' + esc(moto.disc || "MX") + '<br>Cadena: ' + vueltas + '/40v · MS6X: ' + vueltas + '/100v</div>';
+  escena.innerHTML = mxHangarHtml(moto, fotos.slice(0, 3).find(Boolean) || fotos[3]);
 }
 
 function verFotoFinish() {
@@ -233,12 +250,13 @@ function crearSalaAmistosa() {
     var codigo = String(Math.floor(1000 + Math.random() * 9000));
     fbJson(FB_ROOT + "/amistosas/" + circId + "/" + codigo + ".json").then(function(existing) {
       if (existing) { crear(pos); return; }
-      return obtenerPerfilColorAmistoso().then(function(gar) {
+      return Promise.all([obtenerPerfilColorAmistoso(), fbJson(FB + "/sala.json?t=" + Date.now())]).then(function(datos) {
+        var gar = datos[0], config = datos[1] || {};
         var ah = ahoraSrv(), yo = perfilPilotoAmistoso((rootCache.pilotos || {})[uid]);
         var room = {
           status: "ACTIVE", code: codigo, circuitId: circId, circuitName: circNom,
           hostUid: uid, hostName: miNom, createdAt: ah, updatedAt: ah, location: pos,
-          sala: { estado: "ESPERA", modoJuego: "NORMAL", modoDet: "GAR", duracionMin: 10, minLapSec: 5, tsInicio: 0, tsCuenta: 0 },
+          sala: { estado: "ESPERA", modoJuego: "NORMAL", modoDet: "GAR", duracionMin: 10, minLapSec: mxMinLapValido(config.minLapConfiguradoSec) ? Number(config.minLapConfiguradoSec) : (mxMinLapValido(config.minLapSec) ? Number(config.minLapSec) : mxMinLapLocal(circId)), tsInicio: 0, tsCuenta: 0 },
           pilotos: {}, garaje: {}, antenas: {}, rolesAntena: {}, eventos: {}, resultados: {}
         };
         room.pilotos[uid] = yo; room.garaje[uid] = gar;
@@ -373,6 +391,8 @@ function renderSalaAmistosa() {
   controls.style.display = host && room.status === "ACTIVE" ? "block" : "none";
   if (host) {
     var mode = document.getElementById("selModoAmistosa"), duration = document.getElementById("selDuracionAmistosa");
+    var minLap = document.getElementById("minLapAmistosa");
+    if (minLap && document.activeElement !== minLap && !guardandoMinLapAmistosa) minLap.value = String(mxMinLapValido(sala.minLapSec) ? Number(sala.minLapSec) : mxMinLapLocal(circId));
     if (document.activeElement !== mode) mode.value = sala.modoJuego || "NORMAL";
     if (document.activeElement !== duration) duration.value = String(Number(sala.duracionMin) || 0);
     var radarDist = document.getElementById("inpRadarDistAm"), radarBtn = document.getElementById("btnRadarAmistoso");
@@ -542,13 +562,37 @@ function toggleRadarAmistoso() {
     Object.assign(sala, patch); renderSalaAmistosa(); pintarSalaUI();
   }).catch(mostrarErrorSalaAmistosa);
 }
+var temporizadorMinLapAmistosa = null, guardandoMinLapAmistosa = 0;
+function programarMinLapAmistosa() {
+  clearTimeout(temporizadorMinLapAmistosa);
+  var el = document.getElementById("minLapAmistosa"), estado = document.getElementById("estadoMinLapAmistosa");
+  if (!mxMinLapValido(el.value)) { estado.textContent = "Introduce un número entero entre 1 y 300 segundos."; return; }
+  estado.textContent = "Pendiente de guardar...";
+  temporizadorMinLapAmistosa = setTimeout(guardarMinLapAmistosa, 800);
+}
+function guardarMinLapAmistosa() {
+  clearTimeout(temporizadorMinLapAmistosa);
+  if (!asegurarOrganizadorAmistoso()) return;
+  var el = document.getElementById("minLapAmistosa"), estado = document.getElementById("estadoMinLapAmistosa"), valor = el.value, salaId = amistosaId;
+  if (!mxMinLapValido(valor)) { estado.textContent = "Introduce un número entero entre 1 y 300 segundos."; return; }
+  guardandoMinLapAmistosa++;
+  estado.textContent = "Guardando anti-rebote...";
+  mxGuardarMinLap(circId, FB, valor, rutaSalaAmistosa()).then(function() {
+    if (amistosaId === salaId && amistosaCache.sala) amistosaCache.sala.minLapSec = Number(valor);
+    if (rootCache.sala) rootCache.sala.minLapConfiguradoSec = Number(valor);
+    if (amistosaId === salaId && el.value === valor) estado.textContent = "Guardado en la sala y en el circuito.";
+  }).catch(function(err) {
+    console.error("No se pudo guardar el anti-rebote amistoso:", err);
+    estado.textContent = "No se pudo guardar en el circuito o la sala: " + err.message + ". Revisa la conexión y vuelve a editar el valor.";
+  }).finally(function(){ guardandoMinLapAmistosa--; });
+}
 function guardarConfigSalaAmistosa() {
   if (!asegurarOrganizadorAmistoso()) return;
   var sala = amistosaCache.sala || {}, mode = document.getElementById("selModoAmistosa").value;
   if (sala.estado === "EN_CURSO" || sala.estado === "WARMUP" || sala.estado === "VALLA_MX" || sala.estado === "RADAR") { alert("Espera a que termine la salida, la manga o el Radar antes de cambiar el modo."); return; }
   var duration = Number(document.getElementById("selDuracionAmistosa").value);
-  escribirSalaAmistosa(rutaSalaAmistosa() + "/sala.json", "PATCH", { modoJuego: mode, duracionMin: duration, modoDet: "GAR", minLapSec: 5 })
-    .then(function() { amistosaCache.sala = Object.assign({}, sala, { modoJuego: mode, duracionMin: duration, modoDet: "GAR", minLapSec: 5 }); renderSalaAmistosa(); pintarSalaUI(); })
+  escribirSalaAmistosa(rutaSalaAmistosa() + "/sala.json", "PATCH", { modoJuego: mode, duracionMin: duration, modoDet: "GAR" })
+    .then(function() { amistosaCache.sala = Object.assign({}, sala, { modoJuego: mode, duracionMin: duration, modoDet: "GAR" }); renderSalaAmistosa(); pintarSalaUI(); })
     .catch(mostrarErrorSalaAmistosa);
 }
 function reiniciarDatosMangaAmistosa() {
@@ -1516,6 +1560,7 @@ function conectarSseUnico() {
 
 mxGar.init({
   uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: false,
+  onGarageChange: pintarShowroom,
   getNom: function(){ return miNom; }, getRoot: function(){ return rootCache; },
   isDirSilent: function(){ var s = rootCache.sala || {}; return s.modoJuego !== "ENTRENAMIENTO" && !!(s.dirTs && Math.abs(ahoraSrv() - Number(s.dirTs)) < 30000); },
   getCircMeta: function(){ return circMeta; }, onSpeak: function(t){ mxHablar(t, vozP); }

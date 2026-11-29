@@ -255,6 +255,7 @@ function mostrarAccesoLicenciado(clave, pruebaActiva, rolForzado, puestoAntena) 
   } else {
     document.getElementById("banAcceso").style.display = "none";
   }
+  if (location.hash === "#paddock" && rol !== "ANTENA") abrirGlobal("PAD");
 }
 
 function bloquearAccesoLicencia() {
@@ -719,6 +720,7 @@ function cambiarCircuitoIdx(val) {
   var s = document.getElementById("selCircuitoIdx"); circAct = val || "METROPOLITANO";
   circNom = (s && s.options[s.selectedIndex]) ? limpiarIcono(s.options[s.selectedIndex].text) : circAct;
   localStorage.setItem("mxp_circ_id", circAct); localStorage.setItem("mxp_circ_nom", circNom);
+  document.getElementById("hudCircuito").textContent = circNom;
   gpsCirc = null; document.getElementById("banGps").style.display = "none"; actualizarEstadoSala();
   if (_presenciaIdx) _presenciaIdx.comprobar();
 }
@@ -731,6 +733,7 @@ function cargarListaCircuitos() {
     s.innerHTML = h; if (circAct) s.value = circAct;
     if (s.selectedIndex < 0) { circAct = "METROPOLITANO"; circNom = "METROPOLITANO CIRCUIT"; localStorage.setItem("mxp_circ_id", circAct); localStorage.setItem("mxp_circ_nom", circNom); s.value = circAct; }
     else { circNom = limpiarIcono(s.options[s.selectedIndex].text); localStorage.setItem("mxp_circ_nom", circNom); }
+    document.getElementById("hudCircuito").textContent = circNom;
   }).catch(function(){});
 }
 
@@ -748,6 +751,7 @@ function actualizarEstadoSala() {
   var t = Date.now(), baseConsulta = FB_CIRC();
   Promise.all([fbJson(baseConsulta + "/sala.json?t=" + t), fbJson(baseConsulta + "/pilotos.json?t=" + t)]).then(function(res) {
     if (baseConsulta !== FB_CIRC()) return;
+    document.getElementById("hudConexion").textContent = "● CONEXIÓN EN LÍNEA";
     var s = res[0] || {}, pils = res[1] || {}, bv = document.getElementById("btnVivo"), bh = document.getElementById("banHotlap"), ah = ahoraSrv();
     gpsCirc = s.gps || null;
     var pilAct = Object.keys(pils).filter(function(k){ return esPilotoActivo(pils[k], true); }).length;
@@ -758,6 +762,7 @@ function actualizarEstadoSala() {
     if (bh) bh.textContent = s.hotlapTxt ? ("👑 HOTLAP (" + nomC + "): " + s.hotlapTxt) : ("👑 HOTLAP (" + nomC + "): ¡Se el primero!");
   }).catch(function(err){
     if (baseConsulta !== FB_CIRC()) return;
+    document.getElementById("hudConexion").textContent = "● SIN CONEXIÓN CON EL CIRCUITO";
     document.getElementById("btnVivo").style.display = "none";
     var indicador = document.getElementById("presenciaIdx");
     if (indicador && indicador.firstChild) indicador.firstChild.textContent = "❌ No se pudo comprobar En Vivo: " + err.message;
@@ -803,7 +808,7 @@ function cargarPaddock() {
     var arr = Object.keys(pd).map(function(k){ return Object.assign({ id: k }, pd[k]); }).filter(function(x){ return x && x.modelo && (fil === "TODOS" || (x.disc || "MX") === fil); });
     arr.sort(function(a, b){ return (Number(b.likes || 0) - Number(a.likes || 0)) || (Number(b.ts || 0) - Number(a.ts || 0)); });
     bx.innerHTML = arr.slice(0, 30).map(function(x) {
-      var img = fts[x.id] && fts[x.id].img ? '<img src="' + fts[x.id].img + '" alt="Moto">' : '';
+      var img = mxHangarHtml(x, fts[x.id] && fts[x.id].img);
       var liked = !!localStorage.getItem("mxp_like_" + x.id);
       return "<div class='pad-card'>" + img + "<div style='display:flex;justify-content:space-between;align-items:center'><b>#" + esc(x.dorsal || "1") + " " + esc(x.modelo) + "</b><button onclick=\"darLikePaddock('" + escJs(x.id) + "')\" style='width:auto;padding:5px 9px;font-size:11px;background:" + (liked ? "#20c997" : "#262626") + ";color:" + (liked ? "#000" : "#ffc107") + "'>👍 " + (x.likes || 0) + "</button></div>" +
         "<div style='font-size:11px;color:#0dcaf0'>" + esc(x.piloto) + " • " + esc(x.circuito || "Global") + " • " + esc(x.disc || "MX") + (x.mvp ? (" • 🏆 " + x.mvp) : "") + "</div><div style='font-size:10px;color:#aaa;margin-top:3px'>Setup: " + esc(x.setupTxt || "Serie") + "</div></div>";
@@ -812,6 +817,7 @@ function cargarPaddock() {
 }
 
 aplicarIdioma();
+document.getElementById("hudCircuito").textContent = circNom;
 aplicarRestriccionesInstalacion();
 cargarListaCircuitos();
 actualizarEstadoSala();

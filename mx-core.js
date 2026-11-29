@@ -75,6 +75,38 @@ function esc(s) {
 function escJs(s) {
   return String(s || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "\\\"").replace(/\r?\n/g, " ");
 }
+var mxColaMinLap = Promise.resolve();
+function mxMinLapValido(valor) {
+  return /^\d+$/.test(String(valor)) && Number(valor) >= 1 && Number(valor) <= 300;
+}
+function mxMinLapLocal(circuito) {
+  try {
+    var valor = localStorage.getItem("mxp_minlap_" + circuito);
+    return mxMinLapValido(valor) ? Number(valor) : 5;
+  } catch (e) {
+    console.error("No se pudo leer el anti-rebote local:", e);
+    return 5;
+  }
+}
+function mxGuardarMinLap(circuito, base, valor, salaAmistosa) {
+  if (!mxMinLapValido(valor)) return Promise.reject(new Error("Introduce un número entero entre 1 y 300 segundos."));
+  var numero = Number(valor);
+  try { localStorage.setItem("mxp_minlap_" + circuito, String(numero)); }
+  catch (e) { return Promise.reject(new Error("No se pudo guardar el anti-rebote en este dispositivo: " + e.message)); }
+  function escribir(url, metodo, datos) {
+    return fetch(url, { method: metodo, body: JSON.stringify(datos) }).then(function(r) {
+      if (!r.ok) throw new Error("Firebase HTTP " + r.status);
+    });
+  }
+  function ejecutar() {
+    var config = salaAmistosa ? { minLapConfiguradoSec: numero } : { minLapConfiguradoSec: numero, minLapSec: numero };
+    return escribir(base + "/sala.json", "PATCH", config).then(function() {
+      if (salaAmistosa) return escribir(salaAmistosa + "/sala/minLapSec.json", "PUT", numero);
+    });
+  }
+  mxColaMinLap = mxColaMinLap.then(ejecutar, ejecutar);
+  return mxColaMinLap;
+}
 function b64Enc(s) {
   try { return btoa(unescape(encodeURIComponent(String(s || "")))); } catch (e) { return btoa(String(s || "")); }
 }
@@ -445,6 +477,11 @@ function mxColorTv(g) {
 function mxPlacaTv(dorsal, garaje) {
   var color = mxColorTv(garaje);
   return '<span class="mx-plate tv-plate" style="background:' + color.fondo + ';color:' + color.texto + '"><span>#' + esc(dorsal || "--") + '</span></span>';
+}
+function mxHangarHtml(moto, foto) {
+  var imagen = typeof foto === "string" && /^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(foto) ? foto : "logo.png";
+  var alternativa = imagen === "logo.png" ? "Logo Metropolitano MX: añade una foto de la moto" : "Foto de la moto";
+  return '<div class="mx-hangar" style="--hangar-color:' + mxColorTv(moto || {}).fondo + '"><div class="mx-hangar-platform"></div><img class="mx-hangar-bike' + (imagen === "logo.png" ? " mx-hangar-logo" : "") + '" src="' + esc(imagen) + '" alt="' + alternativa + '"></div>';
 }
 function mxFirmaTv(g) {
   g = g || {};
