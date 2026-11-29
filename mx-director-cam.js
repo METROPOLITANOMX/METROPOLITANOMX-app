@@ -1,10 +1,9 @@
 var _antUltTxtTimers = {}, _antUltTxtTs = {}, _calibracionFeed = false;
 var _camImgLastTs = { ant_1: 0, ant_2: 0 }, _camImgPollBusy = { ant_1: false, ant_2: false };
 var _ultimoErrorCmdCamDir = "", _ultimoErrorCmdCamDirTs = 0;
-function antenaVideoEnVivo(a, ahora) {
-  if (!a || a.camOk !== true) return false;
-  var frameTs = Number(a.frameTs || 0), edad = Number(ahora || ahoraSrv()) - frameTs;
-  return frameTs > 0 && edad >= 0 && edad < 4000 && Number(a.videoWidth || 0) > 0;
+var _dirAntenasObservadas = {};
+function antenaVideoEnVivo(a, aid) {
+  return mxAntenaVideoEnVivo(_dirAntenasObservadas, aid, a);
 }
 document.getElementById("dualCamsSlot").innerHTML = ["ant_1", "ant_2"].map(function(aid, ix) {
   var tit = ix === 0 ? "📡 ANTENA 1 (META)" : "📡 ANTENA 2 (REFUERZO)", col = ix === 0 ? "#38d9a9" : "#3bc9db";
@@ -104,7 +103,7 @@ function asegurarVideoCalibracion() {
 }
 function calibrarUna(aid) {
   var a = (rootCache.antenas || {})[aid];
-  if (!a || Math.abs(ahoraSrv() - Number(a.ts || 0)) >= 15000 || !antenaVideoEnVivo(a)) {
+  if (!a || !antenaVideoEnVivo(a, aid)) {
     alert("No se puede calibrar: la cámara " + (aid === "ant_1" ? "Meta" : "de refuerzo") + " no está transmitiendo fotogramas. Revisa el teléfono y pulsa «Reintentar cámara».");
     return;
   }
@@ -118,7 +117,7 @@ function calibrarAmbas10s() {
   desbloquearAudioD(false); if (_tCalAmbas) return;
   var camarasActivas = Object.keys(rootCache.antenas || {}).filter(function(aid) {
     var a = rootCache.antenas[aid];
-    return (aid === "ant_1" || aid === "ant_2") && a && Math.abs(ahoraSrv() - Number(a.ts || 0)) < 15000 && antenaVideoEnVivo(a);
+    return (aid === "ant_1" || aid === "ant_2") && a && antenaVideoEnVivo(a, aid);
   });
   if (camarasActivas.indexOf("ant_1") < 0) {
     alert("Conecta la cámara Meta y comprueba que transmite fotogramas antes de calibrar. La cámara de refuerzo es opcional.");
@@ -308,18 +307,18 @@ function pintarAntenasTel() {
     var colorTxt = document.getElementById("colorTxt_" + aid), colorDot = document.getElementById("colorDot_" + aid), colorPct = document.getElementById("colorPct_" + aid);
     if (colorTxt && colorDot && colorPct) {
       var cn = a && a.colorNom, colorHex = { ROJO: "#ff3b30", AZUL: "#1687ff", CIAN: "#00cfe8", AMARILLO: "#ffd400", NARANJA: "#ff7900", VERDE: "#00d26a", MORADO: "#a855f7" };
-      colorTxt.textContent = cn ? "CAPTANDO " + cn + " VIVO" : "ESPERANDO COLOR VIVO";
+      colorTxt.textContent = cn ? "COLOR OBSERVADO: " + cn : "ESPERANDO COLOR VIVO";
       colorDot.style.background = colorHex[cn] || "#343a40";
       colorPct.textContent = cn ? "DOMINANTE " + (Number(a.colorRatio) || 0) + "% DE COLOR VIVO" : "";
     }
-    if (a && Math.abs(ah - Number(a.ts || 0)) < 15000) {
+    if (a && mxAntenaReciente(_dirAntenasObservadas, aid)) {
       antsAct.push(aid);
       if (a.movidaTs && (ah - Number(a.movidaTs)) < 12000) {
         tel.style.color = "#ff4d5e"; tel.textContent = "⚠️ MOVIDA POR GOLPE/VIENTO";
         if (_ultMovida[aid] !== a.movidaTs) { _ultMovida[aid] = a.movidaTs; hablarYAntenas("Antena " + (aid === "ant_1" ? "1" : "2") + " movida", false); }
       } else {
         var mAct = a.modoActivo || md, mOk = (mAct === md);
-        var videoOk = antenaVideoEnVivo(a, ah);
+        var videoOk = antenaVideoEnVivo(a, aid);
         tel.style.color = !mOk || (a.camOk === true && !videoOk) ? "#ff6b6b" : (a.calibrada && videoOk ? "#00e676" : "#ffc107");
         var videoEstado = videoOk ? " | VIDEO: EN DIRECTO " + (Number(a.fps) || 0) + " FPS" : " | VIDEO: SIN FOTOGRAMAS";
         tel.textContent = (a.calibrada ? "✅ CAL" : "⚠️ SIN CAL") + " [" + mAct + (mOk ? " ✓" : " ⏳") + "] | MOV:" + (a.mov || 0) + "% | P:" + (a.pasos || 0) + videoEstado + (msg ? (" | " + msg) : "");

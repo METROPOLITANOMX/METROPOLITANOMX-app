@@ -76,6 +76,51 @@ function mxFetchConTimeout(url, opciones, tiempoMs) {
     clearTimeout(timer);
   });
 }
+function mxRegistrarAntenas(registro, antenas) {
+  antenas = antenas || {};
+  Object.keys(registro).forEach(function(id) { if (!antenas[id]) delete registro[id]; });
+  Object.keys(antenas).forEach(function(id) {
+    var a = antenas[id], ts = Number(a && a.ts || 0), frame = Number(a && a.frameTs || 0);
+    if (!ts) return;
+    var anterior = registro[id];
+    if (!anterior) {
+      registro[id] = { ts: ts, frame: frame, recibido: Date.now(), frameRecibido: 0 };
+    } else if (ts !== anterior.ts) {
+      var avanza = ts > anterior.ts && frame > anterior.frame;
+      if (ts < anterior.ts || frame < anterior.frame) anterior.frameRecibido = 0;
+      anterior.ts = ts; anterior.recibido = Date.now();
+      if (frame !== anterior.frame) {
+        anterior.frame = frame;
+        if (avanza) anterior.frameRecibido = anterior.recibido;
+        else anterior.frameRecibido = 0;
+      }
+    }
+  });
+}
+function mxAntenaReciente(registro, id) {
+  var r = registro[id];
+  return !!(r && Date.now() - r.recibido >= 0 && Date.now() - r.recibido < 15000);
+}
+function mxAntenaVideoEnVivo(registro, id, a) {
+  var r = registro[id], ts = Number(a && a.ts || 0), frame = Number(a && a.frameTs || 0);
+  var edadOrigen = ts - frame, edadRecibida = r ? Date.now() - r.frameRecibido : -1;
+  return !!(a && a.camOk === true && Number(a.videoWidth || 0) > 0 && frame > 0 &&
+    mxAntenaReciente(registro, id) && r.frameRecibido && r.frame === frame &&
+    edadOrigen >= -2000 && edadOrigen < 4000 && edadRecibida >= 0 && edadRecibida < 6000);
+}
+function mxTieneFirmaParaModo(g, modo) {
+  g = g || {};
+  var garaje = Array.isArray(g.colores) && g.colores.length > 0;
+  function tiene(campo) {
+    var firmas = g[campo] || {};
+    return Object.keys(firmas).some(function(id) {
+      return Array.isArray(firmas[id]) && firmas[id].some(function(f) { return f && Array.isArray(f.colores) && f.colores.length > 0; });
+    });
+  }
+  if (modo === "GAR" || modo === "CAR") return garaje;
+  if (modo === "WARMUP") return tiene("firmasWarmup");
+  return garaje || tiene("firmasWarmup") || tiene("firmasVivo");
+}
 function fmt(ms) {
   if (!ms || ms <= 0) return "--";
   var csTot = Math.round(ms / 10);

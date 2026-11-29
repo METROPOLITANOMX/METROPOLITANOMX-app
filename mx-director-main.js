@@ -59,7 +59,7 @@ function salirDirector() {
   Promise.all(ops).finally(function(){ localStorage.removeItem("mxp_dir_ok"); location.href = "index.html"; });
 }
 function ayudaDir() {
-  alert("DIRECCION PRO:\n1. Antes de lanzar VALLA MX, completa la checklist: la cámara Meta debe transmitir en directo y estar calibrada, debe haber un piloto activo y una firma de color si el modo la necesita. La cámara de refuerzo es opcional; «Normal» es el perfil de luz predeterminado.\n2. En el laboratorio ajusta el tunel ROI y calibra. TEST VIVO permite probar el color; activa «Guardar muestras» si quieres asignarlas luego a un piloto.\n3. Elige prioridad de color: Warm-Up en movimiento, muestras de TEST o Garaje. Se usan otras firmas solo si falta la preferida.\n4. Sensibilidad, color, contraste, luz y orientacion se ajustan por separado; en interior deja el control de viento en OFF.\n5. WARM-UP dura 3 minutos y al terminar llama a los pilotos a parrilla. VALLA MX es la unica salida de Direccion y baja en un momento aleatorio. Para Radar, activa el tercer móvil y mide su distancia a Meta. Configura los sectores desde Admin; con color se guardan parciales por piloto y con «Cualquier paso» los cruces son anónimos.");
+  alert("DIRECCION PRO:\n1. Antes de lanzar VALLA MX, completa la checklist: la cámara Meta debe transmitir en directo y estar calibrada, debe haber un piloto activo y una firma de color si el modo la necesita. La cámara de refuerzo es opcional; «Normal» es el perfil de luz predeterminado.\n2. En el laboratorio ajusta el tunel ROI y calibra. TEST VIVO permite probar el color; activa «Guardar muestras» si quieres asignarlas luego a un piloto.\n3. En carrera, Color garaje usa solo el garaje y Firmas Warm-Up solo las firmas de Warm-Up. Híbrido usa la fuente preferida o, si falta, otra disponible. Cualquier paso detecta movimiento sin identificar por color.\n4. Sensibilidad, color, contraste, luz y orientacion se ajustan por separado; en interior deja el control de viento en OFF.\n5. WARM-UP dura 3 minutos y al terminar llama a los pilotos a parrilla. VALLA MX es la unica salida de Direccion y baja en un momento aleatorio. Para Radar, activa el tercer móvil y mide su distancia a Meta. Configura los sectores desde Admin; con color se guardan parciales por piloto y con «Cualquier paso» los cruces son anónimos.");
 }
 
 function aplicarModoDirPilotoUI(limpiarUid) {
@@ -103,21 +103,14 @@ function inscribirDirPiloto() {
 }
 
 function obtenerChecklistManga() {
-  var s = rootCache.sala || {}, ah = ahoraSrv(), meta = (rootCache.antenas || {}).ant_1;
-  var metaReciente = !!(meta && Math.abs(ah - Number(meta.ts || 0)) < 15000);
-  var metaEnVivo = metaReciente && antenaVideoEnVivo(meta, ah);
+  var s = rootCache.sala || {}, meta = (rootCache.antenas || {}).ant_1;
+  var metaReciente = !!(meta && mxAntenaReciente(_dirAntenasObservadas, "ant_1"));
+  var metaEnVivo = metaReciente && antenaVideoEnVivo(meta, "ant_1");
   var metaCalibrada = metaEnVivo && meta.calibrada === true;
   var pils = ordenarPilotos(rootCache.pilotos, s), activos = pils.filter(function(p){ return p.activo; });
   var gar = rootCache.garaje || {}, md = s.modoDet || "TODO";
   var firmaValida = activos.some(function(p) {
-    var g = gar[p.id] || {};
-    if (Array.isArray(g.colores) && g.colores.length) return true;
-    return ["firmasWarmup", "firmasVivo"].some(function(campo) {
-      var firmas = g[campo] || {};
-      return Object.keys(firmas).some(function(aid) {
-        return Array.isArray(firmas[aid]) && firmas[aid].some(function(f){ return f && Array.isArray(f.colores) && f.colores.length > 0; });
-      });
-    });
+    return mxTieneFirmaParaModo(gar[p.id], md);
   });
   var colorOk = md === "TODO" || md === "RADAR" || firmaValida;
   var perfil = (s.perfilLuz && s.perfilLuz.nombre) || "Normal (predeterminado)";
@@ -286,6 +279,7 @@ function conectarSseStreams() {
     try {
       var m = JSON.parse(e.data); if (!m || !m.path) return;
       applySsePatch(rootCache, m.path, m.data, e.type === "put");
+      if (m.path === "/" || m.path.indexOf("/antenas") === 0) mxRegistrarAntenas(_dirAntenasObservadas, rootCache.antenas);
       if (m.path.indexOf("/antenas") === 0) { pintarAntenasTel(); return; }
       if (m.path.indexOf("/eventos") === 0 || m.path === "/") Object.keys(rootCache.eventos || {}).forEach(function(aid){ manejarEventoAntena(rootCache.eventos[aid]); });
       pintarDirUI();
@@ -362,11 +356,13 @@ function iniciarDirector() {
     }).then(function(r) {
       if (!r) return;
       rootCache = { sala: r.sala || {}, antenas: r.antenas || {}, pilotos: r.pilotos || {}, garaje: r.garaje || {}, campeonato: r.campeonato || {}, eventos: r.eventos || {} };
+      mxRegistrarAntenas(_dirAntenasObservadas, rootCache.antenas);
       Object.keys(rootCache.eventos).forEach(function(aid){ manejarEventoAntena(rootCache.eventos[aid]); });
       pintarDirUI(); pintarBandejasWarmup(); if (_tabDir === "tiempos") mxGar.pintarTiempos();
     }).catch(function(err){ mostrarErrorCmdCamDir("Sincronización de Dirección", err); }).finally(function(){ _dirRootPollBusy = false; });
   }, 5000);
 
+  setInterval(function(){ pintarAntenasTel(); pintarChecklist(); }, 1000);
   setInterval(function() {
     actualizarCronosDir();
     if (!dirPilotoOn) return;

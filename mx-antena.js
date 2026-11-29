@@ -546,14 +546,17 @@ function obtenerFirmasPiloto(gObj, pid) {
   var g = gObj[pid]; if (!g) return [];
   var md = cfg.modoDet;
   var recopilar = function(firmas) {
-    var propias = Array.isArray(firmas[antId]) ? firmas[antId] : [], otras = [], origen = propias.length ? propias : null;
-    if (!origen) Object.keys(firmas).forEach(function(k){ if (Array.isArray(firmas[k])) otras = otras.concat(firmas[k]); });
-    var lista = origen || otras, salida = [];
-    lista.forEach(function(it){ if (it && Array.isArray(it.colores) && it.colores.length) salida.push(it.colores); });
-    return salida;
+    var validas = function(lista) {
+      return Array.isArray(lista) ? lista.filter(function(it){ return it && Array.isArray(it.colores) && it.colores.length; }).map(function(it){ return it.colores; }) : [];
+    };
+    var propias = validas(firmas[antId]), otras = [];
+    if (propias.length) return propias;
+    Object.keys(firmas).forEach(function(k){ otras = otras.concat(validas(firmas[k])); });
+    return otras;
   };
   var warmup = recopilar(g.firmasWarmup || {}), vivo = recopilar(g.firmasVivo || {});
   var garaje = Array.isArray(g.colores) && g.colores.length ? [g.colores] : [];
+  if (md === "GAR" || md === "CAR") return garaje;
   if (md === "WARMUP") return warmup;
   var orden = cfg.prioridadColor === "GARAJE" ? [garaje, warmup, vivo]
     : (cfg.prioridadColor === "VIVO" ? [vivo, warmup, garaje] : [warmup, vivo, garaje]);
@@ -1016,7 +1019,7 @@ setInterval(function() {
   }
   if (!_garajePollBusy) {
     _garajePollBusy = true;
-    mxFetchConTimeout(FB + "/garaje.json?t=" + Date.now(), { cache: "no-store" }, 6000).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function(g){ if (g) cfg.garajes = g; }).catch(function(err){ reportarErrorRedAnt("No se pudieron sincronizar las firmas", err); }).finally(function(){ _garajePollBusy = false; });
+    mxFetchConTimeout(FB + "/garaje.json?t=" + Date.now(), { cache: "no-store" }, 6000).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function(g){ cfg.garajes = g || {}; }).catch(function(err){ reportarErrorRedAnt("No se pudieron sincronizar las firmas", err); }).finally(function(){ _garajePollBusy = false; });
   }
 }, 2500);
 

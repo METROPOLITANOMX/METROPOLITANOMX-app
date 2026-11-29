@@ -152,8 +152,9 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
               <button id="bModWarm" onclick="vibrar();setModoAnt('WARMUP')" style="background:#262626;color:#fff;font-size:10px">🔥 FIRMAS WARM-UP</button>
               <button id="bModHib" onclick="vibrar();setModoAnt('HIBRIDO')" style="background:#262626;color:#fff;font-size:10px">🔀 HIBRIDO</button>
             </div>
+            <div style="font-size:10px;color:#ddd;margin-bottom:6px">En carrera: Cualquier paso detecta movimiento; Color garaje usa solo colores del garaje; Firmas Warm-Up usa solo firmas asignadas; Híbrido usa la primera fuente disponible según la prioridad. Durante Warm-Up se recogen muestras y en Test se muestran colores, sea cual sea el método.</div>
             <div style="margin-bottom:6px">
-              <div style="font-size:10px;color:#20c997;margin-bottom:3px">PRIORIDAD DE COLOR (LA OTRA FUENTE SE USA SI NO HAY FIRMA):</div>
+              <div style="font-size:10px;color:#20c997;margin-bottom:3px">PRIORIDAD DE COLOR PARA HÍBRIDO:</div>
               <select id="selPrioridadColor" onchange="cfgDir()" style="margin:0;padding:6px;font-size:11px">
                 <option value="WARMUP">🔥 Warm-up en movimiento primero</option>
                 <option value="VIVO">🧪 Muestras de TEST VIVO primero</option>
@@ -299,13 +300,13 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
     <div id="secDir_tiempos" style="display:none"><div id="slotTiempos"></div></div>
   </div>
 
-<script src="mx-core.js?v=202611290900"></script>
+<script src="mx-core.js?v=202611291000"></script>
 <script src="mx-garaje.js?v=202611290200"></script>
 <script src="mx-garaje-color.js?v=202611281500"></script>
 <script src="mx-tiempos.js?v=202611290200"></script>
-<script src="mx-director-cam.js?v=202611290900"></script>
+<script src="mx-director-cam.js?v=202611291000"></script>
 <script src="mx-director-carrera.js?v=202611290300"></script>
 <script src="mx-director-admin.js?v=202611281500"></script>
-<script src="mx-director-main.js?v=202611290900"></script>
+<script src="mx-director-main.js?v=202611291000"></script>
 </body>
 </html>

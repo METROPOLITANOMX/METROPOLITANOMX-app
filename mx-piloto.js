@@ -108,23 +108,16 @@ function inscribirPilotoAuto() {
 }
 
 function rutaSalaAmistosa() { return FB_ROOT + "/amistosas/" + circId + "/" + amistosaId; }
+var _pilotoAntenasObservadas = {}, _amistosaAntenasObservadas = {};
 function evaluarChecklistSalidaP(ants, pilotos, sala, garaje) {
-  var ah = ahoraSrv(), meta = (ants || {}).ant_1, tsMeta = meta ? Number(meta.ts || 0) : 0;
-  var frameTs = meta ? Number(meta.frameTs || 0) : 0, edadFrame = ah - frameTs;
-  var metaOnline = !!(meta && Math.abs(ah - tsMeta) < 15000);
-  var metaEnVivo = metaOnline && meta.camOk === true && frameTs > 0 && edadFrame >= 0 && edadFrame < 4000 && Number(meta.videoWidth || 0) > 0;
+  var meta = (ants || {}).ant_1;
+  var registro = ants === amistosaCache.antenas ? _amistosaAntenasObservadas : _pilotoAntenasObservadas;
+  var metaEnVivo = mxAntenaVideoEnVivo(registro, "ant_1", meta);
   var metaLista = metaEnVivo && meta.calibrada === true;
   var activos = ordenarPilotos(pilotos || {}, sala || {}).filter(function(p){ return p.activo; });
   var firmas = garaje || {}, modo = (sala && sala.modoDet) || "TODO";
   var firmaOk = activos.some(function(p) {
-    var g = firmas[p.id] || {};
-    if (Array.isArray(g.colores) && g.colores.length) return true;
-    return ["firmasWarmup", "firmasVivo"].some(function(campo) {
-      var datos = g[campo] || {};
-      return Object.keys(datos).some(function(aid) {
-        return Array.isArray(datos[aid]) && datos[aid].some(function(f){ return f && Array.isArray(f.colores) && f.colores.length > 0; });
-      });
-    });
+    return mxTieneFirmaParaModo(firmas[p.id], modo);
   });
   var faltan = [];
   if (!metaEnVivo) faltan.push("la cámara Meta no transmite fotogramas");
@@ -288,7 +281,8 @@ function unirseSalaAmistosa(codigo, codigoManual) {
 }
 
 function entrarSalaAmistosaLocal(code, room) {
-  amistosaId = code; amistosaCache = room || {}; _amRadarPaso = null;
+  amistosaId = code; amistosaCache = room || {}; _amRadarPaso = null; _amistosaAntenasObservadas = {};
+  mxRegistrarAntenas(_amistosaAntenasObservadas, amistosaCache.antenas);
   localStorage.setItem("mxp_sala_amistosa_" + circId, code);
   conectarSseAmistosa(); renderSalaAmistosa(); pintarSalaUI();
 }
@@ -300,7 +294,8 @@ function recuperarSalaAmistosa() {
       localStorage.removeItem("mxp_sala_amistosa_" + circId);
       refrescarSalasAmistosas(); return;
     }
-    amistosaId = code; amistosaCache = room;
+    amistosaId = code; amistosaCache = room; _amistosaAntenasObservadas = {};
+    mxRegistrarAntenas(_amistosaAntenasObservadas, amistosaCache.antenas);
     if (room.status === "ACTIVE") conectarSseAmistosa();
     renderSalaAmistosa(); pintarSalaUI();
   }).catch(mostrarErrorCargaSalasAmistosas);
@@ -316,6 +311,7 @@ function conectarSseAmistosa() {
         var m = JSON.parse(e.data); if (!m || !m.path) return;
         if (m.path === "/") amistosaCache = m.data || {};
         else applySsePatch(amistosaCache, m.path, m.data, e.type === "put");
+        if (m.path === "/" || m.path.indexOf("/antenas") === 0) mxRegistrarAntenas(_amistosaAntenasObservadas, amistosaCache.antenas);
         if (uid === amistosaCache.hostUid) {
           Object.keys(amistosaCache.eventos || {}).forEach(function(aid) { manejarEventoSalaAmistosa(amistosaCache.eventos[aid]); });
         }
@@ -1135,6 +1131,7 @@ function conectarSseUnico() {
       try {
         var m = JSON.parse(e.data); if (!m || !m.path) return;
         applySsePatch(rootCache, m.path, m.data, e.type === "put");
+        if (m.path === "/" || m.path.indexOf("/antenas") === 0) mxRegistrarAntenas(_pilotoAntenasObservadas, rootCache.antenas);
         if (m.path.indexOf("/antenas") === 0) { pintarAntStatusP(); return; }
         Object.keys(rootCache.eventos || {}).forEach(function(aid){ manejarEventoAntena(rootCache.eventos[aid]); });
         pintarSalaUI(); if (_tabAct === "tiempos") mxGar.pintarTiempos();
@@ -1164,13 +1161,14 @@ setInterval(function() {
     fbJson(FB + ".json?t=" + Date.now()).then(function(r) {
       if (!r) return;
       rootCache = { sala: r.sala || {}, antenas: r.antenas || {}, pilotos: r.pilotos || {}, garaje: r.garaje || {}, campeonato: r.campeonato || {}, eventos: r.eventos || {} };
+      mxRegistrarAntenas(_pilotoAntenasObservadas, rootCache.antenas);
       Object.keys(rootCache.eventos).forEach(function(aid){ manejarEventoAntena(rootCache.eventos[aid]); });
       pintarSalaUI(); if (_tabAct === "tiempos") mxGar.pintarTiempos();
     }).catch(function(){});
   }
   if (amistosaId && (!_esAmistosa || _esAmistosa.readyState !== 1)) {
     fbJson(rutaSalaAmistosa() + ".json?t=" + Date.now()).then(function(room) {
-      if (room) { amistosaCache = room; renderSalaAmistosa(); pintarSalaUI(); }
+      if (room) { amistosaCache = room; mxRegistrarAntenas(_amistosaAntenasObservadas, amistosaCache.antenas); renderSalaAmistosa(); pintarSalaUI(); }
     }).catch(mostrarErrorCargaSalasAmistosas);
   }
 }, 4500);

@@ -125,7 +125,7 @@ Durante el Warm-Up, las cámaras pueden guardar capturas desde distintos ángulo
 
 Cuando Meta y Refuerzo detectan el mismo paso con una diferencia aproximada de una décima de segundo a un segundo y medio, Dirección compara las dos lecturas para evitar duplicar una vuelta. La combinación favorece la detección que presenta mayor proporción y calidad de color vivo. Si una cámara no detecta, la otra puede registrar el paso por separado.
 
-El modo Cualquier paso permite guardar una captura sin asociarla a una firma concreta. Color garaje usa los colores guardados para identificar una moto. Firmas Warm-Up aprende los colores a partir de las pasadas capturadas. Híbrido combina las lecturas disponibles.
+En carrera, Cualquier paso detecta movimiento sin identificar por color. Color garaje usa solo los colores guardados en el garaje; Firmas Warm-Up usa solo las muestras de Warm-Up asignadas a un piloto. Híbrido usa la fuente elegida como prioridad y, si falta para ese piloto, otra disponible. Durante el Warm-Up se recogen muestras y en Test Vivo se muestra el color observado independientemente del método de carrera; Test solo guarda muestras si se activa esa opción.
 
 La foto seleccionada conserva la proporción de la toma original. La lectura del color se concentra en el área configurada y evita promediar el fondo de tierra o sombra como si perteneciera a la moto.
 
