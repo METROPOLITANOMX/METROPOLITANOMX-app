@@ -328,7 +328,7 @@ function subirSesionMonitor() {
       var p = x.piloto, g = (rootCache.garaje || {})[p.id] || {}, cm = circMeta || {}, vueltas = (p.tiempos || []).filter(function(t){ return t && !t.manual && t.ms > 0; });
       var media = vueltas.length ? vueltas.reduce(function(a,t){ return a + Number(t.ms); }, 0) / vueltas.length : p.mejorMs;
       var metros = Number(cm.metros) || 200, factor = Number(cm.factor) || 1, disc = g.disc || "MX";
-      var data = { nombre:p.nombre, circuito:circNom, dorsal:p.dorsal || "1", colores:g.colores || [], disc:disc, sup:disc === "SM" ? "SM Asfalto" : "MX Tierra", mejorMs:p.mejorMs,
+      var data = { nombre:p.nombre, circuito:circNom, dorsal:p.dorsal || "1", colores:g.colores || [], disc:disc, sup:disc === "SM" ? "SM Asfalto" : (disc === "MIXTO" ? "Mixto" : "MX Tierra"), mejorMs:p.mejorMs,
         teorico200Ms:Math.round(p.mejorMs * (200 / metros) / factor), velKmh:Number((metros / (p.mejorMs / 1000) * 3.6).toFixed(1)),
         regPct:Math.max(50, Math.min(100, Math.round(p.mejorMs / media * 100))), setupTxt:g.setupTxt || "Setup de serie", ts:ahoraSrv() };
       return fetch(x.url, { method:"PUT", headers:{ "if-match":x.etag }, body:JSON.stringify(data) }).then(function(r){

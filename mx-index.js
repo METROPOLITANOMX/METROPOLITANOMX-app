@@ -810,8 +810,9 @@ function cargarPaddock() {
     bx.innerHTML = arr.slice(0, 30).map(function(x) {
       var img = mxHangarHtml(x, fts[x.id] && fts[x.id].img);
       var liked = !!localStorage.getItem("mxp_like_" + x.id);
-      return "<div class='pad-card'>" + img + "<div style='display:flex;justify-content:space-between;align-items:center'><b>#" + esc(x.dorsal || "1") + " " + esc(x.modelo) + "</b><button onclick=\"darLikePaddock('" + escJs(x.id) + "')\" style='width:auto;padding:5px 9px;font-size:11px;background:" + (liked ? "#20c997" : "#262626") + ";color:" + (liked ? "#000" : "#ffc107") + "'>👍 " + (x.likes || 0) + "</button></div>" +
-        "<div style='font-size:11px;color:#0dcaf0'>" + esc(x.piloto) + " • " + esc(x.circuito || "Global") + " • " + esc(x.disc || "MX") + (x.mvp ? (" • 🏆 " + x.mvp) : "") + "</div><div style='font-size:10px;color:#aaa;margin-top:3px'>Setup: " + esc(x.setupTxt || "Serie") + "</div></div>";
+      return "<div class='pad-card'><details class='paddock-ficha'><summary>" + img + "<b>#" + esc(x.dorsal || "1") + " " + esc(x.modelo) + "</b>" +
+        "<div class='paddock-meta'>" + esc(x.piloto) + " • " + esc(x.circuito || "Global") + " • " + esc(x.disc || "MX") + (x.mvp ? (" • 🏆 " + esc(x.mvp)) : "") + "</div><span class='paddock-open'>🔧 VER FICHA TÉCNICA</span></summary>" + mxFichaHtml(x) + "</details>" +
+        "<button onclick=\"darLikePaddock('" + esc(escJs(x.id)) + "')\" style='width:auto;padding:5px 9px;font-size:11px;background:" + (liked ? "#20c997" : "#262626") + ";color:" + (liked ? "#000" : "#ffc107") + "'>👍 " + (Number(x.likes) || 0) + "</button></div>";
     }).join("") || "<div style='color:#888;padding:10px'>Sin motos.</div>";
   }).catch(function(){ bx.innerHTML = "<div style='color:#ff4d5e;padding:10px'>Error cargando Paddock</div>"; });
 }

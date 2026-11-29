@@ -90,7 +90,7 @@ function abrirAccesoGaraje(id) {
   verTab("garaje");
   if (_tabAct !== "garaje") return;
   var el = document.getElementById(id);
-  if (el) el.scrollIntoView({ behavior:"smooth", block:"center" });
+  if (el) { var grupo = el.closest("details"); if (grupo) grupo.open = true; el.scrollIntoView({ behavior:"smooth", block:"center" }); }
 }
 function pintarShowroom() {
   var moto = mxGar._s.motos[mxGar._s.idx] || {}, vueltas = Number(moto.vtas) || 0;
@@ -192,7 +192,8 @@ function perfilColorAmistoso(g) {
   return {
     disc: g.disc || "MX", dorsal: g.dorsal || "1", modelo: g.modelo || "",
     colores: Array.isArray(g.colores) ? g.colores.map(function(c) { c = c || {}; return { hex: c.hex || "", nom: c.nom || "", tipo: c.tipo || "" }; }) : [],
-    firmasWarmup: g.firmasWarmup || {}, firmasVivo: g.firmasVivo || {}
+    firmasWarmup: g.firmasWarmup || {}, firmasVivo: g.firmasVivo || {},
+    setupTxt: g.setupTxt || "", setup: g.setup ? mxFichaPublica(g.setup) : null
   };
 }
 function obtenerPerfilColorAmistoso() {
@@ -215,6 +216,13 @@ function perfilPilotoAmistoso(p) {
 function mostrarErrorSalaAmistosa(err) {
   console.error("Sala amistosa:", err);
   alert("No se pudo completar la acción de la sala amistosa. " + (err && err.message ? err.message : "Comprueba la conexión e inténtalo de nuevo."));
+}
+function verSetupSala(pid) {
+  var datos = usarSalaAmistosa() ? amistosaCache : rootCache;
+  var p = (datos.pilotos || {})[pid] || {}, g = (datos.garaje || {})[pid] || {};
+  document.getElementById("mSetTitP").textContent = "🏍️ #" + (p.dorsal || g.dorsal || "--") + " " + (p.nombre || "Piloto");
+  document.getElementById("mSetBodyP").innerHTML = "<b>Moto:</b> " + esc(g.modelo || "Losi Promoto-MX") + "<br><b>Mejor vuelta:</b> " + fmt(p.mejorMs) + " (" + (Number(p.vueltas) || 0) + "v)" + mxFichaHtml(g);
+  document.getElementById("modalSetupP").style.display = "flex";
 }
 
 function mostrarErrorCargaSalasAmistosas(err) {
@@ -1504,7 +1512,7 @@ function pintarSalaUI() {
       if (p.id === uid) document.getElementById("vivoPos").textContent = s.modoJuego === "ENTRENAMIENTO" ? "ENTRENO" : (p.eliminado ? "💀 ELIM" : ((ix + 1) + "º / " + pils.length));
       var g = gar[p.id] || {}, pl = mxPlacaTv(p.dorsal, g), sw = renderSwatches(g), hs = s.monitor && s.monitor.holeshot;
       var clsTime = (p.mejorMs && p.mejorMs === bestAll) ? "tv-vr" : "tv-rp";
-      h += '<div class="fila' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '"><span>' + (p.activo ? "🟢" : "⚪") + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + '</b> (' + (p.vueltas || 0) + 'v' + (p.sensorOk ? ' ✓' : '') + (p.eliminado ? ' 💀' : '') + ')</span><b class="' + clsTime + '">' + fmt(p.mejorMs) + '</b></div>';
+      h += '<div class="fila setup-pilot-row' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '" role="button" tabindex="0" onclick="verSetupSala(\'' + esc(escJs(p.id)) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}"><span>' + (p.activo ? "🟢" : "⚪") + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + ' 🔧</b> (' + (p.vueltas || 0) + 'v' + (p.sensorOk ? ' ✓' : '') + (p.eliminado ? ' 💀' : '') + ')</span><b class="' + clsTime + '">' + fmt(p.mejorMs) + '</b></div>';
     });
     var lStat = document.getElementById("lblPistaStatus");
     lStat.style.color = actCnt > 0 ? "#20c997" : "#888";
@@ -1561,6 +1569,15 @@ function conectarSseUnico() {
 mxGar.init({
   uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: false,
   onGarageChange: pintarShowroom,
+  onGarageSynced: function(g) {
+    if (!usarSalaAmistosa() || !(amistosaCache.pilotos || {})[uid]) return;
+    var code = amistosaId, patch = { disc:g.disc, dorsal:g.dorsal, modelo:g.modelo, colores:g.colores, setupTxt:g.setupTxt, setup:g.setup };
+    return escribirSalaAmistosa(rutaSalaAmistosa() + "/garaje/" + uid + ".json", "PATCH", patch).then(function() {
+      if (amistosaId === code) { amistosaCache.garaje = amistosaCache.garaje || {}; amistosaCache.garaje[uid] = Object.assign({}, amistosaCache.garaje[uid] || {}, patch); }
+    }).catch(function(err) {
+      throw new Error("Circuito actualizado, pero no la sala amistosa: " + err.message);
+    });
+  },
   getNom: function(){ return miNom; }, getRoot: function(){ return rootCache; },
   isDirSilent: function(){ var s = rootCache.sala || {}; return s.modoJuego !== "ENTRENAMIENTO" && !!(s.dirTs && Math.abs(ahoraSrv() - Number(s.dirTs)) < 30000); },
   getCircMeta: function(){ return circMeta; }, onSpeak: function(t){ mxHablar(t, vozP); }

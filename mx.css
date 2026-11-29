@@ -611,3 +611,31 @@ body.sol .foto-editor p{color:#17232b}
 .hist-nota{padding:7px;color:#b8c5cc;font-size:10px}
 body.sol .hist-dia>details{background:#fff;border-color:#789}body.sol .hist-dia>details>summary span{color:#075b34}
 body.sol .hist-tanda{background:#edf1f5}body.sol .hist-tanda>summary,body.sol .hist-nota{color:#243b49}
+.setup-notice{color:#b9d1da;font-size:11px;line-height:1.45}
+.setup-group{margin:7px 0;border:1px solid #31515e;border-radius:9px;background:#101e29;overflow:hidden}
+.setup-group>summary{padding:11px;cursor:pointer;color:#a8edf4;font-weight:bold;font-size:12px}
+.setup-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:8px;border-top:1px solid #31515e}
+.setup-field{display:block;min-width:0;font-size:11px;color:#c5dbe2}
+.setup-field span{display:block;margin-bottom:4px}
+.setup-field input,.setup-field select,.setup-field textarea{width:100%;margin:0}
+.setup-field-wide{grid-column:1/-1}
+#gEstadoSetup{font-size:11px;overflow-wrap:anywhere;margin:6px 0;color:#a8edf4}
+.setup-modal{max-height:calc(100vh - 28px);overflow-y:auto}
+.setup-modal-title{font-size:16px;font-weight:bold;color:#ffc107;margin-bottom:6px}
+.setup-view-group{margin:10px 0;padding:9px;border:1px solid #31515e;border-radius:8px;background:#101e29}
+.setup-view-group>b{display:block;color:#a8edf4;font-size:12px;margin-bottom:5px}
+.setup-view-group>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:3px 0;font-size:11px;border-top:1px solid #29414b}
+.setup-view-group span,.setup-view-group strong,.setup-legacy{overflow-wrap:anywhere;white-space:pre-wrap}
+.setup-view-group strong{text-align:right}
+.setup-legacy{margin:10px 0}
+.setup-pilot-row{cursor:pointer}
+.setup-pilot-row:focus-visible{outline:2px solid #00e5ff;outline-offset:2px}
+.paddock-ficha summary{cursor:pointer;list-style:none}
+.paddock-ficha summary::-webkit-details-marker{display:none}
+.paddock-meta{font-size:11px;color:#a8edf4;overflow-wrap:anywhere}
+.paddock-open{display:block;font-size:10px;color:#d4ff00;margin:5px 0}
+body.sol .setup-group,body.sol .setup-view-group{background:#edf3f5;border-color:#789}
+body.sol .setup-group>summary,body.sol .setup-view-group>b,body.sol .setup-field,body.sol .setup-notice,body.sol #gEstadoSetup,body.sol .paddock-meta{color:#152f3a}
+body.sol .paddock-open{color:#164c32}
+body.sol .setup-modal #mSetBody{color:#111!important}
+@media(max-width:360px){.setup-fields{grid-template-columns:minmax(0,1fr)}}

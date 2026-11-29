@@ -7,9 +7,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Piloto Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202611300200">
+<link rel="stylesheet" href="mx.css?v=202611300400">
 </head>
 <body>
+  <div id="modalSetupP" class="modal" onclick="if(event.target===this)this.style.display='none'">
+    <div class="modal-box setup-modal">
+      <div id="mSetTitP" class="setup-modal-title"></div>
+      <div id="mSetBodyP"></div>
+      <button onclick="document.getElementById('modalSetupP').style.display='none'">CERRAR</button>
+    </div>
+  </div>
   <div id="overlaySem">
     <div id="semLeds" class="sem-leds" style="display:none"><div class="sem-led"></div><div class="sem-led"></div><div class="sem-led"></div><div class="sem-led"></div><div class="sem-led"></div></div>
     <div id="gateBox" class="gate-box" style="display:none"><div id="gateBar" class="gate-bar"></div></div>
@@ -198,12 +205,12 @@
   <div id="sec_garaje" style="display:none"><div id="slotGaraje"></div></div>
   <div id="sec_tiempos" style="display:none"><div id="slotTiempos"></div></div>
 
-<script src="mx-core.js?v=202611300200"></script>
+<script src="mx-core.js?v=202611300400"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
 <script src="mx-monitor.js?v=202611292300"></script>
-<script src="mx-garaje.js?v=202611300200"></script>
-<script src="mx-garaje-color.js?v=202611300200"></script>
-<script src="mx-tiempos.js?v=202611300200"></script>
-<script src="mx-piloto.js?v=202611300200"></script>
+<script src="mx-garaje.js?v=202611300400"></script>
+<script src="mx-garaje-color.js?v=202611300400"></script>
+<script src="mx-tiempos.js?v=202611300400"></script>
+<script src="mx-piloto.js?v=202611300400"></script>
 </body>
 </html>

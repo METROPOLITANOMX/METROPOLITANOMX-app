@@ -129,7 +129,7 @@
         method: "PUT",
         body: JSON.stringify({
           nombre: _s.cfg.getNom(), circuito: _s.cfg.circNom, disc: mAct.disc || "MX", dorsal:mAct.dorsal || "1", colores:mAct.colores || [],
-          sup: (mAct.disc === "SM" ? "SM Asfalto" : "MX Tierra"),
+          sup: (mAct.disc === "SM" ? "SM Asfalto" : (mAct.disc === "MIXTO" ? "Mixto" : "MX Tierra")),
           mejorMs: mej, teorico200Ms: Math.round(mej * (200 / (cm.metros || 200)) / (cm.factor || 1)),
           velKmh: Number((((cm.metros || 200) / (mej / 1000)) * 3.6).toFixed(1)),
           regPct: regM, setupTxt: mxGar._setupTxt(mAct), ts: ahoraSrv()
@@ -217,7 +217,7 @@
         drawCheckered(cx, 0, 18); drawCheckered(cx, 702, 18);
         cx.textAlign = "center";
         cx.fillStyle = "#ffc107"; cx.font = "bold 30px Arial"; cx.fillText(_s.cfg.circNom.toUpperCase(), 360, 68);
-        cx.fillStyle = "#0dcaf0"; cx.font = "bold 19px Arial"; cx.fillText((m.disc === "SM" ? "SUPERMOTO" : "MOTOCROSS 1/4 RC") + " • " + rng, 360, 100);
+        cx.fillStyle = "#0dcaf0"; cx.font = "bold 19px Arial"; cx.fillText((m.disc === "SM" ? "SUPERMOTO" : (m.disc === "MIXTO" ? "MIXTO" : "MOTOCROSS 1/4 RC")) + " • " + rng, 360, 100);
         cx.fillStyle = "#fff"; cx.font = "bold 34px Arial"; cx.fillText(_s.cfg.getNom().toUpperCase() + " (#" + (m.dorsal || "1") + ")", 360, 148);
 
         if (imgObj) {

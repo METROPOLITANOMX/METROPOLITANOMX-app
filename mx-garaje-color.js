@@ -149,9 +149,10 @@
     limpiarCols: function() { _s.cols = []; mxGar._pintarMuestras(); },
     guardarFirma: function() {
       if (!_s.cols.length) { alert("Captura o añade colores primero."); return; }
-      _s.motos[_s.idx].colores = _s.cols.slice();
-      this.cerrarCapColor(); this.guardarMoto();
-      if (_s.cfg.onSpeak) _s.cfg.onSpeak("Colores guardados en la nube");
+      var m = _s.motos[_s.idx], anteriores = m.colores;
+      m.colores = _s.cols.slice();
+      if (!this.guardarMoto()) { m.colores = anteriores; return; }
+      this.cerrarCapColor();
     }
   });
 })();

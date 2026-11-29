@@ -75,6 +75,146 @@ function esc(s) {
 function escJs(s) {
   return String(s || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "\\\"").replace(/\r?\n/g, " ");
 }
+var MX_FICHA_GRUPOS = [
+  { titulo:"Pista y condiciones", campos:[
+    { key:"disc", id:"gDisc", label:"Disciplina", opciones:[["MX","MX Tierra"],["SM","Supermoto Asfalto"],["MIXTO","Mixto"]] },
+    { key:"terreno", label:"Tipo de terreno", opciones:["Tierra Blanda","Tierra Media","Tierra Dura","Arena","Asfalto","Mixto"] },
+    { key:"agarre", label:"Nivel de agarre", opciones:["Bajo","Medio","Alto"] }
+  ]},
+  { titulo:"Electrónica y sistema MS6X", campos:[
+    { key:"modo", label:"Modo de conducción", opciones:["Dirt","Street","Wheelie Control"] },
+    { key:"ganancia", id:"gGyro", label:"Dial MS6X / ganancia giroscopio (%)", tipo:"porcentaje" },
+    { key:"flywheel", label:"RPM volante de inercia / Flywheel", opciones:["Baja","Media","Alta 100%"] },
+    { key:"acelerador", label:"Limitador de acelerador", opciones:["50%","75%","100%"] },
+    { key:"direccion", label:"Dual Rate dirección (%)", tipo:"porcentaje" },
+    { key:"expo", label:"Expo dirección", opciones:["Negativo suave","Lineal 0","Positivo rápido"] },
+    { key:"bateria", label:"Batería LiPo", ejemplo:"2S 5000mAh 50C" }
+  ]},
+  { titulo:"Transmisión y embrague", campos:[
+    { key:"pinon", label:"Piñón motor", opciones:["10T","11T","12T Serie","13T","14T"] },
+    { key:"corona", label:"Corona", opciones:["48T","50T Serie","52T"] },
+    { key:"cadena", label:"Cadena", opciones:["Estándar","Reforzada O-Ring","X-Ring"] },
+    { key:"holguraCadena", label:"Holgura de cadena (mm)" },
+    { key:"slipper", label:"Slipper Clutch / vueltas desde tope", ejemplo:"1.5 vueltas" }
+  ]},
+  { titulo:"Suspensión delantera", campos:[
+    { key:"aceiteDel", label:"Aceite horquilla", opciones:["30wt","35wt","40wt Serie","45wt","50wt","60wt"] },
+    { key:"muelleDel", label:"Muelle delantero", opciones:["Blando","Medio Serie","Duro"] },
+    { key:"precargaDel", label:"Precarga delantera (mm)" },
+    { key:"barras", label:"Altura de barras en tijas", opciones:["Al ras","+2mm","+4mm","-2mm"] }
+  ]},
+  { titulo:"Suspensión trasera", campos:[
+    { key:"aceiteTras", label:"Aceite amortiguador", opciones:["40wt","50wt Serie","60wt","70wt","80wt"] },
+    { key:"muelleTras", label:"Muelle trasero", opciones:["Blando","Medio Serie","Duro"] },
+    { key:"precargaTras", label:"Precarga de muelle (mm de rosca)" },
+    { key:"bieleta", label:"Posición en bieleta", opciones:["Superior","Inferior"] }
+  ]},
+  { titulo:"Geometría, Lean Bars y freno delantero", campos:[
+    { key:"alturaLean", label:"Altura ruedas Lean Bars", opciones:["Baja","Media Serie","Alta"] },
+    { key:"materialLean", label:"Material Lean Bars", opciones:["Plástico Serie","Rodamientos","Goma","Aluminio"] },
+    { key:"lastre", label:"Lastre / pesos extra", ejemplo:"Sin lastre o gramos y posición" },
+    { key:"freno", label:"Brake Rate (%)", tipo:"porcentaje" },
+    { key:"holguraFreno", label:"Holgura del cable de freno" },
+    { key:"disco", label:"Disco de freno", opciones:["Serie","Acero perforado","Doble disco"] }
+  ]},
+  { titulo:"Neumáticos e insertos", campos:[
+    { key:"dibujoDel", label:"Delantero · modelo/dibujo", opciones:["Tacos MX","Palas Arena","Mixto","Slick Supermoto"] },
+    { key:"compuestoDel", label:"Delantero · compuesto", opciones:["Blando","Medio","Duro"] },
+    { key:"insertoDel", label:"Delantero · inserto", opciones:["Espuma Serie","Célula Cerrada","Dual Stage"] },
+    { key:"dibujoTras", label:"Trasero · modelo/dibujo", opciones:["Tacos MX","Palas Arena","Mixto","Slick Supermoto"] },
+    { key:"compuestoTras", label:"Trasero · compuesto", opciones:["Blando","Medio","Duro"] },
+    { key:"insertoTras", label:"Trasero · inserto", opciones:["Espuma Serie","Célula Cerrada","Dual Stage"] }
+  ]},
+  { titulo:"Notas de pista del piloto", campos:[
+    { key:"notas", label:"Curvas, saltos y tracción", tipo:"textarea", max:600 }
+  ]}
+];
+var MX_SETUP_ANTERIOR = [
+  ["terr","Terreno"],["horq","Horquilla"],["amort","Amortiguador"],["des","Piñón/Corona"],["neum","Neumáticos"],["gyro","MS6X"]
+];
+function mxFichaValor(moto, campo) {
+  var dato = campo.key === "disc" ? (moto && moto.disc) : (moto && moto.setup && moto.setup.ficha && moto.setup.ficha[campo.key]);
+  return typeof dato === "string" || typeof dato === "number" ? String(dato) : "";
+}
+function mxFichaFormulario() {
+  return MX_FICHA_GRUPOS.map(function(grupo) {
+    return '<details class="setup-group"><summary>' + esc(grupo.titulo) + '</summary><div class="setup-fields">' + grupo.campos.map(function(c) {
+      var id = c.id || "setup_" + c.key, control;
+      if (c.opciones) {
+        control = '<select id="' + id + '">' + (c.key === "disc" ? "" : '<option value="">No especificado</option>') + c.opciones.map(function(o) {
+          var valor = Array.isArray(o) ? o[0] : o, texto = Array.isArray(o) ? o[1] : o;
+          return '<option value="' + esc(valor) + '">' + esc(texto) + '</option>';
+        }).join("") + '</select>';
+      } else if (c.tipo === "textarea") control = '<textarea id="' + id + '" maxlength="' + c.max + '" rows="4"></textarea>';
+      else control = '<input id="' + id + '" type="' + (c.tipo === "porcentaje" ? "number" : "text") + '"' +
+        (c.tipo === "porcentaje" ? ' min="0" max="100" step="1" inputmode="numeric"' : ' maxlength="120"') +
+        (c.ejemplo ? ' placeholder="' + esc(c.ejemplo) + '"' : '') + '>';
+      return '<label class="setup-field' + (c.tipo === "textarea" ? ' setup-field-wide' : '') + '" for="' + id + '"><span>' + esc(c.label) + '</span>' + control + '</label>';
+    }).join("") + '</div></details>';
+  }).join("");
+}
+function mxFichaPintar(moto) {
+  MX_FICHA_GRUPOS.forEach(function(grupo) { grupo.campos.forEach(function(c) {
+    var el = document.getElementById(c.id || "setup_" + c.key), valor = mxFichaValor(moto, c);
+    if (c.key === "disc" && !valor) valor = "MX";
+    if (c.opciones) Array.prototype.slice.call(el.querySelectorAll("option[data-guardado]")).forEach(function(o){ o.remove(); });
+    if (c.opciones && valor && !Array.prototype.some.call(el.options, function(o){ return o.value === valor; })) {
+      var opcion = document.createElement("option"); opcion.value = valor; opcion.textContent = valor + " (guardado)"; opcion.setAttribute("data-guardado", ""); el.appendChild(opcion);
+    }
+    el.value = valor;
+  }); });
+}
+function mxFichaLeer() {
+  var datos = {}, error = null;
+  MX_FICHA_GRUPOS.forEach(function(grupo) { grupo.campos.forEach(function(c) {
+    if (c.key === "disc") return;
+    var el = document.getElementById(c.id || "setup_" + c.key), valor = el.value.trim();
+    if (c.tipo === "porcentaje" && ((el.validity && el.validity.badInput) || (valor && (!/^\d+$/.test(valor) || Number(valor) > 100)))) error = error || el;
+    datos[c.key] = valor;
+  }); });
+  if (error) {
+    var grupoError = error.closest("details"); if (grupoError) grupoError.open = true;
+    error.focus(); alert("Introduce un porcentaje entero entre 0 y 100."); return null;
+  }
+  return datos;
+}
+function mxFichaPublica(setup) {
+  setup = setup && typeof setup === "object" ? setup : {};
+  var res = { version:1 }, ficha = {};
+  MX_SETUP_ANTERIOR.forEach(function(c) { if (typeof setup[c[0]] === "string" && setup[c[0]]) res[c[0]] = setup[c[0]]; });
+  MX_FICHA_GRUPOS.forEach(function(grupo) { grupo.campos.forEach(function(c) {
+    if (c.key === "disc") return;
+    var v = setup.ficha && setup.ficha[c.key];
+    if ((typeof v === "string" || typeof v === "number") && String(v)) ficha[c.key] = String(v).slice(0, c.max || 120);
+  }); });
+  res.ficha = ficha;
+  return res;
+}
+function mxFichaBloques(moto) {
+  var grupos = MX_FICHA_GRUPOS.map(function(grupo) {
+    return { titulo:grupo.titulo, campos:grupo.campos.map(function(c) {
+      var valor = mxFichaValor(moto, c);
+      if (c.opciones) c.opciones.forEach(function(o){ if (Array.isArray(o) && o[0] === valor) valor = o[1]; });
+      return { label:c.label, valor:valor || "No especificado" };
+    }) };
+  });
+  var st = moto && moto.setup || {}, anteriores = MX_SETUP_ANTERIOR.filter(function(c){ return typeof st[c[0]] === "string" && st[c[0]]; });
+  if (anteriores.length) grupos.push({ titulo:"Reglajes anteriores", campos:anteriores.map(function(c){ return { label:c[1], valor:st[c[0]] }; }) });
+  return grupos;
+}
+function mxFichaTexto(moto) {
+  return mxFichaBloques(moto).map(function(grupo) {
+    return "*" + grupo.titulo.toUpperCase() + "*\n" + grupo.campos.map(function(c){ return c.label + ": " + c.valor; }).join("\n");
+  }).join("\n\n");
+}
+function mxFichaHtml(moto) {
+  if (!moto || !moto.setup || (!moto.setup.ficha && !moto.setup.version)) return '<div class="setup-legacy">' + esc(moto && moto.setupTxt || "Sin ficha técnica detallada.") + '</div>';
+  return mxFichaBloques(moto).map(function(grupo) {
+    return '<section class="setup-view-group"><b>' + esc(grupo.titulo) + '</b>' + grupo.campos.map(function(c) {
+      return '<div><span>' + esc(c.label) + '</span><strong>' + esc(c.valor) + '</strong></div>';
+    }).join("") + '</section>';
+  }).join("");
+}
 var mxColaMinLap = Promise.resolve();
 function mxMinLapValido(valor) {
   return /^\d+$/.test(String(valor)) && Number(valor) >= 1 && Number(valor) <= 300;
