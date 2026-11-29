@@ -13,6 +13,7 @@ var esIngles = !(navigator.language || "es").toLowerCase().startsWith("es");
 var planPagoActual = "piloto";
 var comunidadActual = null, codigoRenovacionPago = "", avisoCaducidadTimer = null, versionComunidad = 0;
 var preciosLicenciaListos = false;
+var _presenciaIdx = null;
 
 function normalizarCodigoLicencia(clave) {
   return String(clave || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, "").toUpperCase();
@@ -233,6 +234,7 @@ function activarPwaSiPermitido() {
 function mostrarAccesoLicenciado(clave, pruebaActiva, rolForzado, puestoAntena) {
   var rol = rolForzado || (pruebaActiva ? "PILOTO" : (rolDeClaveLicencia(clave) || "PILOTO"));
   accesoLiberado = true;
+  if (!_presenciaIdx) _presenciaIdx = mxPresencia.crear({ elemento:"presenciaIdx", rol:"PORTADA", getBase:FB_CIRC, getGps:function(){ return gpsCirc; } });
   document.getElementById("avisoCaducidad").style.display = "none";
   clearTimeout(avisoCaducidadTimer);
   localStorage.setItem("mxp_inst_role", rol);
@@ -257,6 +259,7 @@ function mostrarAccesoLicenciado(clave, pruebaActiva, rolForzado, puestoAntena) 
 
 function bloquearAccesoLicencia() {
   accesoLiberado = false;
+  if (_presenciaIdx) { _presenciaIdx.detener(); _presenciaIdx = null; document.getElementById("presenciaIdx").textContent = ""; }
   document.getElementById("avisoCaducidad").style.display = "none";
   clearTimeout(avisoCaducidadTimer);
   localStorage.removeItem("mxp_inst_role");
@@ -717,6 +720,7 @@ function cambiarCircuitoIdx(val) {
   circNom = (s && s.options[s.selectedIndex]) ? limpiarIcono(s.options[s.selectedIndex].text) : circAct;
   localStorage.setItem("mxp_circ_id", circAct); localStorage.setItem("mxp_circ_nom", circNom);
   gpsCirc = null; document.getElementById("banGps").style.display = "none"; actualizarEstadoSala(); comprobarGpsCercano();
+  if (_presenciaIdx) _presenciaIdx.comprobar();
 }
 
 function cargarListaCircuitos() {
@@ -741,28 +745,35 @@ function guardarNuevoCircuito() {
 }
 
 function actualizarEstadoSala() {
-  var t = Date.now();
-  Promise.all([fbJson(FB_CIRC() + "/sala.json?t=" + t).catch(function(){ return null; }), fbJson(FB_CIRC() + "/antenas.json?t=" + t).catch(function(){ return null; }), fbJson(FB_CIRC() + "/pilotos.json?t=" + t).catch(function(){ return null; })]).then(function(res) {
-    var s = res[0] || {}, ants = res[1] || {}, pils = res[2] || {}, bv = document.getElementById("btnVivo"), bh = document.getElementById("banHotlap"), ah = ahoraSrv();
+  var t = Date.now(), baseConsulta = FB_CIRC();
+  Promise.all([fbJson(baseConsulta + "/sala.json?t=" + t), fbJson(baseConsulta + "/pilotos.json?t=" + t)]).then(function(res) {
+    if (baseConsulta !== FB_CIRC()) return;
+    var s = res[0] || {}, pils = res[1] || {}, bv = document.getElementById("btnVivo"), bh = document.getElementById("banHotlap"), ah = ahoraSrv();
     gpsCirc = s.gps || null;
-    var antOk = Object.keys(ants).some(function(k){ return ants[k] && Math.abs(ah - Number(ants[k].ts || 0)) < 15000; });
-    var pilAct = Object.keys(pils).filter(function(k){ var p = pils[k]; return p && (p.enPista !== false) && p.tsActivo && Math.abs(ah - Number(p.tsActivo)) < 25000; }).length;
-    var pasoRec = !!(s.ultPasoTs && (ah - Number(s.ultPasoTs)) < 600000);
-    var sesAct = (s.estado === "EN_CURSO" || s.estado === "WARMUP" || s.estado === "SALIDA_30" || s.estado === "VALLA_MX" || pasoRec);
+    var pilAct = Object.keys(pils).filter(function(k){ return esPilotoActivo(pils[k], true); }).length;
     var nomC = circNom.split("(")[0].trim();
-    var show = antOk && (pilAct > 0 || sesAct);
-    bv.style.display = "block";
+    var show = mxPresencia.hayAlguien(s, ah);
+    bv.style.display = show ? "block" : "none";
     bv.textContent = "🔴 EN VIVO (" + nomC + ")" + (pilAct > 0 ? (" — " + pilAct + " EN PISTA") : (show ? " — SESIÓN ACTIVA" : " — EN ESPERA"));
     if (bh) bh.textContent = s.hotlapTxt ? ("👑 HOTLAP (" + nomC + "): " + s.hotlapTxt) : ("👑 HOTLAP (" + nomC + "): ¡Se el primero!");
-  }).catch(function(){});
+  }).catch(function(err){
+    if (baseConsulta !== FB_CIRC()) return;
+    document.getElementById("btnVivo").style.display = "none";
+    var indicador = document.getElementById("presenciaIdx");
+    if (indicador && indicador.firstChild) indicador.firstChild.textContent = "❌ No se pudo comprobar En Vivo: " + err.message;
+    console.error("No se pudo comprobar En Vivo:", err);
+  });
 }
 
 function comprobarGpsCercano() {
   if (!("geolocation" in navigator)) return;
+  var baseConsulta = FB_CIRC();
   navigator.geolocation.getCurrentPosition(function(p) {
-    fbJson(FB_CIRC() + "/sala/gps.json").then(function(g) {
-      var bg = document.getElementById("banGps"); if (!g || !g.lat) { bg.style.display = "none"; return; } gpsCirc = g;
-      if (Math.sqrt(Math.pow((p.coords.latitude - g.lat) * 111000, 2) + Math.pow((p.coords.longitude - g.lng) * 85000, 2)) < 550) {
+    if (baseConsulta !== FB_CIRC()) return;
+    fbJson(baseConsulta + "/sala/gps.json").then(function(g) {
+      if (baseConsulta !== FB_CIRC()) return;
+      var bg = document.getElementById("banGps"); if (!g || g.lat == null || g.lng == null) { bg.style.display = "none"; return; } gpsCirc = g;
+      if (mxPresencia.distancia({ lat:p.coords.latitude, lng:p.coords.longitude }, g) <= 800) {
         bg.style.display = "block"; bg.textContent = "📍 Estas en " + circNom + ".";
       } else bg.style.display = "none";
     }).catch(function(){});

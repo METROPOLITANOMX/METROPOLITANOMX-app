@@ -409,7 +409,7 @@ function emitirPaso(pid, sinFf, frame, lectura) {
   document.getElementById("txtOledEst").textContent = "PASOS: " + pasos + " (DOBLE TOQUE)";
 }
 
-function extraerColorUnico(dProc, x0, y0, w0, h0, soloMov, diffMin, lG, frames) {
+function extraerColores(dProc, x0, y0, w0, h0, soloMov, diffMin, lG, frames) {
   var bins = {}, cnt = 0, lista = frames && frames.length ? frames : [{ data: dProc }];
   for (var fi = 0; fi < lista.length; fi++) {
     var data = lista[fi].data || lista[fi];
@@ -433,10 +433,8 @@ function extraerColorUnico(dProc, x0, y0, w0, h0, soloMov, diffMin, lG, frames) 
       nom: k
     };
   }).sort(function(a, b) { return b.cnt - a.cnt; });
-  if (!lista.length) return { cnt: 0, col: null };
-  var elegido = lista[0];
-  if (elegido.cnt < Math.max(4, Math.ceil(w0 * h0 * 0.001))) return { cnt: cnt, col: null };
-  return { cnt: cnt, col: elegido };
+  var minimo = Math.max(4, Math.ceil(w0 * h0 * 0.001));
+  return { cnt: cnt, colores: lista.filter(function(c){ return c.cnt >= minimo; }).slice(0, Math.max(1, Math.min(3, Number(cfg.nColores) || 1))) };
 }
 
 function procesarCapturaColor(dProc, frame, soloPrueba, frames) {
@@ -450,29 +448,37 @@ function procesarCapturaColor(dProc, frame, soloPrueba, frames) {
   var pL = cfg.perfilLuz || {}, lG = pL.lGain || 1.0, diffMin = Math.max(16, (cfg.pxDiff || 45) * 0.60);
 
   var cropRect = { x: r.x, y: r.y, w: r.w, h: r.h };
-  var res = extraerColorUnico(dCaptura, rx0, ry0, rw, rh, true, diffMin, lG, frames);
-  if (res.cnt < 4 || !res.col) {
+  var res = extraerColores(dCaptura, rx0, ry0, rw, rh, true, diffMin, lG, frames);
+  if (res.cnt < 4 || !res.colores.length) {
     if (cfg.orientacion === "H") {
       var yL = Math.max(0, Math.min(PH - 36, Math.floor((pLine / 100) * PH) - 18));
       cropRect = { x: 15, y: Math.round((yL / PH) * 100), w: 70, h: 34 };
-      res = extraerColorUnico(dCaptura, Math.floor(PW * 0.15), yL, Math.floor(PW * 0.70), 36, true, diffMin, lG, frames);
+      res = extraerColores(dCaptura, Math.floor(PW * 0.15), yL, Math.floor(PW * 0.70), 36, true, diffMin, lG, frames);
     } else {
       var xL = Math.max(0, Math.min(PW - 48, Math.floor((pLine / 100) * PW) - 24));
       cropRect = { x: Math.round((xL / PW) * 100), y: 12, w: 26, h: 76 };
-      res = extraerColorUnico(dCaptura, xL, Math.floor(PH * 0.12), 48, Math.floor(PH * 0.76), true, diffMin, lG, frames);
+      res = extraerColores(dCaptura, xL, Math.floor(PH * 0.12), 48, Math.floor(PH * 0.76), true, diffMin, lG, frames);
     }
-    if (res.cnt < 4 || !res.col) {
+    if (res.cnt < 4 || !res.colores.length) {
       cropRect = { x: 25, y: 18, w: 50, h: 64 };
-      res = extraerColorUnico(dCaptura, Math.floor(PW * 0.30), Math.floor(PH * 0.20), Math.floor(PW * 0.40), Math.floor(PH * 0.60), false, diffMin, lG, frames);
+      res = extraerColores(dCaptura, Math.floor(PW * 0.30), Math.floor(PH * 0.20), Math.floor(PW * 0.40), Math.floor(PH * 0.60), false, diffMin, lG, frames);
     }
   }
-  if (!res.col) {
+  if (!res.colores.length) {
     document.getElementById("lblEstado").textContent = soloPrueba ? "🧪 TEST: SIN COLOR VIVO" : "⚠️ SIN COLOR VIVO — NO GUARDADO";
     document.getElementById("lblEstado").style.color = "#ffa94d";
     if (soloPrueba) { _ultTxtAnt = "TEST: SIN COLOR"; _ultTxtTs = ts; enviarTelemetria(); }
     return;
   }
-  var colNom = res.col.nom;
+  var necesarios = Math.max(1, Math.min(3, Number(cfg.nColores) || 1));
+  var colNom = res.colores.map(function(c){ return c.nom; }).join(" + ");
+  if (res.colores.length < necesarios) {
+    document.getElementById("lblEstado").textContent = "⚠️ " + colNom + " (" + res.colores.length + "/" + necesarios + " colores) — NO GUARDADO";
+    document.getElementById("lblEstado").style.color = "#ffa94d";
+    _ultTxtAnt = "FALTAN COLORES: " + res.colores.length + "/" + necesarios; _ultTxtTs = ts;
+    enviarTelemetria();
+    return;
+  }
   document.getElementById("lblEstado").textContent = soloPrueba ? ("🧪 TEST: " + colNom) : ("🎨 DETECTADO: " + colNom);
   document.getElementById("lblEstado").style.color = soloPrueba ? "#b197fc" : "#0dcaf0";
   if (soloPrueba) {
@@ -487,7 +493,7 @@ function procesarCapturaColor(dProc, frame, soloPrueba, frames) {
         var swV = Math.max(24, Math.min(384 - sxV, Math.floor((cropRect.w / 100) * 384)));
         var shV = Math.max(24, Math.min(216 - syV, Math.floor((cropRect.h / 100) * 216)));
         _ctxWu.drawImage((frame && frame.canvas) || _cnv, sxV, syV, swV, shV, 0, 0, 160, 112);
-        var muestraViva = { ts: ts, antId: antId, antNom: antNom, fuente: "VIVO", colorNom: colNom, img: _cnvWu.toDataURL("image/jpeg", 0.45), colores: [res.col] };
+        var muestraViva = { ts: ts, antId: antId, antNom: antNom, fuente: "VIVO", colorNom: colNom, img: _cnvWu.toDataURL("image/jpeg", 0.45), colores: res.colores };
         _wuBusy = true;
         fetch(FB_WU + "/vivo_" + antId + "_" + ts + ".json", {
           method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(muestraViva)
@@ -512,7 +518,7 @@ function procesarCapturaColor(dProc, frame, soloPrueba, frames) {
     var sw = Math.max(24, Math.min(384 - sx, Math.floor((cropRect.w / 100) * 384)));
     var sh = Math.max(24, Math.min(216 - sy, Math.floor((cropRect.h / 100) * 216)));
     _ctxWu.drawImage((frame && frame.canvas) || _cnv, sx, sy, sw, sh, 0, 0, 160, 112);
-    var payload = JSON.stringify({ ts: ts, antId: antId, antNom: antNom, colorNom: colNom, img: _cnvWu.toDataURL("image/jpeg", 0.45), colores: res.col ? [res.col] : [] });
+    var payload = JSON.stringify({ ts: ts, antId: antId, antNom: antNom, colorNom: colNom, img: _cnvWu.toDataURL("image/jpeg", 0.45), colores: res.colores });
 
     _wuBusy = true;
     mostrarAvisoAnt("⏳ Enviando " + colNom + " a Direccion...");
@@ -560,7 +566,7 @@ function obtenerFirmasPiloto(gObj, pid) {
   var md = cfg.modoDet;
   var recopilar = function(firmas) {
     var validas = function(lista) {
-      return Array.isArray(lista) ? lista.filter(function(it){ return it && Array.isArray(it.colores) && it.colores.length; }).map(function(it){ return it.colores; }) : [];
+      return Array.isArray(lista) ? lista.filter(function(it){ return it && Array.isArray(it.colores) && it.colores.length >= Math.max(1, Math.min(3, Number(cfg.nColores) || 1)); }).map(function(it){ return it.colores; }) : [];
     };
     var propias = validas(firmas[antId]), otras = [];
     if (propias.length) return propias;
@@ -568,7 +574,7 @@ function obtenerFirmasPiloto(gObj, pid) {
     return otras;
   };
   var warmup = recopilar(g.firmasWarmup || {}), vivo = recopilar(g.firmasVivo || {});
-  var garaje = Array.isArray(g.colores) && g.colores.length ? [g.colores] : [];
+  var garaje = Array.isArray(g.colores) && g.colores.length >= Math.max(1, Math.min(3, Number(cfg.nColores) || 1)) ? [g.colores] : [];
   if (md === "GAR" || md === "CAR") return garaje;
   if (md === "WARMUP") return warmup;
   var orden = cfg.prioridadColor === "GARAJE" ? [garaje, warmup, vivo]
@@ -641,7 +647,7 @@ function evaluarRoiColor(dProc, frames) {
         hasChromaticSig = true;
         sigMeta.push({ zona: cS.zona || "CAR", lb: lS, ch: chS, hue: Math.atan2(lS.b, lS.a) });
       }
-      if (!sigMeta.length) continue;
+      if (sigMeta.length < reqCols) continue;
       var hitC = new Array(sigMeta.length).fill(0), totH = 0;
 
       for (var p = 0; p < fg.length; p++) {
@@ -670,7 +676,7 @@ function evaluarRoiColor(dProc, frames) {
           if (sigMeta[h].ch >= 20) matchedChrom++;
         }
       }
-      var ratio = totH / fg.length, reqEf = Math.min(reqCols, sigMeta.length);
+      var ratio = totH / fg.length, reqEf = reqCols;
       var chromOk = !hasChromaticSig || matchedChrom >= 1;
       var diag = pid + ":" + matched + "/" + reqEf + "col " + Math.round(ratio * 100) + "%";
       if (matched >= reqEf && chromOk && ratio >= minRatio) {
@@ -1004,6 +1010,8 @@ function conectarSseSala() {
   } catch (e) {}
 }
 if (!_antenaBloqueadaRol && !_esAmistosaAnt && !_esSoloPilotoAnt) conectarSseSala();
+if (!_antenaBloqueadaRol && !_esAmistosaAnt && !_esSoloPilotoAnt) mxPresencia.crear({ elemento:"presenciaAntena", rol:"ANTENA", getBase:function(){ return FB_CIRC; }, getGps:function(){ return salaCache.gps; } });
+else if (!_esAmistosaAnt) document.getElementById("presenciaAntena").style.display = "none";
 
 setInterval(enviarTelemetria, 1000);
 setInterval(function() {
@@ -1151,6 +1159,13 @@ if (_esSoloPilotoAnt) {
 } else if (_esAmistosaAnt) {
   validarAccesoAntenaAmistosa().then(function() {
     conectarSseSala();
+    var gpsCircuitoAnt = null;
+    var presenciaAmistosaAnt = mxPresencia.crear({ elemento:"presenciaAntena", rol:"ANTENA", getBase:function(){ return FB_CIRC; }, getGps:function(){ return gpsCircuitoAnt; } });
+    function actualizarGpsCircuitoAnt() {
+      fbJson(FB_CIRC + "/sala/gps.json?t=" + Date.now()).then(function(gps){ gpsCircuitoAnt = gps; presenciaAmistosaAnt.comprobar(); })
+        .catch(function(err){ console.error("No se pudo consultar el GPS del circuito:", err); document.getElementById("presenciaAntena").firstChild.textContent = "❌ No se pudo consultar el GPS del circuito: " + err.message; });
+    }
+    actualizarGpsCircuitoAnt(); setInterval(actualizarGpsCircuitoAnt, 30000);
     setInterval(function() {
       if (!antenaPuedeOperar()) return;
       fetch(FB + "/rolesAntena/" + antId + ".json", { method: "PATCH", body: JSON.stringify({ ts: ahoraSrv() }) }).catch(function(){});

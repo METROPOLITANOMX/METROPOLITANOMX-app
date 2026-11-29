@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202611292010-monitor";
+var CACHE_NAME = "mxp-cache-v202611292100-presencia";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
@@ -14,6 +14,7 @@ var ESSENTIAL_SHELL = [
   "./mx.css",
   "./mx-core.js",
   "./mx-monitor.js",
+  "./mx-presencia.js",
   "./mx-index.js",
   "./mx-antena.js",
   "./mx-piloto.js",

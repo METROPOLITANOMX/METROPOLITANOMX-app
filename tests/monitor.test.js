@@ -11,7 +11,7 @@ function crearFirebase() {
   const context = {
     console, Promise, Math, JSON, Number, Object, Array, Infinity, encodeURIComponent,
     ahoraSrv: () => state.ahora,
-    esPilotoActivo: p => !!p && p.enPista !== false && !!p.tsActivo,
+    esPilotoActivo: (p, exigir) => !!p && p.enPista !== false && !!p.tsActivo && (!exigir || !!(p.ubicacion && (p.ubicacion.estado === "GPS" || p.ubicacion.estado === "MANUAL") && state.ahora - p.ubicacion.ts < 45000)),
     fmt: ms => ms ? (ms / 1000).toFixed(2) + "s" : "--",
     fetch: async (url, options = {}) => {
       if (state.fallar) return { ok:false, status:503 };
@@ -40,7 +40,7 @@ function crearFirebase() {
 }
 
 function iniciar(env, modo = "ENTRENAMIENTO", minutos = 5) {
-  const p = { nombre: "Ana", dorsal: "42", tsActivo: env.state.ahora, enPista: true };
+  const p = { nombre: "Ana", dorsal: "42", tsActivo: env.state.ahora, enPista: true, ubicacion:{estado:"GPS", ts:env.state.ahora} };
   env.state.pilotos.ana = p;
   const inicio = env.state.ahora + 30000;
   const m = env.monitor.crear(inicio, minutos, modo, env.state.pilotos);
@@ -93,6 +93,7 @@ test("corrección manual no inventa tiempos y marca aproximada la siguiente vuel
   assert.equal(piloto.tiempos.length, 1);
   assert.equal(piloto.correccionTs, e.state.ahora);
   e.state.ahora += 7000;
+  p.ubicacion.ts = e.state.ahora;
   await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000);
   piloto = e.state.sala.monitor.participantes.ana;
   assert.equal(piloto.tiempos[1].manual, true);
@@ -120,7 +121,7 @@ test("entrenamiento ilimitado y sanciones de carrera posteriores al final", asyn
 
 test("clasificación provisional aplica segundos, vueltas y hora de corrección", async () => {
   const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL");
-  const b = { nombre:"Bea", dorsal:"7", enPista:true, tsActivo:inicio };
+  const b = { nombre:"Bea", dorsal:"7", enPista:true, tsActivo:inicio, ubicacion:{estado:"MANUAL", ts:inicio} };
   await e.monitor.unirse("/circuito", id, "bea", b);
   e.state.ahora = inicio + 6000;
   await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000);
@@ -146,6 +147,17 @@ test("fallos de Firebase no se presentan como vuelta o descarte correctos", asyn
   assert.equal(e.state.sala.monitor.participantes.ana.vueltas, 0);
   await assert.rejects(e.monitor.finalizar("/circuito", id, true), /503/);
   assert.equal(e.state.sala.monitor.estado, "ACTIVO");
+});
+
+test("solo un piloto presente o confirmado manualmente registra vueltas oficiales", async () => {
+  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL");
+  e.state.ahora = inicio + 6000;
+  p.ubicacion = { estado:"FUERA", ts:e.state.ahora };
+  assert.equal((await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000)).cambiado, false);
+  assert.equal(e.monitor.lista(e.state.pilotos, e.state.sala)[0].activo, false);
+  p.ubicacion = { estado:"MANUAL", ts:e.state.ahora };
+  assert.equal((await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000)).cambiado, true);
+  assert.equal(e.state.sala.monitor.participantes.ana.vueltas, 1);
 });
 
 test("la proyección anterior no sobrescribe otra sesión ni una limpieza", async () => {

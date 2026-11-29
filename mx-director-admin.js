@@ -59,7 +59,15 @@ function delCta(k, nom) {
     .then(function(){ document.getElementById("resBuscarCta").innerHTML = ""; cargarCuentasDir(false); }).catch(function(){});
 }
 
-function guardarGpsPista() { if (navigator.geolocation) navigator.geolocation.getCurrentPosition(function(p){ fbJson(FB + "/sala/gps.json", { method: "PUT", body: JSON.stringify({ lat: p.coords.latitude, lng: p.coords.longitude }) }).then(function(){ alert("GPS guardado ✓"); }); }); }
+function guardarGpsPista() {
+  if (!navigator.geolocation) { alert("Este dispositivo no permite obtener la ubicación GPS."); return; }
+  navigator.geolocation.getCurrentPosition(function(p) {
+    if (!Number.isFinite(p.coords.latitude) || !Number.isFinite(p.coords.longitude) || Number(p.coords.accuracy) > 200) { alert("La ubicación es imprecisa. Acércate al circuito y vuelve a intentarlo."); return; }
+    fbJson(FB + "/sala/gps.json", { method: "PUT", body: JSON.stringify({ lat: p.coords.latitude, lng: p.coords.longitude }) })
+      .then(function(){ alert("GPS de pista guardado ✓"); })
+      .catch(function(err){ console.error("No se pudo guardar el GPS de pista:", err); alert("No se pudo guardar el GPS de pista: " + err.message); });
+  }, function(err){ alert("No se pudo obtener el GPS de pista: " + err.message); }, { enableHighAccuracy:true, timeout:10000, maximumAge:0 });
+}
 function verReportesDir() {
   var bx = document.getElementById("boxRepDir"); bx.style.display = (bx.style.display === "block") ? "none" : "block"; if (bx.style.display === "none") return;
   fbJson(FB_ROOT + "/reportes.json").then(function(rp) {

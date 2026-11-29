@@ -202,6 +202,9 @@ function actualizarRelojEstadoV() {
 
 function pintarVivo() {
   var s = rootCache.sala || {}, pObj = rootCache.pilotos || {}, gObj = rootCache.garaje || {}, cObj = rootCache.campeonato || {};
+  var abierto = mxPresencia.hayAlguien(s, ahoraSrv());
+  document.getElementById("contenidoVivo").style.display = abierto ? "block" : "none";
+  document.getElementById("vivoCerrado").style.display = abierto ? "none" : "block";
   aplicarBanderaUI(s, "banBanderaAmV");
   var est = s.estado || "ESPERA";
   actualizarRelojEstadoV();
@@ -210,7 +213,7 @@ function pintarVivo() {
   var brV = document.getElementById("banRuletaV");
   if (s.modoJuego === "RULETA" && s.ruleta && s.ruleta.texto) { brV.style.display = "block"; brV.textContent = "🎲 " + s.ruleta.texto; } else brV.style.display = "none";
 
-  var pils = ordenarPilotos(pObj, s), mj = s.modoJuego || "NORMAL";
+  var pils = ordenarPilotos(pObj, s, true), mj = s.modoJuego || "NORMAL";
   document.getElementById("titClasV").textContent = mj === "ENTRENAMIENTO" ? (esIngles ? "RIDERS IN PRACTICE" : "PILOTOS EN ENTRENAMIENTO") : (esIngles ? "LIVE STANDINGS & TRACK SETUPS" : "CLASIFICACION Y SETUPS EN PISTA");
   var selM = document.getElementById("selPilotoMec");
   if (selM && document.activeElement !== selM) { var pm = selM.value; selM.innerHTML = pils.length ? pils.map(function(p){ return '<option value="' + esc(p.id) + '">' + (p.activo ? "🟢 " : "⚪ ") + '#' + esc(p.dorsal || "--") + ' ' + esc(p.nombre) + '</option>'; }).join("") : '<option value="">Sin pilotos</option>'; if (pm && pObj[pm]) selM.value = pm; }
@@ -289,10 +292,14 @@ function refrescarVivo() {
     if (r) { rootCache = { sala: r.sala || {}, pilotos: r.pilotos || {}, garaje: r.garaje || {}, campeonato: r.campeonato || {} }; pintarVivo(); }
   }).catch(function(){}).finally(function(){ _vivoPollBusy = false; });
 }
+mxPresencia.crear({ elemento:"presenciaVivo", rol:"PUBLICO", getBase:function(){ return FB; }, getGps:function(){ return (rootCache.sala || {}).gps; } });
 conectarSseVivo(); conectarResultadosAmistosos(); refrescarVivo(); setInterval(refrescarVivo, 4500);
 
 setInterval(function() {
   var s = rootCache.sala || {}, est = s.estado || "ESPERA";
+  var abierto = mxPresencia.hayAlguien(s, ahoraSrv());
+  document.getElementById("contenidoVivo").style.display = abierto ? "block" : "none";
+  document.getElementById("vivoCerrado").style.display = abierto ? "none" : "block";
   aplicarBanderaUI(s, "banBanderaAmV");
   if (est === "SALIDA_30" || est === "VALLA_MX" || est === "WARMUP" || est === "EN_CURSO") actualizarRelojEstadoV();
   if (!modoMec) return;

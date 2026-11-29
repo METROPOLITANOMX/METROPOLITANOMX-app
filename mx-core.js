@@ -140,13 +140,14 @@ function mxAntenaVideoEnVivo(registro, id, a) {
     mxAntenaReciente(registro, id) && r.frameRecibido && r.frame === frame &&
     edadOrigen >= -2000 && edadOrigen < 4000 && edadRecibida >= 0 && edadRecibida < 6000);
 }
-function mxTieneFirmaParaModo(g, modo) {
+function mxTieneFirmaParaModo(g, modo, nColores) {
   g = g || {};
-  var garaje = Array.isArray(g.colores) && g.colores.length > 0;
+  var necesarios = Math.max(1, Math.min(3, Number(nColores) || 1));
+  var garaje = Array.isArray(g.colores) && g.colores.length >= necesarios;
   function tiene(campo) {
     var firmas = g[campo] || {};
     return Object.keys(firmas).some(function(id) {
-      return Array.isArray(firmas[id]) && firmas[id].some(function(f) { return f && Array.isArray(f.colores) && f.colores.length > 0; });
+      return Array.isArray(firmas[id]) && firmas[id].some(function(f) { return f && Array.isArray(f.colores) && f.colores.length >= necesarios; });
     });
   }
   if (modo === "GAR" || modo === "CAR") return garaje;
@@ -334,11 +335,12 @@ function applySsePatch(rootObj, path, data, isPut) {
   }
 }
 
-function esPilotoActivo(p) {
-  return p && (p.enPista !== false) && p.tsActivo && Math.abs(ahoraSrv() - Number(p.tsActivo)) < 25000;
+function esPilotoActivo(p, exigirUbicacion) {
+  return p && (p.enPista !== false) && p.tsActivo && Math.abs(ahoraSrv() - Number(p.tsActivo)) < 25000 &&
+    (!exigirUbicacion || (typeof mxPresencia !== "undefined" && mxPresencia.enRadio(p.ubicacion, ahoraSrv())));
 }
 
-function ordenarPilotos(pAll, salaObj) {
+function ordenarPilotos(pAll, salaObj, exigirUbicacion) {
   pAll = pAll || {}; salaObj = salaObj || {};
   if (typeof mxMonitor !== "undefined") {
     var monitor = mxMonitor.lista(pAll, salaObj);
@@ -347,8 +349,8 @@ function ordenarPilotos(pAll, salaObj) {
   var pils = Object.keys(pAll).filter(function(k){
     var p = pAll[k];
     if (!p || !p.nombre) return false;
-    return esPilotoActivo(p) || (Number(p.vueltas || 0) > 0);
-  }).map(function(k){ return Object.assign({ id: k, activo: esPilotoActivo(pAll[k]) }, pAll[k]); });
+    return esPilotoActivo(p, exigirUbicacion) || (Number(p.vueltas || 0) > 0);
+  }).map(function(k){ return Object.assign({ id: k, activo: esPilotoActivo(pAll[k], exigirUbicacion) }, pAll[k]); });
   var mj = salaObj.modoJuego || "NORMAL";
   if (mj === "REY" || mj === "SUPERPOLE") pils.sort(function(a, b){ return (a.mejorMs || 9e9) - (b.mejorMs || 9e9); });
   else pils.sort(function(a, b){ return ((a.eliminado ? 1 : 0) - (b.eliminado ? 1 : 0)) || ((b.vueltas || 0) - (a.vueltas || 0)) || ((a.mejorMs || 9e9) - (b.mejorMs || 9e9)); });

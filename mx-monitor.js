@@ -36,7 +36,7 @@ var mxMonitor = (function() {
     var participantes = {};
     Object.keys(pilotos || {}).forEach(function(id) {
       var p = pilotos[id];
-      if (p && p.nombre && esPilotoActivo(p)) participantes[id] = nuevoPiloto(p);
+      if (p && p.nombre && esPilotoActivo(p, true)) participantes[id] = nuevoPiloto(p);
     });
     return { id: String(inicio) + "_" + Math.random().toString(36).slice(2, 8),
       inicio: inicio, duracionMin: duracion, modo: modo, estado: "ACTIVO",
@@ -48,7 +48,7 @@ var mxMonitor = (function() {
 
   function registrar(base, id, pilotoId, piloto, ts, minMs) {
     return transaccion(base + "/sala.json", function(s) {
-      if (!vigente(s, id)) return null;
+      if (!vigente(s, id) || !esPilotoActivo(piloto, true)) return null;
       var m = s.monitor, fin = limite(m), ah = ahoraSrv();
       if (ts < Number(m.inicio) || (fin && (ts >= fin || ah >= fin))) return null;
       if (!m.participantes) m.participantes = {};
@@ -102,7 +102,7 @@ var mxMonitor = (function() {
 
   function unirse(base, id, pilotoId, piloto) {
     return transaccion(base + "/sala.json", function(s) {
-      if (!vigente(s, id) || !piloto || !piloto.nombre || (limite(s.monitor) && ahoraSrv() >= limite(s.monitor))) return null;
+      if (!vigente(s, id) || !piloto || !piloto.nombre || !esPilotoActivo(piloto, true) || (limite(s.monitor) && ahoraSrv() >= limite(s.monitor))) return null;
       if (!s.monitor.participantes) s.monitor.participantes = {};
       if (s.monitor.participantes[pilotoId]) return null;
       s.monitor.participantes[pilotoId] = nuevoPiloto(piloto);
@@ -182,11 +182,11 @@ var mxMonitor = (function() {
     if (!m || !m.id) return null;
     var participantes = Object.assign({}, m.participantes || {});
     if (m.estado === "ACTIVO") Object.keys(pilotos || {}).forEach(function(id) {
-      if (!participantes[id] && pilotos[id] && pilotos[id].nombre && esPilotoActivo(pilotos[id])) participantes[id] = nuevoPiloto(pilotos[id]);
+      if (!participantes[id] && pilotos[id] && pilotos[id].nombre && esPilotoActivo(pilotos[id], true)) participantes[id] = nuevoPiloto(pilotos[id]);
     });
     var lista = Object.keys(participantes).map(function(id) {
       var vivo = (pilotos || {})[id] || {}, p = participantes[id];
-      return Object.assign({}, vivo, p, { id: id, activo: !!esPilotoActivo(vivo),
+      return Object.assign({}, vivo, p, { id: id, activo: !!esPilotoActivo(vivo, true),
         eliminado: p.situacion !== "ACTIVO",
         vueltasClasificacion: Math.max(0, Number(p.vueltas || 0) - Number(p.sancionVueltas || 0)) });
     });

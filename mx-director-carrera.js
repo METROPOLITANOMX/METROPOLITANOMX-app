@@ -301,6 +301,7 @@ function sumarVueltaManualDir() { desbloquearAudioD(false); if (!dirPilotoOn) to
 
 function registrarVueltaDir(pUid, evTs, esManual) {
   var p = (rootCache.pilotos || {})[pUid]; if (!p) return;
+  if (!esPilotoActivo(p, true)) { if (esManual) alert("El piloto debe confirmar su presencia a menos de 800 m para registrar vueltas."); return; }
   var s = rootCache.sala || {}, ah = Number(evTs || ahoraSrv()), st = s.estado || "ESPERA", minMs = esManual ? 900 : (Number(s.minLapSec || 5)) * 1000;
   if (st === "RADAR") return;
   if (s.monitor && Number(s.tsInicio) === Number(s.monitor.inicio) &&
@@ -382,7 +383,7 @@ function registrarParcialSector(ev, esMeta) {
   if (monitorSector && (monitorSector.estado !== "ACTIVO" || (mxMonitor.limite(monitorSector) && ahoraSrv() >= mxMonitor.limite(monitorSector)))) return;
   var p = ev && ev.pilotoUid ? (rootCache.pilotos || {})[ev.pilotoUid] : null;
   var ts = Number(ev && ev.ts);
-  if (!p || p.eliminado || !ts) return;
+  if (!p || !esPilotoActivo(p, true) || p.eliminado || !ts) return;
   var previo = p.sectores || {}, parciales = Array.isArray(previo.parciales) ? previo.parciales.slice() : [];
   var historial = Array.isArray(previo.historial) ? previo.historial.slice() : [];
   var siguiente;
@@ -462,7 +463,7 @@ function manejarEventoAntena(ev) {
     if (s.estado === "WARMUP" || s.estado === "TEST") return;
     var md = s.modoDet || "TODO";
     if (md !== "TODO" && !ev.pilotoUid) return;
-    var pils = ordenarPilotos(rootCache.pilotos, s), target = ev.pilotoUid || (pils.length ? pils[0].id : "");
+    var pils = ordenarPilotos(rootCache.pilotos, s, true).filter(function(p){ return p.activo && !p.eliminado; }), target = ev.pilotoUid || (pils.length ? pils[0].id : "");
     if (target && !fusionarEventoAntena(ev, target)) registrarVueltaDir(target, Number(ev.ts), false);
   }
 }

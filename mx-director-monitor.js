@@ -86,7 +86,7 @@ function coloresMonitor(g, modo) {
     });
   });
   return colores.slice(0, 3).map(function(c) {
-    var hex = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c.hex || "") ? c.hex : "#fff";
+    var hex = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c.hex || "") || /^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/i.test(c.hex || "") ? c.hex : "#fff";
     return '<span class="mx-sw" title="' + esc(c.nom || "Color asignado") + '" style="background:' + hex + '"></span>';
   }).join("") || '<span style="color:#aaa">Sin firma</span>';
 }
@@ -138,14 +138,17 @@ function pintarMonitorDir() {
     var tiempos = (Array.isArray(p.tiempos) ? p.tiempos : []).filter(function(t){ return t && !t.manual && Number(t.ms) > 0; });
     var media = tiempos.length ? tiempos.reduce(function(a,t){ return a + Number(t.ms); }, 0) / tiempos.length : 0;
     var estado = p.situacion && p.situacion !== "ACTIVO" ? esc(p.situacion) + " · " : "";
+    var conectado = p.tsActivo && Math.abs(ah - Number(p.tsActivo)) < 25000;
+    var ubicacion = p.ubicacion || {}, pista = p.activo ? (ubicacion.estado === "MANUAL" ? "En pista (manual)" : "En pista (GPS)") :
+      (ubicacion.estado === "FUERA" && mxPresencia.reciente(ubicacion, ah) ? "Fuera de 800 m" : "Presencia no verificada");
     var ajuste = p.sancionMs || p.sancionVueltas ? '<div style="color:#ffa94d">Sanción: +' + (Number(p.sancionMs || 0) / 1000) + 's · −' + Number(p.sancionVueltas || 0) + 'v</div>' : "";
     var manual = p.correccionTs ? '<div style="color:#ffa94d">Corrección manual ' + new Date(Number(p.correccionTs)).toLocaleTimeString("es-ES") + '</div>' : "";
     var acciones = m && !m.descartado ? '<div class="monitor-acciones">' + (m.estado === "ACTIVO" ? '<button data-id="' + esc(p.id) + '" data-tipo="mas" onclick="accionMonitor(this)">+1 VUELTA</button><button data-id="' + esc(p.id) + '" data-tipo="menos" onclick="accionMonitor(this)">−1 VUELTA</button>' : '') + (!libre ? '<button data-id="' + esc(p.id) + '" data-tipo="sancion" onclick="accionMonitor(this)">SANCIÓN / RETIRAR</button>' : '') + '</div>' : '—';
-    return '<tr>' + (libre ? '' : '<td>' + (ix + 1) + 'º</td>') + '<td><b>#' + esc(p.dorsal || "--") + ' ' + esc(p.nombre) + '</b><div>' + coloresMonitor(gar[p.id] || {}, s.modoDet || "TODO") + '</div>' + ajuste + manual + '</td>' +
-      '<td>' + estado + (p.activo ? '🟢 Online' : '⚪ Sin señal') + '<br>Batería no disponible</td><td>' + (m ? p.vueltasClasificacion : Number(p.vueltas || 0)) + '</td>' +
-      '<td>' + fmt(p.ultimaMs) + (p.ultimaManual ? ' <small>manual</small>' : '') + '</td><td class="' + (p.mejorMs && p.mejorMs === best ? 'tv-vr' : 'tv-rp') + '">' + fmt(p.mejorMs) + '</td>' +
-      (libre ? '' : '<td>' + (m ? diferenciaMonitor(p,pilotos[0],m) : '—') + '</td><td>' + (m && ix ? diferenciaMonitor(p,pilotos[ix-1],m) : '—') + '</td>') +
-      '<td>' + fmt(media) + '</td><td>' + acciones + '</td></tr>';
+    return '<tr>' + (libre ? '' : '<td data-label="Pos.">' + (ix + 1) + 'º</td>') + '<td data-label="Piloto / firma"><b>#' + esc(p.dorsal || "--") + ' ' + esc(p.nombre) + '</b><div>' + coloresMonitor(gar[p.id] || {}, s.modoDet || "TODO") + '</div>' + ajuste + manual + '</td>' +
+      '<td data-label="Señal / batería">' + estado + (conectado ? '🟢 Online' : '⚪ Sin señal') + '<br>' + pista + '<br>Batería no disponible</td><td data-label="Vueltas">' + (m ? p.vueltasClasificacion : Number(p.vueltas || 0)) + '</td>' +
+      '<td data-label="Última">' + fmt(p.ultimaMs) + (p.ultimaManual ? ' <small>manual</small>' : '') + '</td><td data-label="Mejor" class="' + (p.mejorMs && p.mejorMs === best ? 'tv-vr' : 'tv-rp') + '">' + fmt(p.mejorMs) + '</td>' +
+      (libre ? '' : '<td data-label="Gap">' + (m ? diferenciaMonitor(p,pilotos[0],m) : '—') + '</td><td data-label="Int.">' + (m && ix ? diferenciaMonitor(p,pilotos[ix-1],m) : '—') + '</td>') +
+      '<td data-label="Media">' + fmt(media) + '</td><td data-label="Controles">' + acciones + '</td></tr>';
   }).join("");
   html = html || '<tr><td colspan="10">Todavía no hay pilotos en la sesión.</td></tr>';
   var tabla = document.getElementById("tablaCarreraDir");

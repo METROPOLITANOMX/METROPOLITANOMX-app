@@ -17,6 +17,7 @@ var _monitorSincId = "", _monitorFinP = false, _monitorFinReintentoP = 0, _monit
 var amistosaId = "", amistosaCache = {}, _esAmistosa = null, _amEventosVistos = {}, _amLockVta = {}, _amUltFin = "", _amRadarPaso = null;
 var _amWarmupCapturas = {};
 var _soloIndividual = null;
+var _presenciaPiloto = null;
 
 fbJson(FB_ROOT + "/cuentas_idx/" + uid + ".json").then(function(ix){
   if (ix && ix.bloqueado) { alert("⛔ Tu cuenta ha sido bloqueada por Direccion."); salirPiloto(); return; }
@@ -119,10 +120,10 @@ function evaluarChecklistSalidaP(ants, pilotos, sala, garaje) {
   var registro = ants === amistosaCache.antenas ? _amistosaAntenasObservadas : _pilotoAntenasObservadas;
   var metaEnVivo = mxAntenaVideoEnVivo(registro, "ant_1", meta);
   var metaLista = metaEnVivo && meta.calibrada === true;
-  var activos = ordenarPilotos(pilotos || {}, sala || {}).filter(function(p){ return p.activo; });
+  var activos = ordenarPilotos(pilotos || {}, sala || {}, ants !== amistosaCache.antenas).filter(function(p){ return p.activo; });
   var firmas = garaje || {}, modo = (sala && sala.modoDet) || "TODO";
   var firmaOk = activos.some(function(p) {
-    return mxTieneFirmaParaModo(firmas[p.id], modo);
+    return mxTieneFirmaParaModo(firmas[p.id], modo, sala && sala.nColores);
   });
   var faltan = [];
   if (!metaEnVivo) faltan.push("la cámara Meta no transmite fotogramas");
@@ -1027,6 +1028,10 @@ function registrarVuelta(pUid, evTs, esManual) {
   var ah = Number(evTs || ahoraSrv());
   var p = (pUid === uid) ? asegurarPilotoLocal(ah) : (rootCache.pilotos || {})[pUid];
   if (!p) return;
+  if (!esPilotoActivo(p, true)) {
+    if (esManual) document.getElementById("lblDeltaVivo").textContent = "⚠️ Confirma tu presencia a menos de 800 m antes de registrar una vuelta.";
+    return;
+  }
   if (p.eliminado && !(rootCache.sala && rootCache.sala.monitor)) {
     if (esManual) document.getElementById("lblDeltaVivo").innerHTML = "<span style='color:#ff4d5e'>💀 Eliminado en esta manga</span>";
     return;
@@ -1132,7 +1137,7 @@ function manejarEventoAntena(ev) {
     var md = s.modoDet || "TODO";
     if (md !== "TODO" && !ev.pilotoUid) return;
     var dirOn = (s.dirTs && Math.abs(ahoraSrv() - Number(s.dirTs)) < 30000);
-    var pils = ordenarPilotos(rootCache.pilotos, s), target = ev.pilotoUid || (pils.length ? pils[0].id : uid);
+    var pils = ordenarPilotos(rootCache.pilotos, s, true).filter(function(p){ return p.activo && !p.eliminado; }), target = ev.pilotoUid || (pils.length ? pils[0].id : "");
     if (target === uid || !dirOn) registrarVuelta(target, Number(ev.ts), false);
   }
 }
@@ -1350,7 +1355,7 @@ function pintarSalaUI() {
     if (rc.ts !== _ultReacTsP) { _ultReacTsP = rc.ts; if (esM) { mxBeep(980, 130); mxHablar("Mensaje del publico de " + rc.autor + ": " + rc.texto, vozP); } }
   } else br.style.display = "none";
 
-  var pils = ordenarPilotos(pObj, s);
+  var pils = ordenarPilotos(pObj, s, !usaAmistosa);
   var sig = (s.modoJuego || "NORMAL") + "|" + pils.map(function(p){ return p.id + ":" + p.vueltas + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado; }).join("|");
   if (sig !== _lastSalaSig) {
     _lastSalaSig = sig;
@@ -1418,6 +1423,10 @@ mxGar.init({
   isDirSilent: function(){ var s = rootCache.sala || {}; return s.modoJuego !== "ENTRENAMIENTO" && !!(s.dirTs && Math.abs(ahoraSrv() - Number(s.dirTs)) < 30000); },
   getCircMeta: function(){ return circMeta; }, onSpeak: function(t){ mxHablar(t, vozP); }
 });
+_presenciaPiloto = mxPresencia.crear({ elemento:"presenciaPiloto", rol:"PILOTO", getBase:function(){ return FB; }, getGps:function(){ return (rootCache.sala || {}).gps; }, onCambio:function(u) {
+  var p = (rootCache.pilotos || {})[uid];
+  if (p) { p.ubicacion = u; p.enPista = mxPresencia.enRadio(u, ahoraSrv()); }
+} });
 inscribirPilotoAuto();
 conectarSseUnico();
 recuperarSalaAmistosa();
@@ -1425,7 +1434,8 @@ mostrarResultadoIndividual();
 
 setInterval(function(){
   if (_soloIndividual) return;
-  fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).catch(function(){});
+  var u = _presenciaPiloto.actual();
+  fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: mxPresencia.enRadio(u, ahoraSrv()), ubicacion:u, tsActivo: ahoraSrv() }) }).catch(function(err){ console.error("No se pudo actualizar la presencia del piloto:", err); document.getElementById("presenciaPiloto").firstChild.textContent = "❌ No se pudo sincronizar la presencia: " + err.message; });
   if (usarSalaAmistosa()) fetch(rutaSalaAmistosa() + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).catch(function(){});
 }, 7000);
 setInterval(function() {

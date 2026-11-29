@@ -26,13 +26,21 @@ var _dirRootPollBusy = false;
 var _roiInit = false, _recogMicro = null, _escuchandoMicro = false;
 var _ultVtasSinc = -1, _ultLapSinc = 0, _bombaExplotada = false, avisoLipoP = false, avisoFinManga = false;
 var _ultSecLoc = -999, _ultSecWu = -1, _wuFinAviso = false, _salidaShowHasta = 0, _ultReacTsP = 0, _lastWuSig = "", _lastPilSig = "";
+var _presenciaDir = null, _avisoFueraSesion = "", _saliendoDirector = false;
 
 fetch(FB_ROOT + "/circuitos_lista/" + circId + ".json").then(function(r){ return r.ok ? r.json() : null; }).then(function(c){
   if (c) { if (Number(c.metros) > 0) circMeta.metros = Number(c.metros); if (Number(c.factor) > 0) circMeta.factor = Number(c.factor); }
 }).catch(function(){});
 
 activarWakeLock();
-window.addEventListener("beforeunload", function() {
+function sesionDirectorEnCurso() {
+  var s = rootCache.sala || {};
+  return !!((s.monitor && s.monitor.estado === "ACTIVO") || s.estado === "EN_CURSO" || s.estado === "WARMUP" || s.estado === "SALIDA_30" || s.estado === "VALLA_MX" || s.estado === "RADAR");
+}
+window.addEventListener("beforeunload", function(e) {
+  if (_dirIniciado && !_saliendoDirector && sesionDirectorEnCurso()) { e.preventDefault(); e.returnValue = ""; }
+});
+window.addEventListener("pagehide", function() {
   if (_dirIniciado && rootCache.sala && rootCache.sala.dirSession === dirSessionId) fetch(FB + "/sala.json", { method: "PATCH", keepalive: true, body: JSON.stringify({ dirSession: "", dirTs: 0 }) }).catch(function(){});
   if (dirPilotoOn) {
     var yo = (rootCache.pilotos || {})[uid];
@@ -49,6 +57,8 @@ function toggleAcc(id) {
 
 function desbloquearAudioD(av) { desbloquearAudioCore(); if (av) { mxBeep(880, 90); mxHablar("Audio activado"); } }
 function salirDirector() {
+  if (sesionDirectorEnCurso() && !confirm("Hay una manga o modo en curso. ¿Salir de Dirección? La sesión no se detendrá automáticamente.")) return;
+  _saliendoDirector = true;
   mxGar.cerrarCamaras(); [_esRoot, _esImg1, _esImg2, _esWu].forEach(function(es){ if (es) try { es.close(); } catch (e) {} });
   var ops = [fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ dirSession: "", dirTs: 0 }) }).catch(function(){})];
   if (dirPilotoOn) {
@@ -108,10 +118,10 @@ function obtenerChecklistManga() {
   var metaEnVivo = metaReciente && antenaVideoEnVivo(meta, "ant_1");
   var metaCalibrada = metaEnVivo && meta.calibrada === true;
   var salaChecklist = Object.assign({}, s, { monitor: null });
-  var pils = ordenarPilotos(rootCache.pilotos, salaChecklist), activos = pils.filter(function(p){ return p.activo; });
+  var pils = ordenarPilotos(rootCache.pilotos, salaChecklist, true), activos = pils.filter(function(p){ return p.activo; });
   var gar = rootCache.garaje || {}, md = s.modoDet || "TODO";
   var firmaValida = activos.some(function(p) {
-    return mxTieneFirmaParaModo(gar[p.id], md);
+    return mxTieneFirmaParaModo(gar[p.id], md, s.nColores);
   });
   var colorOk = md === "TODO" || md === "RADAR" || firmaValida;
   var perfil = (s.perfilLuz && s.perfilLuz.nombre) || "Normal (predeterminado)";
@@ -146,7 +156,7 @@ function pintarControlCarreraDir() {
 }
 
 function pintarDirUI() {
-  var s = rootCache.sala || {}, pils = ordenarPilotos(rootCache.pilotos, s), gar = rootCache.garaje || {}, ah = ahoraSrv();
+  var s = rootCache.sala || {}, pils = ordenarPilotos(rootCache.pilotos, s, true), gar = rootCache.garaje || {}, ah = ahoraSrv();
   pintarControlCarreraDir();
   var testActual = s.estado === "TEST";
   if (testOn !== testActual) {
@@ -318,6 +328,12 @@ function conectarSseStreams() {
 
 function iniciarDirector() {
   _dirIniciado = true;
+  _presenciaDir = mxPresencia.crear({ elemento:"presenciaDir", rol:"DIRECCION", getBase:function(){ return FB; }, getGps:function(){ return (rootCache.sala || {}).gps; }, onCambio:function(u) {
+    if (u.estado === "FUERA" && sesionDirectorEnCurso()) {
+      var s = rootCache.sala || {}, clave = (s.monitor && s.monitor.id) || String(s.tsInicio || s.estado);
+      if (_avisoFueraSesion !== clave) { _avisoFueraSesion = clave; alert("⚠️ Hay una manga o modo en curso y Dirección está fuera de los 800 m del circuito. La sesión sigue activa."); }
+    } else if (u.estado === "GPS" || u.estado === "MANUAL") _avisoFueraSesion = "";
+  } });
   mxGar.init({
     uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: true,
     getNom: function(){ return miNom; }, setNom: function(n){ miNom = n; localStorage.setItem("mxp_nom", n); },
@@ -331,7 +347,7 @@ function iniciarDirector() {
 
   setInterval(function() {
     fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ dirSession: dirSessionId, dirTs: ahoraSrv() }) }).catch(function(){});
-    if (dirPilotoOn) fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).catch(function(){});
+    if (dirPilotoOn) fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: mxPresencia.enRadio(_presenciaDir.actual(), ahoraSrv()), ubicacion:_presenciaDir.actual(), tsActivo: ahoraSrv() }) }).catch(function(err){ console.error("No se pudo actualizar la presencia del piloto de Dirección:", err); });
   }, 7000);
 
   setInterval(function() {
