@@ -18,7 +18,7 @@ var _directorBloqueadoRol = localStorage.getItem("mxp_inst_role") !== "DIRECCION
 var dirPilotoOn = false;
 localStorage.removeItem("mxp_dir_piloto");
 var rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {} };
-var warmupCaps = {}, perfilesCam = {}, circMeta = { metros: 200, factor: 1.0 };
+var warmupCaps = {}, perfilesCam = {}, circMeta = { metros: 200, factor: 1.0, metrosConocidos:false };
 var testOn = false, _slidersLocked = true, _tabDir = "control", _dirIniciado = false;
 var _ultEvD = {}, _ultCruceAntD = {}, _lockVtaD = {}, _ultRondaElim = 0, _ultRondaRuleta = 0, _ultMovida = {};
 var _tCalAmbas = null, _esRoot = null, _esImg1 = null, _esImg2 = null, _esWu = null;
@@ -29,7 +29,7 @@ var _ultSecLoc = -999, _ultSecWu = -1, _wuFinAviso = false, _salidaShowHasta = 0
 var _presenciaDir = null, _saliendoDirector = false;
 
 fetch(FB_ROOT + "/circuitos_lista/" + circId + ".json").then(function(r){ return r.ok ? r.json() : null; }).then(function(c){
-  if (c) { if (Number(c.metros) > 0) circMeta.metros = Number(c.metros); if (Number(c.factor) > 0) circMeta.factor = Number(c.factor); }
+  if (c) { if (Number(c.metros) > 0) { circMeta.metros = Number(c.metros); circMeta.metrosConocidos = true; } if (Number(c.factor) > 0) circMeta.factor = Number(c.factor); }
 }).catch(function(){});
 
 activarWakeLock();

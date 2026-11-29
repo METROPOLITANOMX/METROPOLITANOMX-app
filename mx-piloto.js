@@ -9,7 +9,7 @@ document.getElementById("txtNomTop").textContent = miNom.toUpperCase();
 document.getElementById("txtCircTop").textContent = "🏁 " + circNom;
 
 var vozP = true, _tabAct = "showroom", rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {} };
-var circMeta = { metros: 200, factor: 1.0 }, _ultEvP = {}, _lockVtaLocal = {}, ultSegSemP = -99, _ultSecWuP = -1, _wuFinAvisoP = false, _salidaShowHasta = 0;
+var circMeta = { metros: 200, factor: 1.0, metrosConocidos:false }, _ultEvP = {}, _lockVtaLocal = {}, ultSegSemP = -99, _ultSecWuP = -1, _wuFinAvisoP = false, _salidaShowHasta = 0;
 var avisoLipoP = false, avisoFinManga = false, _ultVtasSinc = -1, _ultLapSinc = 0, _tCal10 = null;
 var _bombaExplotada = false, _ultRondaElim = 0, _ultRondaRuleta = 0;
 var _ultMegaIdP = "", _ultReacTsP = 0, _esRoot = null, _lastSalaSig = "";
@@ -30,7 +30,7 @@ fbJson(FB_ROOT + "/cuentas_idx/" + uid + ".json").then(function(ix){
 }).catch(function(){});
 
 fetch(FB_ROOT + "/circuitos_lista/" + circId + ".json").then(function(r){ return r.ok ? r.json() : null; }).then(function(c){
-  if (c) { if (Number(c.metros) > 0) circMeta.metros = Number(c.metros); if (Number(c.factor) > 0) circMeta.factor = Number(c.factor); }
+  if (c) { if (Number(c.metros) > 0) { circMeta.metros = Number(c.metros); circMeta.metrosConocidos = true; } if (Number(c.factor) > 0) circMeta.factor = Number(c.factor); }
 }).catch(function(){});
 
 activarWakeLock();
@@ -93,12 +93,12 @@ function abrirAccesoGaraje(id) {
   if (el) el.scrollIntoView({ behavior:"smooth", block:"center" });
 }
 function pintarShowroom() {
-  var moto = mxGar._s.motos[mxGar._s.idx] || {}, fotos = Array.isArray(moto.fotos) ? moto.fotos : [], vueltas = Number(moto.vtas) || 0;
+  var moto = mxGar._s.motos[mxGar._s.idx] || {}, vueltas = Number(moto.vtas) || 0;
   var hud = document.getElementById("showroomHud"), escena = document.getElementById("showroomEscena");
   if (!hud || !escena) return;
   hud.innerHTML = '<div class="showroom-pilot">' + mxPlacaTv(moto.dorsal, moto) + '<strong>' + esc(miNom) + '</strong><span>' + esc(mxGar.actualizarRango().rng) + '</span></div>' +
     '<div class="showroom-info">' + esc(moto.modelo || "Losi Promoto-MX") + ' · ' + esc(moto.disc || "MX") + '<br>Cadena: ' + vueltas + '/40v · MS6X: ' + vueltas + '/100v</div>';
-  escena.innerHTML = mxHangarHtml(moto, fotos.slice(0, 3).find(Boolean) || fotos[3]);
+  escena.innerHTML = mxHangarHtml(moto, mxFotoHangar(moto));
 }
 
 function verFotoFinish() {
@@ -1573,7 +1573,10 @@ mostrarResultadoIndividual();
 
 setInterval(function(){
   if (_soloIndividual) return;
-  fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).catch(function(err){ console.error("No se pudo actualizar la conexión del piloto:", err); document.getElementById("presenciaPiloto").firstChild.textContent = "❌ No se pudo sincronizar la conexión: " + err.message; });
+  fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).then(function(r) {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    document.getElementById("presenciaPiloto").style.display = "none";
+  }).catch(function(err){ console.error("No se pudo actualizar la conexión del piloto:", err); var aviso = document.getElementById("presenciaPiloto"); aviso.firstChild.textContent = "❌ No se pudo sincronizar la conexión: " + err.message; aviso.style.display = "block"; });
   if (usarSalaAmistosa()) fetch(rutaSalaAmistosa() + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).catch(function(){});
 }, 7000);
 setInterval(function() {

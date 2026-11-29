@@ -9,6 +9,43 @@
     }
   }
 
+  function agruparVueltasDia(d) {
+    var vueltas = Array.isArray(d.vtas) ? d.vtas : [], cursor = 0, grupos = [];
+    var tandas = Array.isArray(d.tandas) ? d.tandas.slice().sort(function(a,b){ return Number(a && a.desde) - Number(b && b.desde); }) : [];
+    tandas.forEach(function(t) {
+      if (!t || typeof t !== "object") return;
+      var desde = Number(t && t.desde), hasta = Number(t && t.hasta);
+      if (!Number.isInteger(desde) || !Number.isInteger(hasta) || desde < cursor || hasta <= desde || hasta > vueltas.length) return;
+      if (desde > cursor) grupos.push({ desde:cursor, hasta:desde });
+      grupos.push({ desde:desde, hasta:hasta, circuito:t.circuito, metros:t.metros, inicio:t.inicio });
+      cursor = hasta;
+    });
+    if (cursor < vueltas.length) grupos.push({ desde:cursor, hasta:vueltas.length });
+    return grupos;
+  }
+  function renderHistorialDia(d, indice) {
+    var vueltas = Array.isArray(d.vtas) ? d.vtas : [], validas = vueltas.filter(function(v){ return Number.isFinite(Number(v)) && Number(v) > 0; }).map(Number);
+    var mejor = validas.length ? Math.min.apply(null, validas) : 0;
+    var html = '<div class="hist-dia"><details data-hist="dia-' + indice + '"><summary><b>' + esc(d.fecha) + '</b> · ' + vueltas.length + ' vueltas <span>Mejor: ' + fmt(mejor) + '</span></summary>';
+    agruparVueltasDia(d).forEach(function(t, n) {
+      var tiempos = vueltas.slice(t.desde, t.hasta), numeros = tiempos.map(Number).filter(function(v){ return Number.isFinite(v) && v > 0; });
+      var best = numeros.length ? Math.min.apply(null, numeros) : 0, metros = Number(t.metros);
+      var titulo = t.circuito ? 'Tanda · ' + esc(t.circuito) : 'Vueltas anteriores · tanda no registrada';
+      if (Number(t.inicio) > 0) titulo += ' · ' + esc(new Date(Number(t.inicio)).toLocaleTimeString("es-ES", {hour:"2-digit", minute:"2-digit"}));
+      html += '<details class="hist-tanda" data-hist="tanda-' + indice + '-' + n + '"><summary>' + titulo + ' · ' + tiempos.length + ' vueltas · Mejor ' + fmt(best) + '</summary>';
+      html += '<div class="hist-columnas"><span>VUELTA</span><span>TIEMPO</span><span>DIF. MEJOR</span><span>MEDIA</span></div>';
+      html += tiempos.map(function(ms, ix) {
+        var lap = Number(ms), valido = Number.isFinite(lap) && lap > 0;
+        var dif = valido && best ? (lap === best ? 'MEJOR' : '+' + ((lap - best) / 1000).toFixed(2) + ' s') : '—';
+        var velocidad = valido && Number.isFinite(metros) && metros > 0 ? (metros * 3600 / lap).toFixed(1) + ' km/h' : '—';
+        return '<div class="hist-vuelta"><span>' + (ix + 1) + '</span><b>' + (valido ? fmt(lap) : '—') + '</b><span' + (dif === 'MEJOR' ? ' class="tv-vr"' : '') + '>' + dif + '</span><span>' + velocidad + '</span></div>';
+      }).join("");
+      if (!(Number.isFinite(metros) && metros > 0)) html += '<div class="hist-nota">Velocidad no disponible: distancia del circuito no registrada.</div>';
+      html += '</details>';
+    });
+    return html + '</details><button onclick="vibrar();mxGar.pngDia(' + indice + ')" style="background:#ffc107;color:#000;padding:5px 8px;font-size:10px">PNG</button></div>';
+  }
+
   Object.assign(mxGar, {
     actualizarRango: function() {
       var tot = _s.hist.reduce(function(s, d){ return s + (d.vtas ? d.vtas.length : 0); }, 0);
@@ -65,7 +102,20 @@
 
       var hoy = new Date().toLocaleDateString("es-ES");
       if (!_s.hist.length || _s.hist[_s.hist.length - 1].fecha !== hoy) _s.hist.push({ fecha: hoy, vtas: [] });
-      _s.hist[_s.hist.length - 1].vtas.push(lap);
+      var dia = _s.hist[_s.hist.length - 1], inicioTanda = Number(salaActual.monitor && salaActual.monitor.inicio || salaActual.tsInicio || 0);
+      var idTanda = salaActual.monitor && salaActual.monitor.id ? "monitor:" + salaActual.monitor.id : (inicioTanda > 0 ? "salida:" + inicioTanda : "");
+      var infoCircuito = _s.cfg.getCircMeta ? _s.cfg.getCircMeta() : null;
+      if (idTanda) {
+        if (!Array.isArray(dia.tandas)) dia.tandas = [];
+        var ultimaTanda = dia.tandas[dia.tandas.length - 1];
+        if (!ultimaTanda || ultimaTanda.id !== idTanda || ultimaTanda.circId !== _s.cfg.circId || ultimaTanda.hasta !== dia.vtas.length) {
+          ultimaTanda = { id:idTanda, circId:_s.cfg.circId, circuito:_s.cfg.circNom, inicio:inicioTanda, desde:dia.vtas.length, hasta:dia.vtas.length, metros:infoCircuito && infoCircuito.metrosConocidos ? Number(infoCircuito.metros) : null };
+          dia.tandas.push(ultimaTanda);
+        }
+        if (!ultimaTanda.metros && infoCircuito && infoCircuito.metrosConocidos) ultimaTanda.metros = Number(infoCircuito.metros);
+        ultimaTanda.hasta++;
+      }
+      dia.vtas.push(lap);
       localStorage.setItem("mxp_hist_" + _s.cfg.uid, JSON.stringify(_s.hist));
       _s.motos[_s.idx].vtas = (_s.motos[_s.idx].vtas || 0) + 1;
       localStorage.setItem("mxp_gar_" + _s.cfg.uid, JSON.stringify(_s.motos));
@@ -128,10 +178,13 @@
       if (prevR && rivs.indexOf(prevR) >= 0) sRiv.value = prevR;
       this.pintarDuelo();
 
-      document.getElementById("listaDiasHist").innerHTML = _s.hist.slice().reverse().map(function(d, ix) {
-        var rIx = _s.hist.length - 1 - ix, bestD = d.vtas.length ? Math.min.apply(null, d.vtas) : 0;
-        return '<div class="fila"><div><b>' + esc(d.fecha) + '</b> • ' + d.vtas.length + ' vueltas<div style="font-size:11px;color:#20c997">Mejor: ' + fmt(bestD) + '</div></div><button onclick="vibrar();mxGar.pngDia(' + rIx + ')" style="background:#ffc107;color:#000;padding:5px 8px;font-size:10px">PNG</button></div>';
-      }).join("") || '<div style="color:#777;font-size:12px">Aun no tienes dias rodados guardados.</div>';
+      var listaHist = document.getElementById("listaDiasHist");
+      var htmlHist = _s.hist.slice().reverse().map(function(d, ix) { return renderHistorialDia(d, _s.hist.length - 1 - ix); }).join("") || '<div style="color:#777;font-size:12px">Aun no tienes dias rodados guardados.</div>';
+      if (listaHist._mxHistRender !== htmlHist) {
+        var abiertos = Array.prototype.map.call(listaHist.querySelectorAll("details[open]"), function(el){ return el.getAttribute("data-hist"); });
+        listaHist.innerHTML = htmlHist; listaHist._mxHistRender = htmlHist;
+        Array.prototype.forEach.call(listaHist.querySelectorAll("details[data-hist]"), function(el){ if (abiertos.indexOf(el.getAttribute("data-hist")) >= 0) el.open = true; });
+      }
     },
     pintarDuelo: function() {
       var root = _s.cfg.getRoot(), pAll = root.pilotos || {}, gAll = root.garaje || {};

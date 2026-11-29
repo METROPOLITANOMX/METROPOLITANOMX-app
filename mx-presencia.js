@@ -20,10 +20,10 @@ var mxPresencia = (function() {
     var detenido = false, contenedor = document.getElementById(op.elemento);
     var texto = document.createElement("span");
     contenedor.appendChild(texto);
+    contenedor.style.display = "none";
     function actual() { return { estado: "EN_LINEA", ts: ahoraSrv() }; }
     function comprobar() {
       if (detenido) return;
-      texto.textContent = "ℹ️ Presencia sin control de ubicación";
       if (op.onCambio) op.onCambio(actual());
     }
     function suspender() { detenido = true; }

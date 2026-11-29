@@ -17,6 +17,10 @@
   }
 
   Object.assign(mxGar, {
+    _initColor: function() {
+      _s.CW = 240; _s.CH = 160; _s.undo = [];
+      this._bindCanvasColor();
+    },
     _bindCanvasColor: function() {
       var cv = document.getElementById("cnvCapEdit");
       if (!cv) return;
@@ -27,21 +31,9 @@
         var rect = cv.getBoundingClientRect();
         var sx = Math.max(0, Math.min(CW - 1, Math.floor((ev.clientX - rect.left) * (CW / rect.width))));
         var sy = Math.max(0, Math.min(CH - 1, Math.floor((ev.clientY - rect.top) * (CH / rect.height))));
-        var sp = sy * CW + sx, sk = sp * 4, tr = _s.raw[sk], tg = _s.raw[sk + 1], tb = _s.raw[sk + 2];
         _s.undo.push(new Uint8Array(_s.mask));
         if (_s.undo.length > 8) _s.undo.shift();
-        var vis = new Uint8Array(CW * CH), q = [sp]; vis[sp] = 1;
-        while (q.length) {
-          var p = q.pop(), k = p * 4;
-          if (Math.abs(_s.raw[k] - tr) + Math.abs(_s.raw[k + 1] - tg) + Math.abs(_s.raw[k + 2] - tb) <= 72) {
-            _s.mask[p] = 0;
-            var x = p % CW, y = (p - x) / CW;
-            if (x > 0 && !vis[p - 1]) { vis[p - 1] = 1; q.push(p - 1); }
-            if (x < CW - 1 && !vis[p + 1]) { vis[p + 1] = 1; q.push(p + 1); }
-            if (y > 0 && !vis[p - CW]) { vis[p - CW] = 1; q.push(p - CW); }
-            if (y < CH - 1 && !vis[p + CW]) { vis[p + CW] = 1; q.push(p + CW); }
-          }
-        }
+        mxBorrarRegionFoto(_s.raw, _s.mask, CW, CH, sx, sy, 72);
         pintarCanvasRecorte();
       });
     },

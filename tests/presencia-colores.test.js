@@ -9,7 +9,7 @@ const leer = nombre => fs.readFileSync(path.join(__dirname, "..", nombre), "utf8
 
 function cargarPresencia() {
   const enviados = [], intervalos = [], eventos = {}, opciones = {};
-  const caja = { children:[], appendChild(el) { this.children.push(el); } };
+  const caja = { style:{}, children:[], appendChild(el) { this.children.push(el); } };
   const context = {
     console, Math, Date, Number, Promise, confirm:() => true,
     ahoraSrv:() => Date.now(),
@@ -46,6 +46,8 @@ test("la presencia no consulta ni publica ubicación", () => {
   const instancia = e.context.mxPresencia.crear(e.opciones);
   instancia.comprobar();
   assert.equal(instancia.actual().estado, "EN_LINEA");
+  assert.equal(e.caja.style.display, "none");
+  assert.ok(!e.caja.children[0].textContent);
   assert.equal(e.enviados.length, 0);
 });
 

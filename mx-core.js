@@ -478,6 +478,15 @@ function mxPlacaTv(dorsal, garaje) {
   var color = mxColorTv(garaje);
   return '<span class="mx-plate tv-plate" style="background:' + color.fondo + ';color:' + color.texto + '"><span>#' + esc(dorsal || "--") + '</span></span>';
 }
+function mxFotoHangar(moto) {
+  var fotos = moto && Array.isArray(moto.fotos) ? moto.fotos : [];
+  var recortes = moto && Array.isArray(moto.fotosRecortadas) ? moto.fotosRecortadas : [];
+  var preferida = moto && moto.fotoShowroomSlot;
+  if (Number.isInteger(preferida) && fotos[preferida] && recortes[preferida]) return recortes[preferida];
+  for (var i = 0; i < fotos.length; i++) if (fotos[i] && recortes[i]) return recortes[i];
+  for (var j = 0; j < fotos.length; j++) if (fotos[j]) return fotos[j];
+  return "";
+}
 function mxHangarHtml(moto, foto) {
   var imagen = typeof foto === "string" && /^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(foto) ? foto : "logo.png";
   var alternativa = imagen === "logo.png" ? "Logo Metropolitano MX: añade una foto de la moto" : "Foto de la moto";
