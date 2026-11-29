@@ -189,7 +189,7 @@ document.addEventListener("visibilitychange", function(){
 });
 
 var _mxAudioCtx = null;
-var _mxSpeechQueue = [], _mxSpeechActive = false;
+var _mxSpeechQueue = [], _mxSpeechActive = false, _mxSpeechGeneration = 0;
 var _mxPocketTimer = null, _mxPocketStart = 0, _mxPocketPointerId = null, _mxPocketKey = "";
 function mxAbrirBolsillo(onOpen) {
   if (typeof onOpen === "function") onOpen();
@@ -246,12 +246,16 @@ function mxHablar(t, activo, lang) {
   _mxSpeechQueue.push({ texto: String(t), lang: lang || "es-ES" });
   reproducirSiguienteMx();
 }
+function mxCancelarVoz() {
+  _mxSpeechQueue.length = 0; _mxSpeechGeneration++; _mxSpeechActive = false;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
 function reproducirSiguienteMx() {
   if (_mxSpeechActive || !_mxSpeechQueue.length || !("speechSynthesis" in window)) return;
-  var item = _mxSpeechQueue.shift(), terminado = false;
+  var item = _mxSpeechQueue.shift(), terminado = false, generacion = _mxSpeechGeneration;
   _mxSpeechActive = true;
   var finalizar = function() {
-    if (terminado) return;
+    if (terminado || generacion !== _mxSpeechGeneration) return;
     terminado = true; _mxSpeechActive = false;
     reproducirSiguienteMx();
   };

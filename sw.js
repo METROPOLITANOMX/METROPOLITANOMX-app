@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202611291100-race-control";
+var CACHE_NAME = "mxp-cache-v202611291400-menu-admin";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",

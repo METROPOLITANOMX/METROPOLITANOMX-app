@@ -3,6 +3,7 @@ var _antenaParams = new URLSearchParams(location.search);
 var _amistosaIdAnt = _antenaParams.get("amistosa") || "";
 var _amistosaAntId = _antenaParams.get("puesto") || "";
 var _esAmistosaAnt = /^\d{4}$/.test(_amistosaIdAnt) && (_amistosaAntId === "ant_1" || _amistosaAntId === "ant_2");
+var _esSoloPilotoAnt = _antenaParams.get("soloPiloto") === "1" && window.parent !== window && !!localStorage.getItem("mxp_uid");
 var _amistosaUidAnt = localStorage.getItem("mxp_uid") || "";
 var FB_CIRC = FB_ROOT + "/circuitos/" + circId;
 var FB = _esAmistosaAnt ? FB_ROOT + "/amistosas/" + circId + "/" + _amistosaIdAnt : FB_CIRC;
@@ -11,26 +12,28 @@ var FB_FF = _esAmistosaAnt ? FB + "/foto_finish.json" : FB_ROOT + "/foto_finish/
 var FB_WU = _esAmistosaAnt ? FB + "/warmup_capturas" : FB_ROOT + "/warmup_capturas/" + circId;
 var rolInstalacionAntena = localStorage.getItem("mxp_inst_role");
 var puestoAsignadoAntena = rolInstalacionAntena === "ANTENA" ? (localStorage.getItem("mxp_ant_slot") || "") : "";
-var _antenaBloqueadaRol = rolInstalacionAntena !== "DIRECCION" && rolInstalacionAntena !== "ANTENA" && !_esAmistosaAnt;
+var _antenaBloqueadaRol = rolInstalacionAntena !== "DIRECCION" && rolInstalacionAntena !== "ANTENA" && !_esAmistosaAnt && !_esSoloPilotoAnt;
 var _amistosaAntAutorizada = false;
 if (_antenaBloqueadaRol) location.replace("index.html");
 document.getElementById("txtCircModal").textContent = "Circuito activo: " + circId;
 document.getElementById("lblCircAntTop").textContent = "PISTA: " + circId;
 
-var antId = _antenaBloqueadaRol ? "" : (_esAmistosaAnt ? _amistosaAntId : (puestoAsignadoAntena || localStorage.getItem("mxp_ant_id") || ""));
+var antId = _antenaBloqueadaRol ? "" : (_esSoloPilotoAnt ? "ant_1" : (_esAmistosaAnt ? _amistosaAntId : (puestoAsignadoAntena || localStorage.getItem("mxp_ant_id") || "")));
 var nombresPuestoAntena = { ant_1: "ANTENA 1 (META)", ant_2: "ANTENA 2 (REFUERZO)", radar: "RADAR", sector_1: "SECTOR 1", sector_2: "SECTOR 2", sector_3: "SECTOR 3", sector_4: "SECTOR 4", sector_5: "SECTOR 5", sector_6: "SECTOR 6", sector_7: "SECTOR 7", sector_8: "SECTOR 8", sector_9: "SECTOR 9", sector_10: "SECTOR 10", sector_11: "SECTOR 11", sector_12: "SECTOR 12", sector_13: "SECTOR 13", sector_14: "SECTOR 14", sector_15: "SECTOR 15", sector_16: "SECTOR 16" };
 function nombrePuestoAntena(id) { return nombresPuestoAntena[id] || (/^sector_\d+$/.test(id) ? "SECTOR " + id.slice(7) : ""); }
-var antNom = _esAmistosaAnt ? (_amistosaAntId === "ant_1" ? "META AMISTOSA" : "REFUERZO AMISTOSA") : (nombrePuestoAntena(antId) || localStorage.getItem("mxp_ant_nom") || "");
+var antNom = _esSoloPilotoAnt ? "META INDIVIDUAL" : (_esAmistosaAnt ? (_amistosaAntId === "ant_1" ? "META AMISTOSA" : "REFUERZO AMISTOSA") : (nombrePuestoAntena(antId) || localStorage.getItem("mxp_ant_nom") || ""));
 if (rolInstalacionAntena === "ANTENA") {
   document.getElementById("btnPuestoTemporal").style.display = "none";
   document.getElementById("btnModoSolo").style.display = "none";
 }
 var vozOn = true, camOk = false, PW = 192, PH = 108, fondoFull = null, calHasta = 0;
+var _framesCalSolo = 0;
 var est = "SIN_CAL", calibradaOk = false, ultMs = 0, ultMsPorPiloto = {}, pasos = 0, ultCmd = 0;
 var framesHit = 0, _trigPendTs = 0, _ultWuTs = 0, _golpeFrames = 0, _movidaTs = 0, _prevColorContact = false;
 var _imgCleared = false, _fpsCnt = 0, _fpsTs = Date.now(), _fpsVal = 0, _resTxt = "", _ultTxtAnt = "";
 var _telBusy = false, _imgBusy = false, _wuBusy = false, _salaPollBusy = false, _garajePollBusy = false, _ultMegaId = "", _ultReacTs = 0, _ultOvaTs = 0;
 var _camStream = null, _camStarting = null, _visionLoopStarted = false, _visionLoopToken = 0, _visionCallbackId = 0, _visionRafId = 0, _lastVideoFrameTs = 0, _lastVideoFrameWall = 0;
+var _cerrandoAntena = false;
 var _lastVideoMediaTime = null, _lastVisionProcessWall = 0, _cameraStartedWall = 0, _cameraRestartAt = 0, _cameraRestartAttempts = 0, _cameraPreviewUntil = 0, _lastImageSentAt = 0;
 var _ultimoErrorRed = "", _ultimoErrorRedTs = 0;
 var _ultPasoLocalTs = 0, _tSoloCal = null, _esSala = null, _tAvisoAnt = null, _avisoAntId = 0;
@@ -78,9 +81,11 @@ function umbralDesdeSensibilidad(nivel) {
 
 activarWakeLock();
 window.addEventListener("beforeunload", function() {
+  _cerrandoAntena = true;
   if (!antenaPuedeOperar()) return;
   if (_esSala) try { _esSala.close(); } catch (e) {}
   detenerStreamCamaraAntena();
+  if (_esSoloPilotoAnt) return;
   if (antId) {
     fetch(FB + "/antenas/" + antId + ".json", { method: "DELETE", keepalive: true }).catch(function(){});
     fetch(FB_IMG + "/" + antId + ".json", { method: "DELETE", keepalive: true }).catch(function(){});
@@ -89,7 +94,7 @@ window.addEventListener("beforeunload", function() {
 });
 
 function hablarAnt(texto, urgente) {
-  if (vozOn && texto) mxHablar(texto, true);
+  if (!_esSoloPilotoAnt && vozOn && texto) mxHablar(texto, true);
 }
 function mostrarAvisoAnt(texto) {
   var el = document.getElementById("lblMegaAnt"), id = ++_avisoAntId;
@@ -187,6 +192,7 @@ function pintarOverlaysVisor() {
 
 function calibrarFondo() {
   fondoFull = null; framesHit = 0; _golpeFrames = 0; _trigPendTs = 0; _prevColorContact = false; ultMsPorPiloto = {};
+  _framesCalSolo = 0;
   est = "CAL"; calibradaOk = false; calHasta = Date.now() + 1400; _imgCleared = false; _cameraPreviewUntil = Date.now() + 12000;
   enviarTelemetria(); hablarAnt("Calibrando pista vacia", true);
 }
@@ -363,9 +369,14 @@ function detectarColorVivoEnRoi(dProc, frames) {
 
 function emitirPaso(pid, sinFf, frame, lectura) {
   var puestoAuxiliar = antId === "radar" || /^sector_\d+$/.test(antId);
-  pasos++; mxBeep(940, 110); vibrar([35, 30, 35]);
+  pasos++;
+  if (!_esSoloPilotoAnt) { mxBeep(940, 110); vibrar([35, 30, 35]); }
   var tsPaso = frame && frame.ts ? Number(frame.ts) : ahoraSrv(), lapLocal = _ultPasoLocalTs ? (tsPaso - _ultPasoLocalTs) : 0; _ultPasoLocalTs = tsPaso;
   _ultTxtAnt = pid ? "PASO: " + pid : "PASO DETECTADO"; _ultTxtTs = tsPaso;
+  if (_esSoloPilotoAnt) {
+    window.parent.postMessage({ tipo: "mx-solo-antena", paso: pasos }, location.origin);
+    return;
+  }
   var colorData = lectura ? {
     colorNom: lectura.colNom || "",
     colorRatio: Number(lectura.colorRatio) || 0,
@@ -695,7 +706,8 @@ function procFrame() {
   if (est === "CAL" || !fondoFull || fondoFull.length !== dFull.length || ah < calHasta) {
     _prevColorContact = false;
     fondoFull = new Uint8ClampedArray(dFull); est = "CAL";
-    if (ah >= calHasta) {
+    if (_esSoloPilotoAnt) _framesCalSolo++;
+    if (ah >= calHasta && (!_esSoloPilotoAnt || _framesCalSolo >= 3)) {
       calibradaOk = true; est = "LIBRE"; enviarTelemetria();
       document.getElementById("lblEstado").textContent = "CALIBRADA ✓"; document.getElementById("lblEstado").style.color = "#20c997";
     } else {
@@ -836,7 +848,10 @@ function iniciarBucleVision(reiniciar) {
     if (!camOk) { camOk = true; enviarTelemetria(); }
     if (ahora - _lastVisionProcessWall < 50) return;
     _lastVisionProcessWall = ahora;
-    try { procFrame(); } catch (e) { reportarErrorRedAnt("Error procesando fotograma", e); }
+    try { procFrame(); } catch (e) {
+      if (_esSoloPilotoAnt) window.parent.postMessage({ tipo: "mx-solo-antena", error: "Error procesando la cámara: " + (e.message || e) }, location.origin);
+      else reportarErrorRedAnt("Error procesando fotograma", e);
+    }
   };
   if (typeof v.requestVideoFrameCallback === "function") {
     var cb = function(now, metadata) {
@@ -913,6 +928,10 @@ function procesarSala(s) {
 
 function enviarTelemetria() {
   if (!antenaPuedeOperar()) return;
+  if (_esSoloPilotoAnt) {
+    window.parent.postMessage({ tipo: "mx-solo-antena", camOk: camOk, calibrada: calibradaOk, frame: _lastVideoFrameWall }, location.origin);
+    return;
+  }
   aplicarBanderaUI(salaCache, "banBanderaAnt");
   if (!antId || _telBusy) return; _telBusy = true;
   mxFetchConTimeout(FB + "/antenas/" + antId + ".json", {
@@ -930,6 +949,12 @@ function detenerStreamCamaraAntena() {
   if (v && v.srcObject) v.srcObject = null;
 }
 
+function detenerCamaraSoloPiloto() {
+  if (!_esSoloPilotoAnt) return;
+  _cerrandoAntena = true;
+  detenerStreamCamaraAntena();
+}
+
 function reintentarCamaraAntena() {
   _cameraRestartAttempts = 0; _cameraRestartAt = 0;
   return iniciarCamaraAntena(true);
@@ -944,7 +969,7 @@ function conectarSseSala() {
     _esSala.onerror = function(){ if (_esSala && _esSala.readyState === 2) setTimeout(conectarSseSala, 2500); };
   } catch (e) {}
 }
-if (!_antenaBloqueadaRol && !_esAmistosaAnt) conectarSseSala();
+if (!_antenaBloqueadaRol && !_esAmistosaAnt && !_esSoloPilotoAnt) conectarSseSala();
 
 setInterval(enviarTelemetria, 1000);
 setInterval(function() {
@@ -954,7 +979,11 @@ setInterval(function() {
   if (camOk) {
     camOk = false; _ultTxtAnt = "SIN FOTOGRAMAS"; _ultTxtTs = ahoraSrv(); enviarTelemetria();
   }
-  if (!_imgBusy && !_imgCleared) {
+  if (_esSoloPilotoAnt) {
+    window.parent.postMessage({ tipo: "mx-solo-antena", error: "Cámara sin fotogramas." }, location.origin);
+    return;
+  }
+  if (!_esSoloPilotoAnt && !_imgBusy && !_imgCleared) {
     _imgCleared = true;
     fetch(FB_IMG + "/" + antId + ".json", { method: "DELETE" })
       .then(function(resp){ return comprobarRespuestaAnt(resp, "Vídeo"); })
@@ -975,7 +1004,7 @@ setInterval(function() {
 }, 1500);
 
 setInterval(function() {
-  if (!antenaPuedeOperar()) return;
+  if (!antenaPuedeOperar() || _esSoloPilotoAnt) return;
   if (!antId) return; var v = document.getElementById("vid");
   if ((cfg.verVivo || !calibradaOk || cfg.estado === "TEST" || cfg.estado === "WARMUP" || est === "CAL" || Date.now() < _cameraPreviewUntil) && camOk && v && v.videoWidth > 0) {
     if (Date.now() - _lastImageSentAt < 350) return;
@@ -1009,7 +1038,7 @@ setInterval(function() {
 }, 250);
 
 setInterval(function() {
-  if (!antenaPuedeOperar()) return;
+  if (!antenaPuedeOperar() || _esSoloPilotoAnt) return;
   var salaSseDesactualizado = !_salaLastSseTs || Date.now() - _salaLastSseTs > 5000;
   var debeConsultarSala = (!_esSala || _esSala.readyState !== 1 || salaSseDesactualizado) && Date.now() - _salaLastPollTs >= 2500;
   if (debeConsultarSala && !_salaPollBusy) {
@@ -1039,6 +1068,7 @@ function iniciarCamaraAntena(reinicio) {
   _camStarting = navigator.mediaDevices.getUserMedia(constraints)
     .catch(function(){ return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }); })
     .then(function(st) {
+      if (_cerrandoAntena) { st.getTracks().forEach(function(tr){ tr.stop(); }); return false; }
       _camStream = st;
       var v = document.getElementById("vid"); v.srcObject = st;
       try {
@@ -1075,7 +1105,16 @@ function iniciarCamaraAntena(reinicio) {
     }).finally(function(){ _camStarting = null; });
   return _camStarting;
 }
-if (_esAmistosaAnt) {
+if (_esSoloPilotoAnt) {
+  window.addEventListener("message", function(ev) {
+    if (ev.source !== window.parent || ev.origin !== location.origin || !ev.data || ev.data.tipo !== "mx-solo-piloto") return;
+    if (ev.data.accion === "calibrar") calibrarFondo();
+    else if (ev.data.accion === "iniciar") { cfg.modoDet = "TODO"; cfg.estado = "EN_CURSO"; }
+  });
+  iniciarCamaraAntena().then(function(ok) {
+    if (!ok) window.parent.postMessage({ tipo: "mx-solo-antena", error: document.getElementById("lblEstado").textContent }, location.origin);
+  });
+} else if (_esAmistosaAnt) {
   validarAccesoAntenaAmistosa().then(function() {
     conectarSseSala();
     setInterval(function() {

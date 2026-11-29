@@ -13,6 +13,13 @@ if (apiKeyStatus) {
   apiKeyStatus.style.color = FB_API_KEY ? "#20c997" : "#ff6b6b";
 }
 
+function toggleSeccionAdmin(boton, id) {
+  var cuerpo = document.getElementById(id), abrir = cuerpo.style.display === "none";
+  cuerpo.style.display = abrir ? "block" : "none";
+  boton.setAttribute("aria-expanded", abrir ? "true" : "false");
+  boton.querySelector("span").textContent = abrir ? "▼" : "▶";
+}
+
 function entrarAdmin() {
   var email = document.getElementById("inpAdminEmail").value.trim();
   var clave = document.getElementById("inpAdminClave").value;

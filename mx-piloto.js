@@ -15,6 +15,7 @@ var _bombaExplotada = false, _ultRondaElim = 0, _ultRondaRuleta = 0;
 var _ultMegaIdP = "", _ultReacTsP = 0, _esRoot = null, _lastSalaSig = "";
 var amistosaId = "", amistosaCache = {}, _esAmistosa = null, _amEventosVistos = {}, _amLockVta = {}, _amUltFin = "", _amRadarPaso = null;
 var _amWarmupCapturas = {};
+var _soloIndividual = null;
 
 fbJson(FB_ROOT + "/cuentas_idx/" + uid + ".json").then(function(ix){
   if (ix && ix.bloqueado) { alert("⛔ Tu cuenta ha sido bloqueada por Direccion."); salirPiloto(); return; }
@@ -36,6 +37,7 @@ window.addEventListener("beforeunload", function() {
   if (amistosaId && amistosaCache.pilotos && amistosaCache.pilotos[uid]) {
     fetch(rutaSalaAmistosa() + "/pilotos/" + uid + ".json", { method: "PATCH", keepalive: true, body: JSON.stringify({ enPista: false, tsActivo: 0 }) }).catch(function(){});
   }
+  if (_soloIndividual) return;
   var yo = (rootCache.pilotos || {})[uid];
   if (yo && !(yo.vueltas > 0)) fetch(FB + "/pilotos/" + uid + ".json", { method: "DELETE", keepalive: true }).catch(function(){});
   else fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", keepalive: true, body: JSON.stringify({ enPista: false, tsActivo: 0 }) }).catch(function(){});
@@ -63,6 +65,7 @@ function ayudaTab() {
   alert(g[_tabAct] || g.sala);
 }
 function verTab(t) {
+  if (_soloIndividual && t !== "sala") { alert("Detén la sesión individual antes de cambiar de pestaña."); return; }
   _tabAct = t; if (t !== "garaje") mxGar.cerrarCamaras();
   ["sala", "garaje", "tiempos"].forEach(function(x){ document.getElementById("sec_" + x).style.display = (x === t) ? "block" : "none"; });
   document.getElementById("tSala").className = "tab" + (t === "sala" ? " act" : "");
@@ -96,6 +99,7 @@ function asegurarPilotoLocal(ah) {
 function inscribirPilotoAuto() {
   var dor = mxGar.getDorsal(); mxGar.subirNube();
   fbJson(FB + "/pilotos/" + uid + ".json").then(function(ex) {
+    if (_soloIndividual) return;
     if (!ex) {
       var nw = { nombre: miNom, dorsal: dor, vueltas: 0, ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, sensorOk: false, eliminado: false, enPista: true, tsActivo: ahoraSrv() };
       if (!rootCache.pilotos) rootCache.pilotos = {}; rootCache.pilotos[uid] = nw;
@@ -801,19 +805,222 @@ function calibrarConCuenta10() {
   desbloquearAudioP(false); if (_tCal10) return;
   var s = 10, b = document.getElementById("btnCalAmistosa"), ants = usarSalaAmistosa() ? (amistosaCache.antenas || {}) : (rootCache.antenas || {});
   var fbActiva = usarSalaAmistosa() ? rutaSalaAmistosa() : FB;
-  mxHablar("Coloca el movil en meta y retirate, calibrando en 10 segundos", vozP);
+  if (!Object.keys(ants).some(function(k){ return Math.abs(ahoraSrv() - Number(ants[k].ts || 0)) < 15000; })) {
+    alert("No hay antenas externas conectadas. Para usar este móvil, pulsa PREPARAR SALIDA INDIVIDUAL.");
+    return;
+  }
+  mxHablar("Deja la pista vacia, calibrando la antena en diez segundos", vozP);
   _tCal10 = setInterval(function() {
     if (b) b.textContent = "⏳ CALIBRANDO EN " + s + "s..."; if (s <= 5 && s >= 1) mxHablar(String(s), vozP);
     if (s <= 0) {
-      clearInterval(_tCal10); _tCal10 = null;
-      var aks = Object.keys(ants).filter(function(k){ return Math.abs(ahoraSrv() - Number(ants[k].ts || 0)) < 15000; }); if (!aks.length) aks = ["ant_1"];
-      aks.forEach(function(aid, ix){ setTimeout(function(){ fetch(fbActiva + "/sala/cmd.json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), antId: aid, calibrar: true }) }).catch(function(){}); }, ix * 800); });
-      if (b) { b.textContent = "✅ PISTA CALIBRADA OK"; b.style.background = "#20c997"; }
-      mxHablar("Pista vacia calibrada", vozP);
+      clearInterval(_tCal10); _tCal10 = true;
+      var aks = Object.keys(ants).filter(function(k){ return Math.abs(ahoraSrv() - Number(ants[k].ts || 0)) < 15000; });
+      if (!aks.length) {
+        _tCal10 = null;
+        if (b) b.textContent = "📍 CALIBRAR ANTENA EXTERNA (10s)";
+        alert("Las antenas externas se han desconectado; no se ha enviado la calibración.");
+        return;
+      }
+      if (b) b.textContent = "⏳ ENVIANDO CALIBRACIÓN...";
+      aks.reduce(function(prev, aid) {
+        return prev.then(function() {
+          return fetch(fbActiva + "/sala/cmd.json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), antId: aid, calibrar: true }) })
+            .then(function(r){ if (!r.ok) throw new Error(aid + ": HTTP " + r.status); })
+            .then(function(){ return new Promise(function(resolve){ setTimeout(resolve, 800); }); });
+        });
+      }, Promise.resolve()).then(function() {
+        mxHablar("Orden de calibracion enviada. Comprueba el estado de la antena", vozP);
+        alert("Orden de calibración enviada. Comprueba en la antena que la cámara transmite y queda calibrada antes de iniciar la manga.");
+      }).catch(function(err) {
+        alert("No se pudo enviar la calibración: " + (err.message || err));
+      }).finally(function() {
+        _tCal10 = null;
+        if (b) b.textContent = "📍 CALIBRAR ANTENA EXTERNA (10s)";
+      });
     }
     s--;
   }, 1000);
 }
+
+function claveResultadoIndividual() {
+  return "mxp_individual_" + encodeURIComponent(circId) + "_" + encodeURIComponent(uid);
+}
+function textoTiemposIndividual(s) {
+  return "Vueltas: " + s.vueltas + " · Última: " + fmt(s.ultima) + " · Mejor: " + fmt(s.mejor);
+}
+function guardarResultadoIndividual(s) {
+  try {
+    localStorage.setItem(claveResultadoIndividual(), JSON.stringify({
+      fecha: s.fecha, vueltas: s.vueltas, ultima: s.ultima, mejor: s.mejor, tiempos: s.tiempos
+    }));
+    document.getElementById("avisoGuardadoIndividual").textContent = "";
+    return true;
+  } catch (err) {
+    document.getElementById("avisoGuardadoIndividual").textContent = "No se pueden guardar los tiempos en este móvil: " + (err.message || err);
+    return false;
+  }
+}
+function mostrarResultadoIndividual() {
+  var el = document.getElementById("resultadoIndividual");
+  try {
+    var valor = localStorage.getItem(claveResultadoIndividual());
+    if (!valor) return;
+    var r = JSON.parse(valor);
+    el.textContent = "Última sesión individual guardada en este móvil · " + textoTiemposIndividual(r);
+  } catch (err) {
+    el.textContent = "No se pudo leer el resultado individual guardado: " + (err.message || err);
+  }
+}
+function prepararSalidaIndividual() {
+  if (_soloIndividual) return;
+  if (amistosaId || localStorage.getItem("mxp_sala_amistosa_" + circId)) { alert("Sal de la sala amistosa antes de iniciar una sesión individual."); return; }
+  if (_tCal10) { alert("Espera a que termine la orden de calibración externa."); return; }
+  if (!window.isSecureContext || location.origin === "null") {
+    alert("Para usar la cámara abre la aplicación mediante HTTPS o localhost.");
+    return;
+  }
+  if (document.visibilityState !== "visible") { alert("Mantén la aplicación visible para usar la cámara."); return; }
+  desbloquearAudioP(false);
+  mxCancelarVoz();
+  mxGar.cerrarCamaras();
+  var ahora = performance.now(), iframe = document.createElement("iframe");
+  _soloIndividual = {
+    fase: "preparando", limite: ahora + 60000, inicioEspera: ahora, frame: 0, frameVisto: 0,
+    camOk: false, calibrada: false, vueltas: 0, ultima: 0, mejor: 0, tiempos: [],
+    fecha: Date.now(), inicio: 0, ultimoPaso: 0, pasoRecibido: 0, ultimoAviso: -1, iframe: iframe, timer: null
+  };
+  document.getElementById("cardSalaOficial").style.display = "none";
+  document.getElementById("cardClasificacionOficial").style.display = "none";
+  document.getElementById("amRoomEntry").style.display = "none";
+  document.getElementById("amLegacyControls").style.display = "none";
+  document.getElementById("resultadoIndividual").textContent = "";
+  document.getElementById("avisoGuardadoIndividual").textContent = vozP ? "" : "La voz está desactivada; puedes seguir los avisos en pantalla.";
+  document.getElementById("tiemposIndividual").textContent = textoTiemposIndividual(_soloIndividual);
+  document.getElementById("panelIndividual").style.display = "block";
+  document.getElementById("vallaIndividual").style.display = "none";
+  document.getElementById("barraVallaIndividual").classList.remove("drop");
+  iframe.title = "Cámara de meta individual";
+  iframe.setAttribute("allow", "camera");
+  iframe.style.cssText = "width:100%;height:295px;border:1px solid #20c997;border-radius:8px;background:#000";
+  iframe.src = "antena.html?soloPiloto=1";
+  iframe.onerror = function(){ detenerSalidaIndividual("No se pudo abrir la cámara de meta."); };
+  document.getElementById("visorIndividual").appendChild(iframe);
+  mxHablar("Tienes un minuto para colocar este movil fijo en la linea de meta. Enfoca el paso, dejalo encendido y no lo toques. Despeja la pista para calibrar.", vozP);
+  _soloIndividual.timer = setInterval(actualizarSalidaIndividual, 200);
+  actualizarSalidaIndividual();
+}
+function camaraIndividualLista(s, ahora) {
+  return s.camOk && s.frameVisto > 0 && ahora - s.frameVisto < 4000;
+}
+function actualizarSalidaIndividual() {
+  var s = _soloIndividual;
+  if (!s) return;
+  var ahora = performance.now(), texto = document.getElementById("estadoIndividual");
+  if (document.visibilityState !== "visible") { detenerSalidaIndividual("Sesión detenida: la aplicación dejó de estar visible."); return; }
+  if ((!s.frameVisto && ahora - s.inicioEspera > 15000) || (s.frameVisto && !camaraIndividualLista(s, ahora))) {
+    detenerSalidaIndividual("Sesión detenida: la cámara no transmite fotogramas. Revisa permisos y vuelve a intentarlo.");
+    return;
+  }
+  if (s.fase === "preparando") {
+    var segundos = Math.max(0, Math.ceil((s.limite - ahora) / 1000));
+    texto.textContent = "COLOCA EL MÓVIL EN META · CALIBRACIÓN EN " + segundos + " s" + (s.frameVisto ? "" : " · esperando cámara");
+    if (segundos !== s.ultimoAviso) {
+      s.ultimoAviso = segundos;
+      if (segundos === 30) mxHablar("Quedan treinta segundos para calibrar", vozP);
+      if (segundos === 10) mxHablar("Diez segundos para calibrar. Deja la pista vacia", vozP);
+    }
+    if (ahora >= s.limite) {
+      if (!camaraIndividualLista(s, ahora)) { detenerSalidaIndividual("No se puede calibrar: la cámara no transmite fotogramas."); return; }
+      s.fase = "calibrando"; s.limite = ahora + 8000; s.calibrada = false;
+      texto.textContent = "CALIBRANDO · MANTÉN LA PISTA VACÍA";
+      mxHablar("Calibrando pista vacia", vozP);
+      s.iframe.contentWindow.postMessage({ tipo: "mx-solo-piloto", accion: "calibrar" }, location.origin);
+    }
+  } else if (s.fase === "calibrando") {
+    if (s.calibrada && camaraIndividualLista(s, ahora)) {
+      s.fase = "valla"; s.cuenta = ahora + 30000; s.limite = s.cuenta - 4000 + Math.floor(Math.random() * 5000); s.ultimoAviso = -1;
+      document.getElementById("vallaIndividual").style.display = "block";
+      mxHablar("Camara calibrada. Atencion piloto, treinta segundos para la salida de valla", vozP);
+    } else if (ahora >= s.limite) detenerSalidaIndividual("No se ha confirmado la calibración. La salida queda bloqueada.");
+  } else if (s.fase === "valla") {
+    if (!s.calibrada) { detenerSalidaIndividual("La cámara perdió la calibración. Salida cancelada."); return; }
+    var cuenta = Math.max(0, Math.ceil((s.cuenta - ahora) / 1000));
+    texto.textContent = cuenta <= 5 ? "🚧 ¡ATENTO A LA VALLA! · SALIDA INMINENTE" : "🚧 VALLA MX · " + cuenta + " s";
+    if (cuenta !== s.ultimoAviso) {
+      s.ultimoAviso = cuenta;
+      if (cuenta === 20) mxHablar("Quedan veinte segundos", vozP);
+      else if (cuenta <= 10 && cuenta >= 5) mxHablar(String(cuenta), vozP);
+    }
+    if (ahora >= s.limite) {
+      if (!camaraIndividualLista(s, ahora) || !s.calibrada) { detenerSalidaIndividual("Cámara no disponible. Salida cancelada."); return; }
+      s.fase = "en_curso"; s.inicio = ahora; s.ultimoPaso = ahora;
+      document.getElementById("barraVallaIndividual").classList.add("drop");
+      s.iframe.contentWindow.postMessage({ tipo: "mx-solo-piloto", accion: "iniciar" }, location.origin);
+      guardarResultadoIndividual(s);
+      mxBeep(1100, 260); mxHablar("Salida. Valla abajo. Dale gas", vozP);
+    }
+  } else if (s.fase === "en_curso") {
+    if (!s.calibrada) { detenerSalidaIndividual("Sesión detenida: la cámara perdió la calibración."); return; }
+    texto.textContent = "🟢 MANGA INDIVIDUAL EN CURSO · " + fmtCrono((ahora - s.ultimoPaso) / 1000);
+  }
+}
+function detenerSalidaIndividual(motivo) {
+  var s = _soloIndividual;
+  if (!s) return;
+  clearInterval(s.timer);
+  mxCancelarVoz();
+  var guardado = s.inicio ? guardarResultadoIndividual(s) : true;
+  var aviso = document.getElementById("avisoGuardadoIndividual").textContent;
+  try {
+    if (s.iframe.contentWindow && typeof s.iframe.contentWindow.detenerCamaraSoloPiloto === "function") s.iframe.contentWindow.detenerCamaraSoloPiloto();
+  } catch (err) {
+    console.error("No se pudo cerrar explícitamente la cámara individual:", err);
+  }
+  s.iframe.remove();
+  _soloIndividual = null;
+  document.getElementById("panelIndividual").style.display = "none";
+  document.getElementById("cardSalaOficial").style.display = "block";
+  document.getElementById("cardClasificacionOficial").style.display = "block";
+  pintarSalaUI();
+  var mensaje = motivo + (s.inicio ? " " + textoTiemposIndividual(s) : "") + (!guardado ? " " + aviso : "");
+  document.getElementById("resultadoIndividual").textContent = mensaje;
+  mxHablar(motivo, vozP);
+}
+function cambioMenuAmistoso() {
+  var cuerpo = document.getElementById("contenidoAmistoso"), abrir = cuerpo.style.display === "none";
+  if (!abrir && _soloIndividual) {
+    detenerSalidaIndividual("Sesión detenida al cerrar el menú.");
+    return;
+  }
+  cuerpo.style.display = abrir ? "block" : "none";
+  document.getElementById("menuAmistoso").setAttribute("aria-expanded", abrir ? "true" : "false");
+  document.getElementById("flechaAmistosa").textContent = abrir ? "▼" : "▶";
+}
+window.addEventListener("message", function(ev) {
+  var s = _soloIndividual, d = ev.data;
+  if (!s || ev.origin !== location.origin || ev.source !== s.iframe.contentWindow || !d || d.tipo !== "mx-solo-antena") return;
+  if (d.error) { detenerSalidaIndividual(String(d.error) + " La salida queda detenida."); return; }
+  if (typeof d.frame === "number") {
+    if (d.frame > 0 && d.frame !== s.frame) { s.frame = d.frame; s.frameVisto = performance.now(); }
+    s.camOk = d.camOk === true; s.calibrada = d.calibrada === true;
+  }
+  if (typeof d.paso === "number" && d.paso > s.pasoRecibido) {
+    s.pasoRecibido = d.paso;
+    var ahora = performance.now(), lap = Math.round(ahora - s.ultimoPaso);
+    if (s.fase !== "en_curso" || !camaraIndividualLista(s, ahora) || !s.calibrada || lap < (s.vueltas ? 5000 : 1500)) return;
+    s.ultimoPaso = ahora; s.vueltas++; s.ultima = lap; s.mejor = s.mejor ? Math.min(s.mejor, lap) : lap; s.tiempos.push(lap);
+    document.getElementById("tiemposIndividual").textContent = textoTiemposIndividual(s);
+    guardarResultadoIndividual(s);
+    mxBeep(940, 110);
+    mxHablar("Vuelta " + s.vueltas + ", " + fmtVoz(lap), vozP);
+  }
+});
+document.addEventListener("visibilitychange", function() {
+  if (_soloIndividual && document.visibilityState !== "visible") detenerSalidaIndividual("Sesión detenida: la aplicación dejó de estar visible.");
+});
+window.addEventListener("pagehide", function() {
+  if (_soloIndividual) detenerSalidaIndividual("Sesión detenida al salir de la aplicación.");
+});
 
 function registrarVuelta(pUid, evTs, esManual) {
   if (usarSalaAmistosa()) { registrarVueltaAmistosa(pUid, evTs, esManual); return; }
@@ -878,6 +1085,7 @@ function registrarVuelta(pUid, evTs, esManual) {
   var heatTag = Number(s.tsInicio || 0) || "free", lk = pUid + "_" + heatTag + "_v" + v;
 
   var aplicarPaso = function() {
+    if (_soloIndividual) return;
     p.tsUltimoPaso = ah; p.vueltas = v; p.ultimaMs = lap; p.mejorMs = mej;
     if (pUid === uid && _ultLapSinc !== ah) {
       _ultLapSinc = ah; _ultVtasSinc = v; _bombaExplotada = false;
@@ -896,7 +1104,7 @@ function registrarVuelta(pUid, evTs, esManual) {
     fetch(FB + "/pasos_lock/" + lk + ".json", { method: "PUT", body: JSON.stringify({ ok: true, ts: ah }) }).catch(function(){});
   } else {
     fbJson(FB + "/pasos_lock/" + lk + ".json").then(function(ex) {
-      if (ex && ex.ok) return;
+      if (_soloIndividual || (ex && ex.ok)) return;
       return fbJson(FB + "/pasos_lock/" + lk + ".json", { method: "PUT", body: JSON.stringify({ ok: true, ts: ah }) }).then(aplicarPaso);
     }).catch(function(){});
   }
@@ -904,6 +1112,7 @@ function registrarVuelta(pUid, evTs, esManual) {
 function sumarVueltaManual() { desbloquearAudioP(false); registrarVuelta(uid, ahoraSrv(), true); }
 
 function manejarEventoAntena(ev) {
+  if (_soloIndividual) { if (ev && ev.antId && ev.ts) _ultEvP[ev.antId] = ev.ts; return; }
   if (usarSalaAmistosa()) return;
   if (!ev || !ev.ts || !ev.antId || _ultEvP[ev.antId] === ev.ts) return;
   _ultEvP[ev.antId] = ev.ts;
@@ -1040,6 +1249,7 @@ function actualizarCuentaMangaP() {
 }
 
 function pintarSalaUI() {
+  if (_soloIndividual) return;
   var usaAmistosa = usarSalaAmistosa();
   var s = usaAmistosa ? (amistosaCache.sala || {}) : (rootCache.sala || {});
   var pObj = usaAmistosa ? (amistosaCache.pilotos || {}) : (rootCache.pilotos || {});
@@ -1151,8 +1361,10 @@ mxGar.init({
 inscribirPilotoAuto();
 conectarSseUnico();
 recuperarSalaAmistosa();
+mostrarResultadoIndividual();
 
 setInterval(function(){
+  if (_soloIndividual) return;
   fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).catch(function(){});
   if (usarSalaAmistosa()) fetch(rutaSalaAmistosa() + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).catch(function(){});
 }, 7000);
@@ -1174,6 +1386,7 @@ setInterval(function() {
 }, 4500);
 
 setInterval(function() {
+  if (_soloIndividual) return;
   actualizarSemaforoP();
   actualizarCuentaMangaP();
   var usaAmistosa = usarSalaAmistosa();
