@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202611290400-racing-touch";
+var CACHE_NAME = "mxp-cache-v202611290500-license-slots";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",

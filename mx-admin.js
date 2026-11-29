@@ -319,11 +319,17 @@ function crearCodigoManualAdmin() {
     msg.style.color = "#ff6b6b"; msg.textContent = "El límite debe ser un número entero entre 1 y 100."; return;
   }
   var caducidad = isFinite(dias) && dias > 0 ? ahoraSrv() + Math.round(dias * 86400000) : null;
-  var data = { activo: true, dispositivos: {}, dispositivosMax: maxDispositivos, cliente_nombre: nombre, cliente_whatsapp: whatsapp, caducidad: caducidad, fecha: ahoraSrv() };
+  var data = { activo: true, dispositivos: {}, dispositivosMax: maxDispositivos, dispositivosPlazas: crearMapaPlazasDispositivos(maxDispositivos), cliente_nombre: nombre, cliente_whatsapp: whatsapp, caducidad: caducidad, fecha: ahoraSrv() };
   fbAdminJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + ".json", { method: "PUT", body: JSON.stringify(data) }).then(function() {
     msg.style.color = "#20c997"; msg.textContent = "Código creado y activo: " + clave + " · máximo " + maxDispositivos + " dispositivos.";
     document.getElementById("claveAdmin").value = ""; cargarCodigosActivosAdmin();
   }).catch(function(err) { msg.style.color = "#ff6b6b"; msg.textContent = err.message || "No se pudo crear el código."; });
+}
+
+function crearMapaPlazasDispositivos(max) {
+  var plazas = {};
+  for (var i = 0; i < max; i++) plazas[String(i)] = true;
+  return plazas;
 }
 
 function limpiarWhatsappAdmin(txt) {
@@ -364,7 +370,7 @@ function crearCodigoSolicitudAdmin(id) {
   if (!clave || (clave.indexOf("PILOTO") !== 0 && clave.indexOf("DIRECCION") !== 0)) { alert("Escribe un código que empiece por PILOTO o DIRECCION."); return; }
   fbAdminJson(FB_BASE + "solicitudes_pago/" + encodeURIComponent(id) + ".json").then(function(s) {
     if (!s) throw new Error("Solicitud no encontrada.");
-    var data = { activo:true, dispositivos:{}, dispositivosMax:2, cliente_nombre:s.nombre || "", cliente_whatsapp:s.whatsapp || "", caducidad:null, fecha:ahoraSrv() };
+    var data = { activo:true, dispositivos:{}, dispositivosMax:2, dispositivosPlazas:crearMapaPlazasDispositivos(2), cliente_nombre:s.nombre || "", cliente_whatsapp:s.whatsapp || "", caducidad:null, fecha:ahoraSrv() };
     return fbAdminJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + ".json", { method:"PUT", body:JSON.stringify(data) }).then(function() {
       return fbAdminJson(FB_BASE + "solicitudes_pago/" + encodeURIComponent(id) + ".json", { method:"PATCH", body:JSON.stringify({ estado:"completada", codigo_asignado:clave }) });
     }).then(function() { cargarSolicitudesPagoAdmin(); cargarCodigosActivosAdmin(); });
@@ -380,7 +386,19 @@ function cargarCodigosActivosAdmin() {
   fbAdminJson(FB_BASE + "codigos_acceso.json").then(function(data) {
     data = data || {};
     var keys = Object.keys(data).sort();
-    el.innerHTML = keys.length ? keys.map(function(k) {
+    var migraciones = keys.map(function(k) {
+      var c = data[k] || {}, max = Number(c.dispositivosMax);
+      if (!Number.isInteger(max) || max < 1 || max > 100) return Promise.resolve();
+      var plazas = c.dispositivosPlazas || {}, mapaValido = Object.keys(plazas).length === max;
+      for (var i = 0; mapaValido && i < max; i++) mapaValido = plazas[String(i)] === true;
+      if (mapaValido) return Promise.resolve();
+      return fbAdminJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(k) + ".json", {
+        method:"PATCH",
+        body:JSON.stringify({ dispositivosPlazas:crearMapaPlazasDispositivos(max) })
+      });
+    });
+    return Promise.all(migraciones).then(function() {
+      el.innerHTML = keys.length ? keys.map(function(k) {
       var c = data[k] || {}, devData = c.dispositivos || {}, dev = Array.isArray(devData)
         ? devData.filter(function(id){ return typeof id === "string" && id; })
         : Object.keys(devData).reduce(function(ids, id) {
@@ -409,7 +427,8 @@ function cargarCodigosActivosAdmin() {
         '<button onclick="alternarCodigoAdmin(\'' + esc(k) + '\',' + (c.activo ? "false" : "true") + ')" style="background:#25303b;color:#ddd;padding:5px;font-size:10px">' + (c.activo ? "DESACTIVAR" : "ACTIVAR") + '</button>' +
         '<button onclick="abrirWhatsappCodigo(\'' + escJs(c.cliente_nombre || "") + '\',\'' + escJs(c.cliente_whatsapp || "") + '\',\'' + esc(k) + '\')" style="background:#25D366;color:#000;padding:5px;font-size:10px">📱 WHATSAPP</button>' +
         '<button onclick="eliminarCodigoAdmin(\'' + esc(k) + '\')" style="background:#3a1c1c;color:#ff6b6b;padding:5px;font-size:10px">ELIMINAR</button></div></div>';
-    }).join("") : '<div style="color:#777;font-size:11px">No hay códigos.</div>';
+      }).join("") : '<div style="color:#777;font-size:11px">No hay códigos.</div>';
+    });
   }).catch(function(err){ el.innerHTML = '<div style="color:#ff6b6b;font-size:11px">Error cargando códigos (' + esc(err.message || "red") + '). Revisa los permisos de lectura de /codigos_acceso.</div>'; });
 }
 function cargarSectoresAdmin() {
@@ -438,7 +457,10 @@ function guardarSectoresAdmin() {
 function guardarLimiteDispositivosAdmin(k) {
   var input = document.getElementById("maxDev_" + k), max = Number(input && input.value);
   if (!Number.isInteger(max) || max < 1 || max > 100) { alert("El límite debe ser un número entero entre 1 y 100."); return; }
-  fbAdminJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(k) + "/dispositivosMax.json", { method:"PUT", body:JSON.stringify(max) })
+  fbAdminJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(k) + ".json", {
+    method:"PATCH",
+    body:JSON.stringify({ dispositivosMax:max, dispositivosPlazas:crearMapaPlazasDispositivos(max) })
+  })
     .then(cargarCodigosActivosAdmin).catch(function(err){ alert("No se pudo guardar el límite: " + (err.message || "error")); });
 }
 function guardarPerfilDispositivoAdmin(k, deviceId) {

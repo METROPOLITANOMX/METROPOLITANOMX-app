@@ -214,8 +214,8 @@
           ".write": "data.parent().child('activo').val() === true && newData.child('0').isString() && !newData.child('2').exists() && ((!data.exists() && !newData.child('1').exists()) || (data.child('0').val() === newData.child('0').val() && newData.child('1').isString()))",
           "$deviceIndex": {
             ".read": true,
-            ".write": "data.parent().parent().child('activo').val() === true && !data.exists() && newData.val() === true && data.parent().numChildren() < (data.parent().parent().child('dispositivosMax').isNumber() ? data.parent().parent().child('dispositivosMax').val() : 2)",
-            ".validate": "$deviceIndex === '0' || $deviceIndex === '1' || $deviceIndex.matches(/^dev_[A-Za-z0-9_-]{1,76}$/)"
+            ".write": "data.parent().parent().child('activo').val() === true && !data.exists() && newData.isString() && newData.val().length <= 100 && data.parent().parent().child('dispositivosPlazas').child($deviceIndex).val() === true",
+            ".validate": "$deviceIndex.matches(/^(0|[1-9][0-9]?)$/) && newData.isString() && newData.val().length <= 100"
           }
         },
         "dispositivosMax": {

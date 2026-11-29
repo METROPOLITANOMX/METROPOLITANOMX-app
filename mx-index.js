@@ -85,7 +85,34 @@ function registrarDispositivoCodigo(clave, deviceId, c) {
   if (ids.length >= max) return Promise.reject(new Error("Este código ya ha alcanzado su límite de " + max + " dispositivo(s). Contacta con el administrador."));
   var ruta = FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + "/dispositivos/";
   if (c.dispositivosMax != null) {
-    return fbJson(ruta + encodeURIComponent(deviceId) + ".json", { method:"PUT", body:"true" });
+    function plazaLibre(dispositivos) {
+      for (var i = 0; i < max; i++) {
+        var valor = Array.isArray(dispositivos) ? dispositivos[i] : (dispositivos && dispositivos[String(i)]);
+        if (valor == null) return i;
+      }
+      return -1;
+    }
+    function guardarEnPlaza(plaza) {
+      return fbJson(ruta + plaza + ".json", { method:"PUT", body:JSON.stringify(deviceId) });
+    }
+    var plaza = plazaLibre(c.dispositivos);
+    if (plaza < 0) return Promise.reject(new Error("No hay plazas libres en este código. Contacta con el administrador."));
+    return guardarEnPlaza(plaza).catch(function(error) {
+      return leerCodigoPublico(clave, deviceId).then(function(actual) {
+        if (!actual || actual.activo !== true) throw error;
+        if (codigoContieneDispositivo(actual, deviceId)) return;
+        var dispositivosActuales = listarDispositivosCodigo(actual.dispositivos);
+        var maxActual = Number(actual.dispositivosMax);
+        if (!Number.isInteger(maxActual) || maxActual < 1) maxActual = 2;
+        if (dispositivosActuales.length >= maxActual) {
+          throw new Error("Este código ya ha alcanzado su límite de " + maxActual + " dispositivo(s). Contacta con el administrador.");
+        }
+        max = maxActual;
+        plaza = plazaLibre(actual.dispositivos);
+        if (plaza < 0) throw error;
+        return guardarEnPlaza(plaza);
+      });
+    });
   }
   var legacy = Array.isArray(c.dispositivos) ? c.dispositivos.slice() : [];
   legacy.push(deviceId);
