@@ -109,7 +109,14 @@
       var root = _s.cfg.getRoot(), cInfo = calcularCampeonato(root.campeonato || {});
       document.getElementById("boxCampDia").innerHTML = cInfo.tabla.length
         ? ("<div style='font-size:10px;color:#0dcaf0;margin-bottom:4px'>Mangas puntuadas: <b>" + cInfo.nMangas + "</b></div>" +
-          cInfo.tabla.map(function(x, i){ return "<div class='fila'><span><b>" + (i + 1) + "º #" + esc(x.dorsal) + " " + esc(x.nombre) + "</b> (" + x.mangas + "m)</span><b style='color:#ffc107'>" + x.pts + " pts</b></div>"; }).join(""))
+          cInfo.tabla.map(function(x, i){ return "<div class='fila'><span><b>" + (i + 1) + "º #" + esc(x.dorsal) + " " + esc(x.nombre) + "</b> (" + x.mangas + "m)</span><b style='color:#ffc107'>" + x.pts + " pts</b></div>"; }).join("") +
+          Object.keys(root.campeonato || {}).sort().reverse().map(function(id) {
+            var manga = root.campeonato[id];
+            if (!manga || !Array.isArray(manga.res)) return "";
+            return "<details><summary>Manga " + esc(new Date(Number(manga.ts) || 0).toLocaleString("es-ES")) + "</summary>" + manga.res.map(function(r) {
+              return "<div class='fila'><span>#" + esc(r.dorsal || "--") + " " + esc(r.nombre) + "</span><span>" + Number(r.puntos || 0) + " pts" + (Number(r.puntosHoleshot) ? " (⚡ +1 Holeshot)" : "") + "</span></div>";
+            }).join("") + "</details>";
+          }).join(""))
         : "Aun no hay mangas guardadas hoy.";
 
       var pAll = root.pilotos || {}, sRiv = document.getElementById("selRivalDuelo");

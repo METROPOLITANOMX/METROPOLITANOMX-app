@@ -719,7 +719,7 @@ function cambiarCircuitoIdx(val) {
   var s = document.getElementById("selCircuitoIdx"); circAct = val || "METROPOLITANO";
   circNom = (s && s.options[s.selectedIndex]) ? limpiarIcono(s.options[s.selectedIndex].text) : circAct;
   localStorage.setItem("mxp_circ_id", circAct); localStorage.setItem("mxp_circ_nom", circNom);
-  gpsCirc = null; document.getElementById("banGps").style.display = "none"; actualizarEstadoSala(); comprobarGpsCercano();
+  gpsCirc = null; document.getElementById("banGps").style.display = "none"; actualizarEstadoSala();
   if (_presenciaIdx) _presenciaIdx.comprobar();
 }
 
@@ -752,7 +752,7 @@ function actualizarEstadoSala() {
     gpsCirc = s.gps || null;
     var pilAct = Object.keys(pils).filter(function(k){ return esPilotoActivo(pils[k], true); }).length;
     var nomC = circNom.split("(")[0].trim();
-    var show = mxPresencia.hayAlguien(s, ah);
+    var show = mxPresencia.hayPilotos(pils, s);
     bv.style.display = show ? "block" : "none";
     bv.textContent = "🔴 EN VIVO (" + nomC + ")" + (pilAct > 0 ? (" — " + pilAct + " EN PISTA") : (show ? " — SESIÓN ACTIVA" : " — EN ESPERA"));
     if (bh) bh.textContent = s.hotlapTxt ? ("👑 HOTLAP (" + nomC + "): " + s.hotlapTxt) : ("👑 HOTLAP (" + nomC + "): ¡Se el primero!");
@@ -763,21 +763,6 @@ function actualizarEstadoSala() {
     if (indicador && indicador.firstChild) indicador.firstChild.textContent = "❌ No se pudo comprobar En Vivo: " + err.message;
     console.error("No se pudo comprobar En Vivo:", err);
   });
-}
-
-function comprobarGpsCercano() {
-  if (!("geolocation" in navigator)) return;
-  var baseConsulta = FB_CIRC();
-  navigator.geolocation.getCurrentPosition(function(p) {
-    if (baseConsulta !== FB_CIRC()) return;
-    fbJson(baseConsulta + "/sala/gps.json").then(function(g) {
-      if (baseConsulta !== FB_CIRC()) return;
-      var bg = document.getElementById("banGps"); if (!g || g.lat == null || g.lng == null) { bg.style.display = "none"; return; } gpsCirc = g;
-      if (mxPresencia.distancia({ lat:p.coords.latitude, lng:p.coords.longitude }, g) <= 800) {
-        bg.style.display = "block"; bg.textContent = "📍 Estas en " + circNom + ".";
-      } else bg.style.display = "none";
-    }).catch(function(){});
-  }, function(){}, { timeout: 5000 });
 }
 
 function abrirGlobal(sub) { if (localStorage.getItem("mxp_inst_role") === "ANTENA") return; abrir("pGlobal"); verSubGlobal(sub || "MUN"); }
@@ -829,7 +814,6 @@ aplicarIdioma();
 aplicarRestriccionesInstalacion();
 cargarListaCircuitos();
 actualizarEstadoSala();
-comprobarGpsCercano();
 iniciarComunidad();
 comprobarLicenciaAlCargar();
 setInterval(actualizarEstadoSala, 2500);

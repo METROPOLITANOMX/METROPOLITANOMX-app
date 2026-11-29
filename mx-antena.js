@@ -312,6 +312,7 @@ function colorDominantePorZona(dProc, x0, y0, w0, h0, diffMin, lG, stride) {
   if (elegido.cnt < Math.max(4, Math.ceil(sampleCount * 0.004))) return { nombre: "", vividCount: vividCount, ratio: 0, sampleCount: sampleCount };
   return {
     nombre: nombres[0],
+    nombres: nombres.filter(function(nombre) { return bins[nombre].cnt >= Math.max(4, Math.ceil(sampleCount * 0.004)); }),
     vividCount: vividCount,
     ratio: vividCount ? Math.round((elegido.cnt / vividCount) * 100) : 0,
     sampleCount: sampleCount,
@@ -340,7 +341,7 @@ function actualizarColorVivo(dProc) {
   var w0 = Math.max(12, Math.min(PW - x0, Math.floor((r.w / 100) * PW))), h0 = Math.max(12, Math.min(PH - y0, Math.floor((r.h / 100) * PH)));
   var pL = cfg.perfilLuz || {}, lG = pL.lGain || 1.0, diffMin = Math.max(18, (cfg.pxDiff || 45) * 0.70);
   var col = colorDominantePorZona(dProc, x0, y0, w0, h0, diffMin, lG, 2);
-  _colorVivoAnt = col.nombre;
+  _colorVivoAnt = (col.nombres || []).slice(0, Math.max(1, Math.min(3, Number(cfg.nColores) || 1))).join(" + ");
   _ratioColorAnt = col.ratio;
 }
 
@@ -617,7 +618,13 @@ function evaluarRoiColor(dProc, frames) {
   }
   if (fg.length < 4) return { pid: "", colNom: "", info: "FG:" + fg.length + "px (muy poco)" };
 
-  var colVisto = colorDominanteDePixeles(fg);
+  var conteoColores = {};
+  fg.forEach(function(px) { conteoColores[px.colorNom] = (conteoColores[px.colorNom] || 0) + 1; });
+  var minimoVisto = Math.max(2, Math.round(fg.length * 0.02));
+  var coloresVistos = Object.keys(conteoColores).filter(function(nombre) { return conteoColores[nombre] >= minimoVisto; }).sort(function(a, b) { return conteoColores[b] - conteoColores[a]; })
+    .slice(0, Math.max(1, Math.min(3, Number(cfg.nColores) || 1)));
+  var colVisto = coloresVistos[0];
+  var nombresVistos = coloresVistos.join(" + ");
   if (!colVisto) return { pid: "", colNom: "", info: "Sin color vivo en el tunel" };
   var colCount = 0, saturationTotal = 0;
   for (var ci0 = 0; ci0 < fg.length; ci0++) {
@@ -627,10 +634,10 @@ function evaluarRoiColor(dProc, frames) {
   var colorSaturation = colCount ? Math.round((saturationTotal / colCount) * 100) : 0;
   var colorArea = sampleArea ? Math.round((colCount / sampleArea) * 1000) / 10 : 0;
   var colorQuality = colorSaturation * colorArea;
-  var colorMeta = { colNom: colVisto, colorRatio: colorRatio, colorSaturation: colorSaturation, colorArea: colorArea, colorQuality: colorQuality };
+  var colorMeta = { colNom: nombresVistos, colorRatio: colorRatio, colorSaturation: colorSaturation, colorArea: colorArea, colorQuality: colorQuality };
 
   var gObj = cfg.garajes || {}, ks = Object.keys(gObj);
-  if (!ks.length) return { pid: "", info: "VEO: " + colVisto + " | Sin garajes en sala", colorRatio: colorRatio, colorSaturation: colorSaturation, colorArea: colorArea, colorQuality: colorQuality, colNom: colVisto };
+  if (!ks.length) return { pid: "", info: "VEO: " + nombresVistos + " | Sin garajes en sala", colorRatio: colorRatio, colorSaturation: colorSaturation, colorArea: colorArea, colorQuality: colorQuality, colNom: nombresVistos };
 
   var reqCols = Number(cfg.nColores || 1), minRatio = Math.max(0.06, (cfg.colorPct || 0.25) * 0.30), minPxPorColor = Math.max(2, Math.round(fg.length * 0.02));
   var usarZonas = (reqCols > 1), bestPid = "", bestScore = 0, bestDiag = "";
@@ -684,7 +691,7 @@ function evaluarRoiColor(dProc, frames) {
       } else if (!bestPid) bestDiag = diag;
     }
   }
-  return { pid: bestPid, info: "VEO: " + colVisto + " | " + (bestDiag || "Sin match"), colorRatio: colorMeta.colorRatio, colorSaturation: colorMeta.colorSaturation, colorArea: colorMeta.colorArea, colorQuality: colorMeta.colorQuality, colNom: colorMeta.colNom };
+  return { pid: bestPid, info: "VEO: " + nombresVistos + " | " + (bestDiag || "Sin match"), colorRatio: colorMeta.colorRatio, colorSaturation: colorMeta.colorSaturation, colorArea: colorMeta.colorArea, colorQuality: colorMeta.colorQuality, colNom: colorMeta.colNom };
 }
 
 function comprobarEsquinasMovidas(dFull, pxDiff) {
@@ -725,7 +732,8 @@ function procFrame() {
   }
   if ((ah - _colorSampleTs) >= 180) { _colorSampleTs = ah; actualizarColorVivo(dFull); }
 
-  var activa = (cfg.estado === "EN_CURSO" || cfg.estado === "WARMUP" || cfg.estado === "TEST" || cfg.estado === "RADAR");
+  var salidaDada = (cfg.estado === "VALLA_MX" || cfg.estado === "SALIDA_30") && cfg.salidaTs > 0 && ahoraSrv() >= cfg.salidaTs;
+  var activa = salidaDada || (cfg.estado === "EN_CURSO" || cfg.estado === "WARMUP" || cfg.estado === "TEST" || cfg.estado === "RADAR");
   if (!activa) {
     est = "LIBRE"; _golpeFrames = 0; _trigPendTs = 0; _prevColorContact = false;
     window._movVivo = 0;
@@ -925,7 +933,7 @@ function procesarSala(s) {
     if (s.estado !== "RADAR") hablarAnt(nomM[nuevoModo] || "Modo actualizado", true);
     enviarTelemetria();
   }
-  cfg.estado = s.estado || "ESPERA"; cfg.verVivo = !!s.verVivo; cfg.orientacion = s.orientacion || "V";
+  cfg.estado = s.estado || "ESPERA"; cfg.salidaTs = Number(s.tsInicio) || 0; cfg.verVivo = !!s.verVivo; cfg.orientacion = s.orientacion || "V";
   if (estadoPrevio !== cfg.estado) enviarTelemetria();
   cfg.sensPct = umbralDesdeSensibilidad(s.sensPct);
   cfg.colorPct = Math.max(0.06, Math.min(1.0, (Number(s.colorPct || 25)) / 100));
@@ -1159,13 +1167,7 @@ if (_esSoloPilotoAnt) {
 } else if (_esAmistosaAnt) {
   validarAccesoAntenaAmistosa().then(function() {
     conectarSseSala();
-    var gpsCircuitoAnt = null;
-    var presenciaAmistosaAnt = mxPresencia.crear({ elemento:"presenciaAntena", rol:"ANTENA", getBase:function(){ return FB_CIRC; }, getGps:function(){ return gpsCircuitoAnt; } });
-    function actualizarGpsCircuitoAnt() {
-      fbJson(FB_CIRC + "/sala/gps.json?t=" + Date.now()).then(function(gps){ gpsCircuitoAnt = gps; presenciaAmistosaAnt.comprobar(); })
-        .catch(function(err){ console.error("No se pudo consultar el GPS del circuito:", err); document.getElementById("presenciaAntena").firstChild.textContent = "❌ No se pudo consultar el GPS del circuito: " + err.message; });
-    }
-    actualizarGpsCircuitoAnt(); setInterval(actualizarGpsCircuitoAnt, 30000);
+    mxPresencia.crear({ elemento:"presenciaAntena" });
     setInterval(function() {
       if (!antenaPuedeOperar()) return;
       fetch(FB + "/rolesAntena/" + antId + ".json", { method: "PATCH", body: JSON.stringify({ ts: ahoraSrv() }) }).catch(function(){});

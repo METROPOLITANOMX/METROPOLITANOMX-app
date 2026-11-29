@@ -214,8 +214,16 @@ function parseRgb(c) {
   return (m && m.length >= 3) ? { r: +m[0], g: +m[1], b: +m[2] } : { r: 0, g: 0, b: 0 };
 }
 
+var _mxWakeLock = null, _mxWakeLockPendiente = false;
 function activarWakeLock() {
-  if ("wakeLock" in navigator) navigator.wakeLock.request("screen").catch(function(){});
+  if (!("wakeLock" in navigator) || _mxWakeLockPendiente || (_mxWakeLock && !_mxWakeLock.released) || document.visibilityState !== "visible") return;
+  _mxWakeLockPendiente = true;
+  navigator.wakeLock.request("screen").then(function(lock) {
+    _mxWakeLock = lock;
+    lock.addEventListener("release", function() { if (_mxWakeLock === lock) _mxWakeLock = null; });
+  }).catch(function(err) {
+    console.warn("No se pudo mantener la pantalla encendida:", err);
+  }).finally(function() { _mxWakeLockPendiente = false; });
 }
 document.addEventListener("visibilitychange", function(){
   if (document.visibilityState === "visible") activarWakeLock();
@@ -336,8 +344,7 @@ function applySsePatch(rootObj, path, data, isPut) {
 }
 
 function esPilotoActivo(p, exigirUbicacion) {
-  return p && (p.enPista !== false) && p.tsActivo && Math.abs(ahoraSrv() - Number(p.tsActivo)) < 25000 &&
-    (!exigirUbicacion || (typeof mxPresencia !== "undefined" && mxPresencia.enRadio(p.ubicacion, ahoraSrv())));
+  return p && (p.enPista !== false) && p.tsActivo && Math.abs(ahoraSrv() - Number(p.tsActivo)) < 25000;
 }
 
 function ordenarPilotos(pAll, salaObj, exigirUbicacion) {
@@ -349,7 +356,7 @@ function ordenarPilotos(pAll, salaObj, exigirUbicacion) {
   var pils = Object.keys(pAll).filter(function(k){
     var p = pAll[k];
     if (!p || !p.nombre) return false;
-    return esPilotoActivo(p, exigirUbicacion) || (Number(p.vueltas || 0) > 0);
+    return !(salaObj.excluidos && salaObj.excluidos[k]) && (esPilotoActivo(p, exigirUbicacion) || (Number(p.vueltas || 0) > 0));
   }).map(function(k){ return Object.assign({ id: k, activo: esPilotoActivo(pAll[k], exigirUbicacion) }, pAll[k]); });
   var mj = salaObj.modoJuego || "NORMAL";
   if (mj === "REY" || mj === "SUPERPOLE") pils.sort(function(a, b){ return (a.mejorMs || 9e9) - (b.mejorMs || 9e9); });

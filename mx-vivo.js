@@ -194,7 +194,8 @@ function actualizarRelojEstadoV() {
     var df = Number(s.tsInicio) - ah;
     if (df > 0) { var sg = Math.ceil(df / 1000); estTxt += " • " + Math.floor(sg / 60) + ":" + ((sg % 60) < 10 ? "0" : "") + (sg % 60); }
   } else if (est === "EN_CURSO" && Number(s.tsInicio || 0) > 0 && Number(s.duracionMin || 0) > 0) {
-    var rem = Number(s.tsInicio) + Number(s.duracionMin) * 60000 - ah;
+    var inicioManga = s.monitor ? mxMonitor.inicioCrono(s.monitor) : Number(s.tsInicio);
+    var rem = inicioManga ? inicioManga + Number(s.duracionMin) * 60000 - ah : 0;
     if (rem > 0) estTxt += " • " + fmtCuentaRegresivaManga(rem);
   }
   if (estTxt !== _lastEstTxtV) { _lastEstTxtV = estTxt; document.getElementById("lblEstV").textContent = estTxt; }
@@ -202,9 +203,13 @@ function actualizarRelojEstadoV() {
 
 function pintarVivo() {
   var s = rootCache.sala || {}, pObj = rootCache.pilotos || {}, gObj = rootCache.garaje || {}, cObj = rootCache.campeonato || {};
-  var abierto = mxPresencia.hayAlguien(s, ahoraSrv());
+  var abierto = mxPresencia.hayPilotos(pObj, s);
   document.getElementById("contenidoVivo").style.display = abierto ? "block" : "none";
   document.getElementById("vivoCerrado").style.display = abierto ? "none" : "block";
+  if (!abierto) document.getElementById("holeshotVivo").style.display = "none";
+  var hs = s.estado !== "WARMUP" && s.monitor && s.monitor.holeshot, hsEl = document.getElementById("holeshotVivo");
+  hsEl.style.display = abierto && hs ? "block" : "none";
+  hsEl.textContent = hs ? "⚡ HOLESHOT: #" + hs.dorsal + " " + hs.nombre : "";
   aplicarBanderaUI(s, "banBanderaAmV");
   var est = s.estado || "ESPERA";
   actualizarRelojEstadoV();
@@ -232,7 +237,7 @@ function pintarVivo() {
   if (!votoMvpHecho) document.getElementById("listaMvpV").innerHTML = pils.length ? pils.map(function(p){ return '<button onclick="vibrar();votarMvp(\'' + esc(p.id) + '\',\'' + esc(p.nombre) + '\')" style="background:#211936;color:#d0a8ff;border:1px solid #5f3dc4;padding:7px 10px;font-size:11px">🏅 #' + esc(p.dorsal || "--") + ' ' + esc(p.nombre) + '</button>'; }).join("") : '<span style="font-size:11px;color:#777">Esperando pilotos...</span>';
   document.getElementById("resMvpV").textContent = mvpOrd.length ? ("Ranking MVP: " + mvpOrd.map(function(n){ return esc(n) + " (" + mvpV[n] + ")"; }).join(" • ")) : "";
 
-  var vSig = mj + "|" + pils.map(function(p){ return p.id + ":" + p.vueltas + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado; }).join("|") + "|" + mvpLeader;
+  var vSig = mj + "|" + pils.map(function(p){ return p.id + ":" + p.vueltas + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado; }).join("|") + "|" + mvpLeader + "|" + (hs && hs.id || "");
   if (vSig !== _lastVivoSig) {
     _lastVivoSig = vSig;
     var p1 = pils[0] || null, actCnt = 0, h = "", bestAll = pils.length ? Math.min.apply(null, pils.map(function(x){ return x.mejorMs || 9e9; })) : 9e9;
@@ -247,7 +252,7 @@ function pintarVivo() {
       var pl = '<span class="mx-plate' + (g.disc === "SM" ? " sm" : "") + '">#' + esc(p.dorsal || '--') + '</span>', sw = renderSwatches(g);
       var clsT = (p.mejorMs && p.mejorMs === bestAll) ? "tv-vr" : "tv-rp";
       h += '<div class="fila' + (p.eliminado ? ' elim' : '') + '" style="cursor:pointer" onclick="vibrar();verSetupRival(\'' + esc(p.id) + '\')">' +
-        '<div>' + (p.activo ? "🟢" : "⚪") + (mj === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + '</b>' + (mvpLeader && p.nombre === mvpLeader ? ' <span style="background:#5f3dc4;color:#fff;font-size:9px;padding:1px 5px;border-radius:4px">🏅 MVP</span>' : '') + ' <span style="font-size:11px;color:#0dcaf0">(' + (p.vueltas || 0) + 'v' + (p.sensorOk ? ' ✓' : '') + esc(dif) + ')</span><div style="font-size:10px;color:#888">🏍️ ' + esc(g.modelo || "Losi Promoto-MX") + ' (' + esc(g.disc || "MX") + ') • Toca para setup</div></div>' +
+        '<div>' + (p.activo ? "🟢" : "⚪") + (mj === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + '</b>' + (mvpLeader && p.nombre === mvpLeader ? ' <span style="background:#5f3dc4;color:#fff;font-size:9px;padding:1px 5px;border-radius:4px">🏅 MVP</span>' : '') + ' <span style="font-size:11px;color:#0dcaf0">(' + (p.vueltas || 0) + 'v' + (p.sensorOk ? ' ✓' : '') + esc(dif) + ')</span><div style="font-size:10px;color:#888">🏍️ ' + esc(g.modelo || "Losi Promoto-MX") + ' (' + esc(g.disc || "MX") + ') • Toca para setup</div></div>' +
         '<div style="text-align:right"><b class="' + clsT + '" style="font-size:14px">' + fmt(p.mejorMs) + '</b><div style="font-size:10px;color:#aaa">Ult: ' + fmt(p.ultimaMs) + '</div></div></div>';
     });
     var lpv = document.getElementById("lblPistaVivo");
@@ -297,7 +302,7 @@ conectarSseVivo(); conectarResultadosAmistosos(); refrescarVivo(); setInterval(r
 
 setInterval(function() {
   var s = rootCache.sala || {}, est = s.estado || "ESPERA";
-  var abierto = mxPresencia.hayAlguien(s, ahoraSrv());
+  var abierto = mxPresencia.hayPilotos(rootCache.pilotos, s);
   document.getElementById("contenidoVivo").style.display = abierto ? "block" : "none";
   document.getElementById("vivoCerrado").style.display = abierto ? "none" : "block";
   aplicarBanderaUI(s, "banBanderaAmV");
@@ -305,7 +310,7 @@ setInterval(function() {
   if (!modoMec) return;
   var pid = document.getElementById("selPilotoMec").value, p = (rootCache.pilotos || {})[pid], el = document.getElementById("mecCrono");
   var tIni = Number(s.tsInicio || 0), tPaso = p ? Number(p.tsUltimoPaso || 0) : 0;
-  var b = (tPaso && (!tIni || tPaso >= tIni)) ? tPaso : tIni;
+  var b = (tPaso && (!tIni || tPaso >= tIni)) ? tPaso : (s.monitor && s.monitor.esperarPrimerPaso ? 0 : tIni);
   if (!p || est !== "EN_CURSO" || !b || ahoraSrv() < b) { el.textContent = "00.0s"; return; }
   el.textContent = fmtCrono((ahoraSrv() - b) / 1000);
 }, 150);

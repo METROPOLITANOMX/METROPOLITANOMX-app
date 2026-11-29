@@ -22,62 +22,31 @@ function cargarPresencia() {
     setInterval:fn => { intervalos.push(fn); return intervalos.length; }, clearInterval(){},
   };
   vm.createContext(context);
+  const core = leer("mx-core.js");
+  vm.runInContext(core.slice(core.indexOf("function esPilotoActivo("), core.indexOf("function ordenarPilotos(")), context);
   vm.runInContext(leer("mx-presencia.js"), context);
   opciones.elemento = "presencia"; opciones.rol = "PILOTO";
   opciones.getBase = () => "/circuito"; opciones.getGps = () => opciones.gps;
   return { context, enviados, intervalos, eventos, caja, opciones };
 }
 
-test("radio exacto, estado caducado y presencia de cualquier dispositivo", () => {
-  const { context:{ mxPresencia:p } } = cargarPresencia(), now = Date.now();
-  const origen = { lat:40, lng:-3 };
-  assert.ok(p.distancia(origen, { lat:40 + 799 / 111194.9266, lng:-3 }) < 800);
-  assert.ok(p.distancia(origen, { lat:40 + 801 / 111194.9266, lng:-3 }) > 800);
-  assert.equal(p.hayAlguien({ presencias:{ antena:{ estado:"GPS", ts:now, rol:"ANTENA" } } }, now), true);
-  assert.equal(p.hayAlguien({ presencias:{ a:{ estado:"GPS", ts:now-45000 } } }, now), false);
-  assert.equal(p.hayAlguien({ presencias:{ a:{ estado:"FUERA", ts:now }, b:{ estado:"SIN_GPS", ts:now } } }, now), false);
-  assert.equal(p.hayAlguien({ presencias:{ a:{ estado:"MANUAL", ts:now } } }, now), true);
+test("En Vivo requiere un piloto conectado que no esté excluido", () => {
+  const { context:{ mxPresencia:p } } = cargarPresencia();
+  const ahora = Date.now();
+  assert.equal(p.hayPilotos({}, {}), false);
+  assert.equal(p.hayPilotos({ ana:{ tsActivo:ahora } }, {}), true);
+  assert.equal(p.hayPilotos({ ana:{ tsActivo:ahora } }, { excluidos:{ ana:true } }), false);
+  assert.equal(p.hayPilotos({ ana:{ tsActivo:ahora, enPista:false } }, {}), false);
+  assert.equal(p.hayPilotos({ ana:{ tsActivo:ahora - 25000 } }, {}), false);
 });
 
-test("confirmación manual solo sin GPS y comprobación posterior dentro o fuera", () => {
-  const e = cargarPresencia(), cambios = [];
-  e.opciones.onCambio = u => cambios.push(u.estado);
-  const instancia = e.context.mxPresencia.crear(e.opciones);
-  assert.equal(instancia.actual().estado, "SIN_GPS");
-  assert.equal(e.caja.children[1].style.display, "inline-block");
-  e.caja.children[1].onclick();
-  assert.equal(instancia.actual().estado, "MANUAL");
-  e.opciones.gps = { lat:40, lng:-3 };
-  let lat = 40.01;
-  e.context.navigator.geolocation = { getCurrentPosition:ok => ok({ coords:{ latitude:lat, longitude:-3 } }) };
-  instancia.comprobar();
-  assert.equal(instancia.actual().estado, "FUERA");
-  assert.equal(e.caja.children[1].style.display, "none");
-  lat = 40; instancia.comprobar();
-  assert.equal(instancia.actual().estado, "GPS");
-  const envios = e.enviados.filter(x => x.opts.method === "PUT").map(x => JSON.parse(x.opts.body));
-  assert.ok(envios.some(x => x.estado === "MANUAL"));
-  assert.ok(envios.some(x => x.estado === "FUERA"));
-  assert.ok(envios.some(x => x.estado === "GPS"));
-  assert.ok(envios.every(x => !("lat" in x) && !("lng" in x)));
-  e.eventos.pagehide();
-  assert.equal(e.enviados.at(-1).opts.method, "DELETE");
-});
-
-test("una lectura imprecisa o recibida tras cambiar de circuito no valida la presencia", () => {
+test("la presencia no consulta ni publica ubicación", () => {
   const e = cargarPresencia();
-  let base = "/circuitoA", responder;
-  e.opciones.getBase = () => base; e.opciones.gps = { lat:40, lng:-3 };
-  e.context.navigator.geolocation = { getCurrentPosition:ok => { responder = ok; } };
+  e.context.navigator.geolocation = { getCurrentPosition:() => { throw new Error("No debe solicitar GPS"); } };
   const instancia = e.context.mxPresencia.crear(e.opciones);
-  responder({ coords:{ latitude:40, longitude:-3, accuracy:300 } });
-  assert.equal(instancia.actual().estado, "SIN_GPS");
   instancia.comprobar();
-  base = "/circuitoB";
-  responder({ coords:{ latitude:40, longitude:-3, accuracy:10 } });
-  assert.equal(instancia.actual().estado, "SIN_GPS");
-  instancia.comprobar();
-  assert.ok(e.enviados.some(x => x.url.includes("/circuitoA/") && x.opts.method === "DELETE"));
+  assert.equal(instancia.actual().estado, "EN_LINEA");
+  assert.equal(e.enviados.length, 0);
 });
 
 function cargarColores() {
@@ -98,8 +67,7 @@ function cargarColores() {
   };
   vm.createContext(context);
   vm.runInContext(extract(core, "function rgbLab(", "function activarWakeLock("), context);
-  vm.runInContext(extract(antena, "function analizarColorVivo(", "function colorDominantePorZona("), context);
-  vm.runInContext(extract(antena, "function colorDominanteDePixeles(", "function actualizarColorVivo("), context);
+  vm.runInContext(extract(antena, "function analizarColorVivo(", "function detectarColorVivoEnRoi("), context);
   vm.runInContext(extract(antena, "function extraerColores(", "function obtenerFirmasPiloto("), context);
   vm.runInContext(extract(antena, "function obtenerFirmasPiloto(", "function comprobarEsquinasMovidas("), context);
   return { context, solicitudes, elementos };
@@ -145,4 +113,15 @@ test("la detección exige los colores seleccionados y acepta la captura completa
   assert.equal(c.evaluarRoiColor(datos).pid, "");
   c.cfg.garajes.ana.firmasWarmup.ant_1[0].colores = colores;
   assert.equal(c.evaluarRoiColor(datos).pid, "ana");
+  assert.equal(c.evaluarRoiColor(datos).colNom.split(" + ").length, 3);
+});
+
+test("el indicador en directo muestra hasta el número de colores seleccionado", () => {
+  const { context:c } = cargarColores(), datos = imagen([[255,0,0],[0,255,0],[0,0,255]]);
+  c.cfg.nColores = 3;
+  c.actualizarColorVivo(datos);
+  assert.equal(c._colorVivoAnt.split(" + ").length, 3);
+  c.cfg.nColores = 2;
+  c.actualizarColorVivo(datos);
+  assert.equal(c._colorVivoAnt.split(" + ").length, 2);
 });

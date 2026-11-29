@@ -26,7 +26,7 @@ var _dirRootPollBusy = false;
 var _roiInit = false, _recogMicro = null, _escuchandoMicro = false;
 var _ultVtasSinc = -1, _ultLapSinc = 0, _bombaExplotada = false, avisoLipoP = false, avisoFinManga = false;
 var _ultSecLoc = -999, _ultSecWu = -1, _wuFinAviso = false, _salidaShowHasta = 0, _ultReacTsP = 0, _lastWuSig = "", _lastPilSig = "";
-var _presenciaDir = null, _avisoFueraSesion = "", _saliendoDirector = false;
+var _presenciaDir = null, _saliendoDirector = false;
 
 fetch(FB_ROOT + "/circuitos_lista/" + circId + ".json").then(function(r){ return r.ok ? r.json() : null; }).then(function(c){
   if (c) { if (Number(c.metros) > 0) circMeta.metros = Number(c.metros); if (Number(c.factor) > 0) circMeta.factor = Number(c.factor); }
@@ -106,10 +106,17 @@ function verTabDir(t) {
 function inscribirDirPiloto() {
   if (!dirPilotoOn) return; var dor = mxGar.getDorsal(); mxGar.subirNube();
   fbJson(FB + "/pilotos/" + uid + ".json").then(function(ex) {
-    if (!ex) return fetch(FB + "/pilotos/" + uid + ".json", { method: "PUT", body: JSON.stringify({ nombre: miNom, dorsal: dor, vueltas: 0, ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, sensorOk: false, eliminado: false, enPista: true, tsActivo: ahoraSrv() }) });
-    _ultVtasSinc = Number(ex.vueltas || 0);
-    return fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ nombre: miNom, dorsal: dor, enPista: true, tsActivo: ahoraSrv() }) });
-  }).catch(function(){});
+    if (!dirPilotoOn) return;
+    _ultVtasSinc = Number(ex && ex.vueltas || 0);
+    var valor = Object.assign({ vueltas: 0, ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, sensorOk: false, eliminado: false }, ex || {}, { nombre: miNom, dorsal: dor, enPista: true, tsActivo: ahoraSrv() });
+    return fetch(FB + "/pilotos/" + uid + ".json", { method: ex ? "PATCH" : "PUT", body: JSON.stringify(ex ? { nombre: miNom, dorsal: dor, enPista: true, tsActivo: valor.tsActivo } : valor) }).then(function(r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      if (!dirPilotoOn) return;
+      if (!rootCache.pilotos) rootCache.pilotos = {};
+      rootCache.pilotos[uid] = valor;
+      pintarDirUI();
+    });
+  }).catch(function(err){ console.error("No se pudo activar Director como piloto:", err); alert("No se pudo activar Director como piloto: " + err.message); });
 }
 
 function obtenerChecklistManga() {
@@ -274,6 +281,7 @@ function pintarDirUI() {
   }
 
   var est = s.estado || "ESPERA", t0 = Number(s.tsInicio || 0), estTxt = (est === "RADAR") ? ("📡 RADAR (" + (s.radarDist || 10) + "m)") : (est === "FINISHED" ? "🏁 FIN DE SESIÓN" : est);
+  if (s.monitor) t0 = mxMonitor.inicioCrono(s.monitor);
   if (est === "EN_CURSO" && t0 > 0 && (!s.monitor || !mxMonitor.limite(s.monitor) || ah < mxMonitor.limite(s.monitor))) {
     var elapsed = ah - t0;
     if (s.modoJuego === "ELIM") {
@@ -328,12 +336,7 @@ function conectarSseStreams() {
 
 function iniciarDirector() {
   _dirIniciado = true;
-  _presenciaDir = mxPresencia.crear({ elemento:"presenciaDir", rol:"DIRECCION", getBase:function(){ return FB; }, getGps:function(){ return (rootCache.sala || {}).gps; }, onCambio:function(u) {
-    if (u.estado === "FUERA" && sesionDirectorEnCurso()) {
-      var s = rootCache.sala || {}, clave = (s.monitor && s.monitor.id) || String(s.tsInicio || s.estado);
-      if (_avisoFueraSesion !== clave) { _avisoFueraSesion = clave; alert("⚠️ Hay una manga o modo en curso y Dirección está fuera de los 800 m del circuito. La sesión sigue activa."); }
-    } else if (u.estado === "GPS" || u.estado === "MANUAL") _avisoFueraSesion = "";
-  } });
+  _presenciaDir = mxPresencia.crear({ elemento:"presenciaDir" });
   mxGar.init({
     uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: true,
     getNom: function(){ return miNom; }, setNom: function(n){ miNom = n; localStorage.setItem("mxp_nom", n); },
@@ -347,7 +350,7 @@ function iniciarDirector() {
 
   setInterval(function() {
     fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ dirSession: dirSessionId, dirTs: ahoraSrv() }) }).catch(function(){});
-    if (dirPilotoOn) fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: mxPresencia.enRadio(_presenciaDir.actual(), ahoraSrv()), ubicacion:_presenciaDir.actual(), tsActivo: ahoraSrv() }) }).catch(function(err){ console.error("No se pudo actualizar la presencia del piloto de Dirección:", err); });
+    if (dirPilotoOn) fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).catch(function(err){ console.error("No se pudo actualizar la conexión del piloto de Dirección:", err); });
   }, 7000);
 
   setInterval(function() {
@@ -393,7 +396,7 @@ function iniciarDirector() {
     if (!dirPilotoOn) return;
     var s = rootCache.sala || {}, yo = (rootCache.pilotos || {})[uid] || {};
     var tIni = Number(s.tsInicio || 0), tPaso = Number(yo.tsUltimoPaso || 0);
-    var b = (tPaso && (!tIni || tPaso >= tIni)) ? tPaso : tIni;
+    var b = (tPaso && (!tIni || tPaso >= tIni)) ? tPaso : (s.monitor && s.monitor.esperarPrimerPaso ? 0 : tIni);
     var el = document.getElementById("vivoRelojP"), rb = document.getElementById("relBol");
     var barL = document.getElementById("barLipoP"), lblL = document.getElementById("lblLipoP");
     if (s.tsInicio && s.estado === "EN_CURSO" && barL && lblL) {
@@ -409,7 +412,7 @@ function iniciarDirector() {
       var rB = Math.max(0, 45 - d); el.textContent = rB <= 0 ? "💥 ¡BOOM!" : ("💣 " + rB.toFixed(1) + "s"); if (rb) rb.textContent = el.textContent;
       if (rB <= 0 && !_bombaExplotada) { _bombaExplotada = true; mxBeep(280, 450); mxHablar("Bomba explotada, cruza meta"); }
     } else if (mj === "ELIM" && s.estado === "EN_CURSO") {
-      el.textContent = "💀 " + (60 - ((ahoraSrv() - Number(s.tsInicio || b)) / 1000) % 60).toFixed(1) + "s"; if (rb) rb.textContent = el.textContent;
+      el.textContent = "💀 " + (60 - ((ahoraSrv() - Number((s.monitor && mxMonitor.inicioCrono(s.monitor)) || s.tsInicio || b)) / 1000) % 60).toFixed(1) + "s"; if (rb) rb.textContent = el.textContent;
     } else { var txtC = fmtCrono(d); el.textContent = txtC; if (rb) rb.textContent = txtC; }
     if (s.tsInicio && (ahoraSrv() - Number(s.tsInicio)) >= 720000 && !avisoLipoP) { avisoLipoP = true; mxHablar("Llevas 12 minutos rodando, revisa bateria LiPo"); }
   }, 120);

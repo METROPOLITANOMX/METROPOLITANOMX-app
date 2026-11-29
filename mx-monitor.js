@@ -32,28 +32,52 @@ var mxMonitor = (function() {
     };
   }
 
-  function crear(inicio, duracion, modo, pilotos) {
+  function crear(inicio, duracion, modo, pilotos, excluidos) {
     var participantes = {};
     Object.keys(pilotos || {}).forEach(function(id) {
       var p = pilotos[id];
-      if (p && p.nombre && esPilotoActivo(p, true)) participantes[id] = nuevoPiloto(p);
+      if (!(excluidos && excluidos[id]) && p && p.nombre && esPilotoActivo(p, true)) participantes[id] = nuevoPiloto(p);
     });
     return { id: String(inicio) + "_" + Math.random().toString(36).slice(2, 8),
       inicio: inicio, duracionMin: duracion, modo: modo, estado: "ACTIVO",
-      participantes: participantes, creado: ahoraSrv() };
+      esperarPrimerPaso: modo !== "ENTRENAMIENTO", inicioCrono: modo === "ENTRENAMIENTO" ? inicio : 0,
+      holeshotAsignado: false, participantes: participantes, creado: ahoraSrv() };
   }
 
   function vigente(s, id) { return s.monitor && s.monitor.id === id && s.monitor.estado === "ACTIVO"; }
-  function limite(m) { return Number(m.duracionMin) > 0 ? Number(m.inicio) + Number(m.duracionMin) * 60000 : 0; }
+  function inicioCrono(m) { return m.esperarPrimerPaso ? Number(m.inicioCrono) || 0 : Number(m.inicioCrono || m.inicio) || 0; }
+  function limite(m) { var inicio = inicioCrono(m); return inicio && Number(m.duracionMin) > 0 ? inicio + Number(m.duracionMin) * 60000 : 0; }
 
-  function registrar(base, id, pilotoId, piloto, ts, minMs) {
+  function asignarHoleshot(s, pilotoId, p, ts) {
+    var m = s.monitor;
+    m.holeshotAsignado = true; m.holeshot = { id: pilotoId, nombre: p.nombre, dorsal: p.dorsal, ts: ts };
+    m.holeshotPendienteManual = false;
+    s.megafonia = { id: "hs_" + m.id, ts: ahoraSrv(), texto: "¡Holeshot para el dorsal " + p.dorsal + ", " + p.nombre + "!", beep: true, urgente: true };
+  }
+
+  function registrar(base, id, pilotoId, piloto, ts, minMs, esManual, identificable) {
     return transaccion(base + "/sala.json", function(s) {
-      if (!vigente(s, id) || !esPilotoActivo(piloto, true)) return null;
+      if (!vigente(s, id) || (s.excluidos && s.excluidos[pilotoId]) || !esPilotoActivo(piloto, true)) return null;
       var m = s.monitor, fin = limite(m), ah = ahoraSrv();
       if (ts < Number(m.inicio) || (fin && (ts >= fin || ah >= fin))) return null;
       if (!m.participantes) m.participantes = {};
       var p = m.participantes[pilotoId] || nuevoPiloto(piloto);
       if (p.situacion !== "ACTIVO") return null;
+      if (m.esperarPrimerPaso && !m.inicioCrono) {
+        if (esManual) return null;
+        m.inicioCrono = ts;
+        if (m.modo !== "ENTRENAMIENTO" && !m.holeshotAsignado) {
+          if (identificable === false) m.holeshotPendienteManual = true;
+          else asignarHoleshot(s, pilotoId, p, ts);
+        }
+      }
+      if (m.esperarPrimerPaso && !p.tsUltimoPaso) {
+        if (esManual) return null;
+        p.tsUltimoPaso = ts; p.revision = (Number(p.revision) || 0) + 1;
+        m.participantes[pilotoId] = p;
+        s.ultPasoTs = ts; s.ultPasoTxt = p.nombre + " #" + p.dorsal + " (crono iniciado)";
+        return { piloto: copiar(p), inicio: true };
+      }
       var anterior = Number(p.tsUltimoPaso) || Number(m.inicio);
       if (ts <= anterior || ts - anterior < minMs) return null;
       var lap = ts - anterior, manual = !!p.baseManual, mejorAnterior = Number(p.mejorMs) || 0;
@@ -73,6 +97,15 @@ var mxMonitor = (function() {
         s.hotlapMs = lap; s.hotlapTxt = p.nombre + " — " + fmt(lap);
       }
       return { piloto: copiar(p), lap: lap, manual: manual, mejorAnterior: mejorAnterior };
+    });
+  }
+
+  function holeshotManual(base, id, pilotoId) {
+    return transaccion(base + "/sala.json", function(s) {
+      var m = s.monitor, p = m && m.participantes && m.participantes[pilotoId];
+      if (!m || m.id !== id || m.modo === "ENTRENAMIENTO" || m.holeshotAsignado || !m.holeshotPendienteManual || !p || (s.excluidos && s.excluidos[pilotoId])) throw new Error("No hay un Holeshot pendiente para este piloto");
+      asignarHoleshot(s, pilotoId, p, ahoraSrv());
+      return true;
     });
   }
 
@@ -102,7 +135,7 @@ var mxMonitor = (function() {
 
   function unirse(base, id, pilotoId, piloto) {
     return transaccion(base + "/sala.json", function(s) {
-      if (!vigente(s, id) || !piloto || !piloto.nombre || !esPilotoActivo(piloto, true) || (limite(s.monitor) && ahoraSrv() >= limite(s.monitor))) return null;
+      if (!vigente(s, id) || (s.excluidos && s.excluidos[pilotoId]) || !piloto || !piloto.nombre || !esPilotoActivo(piloto, true) || (limite(s.monitor) && ahoraSrv() >= limite(s.monitor))) return null;
       if (!s.monitor.participantes) s.monitor.participantes = {};
       if (s.monitor.participantes[pilotoId]) return null;
       s.monitor.participantes[pilotoId] = nuevoPiloto(piloto);
@@ -120,6 +153,7 @@ var mxMonitor = (function() {
       if (!m || m.id !== id || !p) throw new Error("La sesión o el piloto ya no están disponibles");
       if (tipo === "mas" || tipo === "menos") {
         if (m.estado !== "ACTIVO" || ah < Number(m.inicio) || (limite(m) && ah >= limite(m))) throw new Error("La manga no está en curso");
+        if (m.esperarPrimerPaso && !m.inicioCrono) throw new Error("Espera al primer paso detectado");
         if (tipo === "menos" && Number(p.vueltas) <= 0) throw new Error("El piloto no tiene vueltas que corregir");
         p.vueltas = Number(p.vueltas || 0) + (tipo === "mas" ? 1 : -1);
         p.correccionTs = ah; p.correccion = tipo; p.tsClasificacion = ah;
@@ -182,9 +216,9 @@ var mxMonitor = (function() {
     if (!m || !m.id) return null;
     var participantes = Object.assign({}, m.participantes || {});
     if (m.estado === "ACTIVO") Object.keys(pilotos || {}).forEach(function(id) {
-      if (!participantes[id] && pilotos[id] && pilotos[id].nombre && esPilotoActivo(pilotos[id], true)) participantes[id] = nuevoPiloto(pilotos[id]);
+      if (!(sala.excluidos && sala.excluidos[id]) && !participantes[id] && pilotos[id] && pilotos[id].nombre && esPilotoActivo(pilotos[id], true)) participantes[id] = nuevoPiloto(pilotos[id]);
     });
-    var lista = Object.keys(participantes).map(function(id) {
+    var lista = Object.keys(participantes).filter(function(id) { return !(sala.excluidos && sala.excluidos[id]); }).map(function(id) {
       var vivo = (pilotos || {})[id] || {}, p = participantes[id];
       return Object.assign({}, vivo, p, { id: id, activo: !!esPilotoActivo(vivo, true),
         eliminado: p.situacion !== "ACTIVO",
@@ -205,5 +239,5 @@ var mxMonitor = (function() {
     return lista;
   }
 
-  return { crear: crear, registrar: registrar, finalizar: finalizar, marcarInicio: marcarInicio, unirse: unirse, ajustar: ajustar, descartar: descartar, lista: lista, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto };
+  return { crear: crear, registrar: registrar, holeshotManual: holeshotManual, finalizar: finalizar, marcarInicio: marcarInicio, unirse: unirse, ajustar: ajustar, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto };
 })();

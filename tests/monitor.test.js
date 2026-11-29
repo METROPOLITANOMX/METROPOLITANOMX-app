@@ -11,7 +11,7 @@ function crearFirebase() {
   const context = {
     console, Promise, Math, JSON, Number, Object, Array, Infinity, encodeURIComponent,
     ahoraSrv: () => state.ahora,
-    esPilotoActivo: (p, exigir) => !!p && p.enPista !== false && !!p.tsActivo && (!exigir || !!(p.ubicacion && (p.ubicacion.estado === "GPS" || p.ubicacion.estado === "MANUAL") && state.ahora - p.ubicacion.ts < 45000)),
+    esPilotoActivo: p => !!p && p.enPista !== false && !!p.tsActivo,
     fmt: ms => ms ? (ms / 1000).toFixed(2) + "s" : "--",
     fetch: async (url, options = {}) => {
       if (state.fallar) return { ok:false, status:503 };
@@ -44,6 +44,7 @@ function iniciar(env, modo = "ENTRENAMIENTO", minutos = 5) {
   env.state.pilotos.ana = p;
   const inicio = env.state.ahora + 30000;
   const m = env.monitor.crear(inicio, minutos, modo, env.state.pilotos);
+  if (modo !== "ENTRENAMIENTO") { m.esperarPrimerPaso = false; m.inicioCrono = inicio; }
   env.state.sala = { estado: "VALLA_MX", tsInicio: inicio, modoJuego: modo, duracionMin: minutos, monitor: m };
   return { inicio, id: m.id, p };
 }
@@ -149,15 +150,84 @@ test("fallos de Firebase no se presentan como vuelta o descarte correctos", asyn
   assert.equal(e.state.sala.monitor.estado, "ACTIVO");
 });
 
-test("solo un piloto presente o confirmado manualmente registra vueltas oficiales", async () => {
+test("pilotos retirados de la lista no registran vueltas oficiales", async () => {
   const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL");
   e.state.ahora = inicio + 6000;
-  p.ubicacion = { estado:"FUERA", ts:e.state.ahora };
+  e.state.sala.excluidos = { ana:true };
   assert.equal((await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000)).cambiado, false);
-  assert.equal(e.monitor.lista(e.state.pilotos, e.state.sala)[0].activo, false);
-  p.ubicacion = { estado:"MANUAL", ts:e.state.ahora };
+  assert.equal(e.monitor.lista(e.state.pilotos, e.state.sala).length, 0);
+  delete e.state.sala.excluidos.ana;
   assert.equal((await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000)).cambiado, true);
   assert.equal(e.state.sala.monitor.participantes.ana.vueltas, 1);
+});
+
+test("valla espera el primer paso y asigna una sola vez el Holeshot", async () => {
+  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL", 5);
+  const m = e.state.sala.monitor;
+  m.esperarPrimerPaso = true; m.inicioCrono = 0;
+  e.state.ahora = inicio + 1000;
+  assert.equal(e.monitor.limite(m), 0);
+  assert.equal((await e.monitor.registrar("/circuito", id, "ana", p, inicio - 1, 5000, false, true)).cambiado, false);
+  assert.equal((await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 900, true, true)).cambiado, false);
+  const primero = await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000, false, true);
+  assert.equal(primero.sala.monitor.inicioCrono, e.state.ahora);
+  assert.equal(primero.sala.monitor.participantes.ana.vueltas, 0);
+  assert.equal(primero.sala.monitor.holeshot.id, "ana");
+  assert.match(primero.sala.megafonia.texto, /Holeshot.*42.*Ana/);
+  e.state.ahora += 6000;
+  const siguiente = await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000, false, true);
+  assert.equal(siguiente.sala.monitor.participantes.ana.vueltas, 1);
+  assert.equal(siguiente.sala.monitor.participantes.ana.ultimaMs, 6000);
+  assert.equal(e.monitor.limite(siguiente.sala.monitor), inicio + 1000 + 300000);
+});
+
+test("Holeshot anónimo queda pendiente de elección única de Dirección", async () => {
+  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL", 5);
+  e.state.sala.monitor.esperarPrimerPaso = true; e.state.sala.monitor.inicioCrono = 0;
+  e.state.ahora = inicio + 1000;
+  await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000, false, false);
+  assert.equal(e.state.sala.monitor.holeshotPendienteManual, true);
+  assert.equal(e.state.sala.monitor.holeshotAsignado, false);
+  const resultado = await e.monitor.holeshotManual("/circuito", id, "ana");
+  assert.equal(resultado.sala.monitor.holeshot.id, "ana");
+  await assert.rejects(e.monitor.holeshotManual("/circuito", id, "ana"), /pendiente/);
+});
+
+test("pasos simultáneos de dos pilotos conservan un solo Holeshot y sus bases individuales", async () => {
+  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL", 5);
+  const b = { nombre:"Bea", dorsal:"7", enPista:true, tsActivo:inicio };
+  e.state.sala.monitor.esperarPrimerPaso = true; e.state.sala.monitor.inicioCrono = 0;
+  e.state.ahora = inicio + 1000;
+  await Promise.all([
+    e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000, false, true),
+    e.monitor.registrar("/circuito", id, "bea", b, e.state.ahora, 5000, false, true)
+  ]);
+  assert.ok(["ana", "bea"].includes(e.state.sala.monitor.holeshot.id));
+  assert.equal(e.state.sala.monitor.participantes.ana.tsUltimoPaso, e.state.ahora);
+  assert.equal(e.state.sala.monitor.participantes.bea.tsUltimoPaso, e.state.ahora);
+  assert.equal(e.state.sala.monitor.participantes.ana.vueltas, 0);
+  assert.equal(e.state.sala.monitor.participantes.bea.vueltas, 0);
+});
+
+test("guardar manga añade un punto al ganador y bloquea un Holeshot pendiente", async () => {
+  const codigo = fs.readFileSync(path.join(__dirname, "..", "mx-director-carrera.js"), "utf8");
+  const guardar = codigo.slice(codigo.indexOf("function guardarMangaCamp()"), codigo.indexOf("function guardarDistRadar()"));
+  const escritos = [], avisos = [];
+  const context = {
+    rootCache:{ sala:{ modoJuego:"NORMAL", monitor:{ holeshot:{ id:"bea" } } }, pilotos:{} },
+    ordenarPilotos:() => [{ id:"ana", nombre:"Ana", dorsal:"1" }, { id:"bea", nombre:"Bea", dorsal:"7" }],
+    FB:"/circuito", ahoraSrv:() => 1000, JSON, alert:msg => avisos.push(msg), hablarYAntenas(){},
+    fbJson:(url, opciones) => { escritos.push(JSON.parse(opciones.body)); return Promise.resolve(); }
+  };
+  vm.createContext(context); vm.runInContext(guardar, context);
+  context.guardarMangaCamp(); await Promise.resolve();
+  assert.equal(escritos[0].res[0].puntos, 25);
+  assert.equal(escritos[0].res[1].puntos, 23);
+  assert.equal(escritos[0].res[1].puntosHoleshot, 1);
+  context.rootCache.sala.monitor.holeshotPendienteManual = true;
+  context.guardarMangaCamp();
+  assert.equal(escritos.length, 1);
+  assert.match(avisos.at(-1), /Asigna primero/);
 });
 
 test("la proyección anterior no sobrescribe otra sesión ni una limpieza", async () => {
@@ -199,9 +269,9 @@ test("el crono muestra transcurrido y restante en entrenamiento, y restante en c
   let ahora = 61000;
   const context = {
     rootCache:{ sala:{ monitor:m }, pilotos:{}, garaje:{} },
-    document:{ getElementById:id => elementos[id] ||= { style:{}, value:"", textContent:"", innerHTML:"" } },
+    document:{ getElementById:id => elementos[id] ||= { style:{}, value:"", textContent:"", innerHTML:"", querySelectorAll:() => [] } },
     localStorage:{ getItem:() => null }, ordenarPilotos:() => [],
-    mxMonitor:{ limite:x => x.duracionMin ? x.inicio + x.duracionMin * 60000 : 0 },
+    mxMonitor:{ inicioCrono:x => x.inicio, limite:x => x.duracionMin ? x.inicio + x.duracionMin * 60000 : 0 },
     ahoraSrv:() => ahora, fmtCuentaRegresivaManga:ms => String(ms),
     esc:String, console
   };
@@ -218,4 +288,9 @@ test("el crono muestra transcurrido y restante en entrenamiento, y restante en c
   m.modo = "NORMAL"; m.estado = "ACTIVO"; ahora = 61000;
   context.pintarMonitorDir();
   assert.equal(elementos.monitorReloj.textContent, "240000");
+  context.rootCache.sala.estado = "WARMUP"; context.rootCache.sala.tsInicio = ahora + 120000;
+  context.pintarMonitorDir();
+  assert.equal(elementos.monitorModo.textContent, "WARM-UP");
+  assert.equal(elementos.monitorReloj.textContent, "120000");
+  assert.match(elementos.monitorEstado.textContent, /Warm-Up/);
 });

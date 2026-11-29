@@ -171,7 +171,14 @@ function setModoAnt(m) {
     }).catch(function(){});
 }
 function setOrientacion(o) { fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ orientacion: o, dirTs: ahoraSrv(), dirSession: dirSessionId }) }).catch(function(){}); previewRoi("ant_1"); previewRoi("ant_2"); }
-function setNColores(n) { fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ nColores: n, dirTs: ahoraSrv(), dirSession: dirSessionId }) }).catch(function(){}); }
+function setNColores(n) {
+  fetchCmdCamDir(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ nColores: n, dirTs: ahoraSrv(), dirSession: dirSessionId }) }, "Cambiar número de colores")
+    .then(function() {
+      if (!rootCache.sala) rootCache.sala = {};
+      rootCache.sala.nColores = n;
+      pintarDirUI();
+    }).catch(function(){});
+}
 
 function cfgDir() {
   var monitor = rootCache.sala && rootCache.sala.monitor;
@@ -314,7 +321,7 @@ function pintarAntenasTel() {
     if (colorTxt && colorDot && colorPct) {
       var cn = a && a.colorNom, colorHex = { ROJO: "#ff3b30", AZUL: "#1687ff", CIAN: "#00cfe8", AMARILLO: "#ffd400", NARANJA: "#ff7900", VERDE: "#00d26a", MORADO: "#a855f7" };
       colorTxt.textContent = cn ? "COLOR OBSERVADO: " + cn : "ESPERANDO COLOR VIVO";
-      colorDot.style.background = colorHex[cn] || "#343a40";
+      colorDot.style.background = colorHex[cn && cn.split(" + ")[0]] || "#343a40";
       colorPct.textContent = cn ? "DOMINANTE " + (Number(a.colorRatio) || 0) + "% DE COLOR VIVO" : "";
     }
     if (a && mxAntenaReciente(_dirAntenasObservadas, aid)) {
