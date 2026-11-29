@@ -15,7 +15,26 @@ fetch(FB_BASE + ".info/serverTimeOffset.json")
   .catch(function(){});
 
 function ahoraSrv() { return Math.round(Date.now() + _offSrv); }
-function vibrar(ms) { try { if (navigator.vibrate) navigator.vibrate(ms || 18); } catch (e) {} }
+var _mxUltimaVibracion = 0;
+function vibrar(ms) {
+  var ahora = Date.now();
+  if (ahora - _mxUltimaVibracion < 100) return;
+  _mxUltimaVibracion = ahora;
+  try { if (navigator.vibrate) navigator.vibrate(ms || 18); } catch (e) {}
+}
+function mxFeedbackPulsacion(ev) {
+  var objetivo = ev.target, boton = objetivo && objetivo.closest ? objetivo.closest("button:not(:disabled),[role='button'],a.btn-shine") : null;
+  if (!boton) return;
+  boton.classList.remove("mx-haptic-hit");
+  void boton.offsetWidth;
+  boton.classList.add("mx-haptic-hit");
+  setTimeout(function(){ boton.classList.remove("mx-haptic-hit"); }, 220);
+  vibrar(14);
+}
+document.addEventListener("pointerdown", mxFeedbackPulsacion, { passive: true });
+document.addEventListener("keydown", function(ev) {
+  if (!ev.repeat && (ev.key === "Enter" || ev.key === " ")) mxFeedbackPulsacion(ev);
+});
 function esc(s) {
   return String(s || "").replace(/[&<>"']/g, function(c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
