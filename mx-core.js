@@ -15,6 +15,38 @@ fetch(FB_BASE + ".info/serverTimeOffset.json")
   .catch(function(){});
 
 function ahoraSrv() { return Math.round(Date.now() + _offSrv); }
+
+function mxAvisarNuevaVersion() {
+  if (!("serviceWorker" in navigator)) return;
+  var controlado = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", function() {
+    if (!controlado) { controlado = true; return; }
+    if (document.getElementById("mxAvisoActualizacion")) return;
+    var aviso = document.createElement("div");
+    aviso.id = "mxAvisoActualizacion";
+    aviso.setAttribute("role", "status");
+    aviso.style.cssText = "background:#302600;color:#fff;padding:12px;text-align:center;border-bottom:2px solid #ffc107;font:14px sans-serif";
+    var texto = document.createElement("span");
+    texto.textContent = "Hay una nueva versión disponible. Actualiza antes de la próxima manga. ";
+    var boton = document.createElement("button");
+    boton.type = "button";
+    boton.textContent = "Actualizar ahora";
+    boton.style.cssText = "background:#ffc107;color:#000;border:0;border-radius:6px;padding:8px;font-weight:bold";
+    boton.addEventListener("click", function(){ location.reload(); });
+    aviso.appendChild(texto);
+    aviso.appendChild(boton);
+    document.body.insertBefore(aviso, document.body.firstChild);
+  });
+  function comprobarActualizacion() {
+    navigator.serviceWorker.getRegistration().then(function(registro) {
+      if (registro) return registro.update();
+    }).catch(function(err) { console.warn("No se pudo comprobar la actualización:", err); });
+  }
+  comprobarActualizacion();
+  setInterval(comprobarActualizacion, 300000);
+}
+mxAvisarNuevaVersion();
+
 var _mxUltimaVibracion = 0;
 function vibrar(ms) {
   var ahora = Date.now();
@@ -308,6 +340,10 @@ function esPilotoActivo(p) {
 
 function ordenarPilotos(pAll, salaObj) {
   pAll = pAll || {}; salaObj = salaObj || {};
+  if (typeof mxMonitor !== "undefined") {
+    var monitor = mxMonitor.lista(pAll, salaObj);
+    if (monitor) return monitor;
+  }
   var pils = Object.keys(pAll).filter(function(k){
     var p = pAll[k];
     if (!p || !p.nombre) return false;

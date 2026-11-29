@@ -44,6 +44,11 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
   .carrera-table td:nth-child(n+4),.carrera-table th:nth-child(n+4){text-align:right}
   .carrera-table tbody tr:nth-child(even){background:rgba(255,255,255,0.04)}
   .carrera-estado{font-size:10px;white-space:nowrap}
+  .monitor-crono{text-align:center;background:#101820;border:1px solid #344456;border-radius:10px;padding:12px;margin-bottom:10px}
+  .monitor-reloj{font:900 clamp(36px,9vw,76px) monospace;color:#20c997;line-height:1.1}
+  .monitor-acciones{display:flex;gap:4px;flex-wrap:wrap;min-width:190px}
+  .monitor-acciones button{padding:5px;font-size:10px}
+  .monitor-final{background:#302600;border:1px solid #ffc107;border-radius:8px;padding:8px;margin:8px 0}
   body.sol .carrera-table th{background:#343b46;color:#ffe066}
   body.sol .carrera-table td{border-color:#aaa}
   body.sol .carrera-table .tv-rp{color:#087f5b}
@@ -127,23 +132,34 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           <span><b style="color:#20c997">✅ CHECKLIST Y ESTADO</b> <small id="lblEstadoGlobDir" style="color:#ffc107;margin-left:6px">ESPERA</small></span>
           <span id="arw_acc_chk">▼</span>
         </button>
-        <div id="acc_chk" class="acc-body"><div id="bodyChecklist" class="chk-grid"></div></div>
+        <div id="acc_chk" class="acc-body"><div id="bodyChecklist" class="chk-grid"></div><div style="font-size:10px;color:#ffa94d;margin-top:7px">Antes de iniciar, abre y actualiza la aplicación con internet en todos los móviles. Las versiones antiguas pueden no mostrar un aviso.</div></div>
       </div>
 
       <div class="acc-box" style="border-color:#ffc107">
         <button class="acc-head" onclick="vibrar();toggleAcc('acc_carrera')">
-          <span><b style="color:#ffc107">🏁 PARTICIPANTES Y TIEMPOS DE MANGA</b> <small id="resumenCarreraDir" style="color:#0dcaf0;margin-left:6px">0 pilotos</small></span>
-          <span id="arw_acc_carrera">▼</span>
+          <span><b style="color:#ffc107">📊 PUESTO DE MANDO EN VIVO</b> <small id="resumenCarreraDir" style="color:#0dcaf0;margin-left:6px">0 pilotos</small></span>
+          <span id="arw_acc_carrera">▶</span>
         </button>
-        <div id="acc_carrera" class="acc-body">
-          <div class="carrera-ayuda" style="font-size:10px;color:#aaa;margin-bottom:7px">Pilotos registrados en la sala actual. Desliza la tabla para ver todos los tiempos.</div>
+        <div id="acc_carrera" class="acc-body" style="display:none">
+          <div class="monitor-crono"><b id="monitorModo">ESPERANDO MANGA</b><div id="monitorReloj" class="monitor-reloj">00:00</div><div id="monitorEstado">Resultados provisionales</div></div>
+          <div class="carrera-ayuda" style="font-size:10px;color:#aaa;margin-bottom:7px">Resultados provisionales. La señal refleja la conexión del piloto; la batería no está disponible. Desliza la tabla lateralmente.</div>
           <div class="carrera-table-wrap">
             <table class="carrera-table">
-              <thead><tr><th>POS.</th><th>PILOTO</th><th>ESTADO</th><th>VUELTAS</th><th>ÚLTIMA</th><th>MEJOR</th></tr></thead>
-              <tbody id="tablaCarreraDir"><tr><td colspan="6">Todavía no hay pilotos en la sala.</td></tr></tbody>
+              <thead id="monitorCabecera"></thead>
+              <tbody id="tablaCarreraDir"><tr><td colspan="10">Todavía no hay pilotos en la sala.</td></tr></tbody>
             </table>
           </div>
           <div id="avisoCarreraDir" style="display:none;font-size:10px;color:#ffa94d;margin-top:7px">Cualquier paso no identifica por color: los pasos anónimos se asignan al primer piloto de la clasificación.</div>
+          <div id="monitorFinal" class="monitor-final" style="display:none">
+            <b>🏁 FIN DE SESIÓN · RESULTADOS PROVISIONALES</b>
+            <div class="grid3" style="margin-top:7px">
+              <button onclick="guardarSesionMonitor()" style="background:#20c997;color:#000">💾 GUARDAR LOCAL</button>
+              <button onclick="subirSesionMonitor()" style="background:#845ef7;color:#fff">🌍 SUBIR AL RANKING MUNDIAL</button>
+              <button onclick="descartarSesionMonitor()" style="background:#dc3545;color:#fff">🗑 DESCARTAR</button>
+            </div>
+          </div>
+          <details style="margin-top:8px"><summary>Historial local de Dirección</summary><div id="historialMonitor"></div></details>
+          <div id="monitorError" role="status" style="color:#ff6b6b;margin-top:6px"></div>
         </div>
       </div>
 
@@ -248,14 +264,15 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
         <div id="acc_man" class="acc-body">
           <div id="lblWarmupCronoDir" style="display:none;background:#2b1908;border:1px solid #fd7e14;border-radius:8px;padding:8px;margin-bottom:8px;text-align:center;font-size:14px;font-weight:bold;color:#ffa94d">🔥 WARM-UP: 03:00</div>
           <div class="grid2">
-            <select id="selJuego" onchange="cfgDir()"><option value="NORMAL">Carrera Normal</option><option value="BOMBA">💣 Bomba Reloj (45s)</option><option value="ELIM">💀 Eliminacion (60s)</option><option value="REY">👑 Rey de la Pista</option><option value="SUPERPOLE">⏱️ Superpole (1 Vuelta)</option><option value="RULETA">🎲 Ruleta Loca MX</option></select>
-            <select id="selDur" onchange="cfgDir()"><option value="5">5 Minutos</option><option value="10" selected>10 Minutos</option><option value="15">15 Minutos</option><option value="0">Entreno Libre</option></select>
+            <select id="selJuego" onchange="cfgDir()"><option value="NORMAL">Carrera Normal</option><option value="BOMBA">💣 Bomba Reloj (45s)</option><option value="ELIM">💀 Eliminacion (60s)</option><option value="REY">👑 Rey de la Pista</option><option value="SUPERPOLE">⏱️ Superpole (1 Vuelta)</option><option value="RULETA">🎲 Ruleta Loca MX</option><option value="ENTRENAMIENTO">⏱️ Entrenamiento Libre</option></select>
+            <select id="selDur" onchange="cfgDir()"><option value="5">5 Minutos</option><option value="10" selected>10 Minutos</option><option value="15">15 Minutos</option><option value="20">20 Minutos</option><option value="30">30 Minutos</option><option value="0">Sin límite</option></select>
           </div>
           <select id="selMinLap" onchange="cfgDir()"><option value="4">Anti-rebote vuelta min: 4s</option><option value="5" selected>Anti-rebote vuelta min: 5s</option><option value="8">Anti-rebote vuelta min: 8s</option><option value="12">Anti-rebote vuelta min: 12s (Circuito MX 1/4)</option><option value="18">Anti-rebote vuelta min: 18s (Pista larga)</option></select>
           <div class="grid2">
             <button onclick="vibrar(25);cmdSala('WARMUP')" style="background:linear-gradient(180deg,#ffa94d,#fd7e14);color:#000">🔥 WARM-UP (3m)</button>
             <button onclick="vibrar(25);cmdSala('VALLA_MX')" class="btn-shine" style="background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff">🚧 VALLA MX</button>
           </div>
+          <button id="btnIniciarEntrenamiento" onclick="vibrar(25);cmdSala('ENTRENAMIENTO')" style="display:none;width:100%;margin-top:6px;background:#20c997;color:#000">⏱️ INICIAR ENTRENAMIENTO</button>
           <div class="grid3" style="margin-top:6px">
             <button onclick="vibrar();cmdSala('ESPERA')" style="background:linear-gradient(180deg,#ff6b6b,#e03131);color:#fff">🛑 PARAR MANGA</button>
             <button onclick="vibrar();nuevaMangaDir()" style="background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000">🔄 NUEVA MANGA</button>
@@ -310,7 +327,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
         <div id="banRuletaP" style="display:none;background:#321142;border:1px solid #d63384;border-radius:8px;padding:8px;margin-top:6px;font-size:12px;color:#ffc107;font-weight:bold;text-align:left"></div>
         <div id="banReacVivoP" style="display:none;background:#192817;border:1px solid #20c997;border-radius:8px;padding:6px;margin-top:6px;font-size:11px;color:#20c997;font-weight:bold"></div>
         <div class="grid2" style="margin-top:8px">
-          <div class="stat"><div style="font-size:10px;color:#888">POSICION / SALA</div><div id="vivoPosP" style="font-size:19px;font-weight:bold;color:#ffc107">--</div></div>
+          <div class="stat"><div id="titPosDirPiloto" style="font-size:10px;color:#888">POSICION / SALA</div><div id="vivoPosP" style="font-size:19px;font-weight:bold;color:#ffc107">--</div></div>
           <div class="stat"><div style="font-size:10px;color:#888">VUELTA EN CURSO</div><div id="vivoRelojP" style="font-size:19px;font-weight:bold;color:#20c997">00.0s</div></div>
         </div>
         <div style="font-size:10px;color:#888;margin-top:6px;display:flex;justify-content:space-between"><span>🔋 LIPO EN PISTA:</span><b id="lblLipoP">0m / 12m</b></div>
@@ -322,20 +339,22 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           <button onclick="vibrar(25);sumarVueltaManualDir()" class="btn-shine" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;font-size:10px;padding:11px 4px;box-shadow:0 4px 0 #087f5b">+ VUELTA</button>
         </div>
       </div>
-      <div class="card"><b style="color:#ffc107;font-size:12px">CLASIFICACION EN VIVO</b><div id="listaSalaPiloto" style="margin-top:6px"></div><div id="resumenSectoresDir" style="margin-top:8px"></div></div>
+      <div class="card"><b id="titListaDirPiloto" style="color:#ffc107;font-size:12px">CLASIFICACION EN VIVO</b><div id="listaSalaPiloto" style="margin-top:6px"></div><div id="resumenSectoresDir" style="margin-top:8px"></div></div>
     </div>
 
     <div id="secDir_garaje" style="display:none"><div id="slotGaraje"></div></div>
     <div id="secDir_tiempos" style="display:none"><div id="slotTiempos"></div></div>
   </div>
 
-<script src="mx-core.js?v=202611291000"></script>
+<script src="mx-core.js?v=202611292010"></script>
+<script src="mx-monitor.js?v=202611292010"></script>
 <script src="mx-garaje.js?v=202611290200"></script>
 <script src="mx-garaje-color.js?v=202611281500"></script>
-<script src="mx-tiempos.js?v=202611290200"></script>
-<script src="mx-director-cam.js?v=202611291000"></script>
-<script src="mx-director-carrera.js?v=202611290300"></script>
+<script src="mx-tiempos.js?v=202611292010"></script>
+<script src="mx-director-cam.js?v=202611292010"></script>
+<script src="mx-director-carrera.js?v=202611292010"></script>
 <script src="mx-director-admin.js?v=202611281500"></script>
-<script src="mx-director-main.js?v=202611291100"></script>
+<script src="mx-director-monitor.js?v=202611292010"></script>
+<script src="mx-director-main.js?v=202611292010"></script>
 </body>
 </html>

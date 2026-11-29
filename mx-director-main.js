@@ -107,7 +107,8 @@ function obtenerChecklistManga() {
   var metaReciente = !!(meta && mxAntenaReciente(_dirAntenasObservadas, "ant_1"));
   var metaEnVivo = metaReciente && antenaVideoEnVivo(meta, "ant_1");
   var metaCalibrada = metaEnVivo && meta.calibrada === true;
-  var pils = ordenarPilotos(rootCache.pilotos, s), activos = pils.filter(function(p){ return p.activo; });
+  var salaChecklist = Object.assign({}, s, { monitor: null });
+  var pils = ordenarPilotos(rootCache.pilotos, salaChecklist), activos = pils.filter(function(p){ return p.activo; });
   var gar = rootCache.garaje || {}, md = s.modoDet || "TODO";
   var firmaValida = activos.some(function(p) {
     return mxTieneFirmaParaModo(gar[p.id], md);
@@ -141,26 +142,7 @@ function pintarChecklist(antsAct, pils, s) {
 }
 
 function pintarControlCarreraDir() {
-  var sala = rootCache.sala || {}, todos = rootCache.pilotos || {};
-  var clasificados = ordenarPilotos(todos, sala), incluidos = Object.create(null);
-  clasificados.forEach(function(p){ incluidos[p.id] = true; });
-  var restantes = Object.keys(todos).filter(function(id){ return !incluidos[id] && todos[id] && todos[id].nombre; }).map(function(id) {
-    return Object.assign({}, todos[id], { id: id, activo: false });
-  });
-  var pilotos = clasificados.concat(restantes);
-  var activos = pilotos.filter(function(p){ return p.activo; }).length;
-  document.getElementById("resumenCarreraDir").textContent = pilotos.length + " pilotos · " + activos + " en pista";
-  var html = pilotos.map(function(p, ix) {
-    var estadoPista = p.activo ? "🟢 En pista" : (p.enPista === false ? "⚪ Fuera de pista" : "⚪ Sin señal");
-    var estado = p.eliminado ? "💀 Eliminado · " + estadoPista : estadoPista;
-    var posicion = ix < clasificados.length ? (ix + 1) + "º" : "—";
-    var vueltas = Math.max(0, Number(p.vueltas) || 0);
-    return '<tr><td><b>' + posicion + '</b></td><td><span class="mx-plate">#' + esc(p.dorsal || "--") + '</span> <b>' + esc(p.nombre) + '</b></td>' +
-      '<td class="carrera-estado">' + estado + '</td><td>' + vueltas + '</td><td>' + fmt(Number(p.ultimaMs)) + '</td><td class="tv-rp">' + fmt(Number(p.mejorMs)) + '</td></tr>';
-  }).join("") || '<tr><td colspan="6">Todavía no hay pilotos en la sala.</td></tr>';
-  var tabla = document.getElementById("tablaCarreraDir");
-  if (tabla.innerHTML !== html) tabla.innerHTML = html;
-  document.getElementById("avisoCarreraDir").style.display = (sala.modoDet || "TODO") === "TODO" ? "block" : "none";
+  pintarMonitorDir();
 }
 
 function pintarDirUI() {
@@ -237,12 +219,12 @@ function pintarDirUI() {
   previewRoi("ant_1"); previewRoi("ant_2");
   pintarChecklist(antsAct, pils, s);
 
-  var pilSig = pils.map(function(p){ return p.id + ":" + p.vueltas + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado + ":" + (p.sectores && p.sectores.baseTs || 0) + ":" + (p.sectores && Array.isArray(p.sectores.parciales) ? p.sectores.parciales.map(function(x){ return x.ts; }).join(",") : ""); }).join("|");
+  var pilSig = (s.modoJuego || "NORMAL") + "|" + pils.map(function(p){ return p.id + ":" + p.vueltas + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado + ":" + (p.sectores && p.sectores.baseTs || 0) + ":" + (p.sectores && Array.isArray(p.sectores.parciales) ? p.sectores.parciales.map(function(x){ return x.ts; }).join(",") : ""); }).join("|");
   if (pilSig !== _lastPilSig) {
     _lastPilSig = pilSig;
     var hPil = "";
     pils.forEach(function(p, ix) {
-      if (dirPilotoOn && p.id === uid) document.getElementById("vivoPosP").textContent = p.eliminado ? "💀 ELIM" : ((ix + 1) + "º / " + pils.length);
+      if (dirPilotoOn && p.id === uid) document.getElementById("vivoPosP").textContent = s.modoJuego === "ENTRENAMIENTO" ? "ENTRENO" : (p.eliminado ? "💀 ELIM" : ((ix + 1) + "º / " + pils.length));
       var dot = p.activo ? "🟢" : "⚪", g = gar[p.id] || {}, pl = '<span class="mx-plate' + (g.disc === "SM" ? " sm" : "") + '">#' + esc(p.dorsal || "--") + '</span>', sw = renderSwatches(g);
       var parciales = p.sectores && Array.isArray(p.sectores.parciales) && p.sectores.parciales.length ? p.sectores.parciales : [];
       if (!parciales.length && p.sectores && Array.isArray(p.sectores.historial) && p.sectores.historial.length) {
@@ -250,7 +232,7 @@ function pintarDirUI() {
         if (ultimoHistorialSector && Array.isArray(ultimoHistorialSector.parciales)) parciales = ultimoHistorialSector.parciales;
       }
       var htmlSectores = parciales.length ? '<div style="font-size:10px;color:#b197fc;margin:3px 0 0 20px">⏱️ ' + parciales.map(function(x){ return esc(x.desde) + ' → ' + esc("SECTOR " + x.sector) + ': ' + (Number(x.ms) / 1000).toFixed(2) + 's'; }).join(' · ') + '</div>' : '';
-      hPil += '<div class="fila' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '"><span>' + dot + ' <b>' + (ix + 1) + 'º</b> ' + pl + sw + '<b>' + esc(p.nombre) + '</b> (' + (p.vueltas || 0) + 'v)</span><b class="tv-rp">' + fmt(p.mejorMs) + '</b></div>' + htmlSectores;
+      hPil += '<div class="fila' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '"><span>' + dot + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + '</b> (' + (p.vueltas || 0) + 'v)</span><b class="tv-rp">' + fmt(p.mejorMs) + '</b></div>' + htmlSectores;
     });
     document.getElementById("listaSalaPiloto").innerHTML = hPil || '<div style="color:#777;font-size:12px">Ningun piloto en sala.</div>';
   }
@@ -265,8 +247,11 @@ function pintarDirUI() {
 
   if (dirPilotoOn) {
     var lA = document.getElementById("lblAntVivoP");
+    document.getElementById("titPosDirPiloto").textContent = s.modoJuego === "ENTRENAMIENTO" ? "MODO" : "POSICION / SALA";
+    document.getElementById("titListaDirPiloto").textContent = s.modoJuego === "ENTRENAMIENTO" ? "PILOTOS EN PISTA" : "CLASIFICACION EN VIVO";
+    if (s.modoJuego === "ENTRENAMIENTO") document.getElementById("vivoPosP").textContent = "ENTRENO";
     lA.textContent = antsAct.length ? ("📡 ANTENAS: " + antsAct.length + " CONECTADA(S) ✓") : "📡 ANTENAS: DESCONECTADAS"; lA.style.color = antsAct.length ? "#00e676" : "#ff4d5e";
-    var modTxt = { NORMAL: "CARRERA NORMAL", BOMBA: "💣 BOMBA RELOJ (45s)", ELIM: "💀 ELIMINACION (60s)", REY: "👑 REY DE LA PISTA", SUPERPOLE: "⏱️ SUPERPOLE", RULETA: "🎲 RULETA LOCA MX" };
+    var modTxt = { NORMAL: "CARRERA NORMAL", BOMBA: "💣 BOMBA RELOJ (45s)", ELIM: "💀 ELIMINACION (60s)", REY: "👑 REY DE LA PISTA", SUPERPOLE: "⏱️ SUPERPOLE", RULETA: "🎲 RULETA LOCA MX", ENTRENAMIENTO: "⏱️ ENTRENAMIENTO LIBRE" };
     document.getElementById("lblModoSalaP").textContent = "MODO: " + (modTxt[s.modoJuego || "NORMAL"] || "NORMAL");
     var brul = document.getElementById("banRuletaP");
     if (s.modoJuego === "RULETA" && s.ruleta && s.ruleta.texto) { brul.style.display = "block"; brul.textContent = "🎲 " + s.ruleta.texto; } else brul.style.display = "none";
@@ -278,12 +263,12 @@ function pintarDirUI() {
     } else br.style.display = "none";
   }
 
-  var est = s.estado || "ESPERA", t0 = Number(s.tsInicio || 0), estTxt = (est === "RADAR") ? ("📡 RADAR (" + (s.radarDist || 10) + "m)") : est;
-  if (est === "EN_CURSO" && t0 > 0) {
+  var est = s.estado || "ESPERA", t0 = Number(s.tsInicio || 0), estTxt = (est === "RADAR") ? ("📡 RADAR (" + (s.radarDist || 10) + "m)") : (est === "FINISHED" ? "🏁 FIN DE SESIÓN" : est);
+  if (est === "EN_CURSO" && t0 > 0 && (!s.monitor || !mxMonitor.limite(s.monitor) || ah < mxMonitor.limite(s.monitor))) {
     var elapsed = ah - t0;
     if (s.modoJuego === "ELIM") {
       var rElim = Math.floor(elapsed / 60000);
-      if (rElim > _ultRondaElim && rElim >= 1) { _ultRondaElim = rElim; var act = pils.filter(function(x){ return !x.eliminado; }); if (act.length > 1) { var uP = act[act.length - 1]; fetch(FB + "/pilotos/" + uP.id + ".json", { method: "PATCH", body: JSON.stringify({ eliminado: true }) }).catch(function(){}); hablarYAntenas("Piloto eliminado: " + uP.nombre, true); } }
+      if (rElim > _ultRondaElim && rElim >= 1) { _ultRondaElim = rElim; var act = pils.filter(function(x){ return !x.eliminado; }); if (act.length > 1) { var uP = act[act.length - 1]; if (s.monitor) mxMonitor.ajustar(FB, s.monitor.id, uP.id, "retirar", 0).then(function(res){ if (res.cambiado) return mxMonitor.proyectar(FB, res.sala.monitor, uP.id); }).catch(errorMonitorDir); else fetch(FB + "/pilotos/" + uP.id + ".json", { method: "PATCH", body: JSON.stringify({ eliminado: true }) }).catch(function(){}); hablarYAntenas("Piloto eliminado: " + uP.nombre, true); } }
     }
     if (s.modoJuego === "RULETA") { var rRul = Math.floor(elapsed / 75000); if (rRul > _ultRondaRuleta && rRul >= 1) { _ultRondaRuleta = rRul; lanzarRuletaManual(); } }
     if (Number(s.duracionMin || 0) > 0) {

@@ -174,10 +174,16 @@ function setOrientacion(o) { fetch(FB + "/sala.json", { method: "PATCH", body: J
 function setNColores(n) { fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ nColores: n, dirTs: ahoraSrv(), dirSession: dirSessionId }) }).catch(function(){}); }
 
 function cfgDir() {
+  var monitor = rootCache.sala && rootCache.sala.monitor;
+  var bloqueado = monitor && monitor.estado === "ACTIVO";
+  var juego = document.getElementById("selJuego"), dur = document.getElementById("selDur");
+  if (bloqueado) { juego.value = monitor.modo; dur.value = String(monitor.duracionMin); }
+  var btnEntreno = document.getElementById("btnIniciarEntrenamiento");
+  if (btnEntreno) btnEntreno.style.display = juego.value === "ENTRENAMIENTO" && !bloqueado ? "block" : "none";
   fetch(FB + "/sala.json", {
     method: "PATCH",
     body: JSON.stringify({
-      modoJuego: document.getElementById("selJuego").value, duracionMin: Number(document.getElementById("selDur").value) || 0,
+      modoJuego: monitor ? monitor.modo : juego.value, duracionMin: monitor ? Number(monitor.duracionMin) || 0 : Number(dur.value) || 0,
       minLapSec: Number(document.getElementById("selMinLap").value) || 5, sensPct: Number(document.getElementById("rngSens").value) || 7,
       colorPct: Number(document.getElementById("rngColorPct").value) || 25, pxDiff: Number(document.getElementById("rngPxDiff").value) || 45,
       prioridadColor: document.getElementById("selPrioridadColor").value || "WARMUP",
@@ -185,7 +191,7 @@ function cfgDir() {
       antiViento: document.getElementById("selAntiViento").value || "OFF", retardoMs: Number(document.getElementById("rngRetardo").value) || 0,
       dirTs: ahoraSrv(), dirSession: dirSessionId
     })
-  }).catch(function(){});
+  }).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); }).catch(function(err){ mostrarErrorCmdCamDir("Guardar configuración", err); });
 }
 function cfgLuz() {
   var dE = Number(document.getElementById("rngDeltaE").value) || 22, prev = (rootCache.sala && rootCache.sala.perfilLuz) || {};

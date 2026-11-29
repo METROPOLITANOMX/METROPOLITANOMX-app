@@ -17,6 +17,20 @@
       return { tot: tot, rng: rng };
     },
     procesarMiVuelta: function(lap, mej, pils, lblDeltaId, deltaBolId) {
+      var salaActual = (_s.cfg.getRoot().sala || {});
+      if (salaActual.monitor && salaActual.monitor.modo === "ENTRENAMIENTO") {
+        var dato = (salaActual.monitor.participantes || {})[_s.cfg.uid] || {};
+        var manual = !!dato.ultimaManual;
+        var texto = "Última: " + fmt(lap) + (manual ? " (tiempo manual aproximado)" : "");
+        var elEntreno = document.getElementById(lblDeltaId), bolEntreno = document.getElementById(deltaBolId);
+        if (elEntreno) elEntreno.textContent = texto;
+        if (bolEntreno) bolEntreno.textContent = fmt(lap);
+        var vozEntreno = "Vuelta " + (Number(dato.vueltas) || 1) + ", " + fmtVoz(lap);
+        if (manual) vozEntreno += ", tiempo manual aproximado";
+        else if (Number(dato.mejorMs) === lap && (dato.tiempos || []).length > 1) vozEntreno += ", mejor vuelta personal de la sesión";
+        if (_s.cfg.onSpeak && (!_s.cfg.isDirSilent || !_s.cfg.isDirSilent())) _s.cfg.onSpeak(vozEntreno);
+        return;
+      }
       var fmtDeltaVoz = function(ms) {
         var dTot = Math.max(1, Math.round(ms / 100));
         if (dTot < 10) return dTot + (dTot === 1 ? " decima" : " decimas");
@@ -99,6 +113,8 @@
         : "Aun no hay mangas guardadas hoy.";
 
       var pAll = root.pilotos || {}, sRiv = document.getElementById("selRivalDuelo");
+      var seccionDuelo = sRiv.closest(".tiempos-section");
+      if (seccionDuelo) seccionDuelo.style.display = root.sala && root.sala.monitor && root.sala.monitor.modo === "ENTRENAMIENTO" ? "none" : "";
       var rivs = Object.keys(pAll).filter(function(k){ return k !== _s.cfg.uid && pAll[k] && pAll[k].nombre; });
       var prevR = sRiv.value;
       sRiv.innerHTML = rivs.length ? rivs.map(function(k){ return '<option value="' + esc(k) + '">' + esc(pAll[k].nombre) + ' (#' + esc(pAll[k].dorsal || '--') + ')</option>'; }).join("") : '<option value="">Sin rivales en sala hoy</option>';
@@ -113,6 +129,7 @@
     pintarDuelo: function() {
       var root = _s.cfg.getRoot(), pAll = root.pilotos || {}, gAll = root.garaje || {};
       var rk = document.getElementById("selRivalDuelo").value, bx = document.getElementById("boxDuelo");
+      if (root.sala && root.sala.monitor && root.sala.monitor.modo === "ENTRENAMIENTO") { bx.textContent = ""; return; }
       if (!rk || !pAll[rk]) { bx.textContent = "Entra en Sala Pista con amigos para comparar tiempos y setups."; return; }
       var rv = pAll[rk], gR = gAll[rk] || {}, yo = pAll[_s.cfg.uid] || {}, difHtml = "";
       if (yo.mejorMs && rv.mejorMs) {

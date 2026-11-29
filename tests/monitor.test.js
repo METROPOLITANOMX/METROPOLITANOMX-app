@@ -1,0 +1,209 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const path = require("node:path");
+
+function crearFirebase() {
+  const state = { sala: {}, pilotos: {}, version: { sala: 0 }, ahora: 1000000, fallar: false };
+  const context = {
+    console, Promise, Math, JSON, Number, Object, Array, Infinity, encodeURIComponent,
+    ahoraSrv: () => state.ahora,
+    esPilotoActivo: p => !!p && p.enPista !== false && !!p.tsActivo,
+    fmt: ms => ms ? (ms / 1000).toFixed(2) + "s" : "--",
+    fetch: async (url, options = {}) => {
+      if (state.fallar) return { ok:false, status:503 };
+      const match = url.match(/\/(sala|pilotos\/[^/]+)\.json$/);
+      if (!match) throw new Error("Ruta inesperada: " + url);
+      const key = match[1];
+      const get = () => key === "sala" ? state.sala : state.pilotos[decodeURIComponent(key.slice(8))];
+      const set = value => {
+        if (key === "sala") state.sala = value;
+        else state.pilotos[decodeURIComponent(key.slice(8))] = value;
+      };
+      const revision = state.version[key] || 0;
+      if (!options.method) {
+        const snapshot = structuredClone(get() || null);
+        return { ok: true, headers: { get: () => String(revision) }, json: async () => snapshot };
+      }
+      if (options.headers["if-match"] !== String(revision)) return { ok: false, status: 412 };
+      set(JSON.parse(options.body));
+      state.version[key] = revision + 1;
+      return { ok: true, status: 200 };
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "mx-monitor.js"), "utf8"), context);
+  return { state, monitor: context.mxMonitor };
+}
+
+function iniciar(env, modo = "ENTRENAMIENTO", minutos = 5) {
+  const p = { nombre: "Ana", dorsal: "42", tsActivo: env.state.ahora, enPista: true };
+  env.state.pilotos.ana = p;
+  const inicio = env.state.ahora + 30000;
+  const m = env.monitor.crear(inicio, minutos, modo, env.state.pilotos);
+  env.state.sala = { estado: "VALLA_MX", tsInicio: inicio, modoJuego: modo, duracionMin: minutos, monitor: m };
+  return { inicio, id: m.id, p };
+}
+
+test("valla, escritura simultánea y fin congelado con corte exacto", async () => {
+  const e = crearFirebase(), { inicio, id, p } = iniciar(e);
+  assert.equal((await e.monitor.registrar("/circuito", id, "ana", p, inicio - 1, 5000)).cambiado, false);
+  e.state.ahora = inicio + 6000;
+  const dos = await Promise.all([
+    e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000),
+    e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000)
+  ]);
+  assert.equal(dos.filter(x => x.cambiado).length, 1);
+  assert.equal(e.state.sala.monitor.participantes.ana.vueltas, 1);
+  e.state.ahora = inicio + 300000;
+  assert.equal((await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000)).cambiado, false);
+  const cierres = await Promise.all([e.monitor.finalizar("/circuito", id, false), e.monitor.finalizar("/circuito", id, false)]);
+  assert.equal(cierres.filter(x => x.cambiado).length, 1);
+  assert.equal(e.state.sala.estado, "FINISHED");
+  assert.equal(e.state.sala.bandera, "CUADROS");
+  assert.equal(e.state.sala.monitor.participantes.ana.vueltas, 1);
+  assert.equal((await e.monitor.registrar("/circuito", id, "ana", p, inicio + 12000, 5000)).cambiado, false);
+  await assert.rejects(e.monitor.ajustar("/circuito", id, "ana", "mas", 0), /no está en curso/);
+});
+
+test("al volver de segundo plano la salida y el fin respetan los tiempos de la valla", async () => {
+  const e = crearFirebase(), { inicio, id } = iniciar(e, "NORMAL", 5);
+  assert.equal((await e.monitor.marcarInicio("/circuito", id)).cambiado, false);
+  e.state.ahora = inicio + 1000;
+  assert.equal((await e.monitor.marcarInicio("/circuito", id)).cambiado, true);
+  assert.equal(e.state.sala.estado, "EN_CURSO");
+  const dormida = crearFirebase(), otra = iniciar(dormida, "NORMAL", 5);
+  dormida.state.ahora = otra.inicio + 300000;
+  assert.equal((await dormida.monitor.marcarInicio("/circuito", otra.id)).cambiado, false);
+  assert.equal((await dormida.monitor.finalizar("/circuito", otra.id, false)).cambiado, true);
+  assert.equal(dormida.state.sala.monitor.fin, otra.inicio + 300000);
+});
+
+test("corrección manual no inventa tiempos y marca aproximada la siguiente vuelta", async () => {
+  const e = crearFirebase(), { inicio, id, p } = iniciar(e);
+  e.state.ahora = inicio + 6000;
+  await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000);
+  e.state.ahora += 6000;
+  await e.monitor.ajustar("/circuito", id, "ana", "mas", 0);
+  let piloto = e.state.sala.monitor.participantes.ana;
+  assert.equal(piloto.vueltas, 2);
+  assert.equal(piloto.tiempos.length, 1);
+  assert.equal(piloto.correccionTs, e.state.ahora);
+  e.state.ahora += 7000;
+  await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000);
+  piloto = e.state.sala.monitor.participantes.ana;
+  assert.equal(piloto.tiempos[1].manual, true);
+  assert.equal(piloto.mejorMs, 6000);
+  await assert.rejects(e.monitor.ajustar("/circuito", id, "ana", "segundos", 3), /No se aplican sanciones/);
+});
+
+test("entrenamiento ilimitado y sanciones de carrera posteriores al final", async () => {
+  const libre = crearFirebase(), sesion = iniciar(libre, "ENTRENAMIENTO", 0);
+  libre.state.ahora = sesion.inicio + 100000000;
+  assert.equal((await libre.monitor.finalizar("/circuito", sesion.id, false)).cambiado, false);
+  assert.equal((await libre.monitor.finalizar("/circuito", sesion.id, true)).cambiado, true);
+  const carrera = crearFirebase(), otra = iniciar(carrera, "NORMAL", 5);
+  carrera.state.ahora = otra.inicio + 6000;
+  await carrera.monitor.registrar("/circuito", otra.id, "ana", otra.p, carrera.state.ahora, 5000);
+  await carrera.monitor.finalizar("/circuito", otra.id, true);
+  await carrera.monitor.ajustar("/circuito", otra.id, "ana", "segundos", 5);
+  await carrera.monitor.ajustar("/circuito", otra.id, "ana", "vueltas", 1);
+  await carrera.monitor.ajustar("/circuito", otra.id, "ana", "descalificar", 0);
+  const piloto = carrera.monitor.lista(carrera.state.pilotos, carrera.state.sala)[0];
+  assert.equal(piloto.sancionMs, 5000);
+  assert.equal(piloto.vueltasClasificacion, 0);
+  assert.equal(piloto.situacion, "DESCALIFICADO");
+});
+
+test("clasificación provisional aplica segundos, vueltas y hora de corrección", async () => {
+  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL");
+  const b = { nombre:"Bea", dorsal:"7", enPista:true, tsActivo:inicio };
+  await e.monitor.unirse("/circuito", id, "bea", b);
+  e.state.ahora = inicio + 6000;
+  await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000);
+  e.state.ahora += 1000;
+  await e.monitor.registrar("/circuito", id, "bea", b, e.state.ahora, 5000);
+  e.state.pilotos.bea = b;
+  assert.equal(e.monitor.lista(e.state.pilotos, e.state.sala)[0].id, "ana");
+  await e.monitor.ajustar("/circuito", id, "ana", "segundos", 3);
+  assert.equal(e.monitor.lista(e.state.pilotos, e.state.sala)[0].id, "bea");
+  await e.monitor.ajustar("/circuito", id, "bea", "vueltas", 1);
+  assert.equal(e.monitor.lista(e.state.pilotos, e.state.sala)[0].id, "ana");
+  e.state.ahora += 1000;
+  await e.monitor.ajustar("/circuito", id, "ana", "menos", 0);
+  assert.equal(e.state.sala.monitor.participantes.ana.tsClasificacion, e.state.ahora);
+  await assert.rejects(e.monitor.ajustar("/circuito", id, "ana", "vueltas", -1), /inválida/);
+});
+
+test("fallos de Firebase no se presentan como vuelta o descarte correctos", async () => {
+  const e = crearFirebase(), { inicio, id, p } = iniciar(e);
+  e.state.ahora = inicio + 6000;
+  e.state.fallar = true;
+  await assert.rejects(e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000), /503/);
+  assert.equal(e.state.sala.monitor.participantes.ana.vueltas, 0);
+  await assert.rejects(e.monitor.finalizar("/circuito", id, true), /503/);
+  assert.equal(e.state.sala.monitor.estado, "ACTIVO");
+});
+
+test("la proyección anterior no sobrescribe otra sesión ni una limpieza", async () => {
+  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL");
+  e.state.ahora = inicio + 6000;
+  const res = await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000);
+  await e.monitor.proyectar("/circuito", res.sala.monitor, "ana");
+  await e.monitor.limpiarPiloto("/circuito", "ana", res.sala.monitor);
+  await e.monitor.proyectar("/circuito", res.sala.monitor, "ana");
+  assert.equal(e.state.pilotos.ana.vueltas, 0);
+  e.state.pilotos.ana.monitorInicio = inicio + 500;
+  e.state.pilotos.ana.vueltas = 7;
+  await e.monitor.limpiarPiloto("/circuito", "ana", res.sala.monitor);
+  assert.equal(e.state.pilotos.ana.vueltas, 7);
+});
+
+test("las vueltas de entrenamiento no escriben ni en historial personal ni en el ranking", () => {
+  const elementos = {};
+  const hist = [], peticiones = [], voces = [];
+  const root = { sala: { monitor: { modo: "ENTRENAMIENTO", participantes: { ana: { vueltas: 2, mejorMs: 5000, tiempos: [{ms:6000},{ms:5000}] } } } } };
+  const context = {
+    mxGar: { _s: { hist, cfg: { uid:"ana", getRoot:() => root, onSpeak: t => voces.push(t) } } },
+    document: { getElementById: id => elementos[id] ||= { textContent:"" } },
+    fmt: ms => String(ms), fmtVoz: ms => String(ms), fetch: (...args) => { peticiones.push(args); },
+    localStorage: { setItem: () => { throw new Error("No debe guardar historial"); } }
+  };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "mx-tiempos.js"), "utf8"), context);
+  context.mxGar.procesarMiVuelta(5000, 5000, [], "ultima", "bolsillo");
+  assert.equal(peticiones.length, 0);
+  assert.equal(hist.length, 0);
+  assert.match(voces[0], /mejor vuelta personal/);
+  assert.doesNotMatch(voces[0], /líder|posición|del mejor/);
+});
+
+test("el crono muestra transcurrido y restante en entrenamiento, y restante en carrera", () => {
+  const elementos = {};
+  const m = { id:"sesion", inicio:1000, duracionMin:5, modo:"ENTRENAMIENTO", estado:"ACTIVO" };
+  let ahora = 61000;
+  const context = {
+    rootCache:{ sala:{ monitor:m }, pilotos:{}, garaje:{} },
+    document:{ getElementById:id => elementos[id] ||= { style:{}, value:"", textContent:"", innerHTML:"" } },
+    localStorage:{ getItem:() => null }, ordenarPilotos:() => [],
+    mxMonitor:{ limite:x => x.duracionMin ? x.inicio + x.duracionMin * 60000 : 0 },
+    ahoraSrv:() => ahora, fmtCuentaRegresivaManga:ms => String(ms),
+    esc:String, console
+  };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "mx-director-monitor.js"), "utf8"), context);
+  context.vocesMonitorDir = () => {};
+  context.pintarMonitorDir();
+  assert.equal(elementos.monitorReloj.textContent, "60000");
+  assert.match(elementos.monitorEstado.textContent, /Tiempo transcurrido · Restante 240000/);
+  m.estado = "FINALIZADO"; m.fin = 301000; ahora = 301000;
+  context.pintarMonitorDir();
+  assert.equal(elementos.monitorReloj.textContent, "300000");
+  assert.match(elementos.monitorEstado.textContent, /FIN DE SESIÓN.*Restante 0/);
+  m.modo = "NORMAL"; m.estado = "ACTIVO"; ahora = 61000;
+  context.pintarMonitorDir();
+  assert.equal(elementos.monitorReloj.textContent, "240000");
+});

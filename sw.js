@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202611291450-solo-pasos";
+var CACHE_NAME = "mxp-cache-v202611292010-monitor";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
@@ -13,6 +13,7 @@ var ESSENTIAL_SHELL = [
   "./vivo.html",
   "./mx.css",
   "./mx-core.js",
+  "./mx-monitor.js",
   "./mx-index.js",
   "./mx-antena.js",
   "./mx-piloto.js",
@@ -23,6 +24,7 @@ var ESSENTIAL_SHELL = [
   "./mx-director-cam.js",
   "./mx-director-admin.js",
   "./mx-director-carrera.js",
+  "./mx-director-monitor.js",
   "./mx-director-main.js",
   "./mx-admin.js"
 ];
