@@ -30,6 +30,7 @@ var vozOn = true, camOk = false, PW = 192, PH = 108, fondoFull = null, calHasta 
 var _framesCalSolo = 0;
 var est = "SIN_CAL", calibradaOk = false, ultMs = 0, ultMsPorPiloto = {}, pasos = 0, ultCmd = 0;
 var framesHit = 0, _trigPendTs = 0, _ultWuTs = 0, _golpeFrames = 0, _movidaTs = 0, _prevColorContact = false;
+var _soloEscenaRef = null, _soloQuietDesde = 0, _soloQuietFrames = 0;
 var _imgCleared = false, _fpsCnt = 0, _fpsTs = Date.now(), _fpsVal = 0, _resTxt = "", _ultTxtAnt = "";
 var _telBusy = false, _imgBusy = false, _wuBusy = false, _salaPollBusy = false, _garajePollBusy = false, _ultMegaId = "", _ultReacTs = 0, _ultOvaTs = 0;
 var _camStream = null, _camStarting = null, _visionLoopStarted = false, _visionLoopToken = 0, _visionCallbackId = 0, _visionRafId = 0, _lastVideoFrameTs = 0, _lastVideoFrameWall = 0;
@@ -192,6 +193,7 @@ function pintarOverlaysVisor() {
 
 function calibrarFondo() {
   fondoFull = null; framesHit = 0; _golpeFrames = 0; _trigPendTs = 0; _prevColorContact = false; ultMsPorPiloto = {};
+  _soloEscenaRef = null; _soloQuietDesde = 0; _soloQuietFrames = 0;
   _framesCalSolo = 0;
   est = "CAL"; calibradaOk = false; calHasta = Date.now() + 1400; _imgCleared = false; _cameraPreviewUntil = Date.now() + 12000;
   enviarTelemetria(); hablarAnt("Calibrando pista vacia", true);
@@ -740,19 +742,51 @@ function procFrame() {
 
   var modoColor = antId !== "radar" && (cfg.estado === "WARMUP" || cfg.estado === "TEST" || (cfg.modoDet !== "TODO" && cfg.modoDet !== "RADAR"));
   var colorContact = modoColor && detectarColorVivoEnRoi(dFull, framesColor);
-  var pLine = (cfg.roi && cfg.roi.posX) || 50, mov = 0, nS = 0;
+  var pLine = (cfg.roi && cfg.roi.posX) || 50, mov = 0, nS = 0, cambioSolo = 0;
+  var vigilarCalmaSolo = _esSoloPilotoAnt && cfg.modoDet === "TODO" && est === "CRUCE";
+  if (vigilarCalmaSolo && !_soloEscenaRef) {
+    _soloEscenaRef = new Uint8ClampedArray(dFull); _soloQuietDesde = ah; _soloQuietFrames = 0;
+  }
+  var umbralCalmaSolo = Math.max(15, pxDiff * 0.6);
   if (cfg.orientacion === "H") {
     var cy = Math.max(10, Math.min(PH - 10, Math.round((pLine / 100) * PH)));
-    for (var y = cy - 8; y <= cy + 8; y += 2) for (var x = 16; x < PW - 16; x += 2) { var k = (y * PW + x) * 4; nS++; if ((Math.abs(dFull[k] - fondoFull[k]) + Math.abs(dFull[k + 1] - fondoFull[k + 1]) + Math.abs(dFull[k + 2] - fondoFull[k + 2])) >= pxDiff) mov++; }
+    for (var y = cy - 8; y <= cy + 8; y += 2) for (var x = 16; x < PW - 16; x += 2) {
+      var k = (y * PW + x) * 4; nS++;
+      if ((Math.abs(dFull[k] - fondoFull[k]) + Math.abs(dFull[k + 1] - fondoFull[k + 1]) + Math.abs(dFull[k + 2] - fondoFull[k + 2])) >= pxDiff) mov++;
+      if (vigilarCalmaSolo && (Math.abs(dFull[k] - _soloEscenaRef[k]) + Math.abs(dFull[k + 1] - _soloEscenaRef[k + 1]) + Math.abs(dFull[k + 2] - _soloEscenaRef[k + 2])) >= umbralCalmaSolo) cambioSolo++;
+    }
   } else {
     var cx = Math.max(12, Math.min(PW - 12, Math.round((pLine / 100) * PW)));
-    for (var y2 = 12; y2 < PH - 12; y2 += 2) for (var x2 = cx - 9; x2 <= cx + 9; x2 += 2) { var k2 = (y2 * PW + x2) * 4; nS++; if ((Math.abs(dFull[k2] - fondoFull[k2]) + Math.abs(dFull[k2 + 1] - fondoFull[k2 + 1]) + Math.abs(dFull[k2 + 2] - fondoFull[k2 + 2])) >= pxDiff) mov++; }
+    for (var y2 = 12; y2 < PH - 12; y2 += 2) for (var x2 = cx - 9; x2 <= cx + 9; x2 += 2) {
+      var k2 = (y2 * PW + x2) * 4; nS++;
+      if ((Math.abs(dFull[k2] - fondoFull[k2]) + Math.abs(dFull[k2 + 1] - fondoFull[k2 + 1]) + Math.abs(dFull[k2 + 2] - fondoFull[k2 + 2])) >= pxDiff) mov++;
+      if (vigilarCalmaSolo && (Math.abs(dFull[k2] - _soloEscenaRef[k2]) + Math.abs(dFull[k2 + 1] - _soloEscenaRef[k2 + 1]) + Math.abs(dFull[k2 + 2] - _soloEscenaRef[k2 + 2])) >= umbralCalmaSolo) cambioSolo++;
+    }
   }
 
   var pct = mov / (nS || 1), pctInt = Math.round(pct * 100), sens = cfg.sensPct || 0.07;
   var resetPct = sens * 0.75;
 
-  if (est === "CRUCE" && (ah - ultMs) > 1400 && pct < Math.max(resetPct, sens * 0.85)) est = "LIBRE";
+  if (est === "CRUCE" && (ah - ultMs) > 1400 && pct < Math.max(resetPct, sens * 0.85)) {
+    est = "LIBRE"; _soloEscenaRef = null; _soloQuietDesde = 0; _soloQuietFrames = 0;
+  } else if (vigilarCalmaSolo) {
+    // Si cambia el fondo tras un paso, espera fotogramas estables antes de rearmar.
+    if (cambioSolo / (nS || 1) >= Math.max(0.03, sens * 0.5)) {
+      _soloEscenaRef.set(dFull); _soloQuietDesde = ah; _soloQuietFrames = 0;
+    } else {
+      _soloQuietFrames++;
+      if (ah - ultMs > 1400 && ah - _soloQuietDesde >= 2000 && _soloQuietFrames >= 8) {
+        fondoFull.set(dFull); est = "LIBRE"; framesHit = 0; _trigPendTs = 0; _prevColorContact = false;
+        _soloEscenaRef = null; _soloQuietDesde = 0; _soloQuietFrames = 0;
+        window._movVivo = 0;
+        document.getElementById("bar").style.width = "0%";
+        document.getElementById("lblEstado").textContent = "VIGILANDO [TODO]";
+        document.getElementById("lblEstado").style.color = "#00e676";
+        return;
+      }
+    }
+    document.getElementById("lblEstado").textContent = "PASO DETECTADO — ESPERANDO PISTA ESTABLE";
+  }
 
   if (pct < resetPct && !_trigPendTs && !colorContact && est !== "CRUCE") {
     est = "LIBRE"; framesHit = 0; _prevColorContact = false;

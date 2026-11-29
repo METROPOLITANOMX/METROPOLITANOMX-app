@@ -885,7 +885,7 @@ function prepararSalidaIndividual() {
   mxGar.cerrarCamaras();
   var ahora = performance.now(), iframe = document.createElement("iframe");
   _soloIndividual = {
-    fase: "preparando", limite: ahora + 60000, inicioEspera: ahora, frame: 0, frameVisto: 0,
+    fase: "preparando", limite: ahora + 30000, inicioEspera: ahora, frame: 0, frameVisto: 0,
     camOk: false, calibrada: false, vueltas: 0, ultima: 0, mejor: 0, tiempos: [],
     fecha: Date.now(), inicio: 0, ultimoPaso: 0, pasoRecibido: 0, ultimoAviso: -1, iframe: iframe, timer: null
   };
@@ -905,7 +905,7 @@ function prepararSalidaIndividual() {
   iframe.src = "antena.html?soloPiloto=1";
   iframe.onerror = function(){ detenerSalidaIndividual("No se pudo abrir la cámara de meta."); };
   document.getElementById("visorIndividual").appendChild(iframe);
-  mxHablar("Tienes un minuto para colocar este movil fijo en la linea de meta. Enfoca el paso, dejalo encendido y no lo toques. Despeja la pista para calibrar.", vozP);
+  mxHablar("Tienes treinta segundos para colocar este movil fijo en la linea de meta. Enfoca el paso, dejalo encendido y no lo toques. Despeja la pista para calibrar.", vozP);
   _soloIndividual.timer = setInterval(actualizarSalidaIndividual, 200);
   actualizarSalidaIndividual();
 }
@@ -926,7 +926,6 @@ function actualizarSalidaIndividual() {
     texto.textContent = "COLOCA EL MÓVIL EN META · CALIBRACIÓN EN " + segundos + " s" + (s.frameVisto ? "" : " · esperando cámara");
     if (segundos !== s.ultimoAviso) {
       s.ultimoAviso = segundos;
-      if (segundos === 30) mxHablar("Quedan treinta segundos para calibrar", vozP);
       if (segundos === 10) mxHablar("Diez segundos para calibrar. Deja la pista vacia", vozP);
     }
     if (ahora >= s.limite) {
