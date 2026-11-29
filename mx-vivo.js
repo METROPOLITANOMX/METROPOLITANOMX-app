@@ -209,7 +209,7 @@ function pintarVivo() {
   if (!abierto) document.getElementById("holeshotVivo").style.display = "none";
   var hs = s.estado !== "WARMUP" && s.monitor && s.monitor.holeshot, hsEl = document.getElementById("holeshotVivo");
   hsEl.style.display = abierto && hs ? "block" : "none";
-  hsEl.textContent = hs ? "⚡ HOLESHOT: #" + hs.dorsal + " " + hs.nombre : "";
+  hsEl.textContent = hs ? "⚡ HOLESHOT: #" + hs.dorsal + " " + hs.nombre + (hs.provisional ? " · PROVISIONAL" : "") : "";
   aplicarBanderaUI(s, "banBanderaAmV");
   var est = s.estado || "ESPERA";
   actualizarRelojEstadoV();
@@ -237,7 +237,7 @@ function pintarVivo() {
   if (!votoMvpHecho) document.getElementById("listaMvpV").innerHTML = pils.length ? pils.map(function(p){ return '<button onclick="vibrar();votarMvp(\'' + esc(p.id) + '\',\'' + esc(p.nombre) + '\')" style="background:#211936;color:#d0a8ff;border:1px solid #5f3dc4;padding:7px 10px;font-size:11px">🏅 #' + esc(p.dorsal || "--") + ' ' + esc(p.nombre) + '</button>'; }).join("") : '<span style="font-size:11px;color:#777">Esperando pilotos...</span>';
   document.getElementById("resMvpV").textContent = mvpOrd.length ? ("Ranking MVP: " + mvpOrd.map(function(n){ return esc(n) + " (" + mvpV[n] + ")"; }).join(" • ")) : "";
 
-  var vSig = mj + "|" + pils.map(function(p){ return p.id + ":" + p.vueltas + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado; }).join("|") + "|" + mvpLeader + "|" + (hs && hs.id || "");
+  var vSig = mj + "|" + pils.map(function(p){ return p.id + ":" + p.nombre + ":" + p.dorsal + ":" + p.vueltas + ":" + p.ultimaMs + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado + ":" + mxFirmaTv(gObj[p.id]); }).join("|") + "|" + mvpLeader + "|" + (hs && hs.id || "");
   if (vSig !== _lastVivoSig) {
     _lastVivoSig = vSig;
     var p1 = pils[0] || null, actCnt = 0, h = "", bestAll = pils.length ? Math.min.apply(null, pils.map(function(x){ return x.mejorMs || 9e9; })) : 9e9;
@@ -249,7 +249,7 @@ function pintarVivo() {
         else if ((p1.vueltas || 0) > (p.vueltas || 0)) dif = " • -" + ((p1.vueltas || 0) - (p.vueltas || 0)) + "v";
         else if (p.mejorMs && p1.mejorMs && p.mejorMs > p1.mejorMs) dif = " • +" + ((p.mejorMs - p1.mejorMs) / 1000).toFixed(2) + "s";
       }
-      var pl = '<span class="mx-plate' + (g.disc === "SM" ? " sm" : "") + '">#' + esc(p.dorsal || '--') + '</span>', sw = renderSwatches(g);
+      var pl = mxPlacaTv(p.dorsal, g), sw = renderSwatches(g);
       var clsT = (p.mejorMs && p.mejorMs === bestAll) ? "tv-vr" : "tv-rp";
       h += '<div class="fila' + (p.eliminado ? ' elim' : '') + '" style="cursor:pointer" onclick="vibrar();verSetupRival(\'' + esc(p.id) + '\')">' +
         '<div>' + (p.activo ? "🟢" : "⚪") + (mj === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + '</b>' + (mvpLeader && p.nombre === mvpLeader ? ' <span style="background:#5f3dc4;color:#fff;font-size:9px;padding:1px 5px;border-radius:4px">🏅 MVP</span>' : '') + ' <span style="font-size:11px;color:#0dcaf0">(' + (p.vueltas || 0) + 'v' + (p.sensorOk ? ' ✓' : '') + esc(dif) + ')</span><div style="font-size:10px;color:#888">🏍️ ' + esc(g.modelo || "Losi Promoto-MX") + ' (' + esc(g.disc || "MX") + ') • Toca para setup</div></div>' +
@@ -258,7 +258,7 @@ function pintarVivo() {
     var lpv = document.getElementById("lblPistaVivo");
     lpv.style.color = actCnt > 0 ? "#20c997" : "#888";
     lpv.textContent = actCnt > 0 ? ("🟢 " + actCnt + (esIngles ? " RIDER(S) ON TRACK" : " PILOTO(S) EN PISTA")) : (esIngles ? "⚪ TRACK EMPTY" : "⚪ PISTA VACIA (0 PILOTOS)");
-    document.getElementById("listaVivo").innerHTML = h || '<div style="color:#777;font-size:12px">Ningun piloto rodando ahora mismo.</div>';
+    document.getElementById("listaVivo").innerHTML = mxCabeceraTv(circNom, mj === "ENTRENAMIENTO" ? "ENTRENAMIENTO LIBRE" : "MANGA OFICIAL") + (h || '<div style="color:#777;font-size:12px">Ningun piloto rodando ahora mismo.</div>');
   }
 
   var cInfo = calcularCampeonato(cObj), bc = document.getElementById("boxCampVivo");

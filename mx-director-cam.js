@@ -179,6 +179,13 @@ function setNColores(n) {
       pintarDirUI();
     }).catch(function(){});
 }
+function guardarMaxLapDir() {
+  var el = document.getElementById("maxLapSec"), valor = Number(el.value);
+  if (!el.value.trim() || !Number.isFinite(valor) || valor < 0) { alert("Introduce un tiempo válido en segundos: 0 desactiva el límite."); return; }
+  fetchCmdCamDir(FB + "/sala/maxLapSec.json", { method:"PUT", body:JSON.stringify(valor) }, "Guardar tiempo máximo de vuelta")
+    .then(function() { if (!rootCache.sala) rootCache.sala = {}; rootCache.sala.maxLapSec = valor; })
+    .catch(function(){});
+}
 
 function cfgDir() {
   var monitor = rootCache.sala && rootCache.sala.monitor;

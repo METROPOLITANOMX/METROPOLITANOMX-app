@@ -110,9 +110,21 @@ button:disabled{opacity:0.42;cursor:not-allowed;transform:none}
 .mx-plate.sm{background:linear-gradient(180deg,#f8f9fa,#ced4da);color:#000}
 .mx-sw{display:inline-block;width:13px;height:13px;border-radius:3px;border:1px solid rgba(255,255,255,0.8);margin-right:3px;vertical-align:middle;box-shadow:0 0 2px rgba(0,0,0,0.75)}
 
-.tv-vr{color:#d0a8ff;font-weight:bold}
+.tv-vr{color:#ec84ff;font-weight:bold}
 .tv-rp{color:#20c997;font-weight:bold}
 .tv-lag{color:#ffa94d;font-weight:bold}
+.tv-header{display:flex;align-items:center;gap:8px;padding:8px;background:linear-gradient(115deg,#050c12,#123645);border-left:3px solid #d2f932;min-width:0}
+.tv-header img{width:38px;height:38px;object-fit:contain;flex:none}
+.tv-header div{min-width:0}.tv-header small,.tv-header strong{display:block;overflow-wrap:anywhere}
+.tv-header small{color:#d2f932;font-size:10px;text-transform:uppercase}.tv-header strong{color:#fff;font-size:14px;letter-spacing:.06em;text-transform:uppercase}
+.tv-plate{transform:skewX(-10deg);clip-path:none;border-radius:1px}.tv-plate>span{display:inline-block;transform:skewX(10deg)}
+#listaSala>.fila,#listaSalaPiloto>.fila,#listaVivo>.fila,#listaMundial>.fila-mun,#boxCampDia>.fila{background:linear-gradient(100deg,#123646,#0a2737);border:1px solid rgba(99,229,242,.12);color:#e8f4f7}
+#listaSala>.fila:nth-child(even),#listaSalaPiloto>.fila:nth-child(even),#listaVivo>.fila:nth-child(even),#listaMundial>.fila-mun:nth-child(even){background:linear-gradient(100deg,#174354,#0b3040)}
+#listaSala>.fila:nth-child(2),#listaSalaPiloto>.fila:nth-child(2),#listaVivo>.fila:nth-child(2),#listaMundial>.fila-mun:nth-child(2){border-color:#47cde2}
+#listaSala>.fila b,#listaSalaPiloto>.fila b,#listaVivo>.fila b,#listaMundial>.fila-mun>b{text-transform:uppercase}
+.carrera-table tbody tr{background:linear-gradient(100deg,#123646,#0a2737)}
+.carrera-table tbody tr:nth-child(even){background:linear-gradient(100deg,#174354,#0b3040)}
+.carrera-table tbody tr:first-child{outline:1px solid #47cde2;outline-offset:-1px}
 
 .lipo-wrap{height:7px;background:#111318;border:1px solid #2d3340;border-radius:6px;overflow:hidden;margin-top:6px}
 .lipo-fill{height:100%;width:0%;background:#20c997;transition:width 0.35s ease,background-color 0.35s ease}

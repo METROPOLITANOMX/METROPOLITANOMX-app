@@ -129,7 +129,7 @@ function cmdSala(est, limpiar) {
   if (est === "SALIDA_30" || est === "VALLA_MX" || est === "ENTRENAMIENTO") {
     pay.modoJuego = document.getElementById("selJuego").value;
     pay.duracionMin = Number(document.getElementById("selDur").value) || 0;
-    pay.monitor = mxMonitor.crear(pay.tsInicio, pay.duracionMin, pay.modoJuego, rootCache.pilotos, salaActual.excluidos);
+    pay.monitor = mxMonitor.crear(pay.tsInicio, pay.duracionMin, pay.modoJuego, rootCache.pilotos, salaActual.excluidos, rootCache.garaje);
   }
   if (limpiar) pay.monitor = null;
   if (est === "ESPERA") { pay.tsInicio = 0; anuncio = "Manga detenida"; }
@@ -203,7 +203,8 @@ function nuevaMangaDir() {
 }
 function guardarMangaCamp() {
   if (rootCache.sala && rootCache.sala.modoJuego === "ENTRENAMIENTO") { alert("El entrenamiento se guarda en el historial local del Puesto de Mando, no en el campeonato."); return; }
-  if (rootCache.sala && rootCache.sala.monitor && rootCache.sala.monitor.holeshotPendienteManual) { alert("Asigna primero el Holeshot pendiente en el Puesto de Mando."); return; }
+  if (rootCache.sala && mxMonitor.pendientes(rootCache.sala.monitor).length) { alert("Resuelve primero los pasos pendientes en el Puesto de Mando."); return; }
+  if (rootCache.sala && rootCache.sala.monitor && (rootCache.sala.monitor.holeshotPendienteManual || (rootCache.sala.monitor.holeshot && rootCache.sala.monitor.holeshot.provisional))) { alert("Confirma primero el Holeshot pendiente en el Puesto de Mando."); return; }
   var pils = ordenarPilotos(rootCache.pilotos, rootCache.sala); if (!pils.length) { alert("No hay pilotos"); return; }
   var pts = [25, 22, 20, 18, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
   var hs = rootCache.sala && rootCache.sala.monitor && rootCache.sala.monitor.holeshot;
@@ -468,7 +469,15 @@ function manejarEventoAntena(ev) {
     var md = s.modoDet || "TODO";
     if (md !== "TODO" && !ev.pilotoUid) return;
     var pils = ordenarPilotos(rootCache.pilotos, s, true).filter(function(p){ return p.activo && !p.eliminado; }), target = ev.pilotoUid || (pils.length ? pils[0].id : "");
-    if (target && !fusionarEventoAntena(ev, target)) registrarVueltaDir(target, Number(ev.ts), false, !!ev.pilotoUid || pils.length === 1);
+    var ambiguo = !ev.pilotoUid && pils.length > 1;
+    if (s.monitor && s.monitor.estado === "ACTIVO" && Number(ev.ts) >= Number(s.monitor.inicio)) {
+      if (!target || (!ambiguo && fusionarEventoAntena(ev, target))) return;
+      mxMonitor.registrarEvento(FB, s.monitor.id, ev, ambiguo ? "" : target, (rootCache.pilotos || {})[target], (Number(s.minLapSec) || 5) * 1000, ambiguo).then(function(res) {
+        if (res.cambiado && res.resultado.pilotoId) return mxMonitor.proyectar(FB, res.sala.monitor, res.resultado.pilotoId);
+      }).catch(errorMonitorDir);
+      return;
+    }
+    if (target && !ambiguo && !fusionarEventoAntena(ev, target)) registrarVueltaDir(target, Number(ev.ts), false, true);
   }
 }
 

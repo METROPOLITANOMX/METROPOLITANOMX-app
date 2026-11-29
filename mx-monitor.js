@@ -26,17 +26,17 @@ var mxMonitor = (function() {
 
   function nuevoPiloto(p) {
     return {
-      nombre: p.nombre || "Piloto", dorsal: p.dorsal || "1", vueltas: 0,
+      nombre: p.nombre || "Piloto", dorsal: p.dorsal || "1", motoId: p.motoId || "", vueltas: 0,
       ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, tiempos: [],
       sancionMs: 0, sancionVueltas: 0, situacion: "ACTIVO", revision: 0
     };
   }
 
-  function crear(inicio, duracion, modo, pilotos, excluidos) {
+  function crear(inicio, duracion, modo, pilotos, excluidos, garaje) {
     var participantes = {};
     Object.keys(pilotos || {}).forEach(function(id) {
       var p = pilotos[id];
-      if (!(excluidos && excluidos[id]) && p && p.nombre && esPilotoActivo(p, true)) participantes[id] = nuevoPiloto(p);
+      if (!(excluidos && excluidos[id]) && p && p.nombre && esPilotoActivo(p, true)) participantes[id] = nuevoPiloto(Object.assign({}, p, { motoId: (garaje && garaje[id] && garaje[id].motoId) || "" }));
     });
     return { id: String(inicio) + "_" + Math.random().toString(36).slice(2, 8),
       inicio: inicio, duracionMin: duracion, modo: modo, estado: "ACTIVO",
@@ -47,19 +47,85 @@ var mxMonitor = (function() {
   function vigente(s, id) { return s.monitor && s.monitor.id === id && s.monitor.estado === "ACTIVO"; }
   function inicioCrono(m) { return m.esperarPrimerPaso ? Number(m.inicioCrono) || 0 : Number(m.inicioCrono || m.inicio) || 0; }
   function limite(m) { var inicio = inicioCrono(m); return inicio && Number(m.duracionMin) > 0 ? inicio + Number(m.duracionMin) * 60000 : 0; }
+  function maximoVuelta(s) {
+    var valor = s.maxLapSec == null ? 60 : Number(s.maxLapSec);
+    if (!Number.isFinite(valor) || valor < 0) throw new Error("Tiempo máximo de vuelta inválido");
+    return valor * 1000;
+  }
+  function baseVuelta(m, p) {
+    return Number(p.tsUltimoPaso) || (m.esperarPrimerPaso ? 0 : inicioCrono(m));
+  }
+  function caducada(s, p, ahora) {
+    var m = s.monitor, base = m && baseVuelta(m, p), maximo = maximoVuelta(s);
+    return !!(m && m.estado === "ACTIVO" && p.situacion === "ACTIVO" && base && maximo && ahora > base + maximo && (!limite(m) || ahora < limite(m)));
+  }
+  function invalidarCaducadas(base, id) {
+    return transaccion(base + "/sala.json", function(s) {
+      if (!vigente(s, id)) return null;
+      var m = s.monitor, ahora = ahoraSrv(), cambios = [];
+      Object.keys(m.participantes || {}).forEach(function(pid) {
+        var p = m.participantes[pid];
+        if (p && !p.vueltaInvalidada && !(s.excluidos && s.excluidos[pid]) && caducada(s, p, ahora)) {
+          p.vueltaInvalidada = true;
+          p.invalidacionTs = baseVuelta(m, p) + maximoVuelta(s);
+          p.revision = (Number(p.revision) || 0) + 1;
+          cambios.push(pid);
+        }
+      });
+      return cambios.length ? cambios : null;
+    });
+  }
+  var vigilanciaPendiente = false, proximaVigilancia = 0;
+  function vigilar(base, sala, onError) {
+    var m = sala && sala.monitor, ahora = ahoraSrv();
+    if (!m || m.estado !== "ACTIVO" || vigilanciaPendiente || Date.now() < proximaVigilancia) return;
+    try {
+      if (!Object.keys(m.participantes || {}).some(function(id) {
+        var p = m.participantes[id];
+        return p && !p.vueltaInvalidada && !(sala.excluidos && sala.excluidos[id]) && caducada(sala, p, ahora);
+      })) return;
+    } catch (err) { proximaVigilancia = Date.now() + 5000; onError(err); return; }
+    vigilanciaPendiente = true;
+    invalidarCaducadas(base, m.id).then(function(res) {
+      if (res.cambiado) return Promise.all(res.resultado.map(function(id) { return proyectar(base, res.sala.monitor, id); }));
+    }).catch(function(err) { proximaVigilancia = Date.now() + 5000; onError(err); })
+      .finally(function() { vigilanciaPendiente = false; });
+  }
+  var vigilanciaAmistosa = {}, proximaValidacionAmistosa = 0;
+  function vigilarAmistosa(base, sala, pilotos, onError) {
+    if (!sala || sala.estado !== "EN_CURSO" || Date.now() < proximaValidacionAmistosa) return;
+    var ahora = ahoraSrv(), maximo;
+    try { maximo = maximoVuelta(sala); } catch (err) { proximaValidacionAmistosa = Date.now() + 5000; onError(err); return; }
+    if (!maximo) return;
+    Object.keys(pilotos || {}).forEach(function(id) {
+      var piloto = pilotos[id], anterior = Number(piloto && piloto.tsUltimoPaso) || 0;
+      if (!anterior || piloto.eliminado || piloto.vueltaInvalidada || ahora <= anterior + maximo || Date.now() < (vigilanciaAmistosa[id] || 0)) return;
+      vigilanciaAmistosa[id] = Infinity;
+      transaccion(base + "/pilotos/" + encodeURIComponent(id) + ".json", function(p) {
+        if (Number(p.tsUltimoPaso) !== anterior || p.eliminado || p.vueltaInvalidada || ahoraSrv() <= anterior + maximo) return null;
+        p.vueltaInvalidada = true; p.invalidacionTs = anterior + maximo;
+        return { dorsal:p.dorsal || "", ts:p.invalidacionTs };
+      }).then(function(res) {
+        if (!res.cambiado) return;
+        return fetch(base + "/sala/avisosMaximos/" + encodeURIComponent(id) + ".json", {
+          method:"PUT", body:JSON.stringify({ dorsal:res.resultado.dorsal, ts:res.resultado.ts })
+        }).then(function(r) { if (!r.ok) throw new Error("Aviso de tiempo máximo: HTTP " + r.status); });
+      }).catch(function(err) { vigilanciaAmistosa[id] = Date.now() + 5000; onError(err); })
+        .finally(function() { if (vigilanciaAmistosa[id] === Infinity) vigilanciaAmistosa[id] = Date.now() + 1000; });
+    });
+  }
 
-  function asignarHoleshot(s, pilotoId, p, ts) {
+  function asignarHoleshot(s, pilotoId, p, ts, provisional) {
     var m = s.monitor;
-    m.holeshotAsignado = true; m.holeshot = { id: pilotoId, nombre: p.nombre, dorsal: p.dorsal, ts: ts };
+    m.holeshotAsignado = true; m.holeshot = { id: pilotoId, nombre: p.nombre, dorsal: p.dorsal, ts: ts, provisional: !!provisional };
     m.holeshotPendienteManual = false;
     s.megafonia = { id: "hs_" + m.id, ts: ahoraSrv(), texto: "¡Holeshot para el dorsal " + p.dorsal + ", " + p.nombre + "!", beep: true, urgente: true };
   }
 
-  function registrar(base, id, pilotoId, piloto, ts, minMs, esManual, identificable) {
-    return transaccion(base + "/sala.json", function(s) {
-      if (!vigente(s, id) || (s.excluidos && s.excluidos[pilotoId]) || !esPilotoActivo(piloto, true)) return null;
+  function aplicarPaso(s, id, pilotoId, piloto, ts, minMs, esManual, identificable, historico) {
+      if ((!historico && !vigente(s, id)) || (historico && (!s.monitor || s.monitor.id !== id)) || (s.excluidos && s.excluidos[pilotoId]) || (!historico && !esPilotoActivo(piloto, true))) return null;
       var m = s.monitor, fin = limite(m), ah = ahoraSrv();
-      if (ts < Number(m.inicio) || (fin && (ts >= fin || ah >= fin))) return null;
+      if (ts < Number(m.inicio) || (fin && (ts >= fin || (!historico && ah >= fin))) || (historico && m.fin && ts >= Number(m.fin))) return null;
       if (!m.participantes) m.participantes = {};
       var p = m.participantes[pilotoId] || nuevoPiloto(piloto);
       if (p.situacion !== "ACTIVO") return null;
@@ -68,7 +134,7 @@ var mxMonitor = (function() {
         m.inicioCrono = ts;
         if (m.modo !== "ENTRENAMIENTO" && !m.holeshotAsignado) {
           if (identificable === false) m.holeshotPendienteManual = true;
-          else asignarHoleshot(s, pilotoId, p, ts);
+          else asignarHoleshot(s, pilotoId, p, ts, Object.keys(m.participantes).length + (m.participantes[pilotoId] ? 0 : 1) > 1);
         }
       }
       if (m.esperarPrimerPaso && !p.tsUltimoPaso) {
@@ -79,7 +145,19 @@ var mxMonitor = (function() {
         return { piloto: copiar(p), inicio: true };
       }
       var anterior = Number(p.tsUltimoPaso) || Number(m.inicio);
-      if (ts <= anterior || ts - anterior < minMs) return null;
+      if (ts <= anterior) return null;
+      var maximo = maximoVuelta(s), vencida = maximo && ts - anterior > maximo;
+      if (vencida || (p.vueltaInvalidada && ts > Number(p.invalidacionTs || 0))) {
+        if (esManual) return null;
+        if (!p.vueltaInvalidada) p.invalidacionTs = anterior + maximo;
+        p.vueltaInvalidada = false; p.tsUltimoPaso = ts; p.baseManual = false;
+        p.revision = (Number(p.revision) || 0) + 1;
+        m.participantes[pilotoId] = p;
+        s.ultPasoTs = ts; s.ultPasoTxt = p.nombre + " #" + p.dorsal + " (vuelta reiniciada)";
+        return { piloto: copiar(p), reinicio: true };
+      }
+      if (ts - anterior < minMs) return null;
+      p.vueltaInvalidada = false;
       var lap = ts - anterior, manual = !!p.baseManual, mejorAnterior = Number(p.mejorMs) || 0;
       p.vueltas = (Number(p.vueltas) || 0) + 1;
       p.tsUltimoPaso = ts; p.tsClasificacion = ts;
@@ -97,14 +175,91 @@ var mxMonitor = (function() {
         s.hotlapMs = lap; s.hotlapTxt = p.nombre + " — " + fmt(lap);
       }
       return { piloto: copiar(p), lap: lap, manual: manual, mejorAnterior: mejorAnterior };
+  }
+  function registrar(base, id, pilotoId, piloto, ts, minMs, esManual, identificable) {
+    return transaccion(base + "/sala.json", function(s) {
+      if (s.monitor && pendientes(s.monitor).length) throw new Error("Resuelve primero los pasos pendientes antes de registrar una vuelta manual");
+      return aplicarPaso(s, id, pilotoId, piloto, ts, minMs, esManual, identificable, false);
+    });
+  }
+
+  function encolarEnSala(s, id, ev, pilotoId) {
+    var ts = Number(ev.ts), antId = String(ev.antId || "");
+    if (!Number.isSafeInteger(ts) || ts <= 0 || !/^[a-zA-Z0-9_-]+$/.test(antId)) throw new Error("Paso de antena inválido");
+    var clave = antId + "_" + ts;
+      if (!vigente(s, id)) return null;
+      var m = s.monitor, fin = limite(m), ah = ahoraSrv();
+      if (ts < Number(m.inicio) || (fin && (ts >= fin || ah >= fin))) return null;
+      if (!m.pasosPendientes) m.pasosPendientes = {};
+      if (m.pasosPendientes[clave] || (m.pasosResueltos && m.pasosResueltos[clave])) return null;
+      m.pasosPendientes[clave] = { ts: ts, antId: antId, pilotoId: pilotoId || "" };
+      if (m.esperarPrimerPaso && !m.inicioCrono) {
+        m.inicioCrono = ts;
+        if (m.modo !== "ENTRENAMIENTO") m.holeshotPendienteManual = true;
+      }
+      return { clave: clave, pendiente: true };
+  }
+  function encolarPaso(base, id, ev, pilotoId) {
+    return transaccion(base + "/sala.json", function(s) {
+      return encolarEnSala(s, id, ev, pilotoId);
+    });
+  }
+  function registrarEvento(base, id, ev, pilotoId, piloto, minMs, ambiguo) {
+    return transaccion(base + "/sala.json", function(s) {
+      if (!vigente(s, id)) return null;
+      if (!Number.isSafeInteger(Number(ev.ts)) || Number(ev.ts) <= 0 || !/^[a-zA-Z0-9_-]+$/.test(String(ev.antId || ""))) throw new Error("Paso de antena inválido");
+      var clave = String(ev.antId || "") + "_" + Number(ev.ts);
+      if (s.monitor.pasosResueltos && s.monitor.pasosResueltos[clave]) return null;
+      var participantes = Object.keys(s.monitor.participantes || {}).filter(function(pid) {
+        return !(s.excluidos && s.excluidos[pid]) && s.monitor.participantes[pid].situacion === "ACTIVO";
+      });
+      var sinIdentificar = !ev.pilotoUid && (ambiguo || participantes.length > 1);
+      if (sinIdentificar || pendientes(s.monitor).length) return encolarEnSala(s, id, ev, sinIdentificar ? "" : pilotoId);
+      if (!pilotoId || !piloto) return null;
+      var res = aplicarPaso(s, id, pilotoId, piloto, Number(ev.ts), minMs, false, true, false);
+      if (res) {
+        if (!s.monitor.pasosResueltos) s.monitor.pasosResueltos = {};
+        s.monitor.pasosResueltos[clave] = { ts: Number(ev.ts), pilotoId: pilotoId };
+        res.pilotoId = pilotoId;
+      }
+      return res;
+    });
+  }
+  function pendientes(m) {
+    return Object.keys(m && m.pasosPendientes || {}).map(function(id) {
+      return Object.assign({ id: id }, m.pasosPendientes[id]);
+    }).sort(function(a, b) { return Number(a.ts) - Number(b.ts) || a.id.localeCompare(b.id); });
+  }
+  function resolverPaso(base, id, clave, pilotoId, descartar) {
+    return transaccion(base + "/sala.json", function(s) {
+      var m = s.monitor, lista = pendientes(m), ev = lista[0];
+      if (!m || m.id !== id || !ev || ev.id !== clave) throw new Error("Resuelve primero el paso pendiente más antiguo");
+      if (!descartar) {
+        var p = m.participantes && m.participantes[pilotoId];
+        if (!p || (s.excluidos && s.excluidos[pilotoId])) throw new Error("Selecciona un participante de la manga");
+        if (ev.pilotoId && ev.pilotoId !== pilotoId) throw new Error("Este paso ya estaba identificado para otro piloto");
+        if (p.tsUltimoPaso && Number(ev.ts) <= Number(p.tsUltimoPaso)) throw new Error("Este paso es anterior a otro ya registrado para el piloto; no se puede asignar sin alterar tiempos");
+        var resultado = aplicarPaso(s, id, pilotoId, p, Number(ev.ts), (Number(s.minLapSec) || 5) * 1000, false, false, true);
+        if (!resultado) throw new Error("El paso no es válido para este piloto o está dentro del antirrebote; descártalo si corresponde");
+      }
+      delete m.pasosPendientes[clave];
+      if (descartar && m.esperarPrimerPaso && !m.holeshotAsignado && Number(m.inicioCrono) === Number(ev.ts)) {
+        var siguiente = pendientes(m)[0];
+        m.inicioCrono = siguiente ? Number(siguiente.ts) : 0;
+        m.holeshotPendienteManual = !!siguiente && m.modo !== "ENTRENAMIENTO";
+      }
+      if (!m.pasosResueltos) m.pasosResueltos = {};
+      m.pasosResueltos[clave] = { ts: ev.ts, pilotoId: descartar ? "" : pilotoId, descartado: !!descartar };
+      return { pilotoId: descartar ? "" : pilotoId };
     });
   }
 
   function holeshotManual(base, id, pilotoId) {
     return transaccion(base + "/sala.json", function(s) {
       var m = s.monitor, p = m && m.participantes && m.participantes[pilotoId];
-      if (!m || m.id !== id || m.modo === "ENTRENAMIENTO" || m.holeshotAsignado || !m.holeshotPendienteManual || !p || (s.excluidos && s.excluidos[pilotoId])) throw new Error("No hay un Holeshot pendiente para este piloto");
-      asignarHoleshot(s, pilotoId, p, ahoraSrv());
+      if (m && pendientes(m).length) throw new Error("Resuelve primero los pasos pendientes antes de confirmar el Holeshot");
+      if (!m || m.id !== id || m.modo === "ENTRENAMIENTO" || (!m.holeshotPendienteManual && !(m.holeshot && m.holeshot.provisional)) || !p || (s.excluidos && s.excluidos[pilotoId])) throw new Error("No hay un Holeshot pendiente para este piloto");
+      asignarHoleshot(s, pilotoId, p, m.holeshot ? m.holeshot.ts : (inicioCrono(m) || ahoraSrv()), false);
       return true;
     });
   }
@@ -152,12 +307,13 @@ var mxMonitor = (function() {
       }
       if (!m || m.id !== id || !p) throw new Error("La sesión o el piloto ya no están disponibles");
       if (tipo === "mas" || tipo === "menos") {
+        if (pendientes(m).length) throw new Error("Resuelve primero los pasos pendientes");
         if (m.estado !== "ACTIVO" || ah < Number(m.inicio) || (limite(m) && ah >= limite(m))) throw new Error("La manga no está en curso");
         if (m.esperarPrimerPaso && !m.inicioCrono) throw new Error("Espera al primer paso detectado");
         if (tipo === "menos" && Number(p.vueltas) <= 0) throw new Error("El piloto no tiene vueltas que corregir");
         p.vueltas = Number(p.vueltas || 0) + (tipo === "mas" ? 1 : -1);
         p.correccionTs = ah; p.correccion = tipo; p.tsClasificacion = ah;
-        if (tipo === "mas") { p.tsUltimoPaso = ah; p.baseManual = true; }
+        if (tipo === "mas" && !p.vueltaInvalidada && !caducada(s, p, ah)) { p.tsUltimoPaso = ah; p.baseManual = true; }
       } else {
         if (m.modo === "ENTRENAMIENTO") throw new Error("No se aplican sanciones en entrenamiento");
         if (ah < Number(m.inicio)) throw new Error("La sesión todavía no ha comenzado");
@@ -195,6 +351,7 @@ var mxMonitor = (function() {
       p.vueltas = Number(valor.vueltas) || 0; p.ultimaMs = Number(valor.ultimaMs) || 0;
       p.ultimaTs = Number(valor.ultimaTs) || 0; p.ultimaManual = !!valor.ultimaManual;
       p.mejorMs = Number(valor.mejorMs) || 0; p.tsUltimoPaso = Number(valor.tsUltimoPaso) || 0;
+      p.vueltaInvalidada = !!valor.vueltaInvalidada; p.invalidacionTs = Number(valor.invalidacionTs) || 0;
       p.eliminado = valor.situacion !== "ACTIVO";
       return true;
     });
@@ -204,7 +361,7 @@ var mxMonitor = (function() {
     return transaccion(base + "/pilotos/" + encodeURIComponent(pilotoId) + ".json", function(p) {
       if (!p.nombre) return null;
       if (monitor && Number(p.monitorInicio || 0) > Number(monitor.inicio)) return null;
-      Object.assign(p, { vueltas: 0, ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, sensorOk: false, eliminado: false });
+      Object.assign(p, { vueltas: 0, ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, vueltaInvalidada: false, invalidacionTs: 0, sensorOk: false, eliminado: false });
       p.monitorLegacyTs = null;
       if (monitor) { p.monitorInicio = Number(monitor.inicio); p.monitorRevision = Number.MAX_SAFE_INTEGER; }
       return true;
@@ -239,5 +396,5 @@ var mxMonitor = (function() {
     return lista;
   }
 
-  return { crear: crear, registrar: registrar, holeshotManual: holeshotManual, finalizar: finalizar, marcarInicio: marcarInicio, unirse: unirse, ajustar: ajustar, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto };
+  return { crear: crear, registrar: registrar, registrarEvento: registrarEvento, encolarPaso: encolarPaso, pendientes: pendientes, resolverPaso: resolverPaso, invalidarCaducadas: invalidarCaducadas, vigilar: vigilar, vigilarAmistosa: vigilarAmistosa, caducada: caducada, maximoVuelta: maximoVuelta, holeshotManual: holeshotManual, finalizar: finalizar, marcarInicio: marcarInicio, unirse: unirse, ajustar: ajustar, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto };
 })();

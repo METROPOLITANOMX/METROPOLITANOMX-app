@@ -33,6 +33,7 @@ var framesHit = 0, _trigPendTs = 0, _ultWuTs = 0, _golpeFrames = 0, _movidaTs = 
 var _soloEscenaRef = null, _soloQuietDesde = 0, _soloQuietFrames = 0;
 var _imgCleared = false, _fpsCnt = 0, _fpsTs = Date.now(), _fpsVal = 0, _resTxt = "", _ultTxtAnt = "";
 var _telBusy = false, _imgBusy = false, _wuBusy = false, _salaPollBusy = false, _garajePollBusy = false, _ultMegaId = "", _ultReacTs = 0, _ultOvaTs = 0;
+var _avisosMaxAnt = {};
 var _camStream = null, _camStarting = null, _visionLoopStarted = false, _visionLoopToken = 0, _visionCallbackId = 0, _visionRafId = 0, _lastVideoFrameTs = 0, _lastVideoFrameWall = 0;
 var _cerrandoAntena = false;
 var _lastVideoMediaTime = null, _lastVisionProcessWall = 0, _cameraStartedWall = 0, _cameraRestartAt = 0, _cameraRestartAttempts = 0, _cameraPreviewUntil = 0, _lastImageSentAt = 0;
@@ -960,6 +961,19 @@ function procesarSala(s) {
       if (s.megafonia.beep) mxBeep(940, 110);
       hablarAnt(s.megafonia.texto, !!(s.megafonia.urgente || s.megafonia.texto.indexOf("SALIDA") >= 0 || s.megafonia.texto.indexOf("Velocidad") >= 0));
     }
+    if (s.monitor && s.monitor.participantes) Object.keys(s.monitor.participantes).forEach(function(id) {
+      var p = s.monitor.participantes[id], ts = Number(p && p.invalidacionTs);
+      var clave = s.monitor.id + "_" + ts;
+      if (!ts || _avisosMaxAnt[id] === clave) return;
+      _avisosMaxAnt[id] = clave;
+      if (Math.abs(ahoraSrv() - ts) < 12000) hablarAnt("Dorsal " + (p.dorsal || "") + ", vuelta anulada por tiempo máximo, pasa por meta para reiniciar", true);
+    });
+    if (s.avisosMaximos) Object.keys(s.avisosMaximos).forEach(function(id) {
+      var aviso = s.avisosMaximos[id], ts = Number(aviso && aviso.ts), clave = "amistosa_" + String(s.heatId || "") + "_" + ts;
+      if (!ts || _avisosMaxAnt[id] === clave) return;
+      _avisosMaxAnt[id] = clave;
+      if (Math.abs(ahoraSrv() - ts) < 12000) hablarAnt("Dorsal " + (aviso.dorsal || "") + ", vuelta anulada por tiempo máximo, pasa por meta para reiniciar", true);
+    });
   }
   if (s.reaccion && s.reaccion.ts && s.reaccion.ts !== _ultReacTs) {
     _ultReacTs = s.reaccion.ts;

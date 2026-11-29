@@ -48,6 +48,14 @@
           "sala": {
             ".write": true
           },
+          "fotos_podio": {
+            "$circId": {
+              ".read": true,
+              "$uid": {
+                ".write": "newData.val() === null || (newData.hasChildren(['motoId', 'img', 'autorizada', 'ts']) && newData.child('motoId').isString() && newData.child('motoId').val().length <= 64 && newData.child('img').isString() && newData.child('img').val().length <= 250000 && newData.child('autorizada').val() === true && newData.child('ts').isNumber())"
+              }
+            }
+          },
           "antenas": {
             "$antId": {
               ".write": true

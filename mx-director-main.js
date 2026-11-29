@@ -215,6 +215,8 @@ function pintarDirUI() {
   document.getElementById("bOriV").style.background = (ori === "V") ? "#0dcaf0" : "#262626"; document.getElementById("bOriV").style.color = (ori === "V") ? "#000" : "#fff";
   document.getElementById("bOriH").style.background = (ori === "H") ? "#0dcaf0" : "#262626"; document.getElementById("bOriH").style.color = (ori === "H") ? "#000" : "#fff";
   var nc = Number(s.nColores || 1);
+  var maxLap = document.getElementById("maxLapSec");
+  if (maxLap && document.activeElement !== maxLap) maxLap.value = s.maxLapSec == null ? "60" : String(s.maxLapSec);
   [1, 2, 3].forEach(function(n){ var b = document.getElementById("bNCol" + n); b.style.background = (nc === n) ? "#20c997" : "#262626"; b.style.color = (nc === n) ? "#000" : "#fff"; });
 
   var syncRng = function(id, lbl, val, suf) { if (val && document.activeElement !== document.getElementById(id)) { document.getElementById(id).value = val; document.getElementById(lbl).textContent = val + suf; } };
@@ -236,22 +238,22 @@ function pintarDirUI() {
   previewRoi("ant_1"); previewRoi("ant_2");
   pintarChecklist(antsAct, pils, s);
 
-  var pilSig = (s.modoJuego || "NORMAL") + "|" + pils.map(function(p){ return p.id + ":" + p.vueltas + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado + ":" + (p.sectores && p.sectores.baseTs || 0) + ":" + (p.sectores && Array.isArray(p.sectores.parciales) ? p.sectores.parciales.map(function(x){ return x.ts; }).join(",") : ""); }).join("|");
+  var pilSig = (s.modoJuego || "NORMAL") + "|" + (s.monitor && s.monitor.holeshot && s.monitor.holeshot.id || "") + "|" + pils.map(function(p){ return p.id + ":" + p.nombre + ":" + p.dorsal + ":" + mxFirmaTv(gar[p.id]) + ":" + p.vueltas + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado + ":" + (p.sectores && p.sectores.baseTs || 0) + ":" + (p.sectores && Array.isArray(p.sectores.parciales) ? p.sectores.parciales.map(function(x){ return x.ts; }).join(",") : ""); }).join("|");
   if (pilSig !== _lastPilSig) {
     _lastPilSig = pilSig;
-    var hPil = "";
+    var hPil = "", mejorPil = pils.reduce(function(b,p){ return p.mejorMs > 0 && (!b || p.mejorMs < b) ? p.mejorMs : b; }, 0);
     pils.forEach(function(p, ix) {
       if (dirPilotoOn && p.id === uid) document.getElementById("vivoPosP").textContent = s.modoJuego === "ENTRENAMIENTO" ? "ENTRENO" : (p.eliminado ? "💀 ELIM" : ((ix + 1) + "º / " + pils.length));
-      var dot = p.activo ? "🟢" : "⚪", g = gar[p.id] || {}, pl = '<span class="mx-plate' + (g.disc === "SM" ? " sm" : "") + '">#' + esc(p.dorsal || "--") + '</span>', sw = renderSwatches(g);
+      var dot = p.activo ? "🟢" : "⚪", g = gar[p.id] || {}, pl = mxPlacaTv(p.dorsal, g), sw = renderSwatches(g), hsPiloto = s.monitor && s.monitor.holeshot;
       var parciales = p.sectores && Array.isArray(p.sectores.parciales) && p.sectores.parciales.length ? p.sectores.parciales : [];
       if (!parciales.length && p.sectores && Array.isArray(p.sectores.historial) && p.sectores.historial.length) {
         var ultimoHistorialSector = p.sectores.historial[p.sectores.historial.length - 1];
         if (ultimoHistorialSector && Array.isArray(ultimoHistorialSector.parciales)) parciales = ultimoHistorialSector.parciales;
       }
       var htmlSectores = parciales.length ? '<div style="font-size:10px;color:#b197fc;margin:3px 0 0 20px">⏱️ ' + parciales.map(function(x){ return esc(x.desde) + ' → ' + esc("SECTOR " + x.sector) + ': ' + (Number(x.ms) / 1000).toFixed(2) + 's'; }).join(' · ') + '</div>' : '';
-      hPil += '<div class="fila' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '"><span>' + dot + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + '</b> (' + (p.vueltas || 0) + 'v)</span><b class="tv-rp">' + fmt(p.mejorMs) + '</b></div>' + htmlSectores;
+      hPil += '<div class="fila' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '"><span>' + dot + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hsPiloto && hsPiloto.id === p.id ? ' ⚡ HS' : '') + '</b> (' + (p.vueltas || 0) + 'v)</span><b class="' + (p.mejorMs && p.mejorMs === mejorPil ? "tv-vr" : "tv-rp") + '">' + fmt(p.mejorMs) + '</b></div>' + htmlSectores;
     });
-    document.getElementById("listaSalaPiloto").innerHTML = hPil || '<div style="color:#777;font-size:12px">Ningun piloto en sala.</div>';
+    document.getElementById("listaSalaPiloto").innerHTML = mxCabeceraTv(circNom, s.modoJuego === "ENTRENAMIENTO" ? "ENTRENAMIENTO LIBRE" : "MANGA OFICIAL") + (hPil || '<div style="color:#777;font-size:12px">Ningun piloto en sala.</div>');
   }
   var boxSectores = document.getElementById("resumenSectoresDir");
   if (boxSectores) {
@@ -390,12 +392,13 @@ function iniciarDirector() {
     }).catch(function(err){ mostrarErrorCmdCamDir("Sincronización de Dirección", err); }).finally(function(){ _dirRootPollBusy = false; });
   }, 5000);
 
-  setInterval(function(){ pintarAntenasTel(); pintarChecklist(); pintarControlCarreraDir(); }, 1000);
+  setInterval(function(){ pintarAntenasTel(); pintarChecklist(); pintarControlCarreraDir(); mxMonitor.vigilar(FB, rootCache.sala || {}, errorMonitorDir); }, 1000);
   setInterval(function() {
     actualizarCronosDir();
     if (!dirPilotoOn) return;
     var s = rootCache.sala || {}, yo = (rootCache.pilotos || {})[uid] || {};
-    var tIni = Number(s.tsInicio || 0), tPaso = Number(yo.tsUltimoPaso || 0);
+    var pilotoMonitor = s.monitor && s.monitor.participantes && s.monitor.participantes[uid];
+    var tIni = Number(s.tsInicio || 0), tPaso = Number(pilotoMonitor ? pilotoMonitor.tsUltimoPaso : yo.tsUltimoPaso) || 0;
     var b = (tPaso && (!tIni || tPaso >= tIni)) ? tPaso : (s.monitor && s.monitor.esperarPrimerPaso ? 0 : tIni);
     var el = document.getElementById("vivoRelojP"), rb = document.getElementById("relBol");
     var barL = document.getElementById("barLipoP"), lblL = document.getElementById("lblLipoP");
@@ -406,6 +409,9 @@ function iniciarDirector() {
     } else if (barL && lblL) { barL.style.width = "0%"; lblL.textContent = "0m / 12m"; }
     if (s.estado === "WARMUP" && tIni > 0) return;
     if (s.estado !== "EN_CURSO" || !b || ahoraSrv() < b) { el.textContent = "00.0s"; if (rb) rb.textContent = "EN ESPERA"; return; }
+    if (pilotoMonitor && (pilotoMonitor.vueltaInvalidada || mxMonitor.caducada(s, pilotoMonitor, ahoraSrv()))) {
+      el.textContent = "00.00 · VUELTA ANULADA"; if (rb) rb.textContent = "ESPERANDO META"; return;
+    }
     if (yo.eliminado) { el.textContent = "💀 ELIM"; if (rb) rb.textContent = "💀 ELIM"; return; }
     var d = (ahoraSrv() - b) / 1000, mj = s.modoJuego || "NORMAL";
     if (mj === "BOMBA" && s.estado === "EN_CURSO") {

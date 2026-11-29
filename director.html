@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Dirección Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202611290400">
+<link rel="stylesheet" href="mx.css?v=202611292300">
 <style>html.mx-install-block body{display:none!important}</style>
 <script>
 if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
@@ -41,7 +41,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
   .carrera-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:clamp(7px,1vw,11px);text-align:left}
   .carrera-table th{background:#242b36;color:#ffd65a;font-size:inherit;padding:5px 2px;overflow-wrap:anywhere}
   .carrera-table td{padding:6px 2px;border-top:1px solid #343946;vertical-align:middle;overflow-wrap:anywhere}
-  .carrera-table tbody tr:nth-child(even){background:rgba(255,255,255,0.04)}
+  .carrera-table tbody tr:nth-child(even){background:linear-gradient(100deg,#174354,#0b3040)}
   .carrera-estado{font-size:10px;white-space:nowrap}
   .monitor-crono{text-align:center;background:#101820;border:1px solid #344456;border-radius:10px;padding:12px;margin-bottom:10px}
   .monitor-reloj{font:900 clamp(36px,9vw,76px) monospace;color:#20c997;line-height:1.1}
@@ -143,16 +143,21 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
         <div id="acc_carrera" class="acc-body" style="display:none">
           <div class="monitor-crono"><b id="monitorModo">ESPERANDO MANGA</b><div id="monitorReloj" class="monitor-reloj">00:00</div><div id="monitorEstado">Resultados provisionales</div></div>
           <div id="monitorHoleshot" style="color:#ffc107;font-weight:bold;margin:8px 0"></div>
-          <div id="holeshotManual" style="display:none"><label for="selHoleshot">Paso anónimo: elegir ganador del Holeshot</label><select id="selHoleshot"></select><button onclick="asignarHoleshotManual()">CONFIRMAR HOLESHOT</button></div>
+          <div id="holeshotManual" style="display:none"><label for="selHoleshot">Holeshot provisional o anónimo: confirmar ganador</label><select id="selHoleshot"></select><button onclick="asignarHoleshotManual()">CONFIRMAR HOLESHOT</button></div>
+          <div id="pasosPendientesDir" style="display:none;margin:8px 0;padding:8px;border:1px solid #ffa94d;border-radius:8px">
+            <b id="pasoPendienteInfo"></b><label for="selPasoPendiente">Asignar el paso más antiguo a:</label><select id="selPasoPendiente"></select>
+            <button onclick="resolverPasoDir(false)">ASIGNAR PASO</button><button onclick="resolverPasoDir(true)">DESCARTAR PASO</button>
+          </div>
           <details><summary>Pilotos conectados: añadir o quitar de la lista</summary><div id="listaPilotosConexion"></div></details>
           <div class="carrera-ayuda" style="font-size:10px;color:#aaa;margin-bottom:7px">Resultados provisionales. La señal refleja la conexión, no la ubicación física; la batería no está disponible.</div>
+          <div id="cabeceraTvDir"></div>
           <div class="carrera-table-wrap">
             <table class="carrera-table">
               <thead id="monitorCabecera"></thead>
               <tbody id="tablaCarreraDir"><tr><td colspan="10">Todavía no hay pilotos en la sala.</td></tr></tbody>
             </table>
           </div>
-          <div id="avisoCarreraDir" style="display:none;font-size:10px;color:#ffa94d;margin-top:7px">Cualquier paso no identifica por color: los pasos anónimos se asignan al primer piloto de la clasificación.</div>
+          <div id="avisoCarreraDir" style="display:none;font-size:10px;color:#ffa94d;margin-top:7px">Cualquier paso no identifica pilotos: con varios en pista, Dirección debe asignar cada detección pendiente. Comprueba que la línea esté libre de objetos.</div>
           <div id="monitorFinal" class="monitor-final" style="display:none">
             <b>🏁 FIN DE SESIÓN · RESULTADOS PROVISIONALES</b>
             <div class="grid3" style="margin-top:7px">
@@ -160,6 +165,8 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
               <button onclick="subirSesionMonitor()" style="background:#845ef7;color:#fff">🌍 SUBIR AL RANKING MUNDIAL</button>
               <button onclick="descartarSesionMonitor()" style="background:#dc3545;color:#fff">🗑 DESCARTAR</button>
             </div>
+            <button onclick="mostrarPodiosManga(rootCache,circNom,'podioMangaDir')" style="margin-top:7px">📸 COMPARTIR CLASIFICACIÓN / PODIO</button>
+            <div id="podioMangaDir" role="status"></div>
           </div>
           <details style="margin-top:8px"><summary>Historial local de Dirección</summary><div id="historialMonitor"></div></details>
           <div id="monitorError" role="status" style="color:#ff6b6b;margin-top:6px"></div>
@@ -271,6 +278,8 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
             <select id="selDur" onchange="cfgDir()"><option value="5">5 Minutos</option><option value="10" selected>10 Minutos</option><option value="15">15 Minutos</option><option value="20">20 Minutos</option><option value="30">30 Minutos</option><option value="0">Sin límite</option></select>
           </div>
           <select id="selMinLap" onchange="cfgDir()"><option value="4">Anti-rebote vuelta min: 4s</option><option value="5" selected>Anti-rebote vuelta min: 5s</option><option value="8">Anti-rebote vuelta min: 8s</option><option value="12">Anti-rebote vuelta min: 12s (Circuito MX 1/4)</option><option value="18">Anti-rebote vuelta min: 18s (Pista larga)</option></select>
+          <label for="maxLapSec">Tiempo máximo de vuelta (segundos; 0 desactiva)</label>
+          <input id="maxLapSec" type="number" min="0" step="any" value="60" onchange="guardarMaxLapDir()">
           <div class="grid2">
             <button onclick="vibrar(25);cmdSala('WARMUP')" style="background:linear-gradient(180deg,#ffa94d,#fd7e14);color:#000">🔥 WARM-UP (3m)</button>
             <button onclick="vibrar(25);cmdSala('VALLA_MX')" class="btn-shine" style="background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff">🚧 VALLA MX</button>
@@ -349,16 +358,16 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
     <div id="secDir_tiempos" style="display:none"><div id="slotTiempos"></div></div>
   </div>
 
-<script src="mx-core.js?v=202611292200"></script>
+<script src="mx-core.js?v=202611292300"></script>
 <script src="mx-presencia.js?v=202611292200"></script>
-<script src="mx-monitor.js?v=202611292200"></script>
-<script src="mx-garaje.js?v=202611290200"></script>
+<script src="mx-monitor.js?v=202611292300"></script>
+<script src="mx-garaje.js?v=202611292300"></script>
 <script src="mx-garaje-color.js?v=202611281500"></script>
-<script src="mx-tiempos.js?v=202611292200"></script>
-<script src="mx-director-cam.js?v=202611292200"></script>
-<script src="mx-director-carrera.js?v=202611292200"></script>
+<script src="mx-tiempos.js?v=202611292300"></script>
+<script src="mx-director-cam.js?v=202611292300"></script>
+<script src="mx-director-carrera.js?v=202611292300"></script>
 <script src="mx-director-admin.js?v=202611292100"></script>
-<script src="mx-director-monitor.js?v=202611292200"></script>
-<script src="mx-director-main.js?v=202611292200"></script>
+<script src="mx-director-monitor.js?v=202611292300"></script>
+<script src="mx-director-main.js?v=202611292300"></script>
 </body>
 </html>

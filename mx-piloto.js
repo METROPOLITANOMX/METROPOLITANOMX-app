@@ -18,6 +18,7 @@ var amistosaId = "", amistosaCache = {}, _esAmistosa = null, _amEventosVistos = 
 var _amWarmupCapturas = {};
 var _soloIndividual = null;
 var _presenciaPiloto = null;
+var _avisoMaxPiloto = "";
 
 fbJson(FB_ROOT + "/cuentas_idx/" + uid + ".json").then(function(ix){
   if (ix && ix.bloqueado) { alert("⛔ Tu cuenta ha sido bloqueada por Direccion."); salirPiloto(); return; }
@@ -553,7 +554,7 @@ function guardarConfigSalaAmistosa() {
 function reiniciarDatosMangaAmistosa() {
   var pilots = Object.assign({}, amistosaCache.pilotos || {}), ah = ahoraSrv();
   Object.keys(pilots).forEach(function(id) {
-    pilots[id] = Object.assign({}, pilots[id], { vueltas: 0, ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, sensorOk: false, eliminado: false, enPista: true, tsActivo: ah });
+    pilots[id] = Object.assign({}, pilots[id], { vueltas: 0, ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, vueltaInvalidada:false, invalidacionTs:0, sensorOk: false, eliminado: false, enPista: true, tsActivo: ah });
   });
   return escribirSalaAmistosa(rutaSalaAmistosa() + "/pilotos.json", "PUT", pilots).then(function() {
     amistosaCache.pilotos = pilots;
@@ -597,14 +598,14 @@ function salidaVallaAmistosa() {
     return;
   }
   var ah = ahoraSrv(), tsCuenta = ah + 30000, tsInicio = tsCuenta - 4000 + Math.floor(Math.random() * 5000);
-  var patch = { estado: "VALLA_MX", tsCuenta: tsCuenta, tsInicio: tsInicio, heatId: sala.heatId || String(ah), diaKey: sala.diaKey || claveDiaAmistosa(ah), resultadoId: "", ruleta: null };
+  var patch = { estado: "VALLA_MX", tsCuenta: tsCuenta, tsInicio: tsInicio, inicioCrono: 0, esperarPrimerPaso: true, maxLapSec:mxMonitor.maximoVuelta(rootCache.sala || {}) / 1000, avisosMaximos:null, heatId: sala.heatId || String(ah), diaKey: sala.diaKey || claveDiaAmistosa(ah), resultadoId: "", ruleta: null };
   if ((sala.modoJuego || "NORMAL") === "RULETA" && typeof RULETA_RETOS !== "undefined" && RULETA_RETOS.length) {
     var reto = RULETA_RETOS[Math.floor(Math.random() * RULETA_RETOS.length)];
     patch.ruleta = { ronda: ah, texto: reto.tit, voz: reto.voz };
   }
   var pilots = {};
   Object.keys(amistosaCache.pilotos || {}).forEach(function(id) {
-    pilots[id] = Object.assign({}, amistosaCache.pilotos[id], { tsUltimoPaso: 0 });
+    pilots[id] = Object.assign({}, amistosaCache.pilotos[id], { tsUltimoPaso: 0, vueltaInvalidada:false, invalidacionTs:0 });
   });
   Promise.all([
     escribirSalaAmistosa(rutaSalaAmistosa() + "/sala.json", "PATCH", patch),
@@ -743,6 +744,39 @@ function registrarVueltaAmistosa(pUid, evTs, esManual) {
   }
   if (uid !== amistosaCache.hostUid && !esManual) return;
   var ult = Number(p.tsUltimoPaso || 0), heat = String(sala.heatId || sala.tsInicio || "libre");
+  if (sala.esperarPrimerPaso && !ult) {
+    if (esManual) { alert("Espera al primer paso detectado por la antena."); return; }
+    p.tsUltimoPaso = ah;
+    var primerPasoSala = !sala.inicioCrono;
+    if (primerPasoSala) sala.inicioCrono = ah;
+    var inicial = {};
+    inicial["pilotos/" + pUid + "/tsUltimoPaso"] = ah;
+    inicial["pilotos/" + pUid + "/sensorOk"] = true;
+    if (primerPasoSala) inicial["sala/inicioCrono"] = ah;
+    escribirSalaAmistosa(rutaSalaAmistosa() + ".json", "PATCH", inicial).then(function() {
+      pintarSalaUI(); renderSalaAmistosa();
+    }).catch(function(err) {
+      if (p.tsUltimoPaso === ah) p.tsUltimoPaso = 0;
+      if (primerPasoSala && sala.inicioCrono === ah) sala.inicioCrono = 0;
+      mostrarErrorSalaAmistosa(err);
+    });
+    return;
+  }
+  var maximo = mxMonitor.maximoVuelta(sala);
+  if (ult && ((maximo && ah - ult > maximo) || (p.vueltaInvalidada && ah > Number(p.invalidacionTs || 0)))) {
+    if (esManual) { alert("La vuelta está anulada: espera un paso real por meta."); return; }
+    var anteriorReinicio = Object.assign({}, p), invalidacionTs = p.vueltaInvalidada ? Number(p.invalidacionTs) : (ult + maximo);
+    Object.assign(p, { tsUltimoPaso:ah, vueltaInvalidada:false, invalidacionTs:invalidacionTs });
+    var reinicio = {};
+    reinicio["pilotos/" + pUid + "/tsUltimoPaso"] = ah;
+    reinicio["pilotos/" + pUid + "/vueltaInvalidada"] = false;
+    reinicio["pilotos/" + pUid + "/invalidacionTs"] = invalidacionTs;
+    reinicio["sala/avisosMaximos/" + pUid] = { dorsal:p.dorsal || "", ts:invalidacionTs };
+    escribirSalaAmistosa(rutaSalaAmistosa() + ".json", "PATCH", reinicio).then(function(){ pintarSalaUI(); }).catch(function(err) {
+      Object.assign(p, anteriorReinicio); mostrarErrorSalaAmistosa(err);
+    });
+    return;
+  }
   if (ult && ah - ult < minMs) return;
   var lap = ah - (ult || Number(sala.tsInicio || 0) || ah);
   if (lap < (esManual ? 900 : 1500)) return;
@@ -751,7 +785,7 @@ function registrarVueltaAmistosa(pUid, evTs, esManual) {
   if (_amLockVta[lockKey]) return;
   _amLockVta[lockKey] = true;
   var pAnterior = Object.assign({}, p), salaAnterior = Object.assign({}, sala);
-  Object.assign(p, { vueltas: vueltas, ultimaMs: lap, mejorMs: mejor, tsUltimoPaso: ah, enPista: true, tsActivo: ahoraSrv(), sensorOk: true });
+  Object.assign(p, { vueltas: vueltas, ultimaMs: lap, mejorMs: mejor, tsUltimoPaso: ah, vueltaInvalidada:false, enPista: true, tsActivo: ahoraSrv(), sensorOk: true });
   var patchS = { ultPasoTs: ah, ultPasoTxt: (p.nombre || "Piloto") + " #" + (p.dorsal || "1") + " (" + fmt(mejor) + ")" };
   if (!sala.hotlapMs || lap < Number(sala.hotlapMs)) { patchS.hotlapMs = lap; patchS.hotlapTxt = (p.nombre || "Piloto") + " — " + fmt(lap); }
   var difTxt = difVozAmistosa(pUid, sala, ult, ah, vueltas);
@@ -818,7 +852,7 @@ function cmdSalaAmistosa(est) {
   if (est === "SALIDA_30" || est === "VALLA_MX") {
     Object.keys(rootCache.pilotos || {}).forEach(function(k){ rootCache.pilotos[k].tsUltimoPaso = 0; });
     var salaActual = rootCache.sala || {};
-    pay.monitor = mxMonitor.crear(pay.tsInicio, Number(salaActual.duracionMin) || 0, salaActual.modoJuego || "NORMAL", rootCache.pilotos, salaActual.excluidos);
+    pay.monitor = mxMonitor.crear(pay.tsInicio, Number(salaActual.duracionMin) || 0, salaActual.modoJuego || "NORMAL", rootCache.pilotos, salaActual.excluidos, rootCache.garaje);
   }
   if (est === "ESPERA") { pay.tsInicio = 0; mxHablar("Manga detenida", vozP); }
   if (!rootCache.sala) rootCache.sala = {};
@@ -915,7 +949,8 @@ function prepararSalidaIndividual() {
   _soloIndividual = {
     fase: "preparando", limite: ahora + 30000, inicioEspera: ahora, frame: 0, frameVisto: 0,
     camOk: false, calibrada: false, vueltas: 0, ultima: 0, mejor: 0, tiempos: [],
-    fecha: Date.now(), inicio: 0, ultimoPaso: 0, pasoRecibido: 0, ultimoAviso: -1, iframe: iframe, timer: null
+    fecha: Date.now(), inicio: 0, ultimoPaso: 0, pasoRecibido: 0, ultimoAviso: -1, iframe: iframe, timer: null,
+    maxLapMs: mxMonitor.maximoVuelta(rootCache.sala || {}), vueltaInvalidada: false
   };
   document.getElementById("cardSalaOficial").style.display = "none";
   document.getElementById("cardClasificacionOficial").style.display = "none";
@@ -980,7 +1015,7 @@ function actualizarSalidaIndividual() {
     }
     if (ahora >= s.limite) {
       if (!camaraIndividualLista(s, ahora) || !s.calibrada) { detenerSalidaIndividual("Cámara no disponible. Salida cancelada."); return; }
-      s.fase = "en_curso"; s.inicio = ahora; s.ultimoPaso = ahora;
+      s.fase = "en_curso"; s.inicio = 0; s.ultimoPaso = 0;
       document.getElementById("barraVallaIndividual").classList.add("drop");
       s.iframe.contentWindow.postMessage({ tipo: "mx-solo-piloto", accion: "iniciar" }, location.origin);
       guardarResultadoIndividual(s);
@@ -988,7 +1023,12 @@ function actualizarSalidaIndividual() {
     }
   } else if (s.fase === "en_curso") {
     if (!s.calibrada) { detenerSalidaIndividual("Sesión detenida: la cámara perdió la calibración."); return; }
-    texto.textContent = "🟢 MANGA INDIVIDUAL EN CURSO · " + fmtCrono((ahora - s.ultimoPaso) / 1000);
+    if (s.ultimoPaso && s.maxLapMs && ahora - s.ultimoPaso > s.maxLapMs && !s.vueltaInvalidada) {
+      s.vueltaInvalidada = true;
+      mxHablar("Vuelta anulada por tiempo máximo, pasa por meta para reiniciar", vozP);
+    }
+    texto.textContent = s.vueltaInvalidada ? "⚠️ 00.00 · VUELTA ANULADA POR TIEMPO - ESPERANDO META" :
+      (s.ultimoPaso ? "🟢 MANGA INDIVIDUAL EN CURSO · " + fmtCrono((ahora - s.ultimoPaso) / 1000) : "🟢 SALIDA DADA · ESPERANDO PRIMER PASO");
   }
 }
 function detenerSalidaIndividual(motivo) {
@@ -1033,8 +1073,19 @@ window.addEventListener("message", function(ev) {
   }
   if (typeof d.paso === "number" && d.paso > s.pasoRecibido) {
     s.pasoRecibido = d.paso;
-    var ahora = performance.now(), lap = Math.round(ahora - s.ultimoPaso);
-    if (s.fase !== "en_curso" || !camaraIndividualLista(s, ahora) || !s.calibrada || lap < (s.vueltas ? 5000 : 1500)) return;
+    var ahora = performance.now();
+    if (s.fase !== "en_curso" || !camaraIndividualLista(s, ahora) || !s.calibrada) return;
+    if (!s.ultimoPaso) {
+      s.inicio = ahora; s.ultimoPaso = ahora; guardarResultadoIndividual(s);
+      mxHablar("Primer paso detectado, cronómetro iniciado", vozP); return;
+    }
+    var lap = Math.round(ahora - s.ultimoPaso);
+    if (s.vueltaInvalidada || (s.maxLapMs && lap > s.maxLapMs)) {
+      if (!s.vueltaInvalidada) mxHablar("Vuelta anulada por tiempo máximo, pasa por meta para reiniciar", vozP);
+      s.vueltaInvalidada = false; s.ultimoPaso = ahora;
+      return;
+    }
+    if (lap < 5000) return;
     s.ultimoPaso = ahora; s.vueltas++; s.ultima = lap; s.mejor = s.mejor ? Math.min(s.mejor, lap) : lap; s.tiempos.push(lap);
     document.getElementById("tiemposIndividual").textContent = textoTiemposIndividual(s);
     guardarResultadoIndividual(s);
@@ -1172,7 +1223,15 @@ function manejarEventoAntena(ev) {
     if (md !== "TODO" && !ev.pilotoUid) return;
     var dirOn = (s.dirTs && Math.abs(ahoraSrv() - Number(s.dirTs)) < 30000);
     var pils = ordenarPilotos(rootCache.pilotos, s, true).filter(function(p){ return p.activo && !p.eliminado; }), target = ev.pilotoUid || (pils.length ? pils[0].id : "");
-    if (target === uid || !dirOn) registrarVuelta(target, Number(ev.ts), false, !!ev.pilotoUid || pils.length === 1);
+    var ambiguo = !ev.pilotoUid && pils.length > 1;
+    if (s.monitor && s.monitor.estado === "ACTIVO" && Number(ev.ts) >= Number(s.monitor.inicio)) {
+      if (!target || (!ambiguo && target !== uid && dirOn)) return;
+      mxMonitor.registrarEvento(FB, s.monitor.id, ev, ambiguo ? "" : target, (rootCache.pilotos || {})[target], (Number(s.minLapSec) || 5) * 1000, ambiguo).then(function(res) {
+        if (res.cambiado && res.resultado.pilotoId) return mxMonitor.proyectar(FB, res.sala.monitor, res.resultado.pilotoId);
+      }).catch(function(err) { console.error("No se pudo registrar el paso:", err); document.getElementById("lblDeltaVivo").textContent = "❌ No se pudo registrar el paso: " + err.message; });
+      return;
+    }
+    if (!ambiguo && (target === uid || !dirOn)) registrarVuelta(target, Number(ev.ts), false, true);
   }
 }
 
@@ -1297,6 +1356,7 @@ function actualizarSemaforoP() {
 function actualizarCuentaMangaP() {
   var usaAmistosa = usarSalaAmistosa(), s = usaAmistosa ? (amistosaCache.sala || {}) : (rootCache.sala || {});
   var inicio = Number(s.tsInicio || 0), duracion = Number(s.duracionMin || 0);
+  if (usaAmistosa && s.esperarPrimerPaso) inicio = Number(s.inicioCrono) || 0;
   if (!usaAmistosa && s.monitor) inicio = mxMonitor.inicioCrono(s.monitor);
   var cuentaMonitor = !usaAmistosa && s.monitor && s.monitor.estado === "ACTIVO" && (s.estado === "VALLA_MX" || s.estado === "SALIDA_30");
   if ((s.estado !== "EN_CURSO" && !cuentaMonitor) || inicio <= 0 || duracion <= 0 || ahoraSrv() < inicio) return;
@@ -1335,7 +1395,7 @@ function pintarSalaUI() {
   if (!usaAmistosa && s.monitor) {
     if (s.monitor.estado === "ACTIVO" && pObj[uid] && !(s.monitor.participantes || {})[uid] && !_monitorUnionP && Date.now() >= _monitorUnionReintentoP) {
       _monitorUnionP = true;
-      mxMonitor.unirse(FB, s.monitor.id, uid, pObj[uid]).then(function(res) {
+      mxMonitor.unirse(FB, s.monitor.id, uid, Object.assign({}, pObj[uid], { motoId: ((rootCache.garaje || {})[uid] || {}).motoId || "" })).then(function(res) {
         if (res.cambiado) return mxMonitor.proyectar(FB, res.sala.monitor, uid);
       }).catch(function(err) {
         _monitorUnionReintentoP = Date.now() + 5000;
@@ -1391,24 +1451,25 @@ function pintarSalaUI() {
   } else br.style.display = "none";
 
   var pils = ordenarPilotos(pObj, s, !usaAmistosa);
-  var sig = (s.modoJuego || "NORMAL") + "|" + pils.map(function(p){ return p.id + ":" + p.vueltas + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado; }).join("|");
+  var sig = (s.modoJuego || "NORMAL") + "|" + (s.monitor && s.monitor.holeshot && s.monitor.holeshot.id || "") + "|" + pils.map(function(p){ return p.id + ":" + p.nombre + ":" + p.dorsal + ":" + p.vueltas + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado + ":" + mxFirmaTv(gar[p.id]); }).join("|");
   if (sig !== _lastSalaSig) {
     _lastSalaSig = sig;
     var actCnt = 0, h = "", bestAll = pils.length ? Math.min.apply(null, pils.map(function(x){ return x.mejorMs || 9e9; })) : 9e9;
     pils.forEach(function(p, ix) {
       if (p.activo) actCnt++;
       if (p.id === uid) document.getElementById("vivoPos").textContent = s.modoJuego === "ENTRENAMIENTO" ? "ENTRENO" : (p.eliminado ? "💀 ELIM" : ((ix + 1) + "º / " + pils.length));
-      var g = gar[p.id] || {}, pl = '<span class="mx-plate' + (g.disc === "SM" ? " sm" : "") + '">#' + esc(p.dorsal || '--') + '</span>', sw = renderSwatches(g);
+      var g = gar[p.id] || {}, pl = mxPlacaTv(p.dorsal, g), sw = renderSwatches(g), hs = s.monitor && s.monitor.holeshot;
       var clsTime = (p.mejorMs && p.mejorMs === bestAll) ? "tv-vr" : "tv-rp";
-      h += '<div class="fila' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '"><span>' + (p.activo ? "🟢" : "⚪") + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + '</b> (' + (p.vueltas || 0) + 'v' + (p.sensorOk ? ' ✓' : '') + (p.eliminado ? ' 💀' : '') + ')</span><b class="' + clsTime + '">' + fmt(p.mejorMs) + '</b></div>';
+      h += '<div class="fila' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '"><span>' + (p.activo ? "🟢" : "⚪") + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + '</b> (' + (p.vueltas || 0) + 'v' + (p.sensorOk ? ' ✓' : '') + (p.eliminado ? ' 💀' : '') + ')</span><b class="' + clsTime + '">' + fmt(p.mejorMs) + '</b></div>';
     });
     var lStat = document.getElementById("lblPistaStatus");
     lStat.style.color = actCnt > 0 ? "#20c997" : "#888";
     lStat.textContent = actCnt > 0 ? ("🟢 " + actCnt + (actCnt === 1 ? " PILOTO EN PISTA" : " PILOTOS EN PISTA")) : "⚪ PISTA VACIA (0 PILOTOS)";
-    document.getElementById("listaSala").innerHTML = h || "No hay pilotos rodando ahora mismo.";
+    document.getElementById("listaSala").innerHTML = mxCabeceraTv(circNom, s.modoJuego === "ENTRENAMIENTO" ? "ENTRENAMIENTO LIBRE" : "MANGA OFICIAL") + (h || "No hay pilotos rodando ahora mismo.");
   }
 
   var est = s.estado || "ESPERA", t0 = Number(s.tsInicio || 0), estTxt = (est === "RADAR") ? ("📡 RADAR (" + (s.radarDist || 10) + "m)") : (est === "FINISHED" ? "🏁 FIN DE SESIÓN" : est);
+  if (usaAmistosa && s.esperarPrimerPaso) t0 = Number(s.inicioCrono) || 0;
   if (!usaAmistosa && s.monitor) t0 = mxMonitor.inicioCrono(s.monitor);
   if (est === "EN_CURSO" && t0 > 0 && (!s.monitor || !mxMonitor.limite(s.monitor) || ah < mxMonitor.limite(s.monitor))) {
     var elapsed = ah - t0;
@@ -1494,8 +1555,25 @@ setInterval(function() {
   var usaAmistosa = usarSalaAmistosa();
   var s = usaAmistosa ? (amistosaCache.sala || {}) : (rootCache.sala || {});
   var yo = usaAmistosa ? ((amistosaCache.pilotos || {})[uid] || {}) : ((rootCache.pilotos || {})[uid] || {});
-  var tIni = Number(s.tsInicio || 0), tPaso = Number(yo.tsUltimoPaso || 0);
-  var b = (tPaso && (!tIni || tPaso >= tIni)) ? tPaso : (!usaAmistosa && s.monitor && s.monitor.esperarPrimerPaso ? 0 : tIni);
+  if (!usaAmistosa) mxMonitor.vigilar(FB, s, function(err) {
+    console.error("No se pudo sincronizar el tiempo máximo:", err);
+    document.getElementById("lblDeltaVivo").textContent = "❌ No se pudo sincronizar el tiempo máximo: " + err.message;
+  });
+  else if (uid === amistosaCache.hostUid) mxMonitor.vigilarAmistosa(rutaSalaAmistosa(), s, amistosaCache.pilotos || {}, function(err) {
+    console.error("No se pudo sincronizar el tiempo máximo amistoso:", err);
+    document.getElementById("lblDeltaVivo").textContent = "❌ No se pudo sincronizar el tiempo máximo: " + err.message;
+  });
+  var pilotoMonitor = s.monitor && s.monitor.participantes && s.monitor.participantes[uid];
+  var pilotoAvisoMax = usaAmistosa ? yo : pilotoMonitor;
+  if (pilotoAvisoMax && pilotoAvisoMax.invalidacionTs) {
+    var claveMax = (usaAmistosa ? s.heatId : s.monitor.id) + "_" + pilotoAvisoMax.invalidacionTs;
+    if (_avisoMaxPiloto !== claveMax) {
+      _avisoMaxPiloto = claveMax;
+      if (Math.abs(ahoraSrv() - Number(pilotoAvisoMax.invalidacionTs)) < 12000) mxHablar("Vuelta anulada por tiempo máximo, pasa por meta para reiniciar", vozP);
+    }
+  }
+  var tIni = Number(s.tsInicio || 0), tPaso = Number(pilotoMonitor ? pilotoMonitor.tsUltimoPaso : yo.tsUltimoPaso) || 0;
+  var b = (tPaso && (!tIni || tPaso >= tIni)) ? tPaso : ((!usaAmistosa && s.monitor && s.monitor.esperarPrimerPaso) || (usaAmistosa && s.esperarPrimerPaso) ? 0 : tIni);
   var el = document.getElementById("vivoReloj"), rb = document.getElementById("relBol"), barL = document.getElementById("barLipoP"), lblL = document.getElementById("lblLipoP");
   if (s.tsInicio && s.estado === "EN_CURSO" && barL && lblL) {
     var minL = Math.max(0, (ahoraSrv() - Number(s.tsInicio)) / 60000), pctL = Math.min(100, Math.round((minL / 12) * 100));
@@ -1504,6 +1582,13 @@ setInterval(function() {
   } else if (barL && lblL) { barL.style.width = "0%"; lblL.textContent = "0m / 12m"; }
   if (s.estado === "WARMUP" && tIni > 0) return;
   if (s.estado !== "EN_CURSO" || !b || ahoraSrv() < b) { el.textContent = "00.0s"; if (rb) rb.textContent = "EN ESPERA"; return; }
+  var anuladaAmistosa = usaAmistosa && tPaso && (yo.vueltaInvalidada || (mxMonitor.maximoVuelta(s) && ahoraSrv() - tPaso > mxMonitor.maximoVuelta(s)));
+  if (anuladaAmistosa || (!usaAmistosa && pilotoMonitor && (pilotoMonitor.vueltaInvalidada || mxMonitor.caducada(s, pilotoMonitor, ahoraSrv())))) {
+    el.textContent = "00.00"; if (rb) rb.textContent = "VUELTA ANULADA · ESPERANDO META";
+    document.getElementById("lblDeltaVivo").textContent = "⚠️ Vuelta anulada por tiempo - esperando paso por meta"; return;
+  }
+  if (document.getElementById("lblDeltaVivo").textContent === "⚠️ Vuelta anulada por tiempo - esperando paso por meta")
+    document.getElementById("lblDeltaVivo").textContent = "⏱️ Nueva vuelta en curso";
   if (yo.eliminado) { el.textContent = "💀 ELIMINADO"; if (rb) rb.textContent = "💀 ELIM"; return; }
   var d = (ahoraSrv() - b) / 1000, mj = s.modoJuego || "NORMAL";
   if (mj === "BOMBA" && s.estado === "EN_CURSO") {

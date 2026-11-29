@@ -370,7 +370,7 @@ function calcularCampeonato(campObj) {
     var m = campObj[mk];
     if (!m || !Array.isArray(m.res)) return;
     m.res.forEach(function(r) {
-      if (!mp[r.id]) mp[r.id] = { nombre: r.nombre, dorsal: r.dorsal || "1", pts: 0, mangas: 0, mejorMs: 0 };
+      if (!mp[r.id]) mp[r.id] = { id:r.id, nombre: r.nombre, dorsal: r.dorsal || "1", pts: 0, mangas: 0, mejorMs: 0 };
       mp[r.id].pts += Number(r.puntos || 0);
       mp[r.id].mangas++;
       if (r.mejorMs && (!mp[r.id].mejorMs || r.mejorMs < mp[r.id].mejorMs)) mp[r.id].mejorMs = r.mejorMs;
@@ -415,6 +415,119 @@ function descargarPodioPngCore(cnvId, circNom, circId, campObj) {
   a.download = "Podio_" + circId + ".png";
   a.href = cv.toDataURL("image/png");
   a.click();
+}
+
+function mxColorTv(g) {
+  var c = g && Array.isArray(g.colores) && g.colores[0];
+  if (!c && g) ["firmasWarmup", "firmasVivo"].some(function(campo) {
+    return Object.keys(g[campo] || {}).some(function(id) {
+      var firmas = g[campo][id];
+      return Array.isArray(firmas) && firmas.some(function(firma) {
+        if (firma && Array.isArray(firma.colores) && firma.colores.length) { c = firma.colores[0]; return true; }
+        return false;
+      });
+    });
+  });
+  var texto = String(c && c.hex || ""), rgb;
+  if (/^#[0-9a-f]{3}$/i.test(texto)) texto = "#" + texto.slice(1).split("").map(function(x){ return x + x; }).join("");
+  if (/^#[0-9a-f]{6}$/i.test(texto)) {
+    var valor = parseInt(texto.slice(1), 16); rgb = [valor >> 16, (valor >> 8) & 255, valor & 255];
+  } else {
+    var coincidencia = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i.exec(texto);
+    if (coincidencia) rgb = coincidencia.slice(1).map(Number);
+    else if (c && [c.r, c.g, c.b].every(function(x){ return Number.isInteger(x); })) rgb = [c.r, c.g, c.b];
+  }
+  if (!rgb || rgb.some(function(x){ return x < 0 || x > 255; })) rgb = [162, 179, 187];
+  var luminancia = rgb.map(function(x) { var v = x / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return { fondo:"#" + rgb.map(function(x){ return ("0" + x.toString(16)).slice(-2); }).join(""),
+    texto:(luminancia[0] * 0.2126 + luminancia[1] * 0.7152 + luminancia[2] * 0.0722) > 0.179 ? "#111" : "#fff" };
+}
+function mxPlacaTv(dorsal, garaje) {
+  var color = mxColorTv(garaje);
+  return '<span class="mx-plate tv-plate" style="background:' + color.fondo + ';color:' + color.texto + '"><span>#' + esc(dorsal || "--") + '</span></span>';
+}
+function mxFirmaTv(g) {
+  g = g || {};
+  return JSON.stringify([g.colores, g.firmasWarmup, g.firmasVivo, g.modelo, g.disc]);
+}
+function mxCabeceraTv(circuito, titulo) {
+  return '<div class="tv-header"><img src="logo.png" alt=""><div><small>' + esc(circuito || "METROPOLITANO MX") + '</small><strong>' + esc(titulo) + '</strong></div></div>';
+}
+
+function mostrarPodiosManga(root, circuito, destino) {
+  var sala = root && root.sala || {}, m = sala.monitor, box = document.getElementById(destino);
+  if (!box) return;
+  if (!m || m.estado !== "FINALIZADO" || m.descartado) { box.textContent = "Finaliza primero una manga para generar su clasificación."; return; }
+  if (mxMonitor.pendientes(m).length) { box.textContent = "Resuelve primero los pasos pendientes antes de generar la imagen."; return; }
+  var pilotos = mxMonitor.lista(root.pilotos || {}, sala);
+  if (!pilotos.length) { box.textContent = "No hay pilotos en esta sesión."; return; }
+  box.textContent = "Preparando imágenes...";
+  function cargarImagen(src) {
+    return new Promise(function(resolve, reject) {
+      var img = new Image();
+      img.onload = function(){ resolve(img); };
+      img.onerror = function(){ reject(new Error("No se pudo cargar la imagen")); };
+      img.src = src;
+    });
+  }
+  var ruta = FB + "/garaje/" + encodeURIComponent(pilotos[0].id) + ".json";
+  var rutaFoto = FB_ROOT + "/fotos_podio/" + encodeURIComponent(circId) + "/" + encodeURIComponent(pilotos[0].id) + ".json";
+  Promise.all([
+    cargarImagen("logo.png"),
+    fetch(ruta, { cache:"no-store" }).then(function(r){ if (!r.ok) throw new Error("Datos del garaje: HTTP " + r.status); return r.json(); }),
+    fetch(rutaFoto, { cache:"no-store" }).then(function(r){ if (!r.ok) throw new Error("Foto del garaje: HTTP " + r.status); return r.json(); })
+  ]).then(function(datos) {
+    var logo = datos[0], g = datos[1] || {}, foto = datos[2];
+    var permitida = pilotos[0].motoId && g.motoId === pilotos[0].motoId && foto && foto.autorizada === true &&
+      foto.motoId === pilotos[0].motoId && /^data:image\/(?:jpeg|png|webp);base64,/i.test(foto.img || "");
+    return (permitida ? cargarImagen(foto.img) : Promise.resolve(logo)).then(function(imagen) { return { logo:logo, imagen:imagen, esFoto:!!permitida }; });
+  }).then(function(datos) {
+    var porPagina = 8, total = Math.ceil(pilotos.length / porPagina), hs = m.holeshot;
+    var mejor = pilotos.reduce(function(b,p){ return p.mejorMs > 0 && (!b || p.mejorMs < b) ? Number(p.mejorMs) : b; }, 0);
+    box.textContent = "";
+    for (var pagina = 0; pagina < total; pagina++) {
+      var cv = document.createElement("canvas"); cv.width = 1280; cv.height = 720;
+      var cx = cv.getContext("2d"), fondo = cx.createLinearGradient(0, 0, 1280, 720);
+      fondo.addColorStop(0, "#071016"); fondo.addColorStop(0.55, "#092b39"); fondo.addColorStop(1, "#07101a");
+      cx.fillStyle = fondo; cx.fillRect(0, 0, 1280, 720);
+      cx.save(); cx.translate(36, 674); cx.rotate(-Math.PI / 2); cx.fillStyle = "rgba(70,220,240,.12)"; cx.font = "bold 92px Arial"; cx.fillText("METROPOLITANO MX", 0, 0, 620); cx.restore();
+      cx.fillStyle = "rgba(0,0,0,.4)"; cx.fillRect(62, 187, 336, 300);
+      var imagen = datos.imagen, escala = Math.min(320 / imagen.width, 270 / imagen.height);
+      cx.drawImage(imagen, 230 - imagen.width * escala / 2, 337 - imagen.height * escala / 2, imagen.width * escala, imagen.height * escala);
+      cx.fillStyle = "#d2f932"; cx.font = "bold 23px Arial"; cx.fillText("GANADOR", 85, 539);
+      cx.fillStyle = "#fff"; cx.font = "bold 27px Arial"; cx.fillText("#" + pilotos[0].dorsal + " " + pilotos[0].nombre.toUpperCase(), 85, 576, 305);
+      cx.drawImage(datos.logo, 430, 28, 62, 62);
+      cx.fillStyle = "#d2f932"; cx.font = "bold 20px Arial"; cx.fillText(String(circuito).toUpperCase(), 506, 48, 720);
+      cx.fillStyle = "#fff"; cx.font = "bold 32px Arial"; cx.fillText(m.modo === "ENTRENAMIENTO" ? "ENTRENAMIENTO LIBRE" : "MANGA " + m.modo, 506, 83, 720);
+      cx.fillStyle = "#bbcbd0"; cx.font = "16px Arial"; cx.fillText("RESULTADOS PROVISIONALES  ·  PÁGINA " + (pagina + 1) + "/" + total, 430, 119);
+      cx.fillStyle = "#ffdc51"; cx.font = "bold 18px Arial";
+      cx.fillText(hs ? "⚡ HOLESHOT: #" + hs.dorsal + " " + hs.nombre + (hs.provisional ? " (PROVISIONAL)" : "") : "HOLESHOT: " + (m.modo === "ENTRENAMIENTO" ? "NO APLICA" : "PENDIENTE"), 430, 151, 800);
+      cx.fillStyle = "#b2c4cd"; cx.font = "bold 14px Arial";
+      cx.fillText("POS.", 437, 192); cx.fillText("DORSAL / PILOTO", 490, 192); cx.fillText("VTAS", 976, 192); cx.fillText("ÚLTIMA", 1042, 192); cx.fillText("MEJOR", 1155, 192);
+      pilotos.slice(pagina * porPagina, (pagina + 1) * porPagina).forEach(function(p, i) {
+        var y = 206 + i * 58, indice = pagina * porPagina + i, gar = (root.garaje || {})[p.id] || {};
+        cx.fillStyle = indice % 2 ? "rgba(28,92,112,.65)" : "rgba(15,74,95,.65)"; cx.fillRect(430, y, 810, 50);
+        if (!indice) { cx.strokeStyle = "#44e6f4"; cx.lineWidth = 2; cx.strokeRect(430, y, 810, 50); }
+        cx.fillStyle = "#fff"; cx.font = "bold 21px Arial"; cx.fillText(String(indice + 1), 441, y + 32);
+        var color = mxColorTv(gar);
+        cx.save(); cx.translate(490, y + 7); cx.transform(1, 0, -0.18, 1, 0, 0); cx.fillStyle = color.fondo; cx.fillRect(0, 0, 68, 36); cx.restore();
+        cx.fillStyle = color.texto; cx.font = "bold 19px Arial"; cx.fillText(String(p.dorsal || "--"), 496, y + 32, 54);
+        cx.fillStyle = indice ? "#d9e3e7" : "#fff"; cx.font = "bold 20px Arial";
+        cx.fillText(String(p.nombre || "Piloto").toUpperCase() + (hs && hs.id === p.id ? " ⚡ HS" : ""), 574, y + 32, 390);
+        cx.fillStyle = "#eef5f7"; cx.font = "bold 18px monospace"; cx.fillText(String(p.vueltasClasificacion || 0), 980, y + 32);
+        cx.fillText(fmt(p.ultimaMs), 1042, y + 32, 105);
+        cx.fillStyle = p.mejorMs && Number(p.mejorMs) === mejor ? "#e991ff" : "#eef5f7"; cx.fillText(fmt(p.mejorMs), 1155, y + 32, 80);
+      });
+      var enlace = document.createElement("a");
+      enlace.href = cv.toDataURL("image/png"); enlace.download = "Manga_" + String(pagina + 1) + ".png";
+      enlace.textContent = "📥 Descargar página " + (pagina + 1) + " de " + total;
+      enlace.style.cssText = "display:block;padding:10px;color:#0dcaf0;font-weight:bold";
+      box.appendChild(enlace);
+    }
+    if (!datos.esFoto) {
+      var nota = document.createElement("div"); nota.textContent = "Se ha usado el logo: no hay una foto autorizada para la moto ganadora."; box.appendChild(nota);
+    }
+  }).catch(function(err) { console.error("No se pudo generar el podio:", err); box.textContent = "❌ No se pudo generar la imagen: " + err.message; });
 }
 
 var RULETA_RETOS = [

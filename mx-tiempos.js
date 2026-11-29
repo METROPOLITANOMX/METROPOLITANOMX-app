@@ -78,7 +78,7 @@
       fetch(FB_ROOT + "/mundial/" + _s.cfg.uid + "_" + _s.cfg.circId + ".json", {
         method: "PUT",
         body: JSON.stringify({
-          nombre: _s.cfg.getNom(), circuito: _s.cfg.circNom, disc: mAct.disc || "MX",
+          nombre: _s.cfg.getNom(), circuito: _s.cfg.circNom, disc: mAct.disc || "MX", dorsal:mAct.dorsal || "1", colores:mAct.colores || [],
           sup: (mAct.disc === "SM" ? "SM Asfalto" : "MX Tierra"),
           mejorMs: mej, teorico200Ms: Math.round(mej * (200 / (cm.metros || 200)) / (cm.factor || 1)),
           velKmh: Number((((cm.metros || 200) / (mej / 1000)) * 3.6).toFixed(1)),
@@ -108,8 +108,8 @@
 
       var root = _s.cfg.getRoot(), cInfo = calcularCampeonato(root.campeonato || {});
       document.getElementById("boxCampDia").innerHTML = cInfo.tabla.length
-        ? ("<div style='font-size:10px;color:#0dcaf0;margin-bottom:4px'>Mangas puntuadas: <b>" + cInfo.nMangas + "</b></div>" +
-          cInfo.tabla.map(function(x, i){ return "<div class='fila'><span><b>" + (i + 1) + "º #" + esc(x.dorsal) + " " + esc(x.nombre) + "</b> (" + x.mangas + "m)</span><b style='color:#ffc107'>" + x.pts + " pts</b></div>"; }).join("") +
+        ? (mxCabeceraTv(_s.cfg.circNom, "CAMPEONATO DEL DÍA") + "<div style='font-size:10px;color:#0dcaf0;margin-bottom:4px'>Mangas puntuadas: <b>" + cInfo.nMangas + "</b></div>" +
+          cInfo.tabla.map(function(x, i){ return "<div class='fila'><span><b>" + (i + 1) + "º " + mxPlacaTv(x.dorsal, (root.garaje || {})[x.id]) + " " + esc(x.nombre) + "</b> (" + x.mangas + "m)</span><b style='color:#ffc107'>" + x.pts + " pts</b></div>"; }).join("") +
           Object.keys(root.campeonato || {}).sort().reverse().map(function(id) {
             var manga = root.campeonato[id];
             if (!manga || !Array.isArray(manga.res)) return "";
@@ -148,6 +148,9 @@
     },
     podioPng: function() {
       descargarPodioPngCore("cnvPng", _s.cfg.circNom, _s.cfg.circId, (_s.cfg.getRoot().campeonato || {}));
+    },
+    podioManga: function() {
+      mostrarPodiosManga(_s.cfg.getRoot(), _s.cfg.circNom, "podioMangaTiempos");
     },
     pngDia: function(ix) {
       var d = _s.hist[ix]; if (!d || !d.vtas.length) return;

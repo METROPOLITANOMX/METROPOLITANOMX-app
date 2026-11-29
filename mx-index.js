@@ -782,10 +782,11 @@ function cargarMundial() {
     var arr = Object.keys(m).map(function(k){ return m[k]; }).filter(function(x){ return x && x.mejorMs && (fil === "TODOS" || ((x.sup || "") + " " + (x.disc || "")).toUpperCase().indexOf(fil) >= 0); });
     if (ord === "TEO") arr.sort(function(a, b){ return (a.teorico200Ms || 9e9) - (b.teorico200Ms || 9e9) || ((b.regPct || 0) - (a.regPct || 0)) || (a.mejorMs - b.mejorMs); });
     else arr.sort(function(a, b){ return (b.regPct || 0) - (a.regPct || 0) || (a.mejorMs - b.mejorMs); });
-    bx.innerHTML = arr.slice(0, 30).map(function(x, i) {
+    var mejorMundial = arr.reduce(function(b, x){ return !b || Number(x.mejorMs) < b ? Number(x.mejorMs) : b; }, 0);
+    bx.innerHTML = mxCabeceraTv("METROPOLITANO MX", esIngles ? "WORLD RANKING" : "RANKING MUNDIAL") + (arr.slice(0, 30).map(function(x, i) {
       var teoTxt = x.teorico200Ms ? (" • 🏁 <b>200m Teo: " + (x.teorico200Ms / 1000).toFixed(2) + "s</b> (" + (x.velKmh || "--") + " km/h)") : "";
-      return "<div class='fila-mun'><b>" + (i + 1) + "º " + esc(x.nombre) + "</b> <span style='color:#0dcaf0'>(" + esc(x.circuito || "Global") + ")</span><br><span style='color:#20c997'>VR: " + (x.mejorMs / 1000).toFixed(2) + "s</span> • Reg: <b>" + (x.regPct || 100) + "%</b> • " + esc(x.disc || "MX") + teoTxt + "<div style='font-size:10px;color:#aaa'>Setup: " + esc(x.setupTxt || "Serie") + "</div></div>";
-    }).join("") || "<div style='color:#888;padding:10px'>Sin registros.</div>";
+      return "<div class='fila-mun'><b>" + (i + 1) + "º " + mxPlacaTv(x.dorsal, { colores:x.colores }) + esc(x.nombre) + "</b> <span style='color:#0dcaf0'>(" + esc(x.circuito || "Global") + ")</span><br><span class='" + (Number(x.mejorMs) === mejorMundial ? "tv-vr" : "tv-rp") + "'>VR: " + (x.mejorMs / 1000).toFixed(2) + "s</span> • Reg: <b>" + (x.regPct || 100) + "%</b> • " + esc(x.disc || "MX") + teoTxt + "<div style='font-size:10px;color:#aaa'>Setup: " + esc(x.setupTxt || "Serie") + "</div></div>";
+    }).join("") || "<div style='color:#888;padding:10px'>Sin registros.</div>");
   }).catch(function(){ bx.innerHTML = "<div style='color:#ff4d5e;padding:10px'>Error cargando ranking</div>"; });
 }
 

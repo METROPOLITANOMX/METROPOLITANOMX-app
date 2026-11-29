@@ -30,6 +30,8 @@ var mxGar = (function() {
           '<div class="grid2"><div><label style="font-size:10px;color:#aaa">MODELO</label><input id="gMod" placeholder="Losi Promoto-MX"></div><div><label style="font-size:10px;color:#aaa">DORSAL</label><input id="gDor" placeholder="46"></div></div>' +
           '<div style="font-size:11px;color:#0dcaf0;font-weight:bold;margin:4px 0 6px">📸 GALERIA DE TU MOTO (4 FOTOS EN DIRECTO)</div>' +
           '<div id="gridFotosGar" class="grid4"></div>' +
+          '<div class="box-sub" style="font-size:11px">La foto de tu moto es privada hasta que la publiques para podios. Al publicarla será visible para Dirección y quienes consulten los datos del circuito; una imagen ya descargada no se puede retirar.' +
+            '<div class="grid2"><button id="btnFotoPodio" onclick="mxGar.publicarFotoPodio()" style="font-size:10px">AUTORIZAR FOTO PARA PODIOS</button><button id="btnRetirarFotoPodio" onclick="mxGar.retirarFotoPodio()" style="font-size:10px;background:#333;color:#fff">RETIRAR FOTO PUBLICADA</button></div><div id="estadoFotoPodio"></div></div>' +
           '<div class="box-sub" style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
             '<div style="font-size:11px">Firma Antena: <b id="lblFirmaGar" style="color:#ff4d5e">PENDIENTE</b><div id="muestrasGar" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px"></div></div>' +
             '<button onclick="vibrar();mxGar.abrirCapColor()" style="background:linear-gradient(180deg,#339af0,#1c7ed6);color:#fff;font-size:10px;white-space:nowrap">📷 CAPTURAR COLORES</button>' +
@@ -91,6 +93,7 @@ var mxGar = (function() {
           '<section class="tiempos-section">' +
             '<h3>🏆 CAMPEONATO DEL DÍA</h3>' +
             '<div id="boxCampDia" class="tiempos-list"></div>' +
+            '<button onclick="mxGar.podioManga()">📸 COMPARTIR CLASIFICACIÓN / PODIO DE MANGA</button><div id="podioMangaTiempos" role="status"></div>' +
           '</section>' +
           '<section class="tiempos-section">' +
             '<h3>⚔️ COMPARAR CON OTRO PILOTO</h3>' +
@@ -198,13 +201,59 @@ var mxGar = (function() {
       var m = _s.motos[_s.idx] || _s.motos[0];
       fetch(_s.cfg.fbCirc + "/garaje/" + _s.cfg.uid + ".json", {
         method: "PATCH",
-        body: JSON.stringify({ modelo: m.modelo, dorsal: m.dorsal || "1", disc: m.disc || "MX", colores: m.colores || [], setupTxt: setupTxt(m).slice(0, 290), ts: ahoraSrv() })
+        body: JSON.stringify({ modelo: m.modelo, dorsal: m.dorsal || "1", disc: m.disc || "MX", motoId: m.podioMotoId || null, colores: m.colores || [], setupTxt: setupTxt(m).slice(0, 290), ts: ahoraSrv() })
       }).catch(function(){});
       if (!_s.cfg.isSoloDir || !_s.cfg.isSoloDir()) {
         fetch(_s.cfg.fbCirc + "/pilotos/" + _s.cfg.uid + ".json", {
           method: "PATCH", body: JSON.stringify({ nombre: _s.cfg.getNom(), dorsal: m.dorsal || "1" })
         }).catch(function(){});
       }
+    },
+    publicarFotoPodio: function() {
+      var m = _s.motos[_s.idx], foto = m && Array.isArray(m.fotos) && m.fotos.slice(0, 3).find(Boolean);
+      if (!foto || !/^data:image\/(?:jpeg|png|webp);base64,/i.test(foto)) { alert("Haz primero una foto lateral o frontal de esta moto en el garaje."); return; }
+      if (!confirm("¿Autorizas publicar esta foto de tu moto para los podios del circuito? Será visible para otros usuarios.")) return;
+      if (!m.podioMotoId) {
+        var bytes = new Uint8Array(16);
+        if (!window.crypto || !window.crypto.getRandomValues) { alert("Este navegador no permite identificar la moto de forma segura."); return; }
+        window.crypto.getRandomValues(bytes);
+        m.podioMotoId = Array.prototype.map.call(bytes, function(x){ return ("0" + x.toString(16)).slice(-2); }).join("");
+        if (!saveMotos()) return;
+      }
+      var publicar = document.getElementById("btnFotoPodio"), retirar = document.getElementById("btnRetirarFotoPodio"), estado = document.getElementById("estadoFotoPodio");
+      publicar.disabled = retirar.disabled = true; estado.textContent = "Preparando foto...";
+      var img = new Image();
+      img.onload = function() {
+        try {
+          if (_s.motos[_s.idx] !== m) throw new Error("La moto activa ha cambiado; vuelve a autorizar su foto.");
+          var cv = document.createElement("canvas"), factor = Math.min(1, 480 / img.width, 320 / img.height);
+          cv.width = Math.max(1, Math.round(img.width * factor)); cv.height = Math.max(1, Math.round(img.height * factor));
+          cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+          var datos = { motoId:m.podioMotoId, img:cv.toDataURL("image/jpeg", 0.7), autorizada:true, ts:ahoraSrv() };
+          if (datos.img.length > 250000) throw new Error("La foto es demasiado grande para publicarla.");
+          fetch(_s.cfg.fbCirc + "/garaje/" + encodeURIComponent(_s.cfg.uid) + ".json", { method:"PATCH", body:JSON.stringify({ motoId:m.podioMotoId }) }).then(function(r) {
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            if (_s.motos[_s.idx] !== m) throw new Error("La moto activa ha cambiado; vuelve a autorizar su foto.");
+            return fetch(FB_ROOT + "/fotos_podio/" + encodeURIComponent(_s.cfg.circId) + "/" + encodeURIComponent(_s.cfg.uid) + ".json", { method:"PUT", body:JSON.stringify(datos) });
+          }).then(function(r) {
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            estado.textContent = "Foto autorizada y publicada para esta moto.";
+          }).catch(function(err) { console.error("No se pudo publicar la foto:", err); estado.textContent = "❌ No se pudo publicar la foto: " + err.message; })
+            .finally(function() { publicar.disabled = retirar.disabled = false; });
+        } catch (err) { estado.textContent = "❌ " + err.message; publicar.disabled = retirar.disabled = false; }
+      };
+      img.onerror = function() { estado.textContent = "❌ No se pudo abrir la foto del garaje."; publicar.disabled = retirar.disabled = false; };
+      img.src = foto;
+    },
+    retirarFotoPodio: function() {
+      if (!confirm("¿Retirar la foto publicada para podios de este circuito? Las imágenes ya descargadas no se pueden retirar.")) return;
+      var publicar = document.getElementById("btnFotoPodio"), retirar = document.getElementById("btnRetirarFotoPodio"), estado = document.getElementById("estadoFotoPodio");
+      publicar.disabled = retirar.disabled = true;
+      fetch(FB_ROOT + "/fotos_podio/" + encodeURIComponent(_s.cfg.circId) + "/" + encodeURIComponent(_s.cfg.uid) + ".json", { method:"DELETE" }).then(function(r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        estado.textContent = "Foto retirada de los podios del circuito.";
+      }).catch(function(err) { console.error("No se pudo retirar la foto:", err); estado.textContent = "❌ No se pudo retirar la foto: " + err.message; })
+        .finally(function() { publicar.disabled = retirar.disabled = false; });
     },
     abrirCamFoto: function(slot) {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { alert("Tu navegador no permite camara."); return; }
