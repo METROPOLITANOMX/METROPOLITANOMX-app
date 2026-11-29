@@ -5,6 +5,7 @@ var uid = localStorage.getItem("mxp_uid") || "director";
 var dirSessionId = "admin_" + Math.random().toString(36).slice(2, 10);
 var rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {} };
 var adminIdToken = "", adminRefreshToken = "", adminTokenExpira = 0;
+var colaBoteAdmin = Promise.resolve(), timerBoteAdmin = null;
 
 document.getElementById("txtCircAdmin").textContent = "🏁 " + circNom;
 var apiKeyStatus = document.getElementById("txtApiKeyStatus");
@@ -50,6 +51,7 @@ function entrarAdmin() {
     cargarPruebasGratisAdmin();
     cargarModoDescargaAdmin();
     cargarPreciosLicenciaAdmin();
+    solicitarRecalculoBoteAdmin();
     cargarSectoresAdmin();
   }).catch(function(err) {
     msg.style.color = "#ff4d5e";
@@ -77,6 +79,25 @@ function renovarTokenAdmin() {
 function fbAdminJson(url, opt) {
   return renovarTokenAdmin().then(function(token) {
     return fbJson(url + (url.indexOf("?") >= 0 ? "&" : "?") + "auth=" + encodeURIComponent(token), opt);
+  });
+}
+function actualizarCodigoCondicionalAdmin(clave, modificar, intentos) {
+  var ruta = FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + ".json";
+  return renovarTokenAdmin().then(function(token) {
+    var url = ruta + "?auth=" + encodeURIComponent(token);
+    return fetch(url, { headers:{ "X-Firebase-ETag":"true" } }).then(function(res) {
+      if (!res.ok) throw new Error("No se pudo leer el código (HTTP " + res.status + ").");
+      var etag = res.headers.get("ETag");
+      if (!etag) throw new Error("Firebase no devolvió la versión del código.");
+      return res.json().then(function(actual) {
+        var siguiente = modificar(actual);
+        if (siguiente === null) return;
+        return fetch(url, { method:"PUT", headers:{ "if-match":etag, "Content-Type":"application/json" }, body:JSON.stringify(siguiente) }).then(function(escritura) {
+          if (escritura.status === 412 && intentos > 0) return actualizarCodigoCondicionalAdmin(clave, modificar, intentos - 1);
+          if (!escritura.ok) throw new Error("No se pudo guardar el código (HTTP " + escritura.status + ").");
+        });
+      });
+    });
   });
 }
 
@@ -311,9 +332,22 @@ function alternarDescargaLibreAdmin() {
   });
 }
 
+function aporteSuscripcionAdmin(plan, periodo) {
+  if (plan === "piloto") return periodo === "mensual" ? 5 : 4.17;
+  if (plan === "direccion") return periodo === "mensual" ? 15 : 10;
+  throw new Error("Selecciona un plan de suscripción válido.");
+}
+function planCodigoAdmin(clave, seleccionado) {
+  var natural = clave.indexOf("DIRECCION") === 0 ? "direccion" : (clave.indexOf("PILOTO") === 0 ? "piloto" : "");
+  if (natural && seleccionado !== "auto" && seleccionado !== natural) throw new Error("El plan no corresponde al perfil del código.");
+  var plan = natural || (seleccionado === "auto" ? "" : seleccionado);
+  if (!plan) throw new Error("Selecciona el plan Piloto o Dirección para el código ANTENA.");
+  return plan;
+}
 function crearCodigoManualAdmin() {
   var clave = document.getElementById("claveAdmin").value.trim().toUpperCase();
-  var dias = Number(document.getElementById("diasCaducidadAdmin").value);
+  var periodo = document.getElementById("periodoCodigoAdmin").value;
+  var dias = periodo === "mensual" ? 30 : (periodo === "anual" ? 365 : (periodo === "personalizado" ? Number(document.getElementById("diasCaducidadAdmin").value) : 0));
   var maxDispositivos = Number(document.getElementById("dispositivosMaxAdmin").value);
   var nombre = document.getElementById("nombreClienteAdmin").value.trim();
   var whatsapp = document.getElementById("whatsappClienteAdmin").value.trim();
@@ -325,11 +359,23 @@ function crearCodigoManualAdmin() {
   if (!Number.isInteger(maxDispositivos) || maxDispositivos < 1 || maxDispositivos > 100) {
     msg.style.color = "#ff6b6b"; msg.textContent = "El límite debe ser un número entero entre 1 y 100."; return;
   }
-  var caducidad = isFinite(dias) && dias > 0 ? ahoraSrv() + Math.round(dias * 86400000) : null;
+  if (periodo === "personalizado" && (!Number.isInteger(dias) || dias < 1 || dias > 36500)) {
+    msg.style.color = "#ff6b6b"; msg.textContent = "Introduce entre 1 y 36500 días."; return;
+  }
+  var plan = "", aporte = 0;
+  if (periodo === "mensual" || periodo === "anual") {
+    try { plan = planCodigoAdmin(clave, document.getElementById("planCodigoAdmin").value); aporte = aporteSuscripcionAdmin(plan, periodo); }
+    catch (err) { msg.style.color = "#ff6b6b"; msg.textContent = err.message; return; }
+  }
+  var caducidad = dias ? ahoraSrv() + dias * 86400000 : null;
   var data = { activo: true, dispositivos: {}, dispositivosMax: maxDispositivos, dispositivosPlazas: crearMapaPlazasDispositivos(maxDispositivos), cliente_nombre: nombre, cliente_whatsapp: whatsapp, caducidad: caducidad, fecha: ahoraSrv() };
-  fbAdminJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + ".json", { method: "PUT", body: JSON.stringify(data) }).then(function() {
+  if (plan) { data.plan_suscripcion = plan; data.periodicidad = periodo; data.aporte_mensual = aporte; }
+  actualizarCodigoCondicionalAdmin(clave, function(existente) {
+    if (existente) throw new Error("Ya existe ese código. Usa los botones de renovación para conservar sus dispositivos.");
+    return data;
+  }, 4).then(function() {
     msg.style.color = "#20c997"; msg.textContent = "Código creado y activo: " + clave + " · máximo " + maxDispositivos + " dispositivos.";
-    document.getElementById("claveAdmin").value = ""; cargarCodigosActivosAdmin();
+    document.getElementById("claveAdmin").value = ""; codigoActualizadoAdmin();
   }).catch(function(err) { msg.style.color = "#ff6b6b"; msg.textContent = err.message || "No se pudo crear el código."; });
 }
 
@@ -361,9 +407,11 @@ function cargarSolicitudesPagoAdmin() {
       var completada = s.estado === "completada";
       var codigo = esc(s.codigo_asignado || "");
       var importe = s.importe != null && Number.isFinite(Number(s.importe)) ? Number(s.importe).toLocaleString("es-ES", { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + " €" : "No indicado";
+      var renovacion = typeof s.codigo_renovacion === "string" ? s.codigo_renovacion : "";
       return '<div class="fila" style="align-items:flex-start;gap:6px"><div style="flex:1"><b>' + esc(s.nombre || "Sin nombre") + '</b> · ' + esc(s.whatsapp || "") + '<br><span style="color:#ffc107">' + esc(s.plan || "") + '</span> · ' + fecha + '<br>Estado: ' + (completada ? "completada" : "pendiente") +
-        '<br>Importe solicitado: ' + esc(importe) +
-        (!completada ? '<input id="solCod_' + esc(k) + '" placeholder="PILOTO-... o DIRECCION-..." style="margin-top:5px;width:100%">' : "") +
+        '<br>Importe solicitado: ' + esc(importe) + (s.periodicidad ? ' · ' + esc(s.periodicidad) + ' · ' + esc(s.dias) + ' días · aporte ' + esc(s.aporte_mensual) + ' €/mes' : ' · solicitud anterior') + (s.precio_cambio_durante_envio ? '<br>⚠️ El precio cambió durante el envío: verifica el importe pagado.' : '') + (s.bote_pendiente_actualizar ? '<br>⚠️ Se solicitó con el bote pendiente de actualizar.' : '') +
+        (renovacion ? '<br>Renovación solicitada: <b>' + esc(renovacion) + '</b>' : '') + '<br>Comprueba el Bizum antes de activar.' +
+        (!completada ? '<input id="solCod_' + esc(k) + '" value="' + esc(renovacion) + '" ' + (renovacion ? 'readonly ' : '') + 'placeholder="PILOTO-... o DIRECCION-..." style="margin-top:5px;width:100%">' : "") +
         '</div><div style="display:flex;flex-direction:column;gap:4px">' +
         (!completada ? '<button onclick="crearCodigoSolicitudAdmin(\'' + esc(k) + '\')" style="background:#20c997;color:#000;padding:5px;font-size:10px">CREAR Y ACTIVAR</button><button onclick="eliminarSolicitudAdmin(\'' + esc(k) + '\')" style="background:#3a1c1c;color:#ff6b6b;padding:5px;font-size:10px">ELIMINAR</button>' :
           '<button onclick="abrirWhatsappCodigo(\'' + escJs(s.nombre || "") + '\',\'' + escJs(s.whatsapp || "") + '\',\'' + escJs(codigo) + '\')" style="background:#25D366;color:#000;padding:5px;font-size:10px">📱 ENVIAR WHATSAPP</button>') +
@@ -374,14 +422,41 @@ function cargarSolicitudesPagoAdmin() {
 
 function crearCodigoSolicitudAdmin(id) {
   var input = document.getElementById("solCod_" + id), clave = input ? input.value.trim().toUpperCase() : "";
-  if (!clave || (clave.indexOf("PILOTO") !== 0 && clave.indexOf("DIRECCION") !== 0)) { alert("Escribe un código que empiece por PILOTO o DIRECCION."); return; }
+  if (!/^[A-Z0-9_-]+$/.test(clave) || (clave.indexOf("PILOTO") !== 0 && clave.indexOf("DIRECCION") !== 0 && clave.indexOf("ANTENA") !== 0)) { alert("Escribe un código válido que empiece por PILOTO, DIRECCION o ANTENA."); return; }
   fbAdminJson(FB_BASE + "solicitudes_pago/" + encodeURIComponent(id) + ".json").then(function(s) {
     if (!s) throw new Error("Solicitud no encontrada.");
-    var data = { activo:true, dispositivos:{}, dispositivosMax:2, dispositivosPlazas:crearMapaPlazasDispositivos(2), cliente_nombre:s.nombre || "", cliente_whatsapp:s.whatsapp || "", caducidad:null, fecha:ahoraSrv() };
-    return fbAdminJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + ".json", { method:"PUT", body:JSON.stringify(data) }).then(function() {
+    if (s.estado !== "pendiente") throw new Error("La solicitud ya fue completada.");
+    var periodo = s.periodicidad, nueva = periodo === "mensual" || periodo === "anual";
+    if (s.periodicidad && !nueva) throw new Error("Periodicidad de solicitud no válida.");
+    if (nueva && (s.dias !== (periodo === "mensual" ? 30 : 365) || (s.plan !== "piloto" && s.plan !== "direccion") ||
+        s.aporte_mensual !== aporteSuscripcionAdmin(s.plan, periodo) || typeof s.importe_calculado !== "number" ||
+        !Number.isFinite(s.importe_calculado) || s.importe_calculado < 0.5 || s.importe !== s.importe_calculado)) throw new Error("La solicitud contiene datos de suscripción no válidos.");
+    if (nueva) planCodigoAdmin(clave, s.plan);
+    var renovar = !!s.codigo_renovacion;
+    if (renovar && (!nueva || s.codigo_renovacion !== clave)) throw new Error("Código de renovación no válido.");
+    if (!renovar && clave.indexOf("ANTENA") === 0) throw new Error("Una solicitud nueva requiere un código PILOTO o DIRECCION.");
+    var fecha = ahoraSrv();
+    return actualizarCodigoCondicionalAdmin(clave, function(actual) {
+      if (renovar) {
+        if (!actual) throw new Error("El código a renovar ya no existe.");
+        if (actual.caducidad == null) throw new Error("Este código es permanente; no se puede sustituir por una caducidad.");
+        var aplicadas = actual.renovaciones_solicitudes || {};
+        if (aplicadas[id]) return null;
+        actual.caducidad = Math.max(Number(actual.caducidad) || 0, fecha) + s.dias * 86400000;
+        actual.plan_suscripcion = s.plan; actual.periodicidad = periodo; actual.aporte_mensual = aporteSuscripcionAdmin(s.plan, periodo);
+        aplicadas[id] = true; actual.renovaciones_solicitudes = aplicadas;
+        return actual;
+      }
+      if (actual && actual.solicitud_origen === id) return null;
+      if (actual) throw new Error("El código ya existe. Para renovarlo usa una solicitud de renovación o los botones de la lista.");
+      var data = { activo:true, dispositivos:{}, dispositivosMax:2, dispositivosPlazas:crearMapaPlazasDispositivos(2), cliente_nombre:s.nombre || "", cliente_whatsapp:s.whatsapp || "", caducidad:nueva ? fecha + s.dias * 86400000 : null, fecha:fecha, solicitud_origen:id };
+      if (nueva) { data.plan_suscripcion = s.plan; data.periodicidad = periodo; data.aporte_mensual = aporteSuscripcionAdmin(s.plan, periodo); }
+      return data;
+    }, 4).then(function() {
+      solicitarRecalculoBoteAdmin();
       return fbAdminJson(FB_BASE + "solicitudes_pago/" + encodeURIComponent(id) + ".json", { method:"PATCH", body:JSON.stringify({ estado:"completada", codigo_asignado:clave }) });
     }).then(function() { cargarSolicitudesPagoAdmin(); cargarCodigosActivosAdmin(); });
-  }).catch(function(err){ alert(err.message || "Error creando código."); });
+  }).catch(function(err){ alert("No se pudo completar la solicitud. Comprueba el código antes de reintentar: " + (err.message || "error")); cargarCodigosActivosAdmin(); });
 }
 function eliminarSolicitudAdmin(id) {
   if (!confirm("¿Eliminar esta solicitud de pago?")) return;
@@ -415,6 +490,7 @@ function cargarCodigosActivosAdmin() {
         }, []);
       var roles = c.roles_dispositivo || {}, rol = k.indexOf("DIRECCION") === 0 ? "DIRECCION" : (k.indexOf("ANTENA") === 0 ? "ANTENA" : "PILOTO");
       var cad = c.caducidad == null ? "permanente" : new Date(Number(c.caducidad)).toLocaleDateString("es-ES");
+      var restantes = c.caducidad == null ? "sin vencimiento" : (Number(c.caducidad) > ahoraSrv() ? Math.ceil((Number(c.caducidad) - ahoraSrv()) / 86400000) + " días restantes" : "caducado");
       var max = Number(c.dispositivosMax) || 2;
       var asignaciones = dev.map(function(deviceId) {
         var assignment = roles[deviceId] || {}, perfil = assignment.perfil || (rol === "ANTENA" ? "" : rol);
@@ -427,9 +503,12 @@ function cargarCodigosActivosAdmin() {
         return '<div style="padding:5px;border-top:1px solid #343946"><small>' + esc(deviceId) + '</small>' + select +
           '<button onclick="guardarPerfilDispositivoAdmin(\'' + esc(k) + '\',\'' + esc(deviceId) + '\')" style="background:#25303b;color:#20c997;padding:5px;font-size:10px">GUARDAR PERFIL</button></div>';
       }).join("");
-      return '<div class="fila" style="align-items:flex-start"><div style="flex:1"><b style="color:#0dcaf0">' + esc(k) + '</b> · ' + rol + '<br><span>' + dev.length + '/' + max + ' dispositivos · ' + (c.activo ? "activo" : "desactivado") + ' · caduca: ' + cad + '</span>' +
+      return '<div class="fila" style="align-items:flex-start"><div style="flex:1"><b style="color:#0dcaf0">' + esc(k) + '</b> · ' + rol + '<br><span>' + dev.length + '/' + max + ' dispositivos · ' + (c.activo ? "activo" : "desactivado") + ' · caduca: ' + cad + ' · ' + restantes + '</span>' +
+        (rol === "ANTENA" && c.caducidad != null ? '<select id="planRenovar_' + esc(k) + '" aria-label="Plan para renovar antena"><option value="">Elige plan de renovación</option><option value="piloto"' + (c.plan_suscripcion === "piloto" ? ' selected' : '') + '>Piloto</option><option value="direccion"' + (c.plan_suscripcion === "direccion" ? ' selected' : '') + '>Dirección</option></select>' : '') +
         '<div style="display:flex;gap:4px;align-items:center;margin-top:5px"><label style="font-size:10px">Límite<input id="maxDev_' + esc(k) + '" type="number" min="1" max="100" value="' + max + '" style="width:70px;margin:0 4px"></label><button onclick="guardarLimiteDispositivosAdmin(\'' + esc(k) + '\')" style="background:#25303b;color:#ffc107;padding:5px;font-size:10px">GUARDAR LÍMITE</button></div>' +
         asignaciones + '</div><div style="display:flex;flex-direction:column;gap:4px">' +
+        '<button onclick="renovarCodigoAdmin(\'' + esc(k) + '\',30)" ' + (c.caducidad == null ? 'disabled title="El código es permanente"' : '') + ' style="background:#25303b;color:#20c997;padding:5px;font-size:10px">+30 DÍAS</button>' +
+        '<button onclick="renovarCodigoAdmin(\'' + esc(k) + '\',365)" ' + (c.caducidad == null ? 'disabled title="El código es permanente"' : '') + ' style="background:#25303b;color:#20c997;padding:5px;font-size:10px">+365 DÍAS</button>' +
         '<button onclick="liberarDispositivosAdmin(\'' + esc(k) + '\')" style="background:#25303b;color:#ffc107;padding:5px;font-size:10px">LIBERAR</button>' +
         '<button onclick="alternarCodigoAdmin(\'' + esc(k) + '\',' + (c.activo ? "false" : "true") + ')" style="background:#25303b;color:#ddd;padding:5px;font-size:10px">' + (c.activo ? "DESACTIVAR" : "ACTIVAR") + '</button>' +
         '<button onclick="abrirWhatsappCodigo(\'' + escJs(c.cliente_nombre || "") + '\',\'' + escJs(c.cliente_whatsapp || "") + '\',\'' + esc(k) + '\')" style="background:#25D366;color:#000;padding:5px;font-size:10px">📱 WHATSAPP</button>' +
@@ -437,6 +516,22 @@ function cargarCodigosActivosAdmin() {
       }).join("") : '<div style="color:#777;font-size:11px">No hay códigos.</div>';
     });
   }).catch(function(err){ el.innerHTML = '<div style="color:#ff6b6b;font-size:11px">Error cargando códigos (' + esc(err.message || "red") + '). Revisa los permisos de lectura de /codigos_acceso.</div>'; });
+}
+function renovarCodigoAdmin(k, dias) {
+  if (dias !== 30 && dias !== 365) { alert("Duración de renovación no válida."); return; }
+  var selector = document.getElementById("planRenovar_" + k);
+  var seleccionado = selector ? selector.value : "auto", plan;
+  try { plan = planCodigoAdmin(k, seleccionado); }
+  catch (err) { alert(err.message); return; }
+  if (!confirm("¿Renovar " + k + " durante " + dias + " días? El estado activo o desactivado se conserva.")) return;
+  var fecha = ahoraSrv(), periodo = dias === 30 ? "mensual" : "anual";
+  actualizarCodigoCondicionalAdmin(k, function(c) {
+    if (!c) throw new Error("El código ya no existe.");
+    if (c.caducidad == null) throw new Error("El código es permanente.");
+    c.caducidad = Math.max(Number(c.caducidad) || 0, fecha) + dias * 86400000;
+    c.plan_suscripcion = plan; c.periodicidad = periodo; c.aporte_mensual = aporteSuscripcionAdmin(plan, periodo);
+    return c;
+  }, 4).then(codigoActualizadoAdmin).catch(function(err){ alert("No se pudo renovar: " + (err.message || "error")); });
 }
 function cargarSectoresAdmin() {
   var input = document.getElementById("numeroSectoresAdmin"), circuito = document.getElementById("sectoresCircuitoAdmin");
@@ -483,11 +578,11 @@ function liberarDispositivosAdmin(k) {
   fbAdminJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(k) + "/dispositivos.json", { method:"PUT", body:"[]" }).then(cargarCodigosActivosAdmin).catch(function(err){ alert("No se pudieron liberar los dispositivos: " + (err.message || "error")); });
 }
 function alternarCodigoAdmin(k, activo) {
-  fbAdminJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(k) + "/activo.json", { method:"PUT", body:JSON.stringify(activo) }).then(cargarCodigosActivosAdmin).catch(function(err){ alert("No se pudo cambiar el estado del código: " + (err.message || "error")); });
+  fbAdminJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(k) + "/activo.json", { method:"PUT", body:JSON.stringify(activo) }).then(codigoActualizadoAdmin).catch(function(err){ alert("No se pudo cambiar el estado del código: " + (err.message || "error")); });
 }
 function eliminarCodigoAdmin(k) {
   if (!confirm("¿Eliminar definitivamente el código " + k + "?")) return;
-  fbAdminJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(k) + ".json", { method:"DELETE" }).then(cargarCodigosActivosAdmin).catch(function(err){ alert("No se pudo eliminar el código: " + (err.message || "error")); });
+  fbAdminJson(FB_BASE + "codigos_acceso/" + encodeURIComponent(k) + ".json", { method:"DELETE" }).then(codigoActualizadoAdmin).catch(function(err){ alert("No se pudo eliminar el código: " + (err.message || "error")); });
 }
 function cargarPruebasGratisAdmin() {
   var el = document.getElementById("listaPruebasGratis");
@@ -509,13 +604,16 @@ function cargarPruebasGratisAdmin() {
 
 function cargarPreciosLicenciaAdmin() {
   var msg = document.getElementById("estadoPreciosLicenciaAdmin");
-  fbAdminJson(FB_ROOT + "/config/acceso.json?t=" + Date.now()).then(function(config) {
+  fbAdminJson(FB_BASE + "config_comunidad.json?t=" + Date.now()).then(function(config) {
     config = config || {};
-    var piloto = Number(config.precioPiloto), direccion = Number(config.precioDireccion);
-    document.getElementById("precioPilotoAdmin").value = Number.isFinite(piloto) && piloto >= 0.01 && piloto <= 9999.99 ? piloto : 2;
-    document.getElementById("precioDireccionAdmin").value = Number.isFinite(direccion) && direccion >= 0.01 && direccion <= 9999.99 ? direccion : 10;
+    var campos = { precioPilotoAdmin:["precio_piloto_mensual", 5], precioPilotoAnualAdmin:["precio_piloto_anual", 50], precioDireccionAdmin:["precio_direccion_mensual", 15], precioDireccionAnualAdmin:["precio_direccion_anual", 120] };
+    Object.keys(campos).forEach(function(id) {
+      var guardado = config[campos[id][0]], valor = guardado == null ? campos[id][1] : Number(guardado);
+      if (!Number.isFinite(valor) || valor < 0.01 || valor > 9999.99) throw new Error("Precio base no válido: " + campos[id][0]);
+      document.getElementById(id).value = valor;
+    });
     msg.style.color = "#20c997";
-    msg.textContent = "Precios cargados: " + Number(document.getElementById("precioPilotoAdmin").value).toLocaleString("es-ES") + " € y " + Number(document.getElementById("precioDireccionAdmin").value).toLocaleString("es-ES") + " €.";
+    msg.textContent = "Precios base cargados.";
   }).catch(function(err) {
     msg.style.color = "#ff6b6b";
     msg.textContent = "No se pudieron cargar los precios: " + (err.message || "error");
@@ -523,40 +621,121 @@ function cargarPreciosLicenciaAdmin() {
 }
 
 function guardarPreciosLicenciaAdmin() {
-  var piloto = Number(document.getElementById("precioPilotoAdmin").value);
-  var direccion = Number(document.getElementById("precioDireccionAdmin").value);
+  var campos = { precio_piloto_mensual:"precioPilotoAdmin", precio_piloto_anual:"precioPilotoAnualAdmin", precio_direccion_mensual:"precioDireccionAdmin", precio_direccion_anual:"precioDireccionAnualAdmin" };
+  var precios = {}, validos = true;
   var msg = document.getElementById("estadoPreciosLicenciaAdmin");
-  if (!Number.isFinite(piloto) || piloto < 0.01 || piloto > 9999.99 ||
-      !Number.isFinite(direccion) || direccion < 0.01 || direccion > 9999.99) {
+  Object.keys(campos).forEach(function(k) {
+    var el = document.getElementById(campos[k]), valor = Number(el.value);
+    if (!el.value || !Number.isFinite(valor) || valor < 0.01 || valor > 9999.99) validos = false;
+    precios[k] = valor;
+  });
+  if (!validos) {
     msg.style.color = "#ff6b6b";
-    msg.textContent = "Introduce ambos precios entre 0,01 € y 9.999,99 €.";
+    msg.textContent = "Introduce los cuatro precios entre 0,01 € y 9.999,99 €.";
     return;
   }
   msg.style.color = "#0dcaf0";
   msg.textContent = "Guardando precios...";
-  var ruta = FB_ROOT + "/config/acceso.json";
-  fbAdminJson(ruta).then(function(config) {
-    config = config || {};
-    return fbAdminJson(ruta, {
-      method: "PATCH",
-      body: JSON.stringify({
-        modo: typeof config.modo === "string" ? config.modo : "CODIGO",
-        descargaLibre: config.descargaLibre === true,
-        codigo: typeof config.codigo === "string" ? config.codigo : "",
-        precioPiloto: piloto,
-        precioDireccion: direccion,
-        ts: ahoraSrv()
-      })
-    });
-  }).then(function() {
+  fbAdminJson(FB_BASE + "config_comunidad.json", { method:"PATCH", body:JSON.stringify(precios) }).then(function() {
     msg.style.color = "#20c997";
-    msg.textContent = "Precios guardados. Las nuevas solicitudes usarán " +
-      piloto.toLocaleString("es-ES") + " € (Piloto) y " +
-      direccion.toLocaleString("es-ES") + " € (Dirección).";
+    msg.textContent = "Precios base guardados. Se aplicará el descuento del bote a las nuevas solicitudes.";
   }).catch(function(err) {
     msg.style.color = "#ff6b6b";
     msg.textContent = "No se pudieron guardar los precios: " + (err.message || "error");
   });
+}
+function resumenBoteAdmin(codigos, ahora) {
+  var centimos = 0, proxima = 0;
+  Object.keys(codigos || {}).forEach(function(k) {
+    var c = codigos[k];
+    if (!c || c.activo !== true || c.caducidad == null || c.aporte_mensual == null) return;
+    if (typeof c.caducidad !== "number" || !Number.isFinite(c.caducidad) ||
+        typeof c.aporte_mensual !== "number" || !Number.isFinite(c.aporte_mensual) || c.aporte_mensual < 0) {
+      throw new Error("Datos de suscripción no válidos en el código " + k + ".");
+    }
+    if (c.caducidad <= ahora || c.aporte_mensual === 0) return;
+    centimos += Math.round(c.aporte_mensual * 100);
+    if (!Number.isSafeInteger(centimos)) throw new Error("El total del bote supera el límite permitido.");
+    if (!proxima || c.caducidad < proxima) proxima = c.caducidad;
+  });
+  return { bote_actual:centimos / 100, actualizado_en:ahora, proxima_caducidad:proxima, version_calculo:2 };
+}
+function guardarCalculoBoteAdmin(intentos) {
+  return renovarTokenAdmin().then(function(token) {
+    var url = FB_BASE + "config_comunidad.json?auth=" + encodeURIComponent(token);
+    return fetch(url, { headers:{ "X-Firebase-ETag":"true" } }).then(function(res) {
+      if (!res.ok) throw new Error("No se pudo leer la configuración (HTTP " + res.status + ").");
+      var etag = res.headers.get("ETag");
+      if (!etag) throw new Error("Firebase no devolvió la versión del bote.");
+      return res.json().then(function(config) {
+        return fbAdminJson(FB_BASE + "codigos_acceso.json?t=" + Date.now()).then(function(codigos) {
+          var calculo = resumenBoteAdmin(codigos, ahoraSrv());
+          var siguiente = Object.assign({ bote_objetivo:2500 }, config || {}, calculo);
+          return fetch(url, { method:"PUT", headers:{ "if-match":etag, "Content-Type":"application/json" }, body:JSON.stringify(siguiente) }).then(function(escritura) {
+            if (escritura.status === 412 && intentos > 0) return guardarCalculoBoteAdmin(intentos - 1);
+            if (!escritura.ok) throw new Error("No se pudo guardar el bote (HTTP " + escritura.status + ").");
+            return siguiente;
+          });
+        });
+      });
+    });
+  });
+}
+function recalcularBoteComunitario() {
+  var trabajo = colaBoteAdmin.then(function() {
+    var msg = document.getElementById("estadoBoteAdmin");
+    msg.style.color = "#0dcaf0"; msg.textContent = "Actualizando bote...";
+    return guardarCalculoBoteAdmin(4).then(function(config) {
+      clearTimeout(timerBoteAdmin);
+      if (config.proxima_caducidad) {
+        var espera = Math.min(2147483647, Math.max(1000, config.proxima_caducidad - ahoraSrv() + 1000));
+        timerBoteAdmin = setTimeout(solicitarRecalculoBoteAdmin, espera);
+      }
+      return cargarBoteAdmin();
+    });
+  }).catch(function(err) {
+    var msg = document.getElementById("estadoBoteAdmin");
+    msg.style.color = "#ff6b6b";
+    msg.textContent = "No se pudo actualizar el bote: " + (err.message || "error") + ". Pulsa ACTUALIZAR BOTE para reintentar.";
+    throw err;
+  });
+  colaBoteAdmin = trabajo.catch(function(){});
+  return trabajo;
+}
+function solicitarRecalculoBoteAdmin() {
+  recalcularBoteComunitario().catch(function(){});
+}
+function codigoActualizadoAdmin() {
+  cargarCodigosActivosAdmin();
+  solicitarRecalculoBoteAdmin();
+}
+function cargarBoteAdmin() {
+  var msg = document.getElementById("estadoBoteAdmin");
+  return fbAdminJson(FB_BASE + "config_comunidad.json?t=" + Date.now()).then(function(config) {
+    config = config || {};
+    var actual = config.bote_actual == null ? 0 : Number(config.bote_actual);
+    var objetivo = config.bote_objetivo == null ? 2500 : Number(config.bote_objetivo);
+    if (!Number.isFinite(actual) || actual < 0 || !Number.isFinite(objetivo) || objetivo <= 0) throw new Error("Datos del bote no válidos.");
+    var input = document.getElementById("objetivoBoteAdmin");
+    if (document.activeElement !== input && !input.dataset.editado) input.value = objetivo;
+    var atrasado = !config.actualizado_en || config.version_calculo !== 2 ||
+      (Number(config.proxima_caducidad) > 0 && ahoraSrv() >= Number(config.proxima_caducidad));
+    msg.style.color = atrasado ? "#ff6b6b" : "#20c997";
+    msg.textContent = "Bote: " + actual.toLocaleString("es-ES") + " € / " + objetivo.toLocaleString("es-ES") + " €" + (config.actualizado_en ? " · actualizado: " + new Date(config.actualizado_en).toLocaleString("es-ES") : " · pendiente del primer cálculo") + (atrasado ? " · pendiente de actualizar" : "");
+  }).catch(function(err) {
+    msg.style.color = "#ff6b6b"; msg.textContent = "No se pudo leer el bote: " + (err.message || "error");
+  });
+}
+function guardarBoteAdmin() {
+  var input = document.getElementById("objetivoBoteAdmin"), objetivo = Number(input.value), msg = document.getElementById("estadoBoteAdmin");
+  if (!input.value || !Number.isFinite(objetivo) || objetivo < 0.5 || objetivo > 10000000) {
+    msg.style.color = "#ff6b6b"; msg.textContent = "Introduce un objetivo entre 0,50 € y 10.000.000 €."; return;
+  }
+  msg.style.color = "#0dcaf0"; msg.textContent = "Guardando objetivo...";
+  fbAdminJson(FB_BASE + "config_comunidad/bote_objetivo.json", { method:"PUT", body:JSON.stringify(objetivo) }).then(function() {
+    delete input.dataset.editado;
+    cargarBoteAdmin();
+  }).catch(function(err) { msg.style.color = "#ff6b6b"; msg.textContent = "No se pudo guardar el objetivo: " + (err.message || "error"); });
 }
 function resetearPruebaAdmin(k) {
   if (!confirm("¿Eliminar y resetear esta prueba gratuita?")) return;

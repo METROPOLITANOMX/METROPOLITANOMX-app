@@ -197,6 +197,16 @@
         }
       }
     },
+    "config_comunidad": {
+      ".read": true,
+      ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+      "bote_objetivo": { ".validate": "newData.isNumber() && newData.val() >= 0.5 && newData.val() <= 10000000" },
+      "bote_actual": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+      "precio_piloto_mensual": { ".validate": "newData.isNumber() && newData.val() >= 0.01 && newData.val() <= 9999.99" },
+      "precio_piloto_anual": { ".validate": "newData.isNumber() && newData.val() >= 0.01 && newData.val() <= 9999.99" },
+      "precio_direccion_mensual": { ".validate": "newData.isNumber() && newData.val() >= 0.01 && newData.val() <= 9999.99" },
+      "precio_direccion_anual": { ".validate": "newData.isNumber() && newData.val() >= 0.01 && newData.val() <= 9999.99" }
+    },
     "codigos_acceso": {
       ".read": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
       ".write": false,
@@ -215,12 +225,12 @@
           "$deviceIndex": {
             ".read": true,
             ".write": "data.parent().parent().child('activo').val() === true && !data.exists() && newData.isString() && newData.val().length <= 100 && data.parent().parent().child('dispositivosPlazas').child($deviceIndex).val() === true",
-            ".validate": "$deviceIndex.matches(/^(0|[1-9][0-9]?)$/) && newData.isString() && newData.val().length <= 100"
+            ".validate": "(auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && newData.val() === data.val()) || ($deviceIndex.matches(/^(0|[1-9][0-9]?)$/) && newData.isString() && newData.val().length <= 100)"
           }
         },
         "dispositivosMax": {
           ".read": true,
-          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100"
+          ".validate": "(auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && newData.val() === data.val()) || (newData.isNumber() && newData.val() >= 1 && newData.val() <= 100)"
         },
         "roles_dispositivo": {
           "$deviceId": {
@@ -243,7 +253,7 @@
       ".read": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
       ".write": false,
       "$pushId": {
-        ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' || (!data.exists() && newData.hasChildren(['nombre', 'whatsapp', 'plan', 'estado', 'codigo_asignado', 'fecha']) && newData.child('nombre').isString() && newData.child('nombre').val().length > 0 && newData.child('nombre').val().length <= 80 && newData.child('whatsapp').isString() && newData.child('whatsapp').val().length <= 30 && (newData.child('plan').val() === 'piloto' || newData.child('plan').val() === 'direccion') && newData.child('estado').val() === 'pendiente' && newData.child('codigo_asignado').val() === '' && newData.child('fecha').isNumber())"
+        ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' || (!data.exists() && newData.hasChildren(['nombre', 'whatsapp', 'plan', 'estado', 'codigo_asignado', 'fecha']) && newData.child('nombre').isString() && newData.child('nombre').val().length > 0 && newData.child('nombre').val().length <= 80 && newData.child('whatsapp').isString() && newData.child('whatsapp').val().length <= 30 && (newData.child('plan').val() === 'piloto' || newData.child('plan').val() === 'direccion') && newData.child('estado').val() === 'pendiente' && newData.child('codigo_asignado').val() === '' && newData.child('fecha').isNumber() && (!newData.hasChild('periodicidad') || (newData.child('importe_calculado').isNumber() && newData.child('importe_calculado').val() >= 0.5 && newData.child('importe_calculado').val() <= 10000 && newData.child('importe').val() === newData.child('importe_calculado').val() && ((newData.child('periodicidad').val() === 'mensual' && newData.child('dias').val() === 30 && ((newData.child('plan').val() === 'piloto' && newData.child('aporte_mensual').val() === 5) || (newData.child('plan').val() === 'direccion' && newData.child('aporte_mensual').val() === 15))) || (newData.child('periodicidad').val() === 'anual' && newData.child('dias').val() === 365 && ((newData.child('plan').val() === 'piloto' && newData.child('aporte_mensual').val() === 4.17) || (newData.child('plan').val() === 'direccion' && newData.child('aporte_mensual').val() === 10)))))) && (!newData.hasChild('codigo_renovacion') || (newData.child('codigo_renovacion').isString() && newData.child('codigo_renovacion').val().length <= 100 && newData.child('codigo_renovacion').val().matches(/^[A-Z0-9_-]+$/))))"
       }
     }
   }

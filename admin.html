@@ -48,6 +48,17 @@
       </div>
     </div>
 
+    <section class="box-sub" style="border-color:#ffc107;margin:8px 0">
+      <b style="color:#ffc107">🏆 BOTE COMUNITARIO</b>
+      <div id="estadoBoteAdmin" class="admin-msg">Cargando...</div>
+      <label style="font-size:11px;color:#bbb">Objetivo mensual (€)
+        <input id="objetivoBoteAdmin" type="number" min="0.5" max="10000000" step="0.01" value="2500" oninput="this.dataset.editado='1'">
+      </label>
+      <button onclick="guardarBoteAdmin()" style="background:#ffc107;color:#000">💾 GUARDAR BOTE</button>
+      <button onclick="solicitarRecalculoBoteAdmin()" style="margin-top:6px;background:#25303b;color:#20c997">🔄 ACTUALIZAR BOTE</button>
+      <div style="font-size:10px;color:#aaa;margin-top:4px">El bote se recalcula al entrar en Admin, al cambiar códigos y con este botón. Si una licencia caduca con Admin cerrado, queda pendiente hasta la siguiente actualización.</div>
+    </section>
+
     <section class="acc-box" style="border-color:#0dcaf0">
       <button type="button" class="acc-head" onclick="vibrar();toggleSeccionAdmin(this,'adminServicios')" aria-expanded="false" aria-controls="adminServicios"><b style="color:#0dcaf0">📡 ESTADO DE SERVICIOS</b><span aria-hidden="true">▶</span></button>
       <div id="adminServicios" class="acc-body" style="display:none">
@@ -126,10 +137,14 @@
           <div id="adminCrearClave" class="acc-body" style="display:none">
             <div class="grid2" style="margin-top:6px">
               <input id="claveAdmin" autocomplete="off" spellcheck="false" placeholder="PILOTO-NOMBRE, DIRECCION-CIRCUITO o ANTENA-NOMBRE" style="margin:0">
-              <input id="diasCaducidadAdmin" type="number" min="1" placeholder="Días caducidad (vacío = permanente)" style="margin:0">
+              <select id="periodoCodigoAdmin" onchange="document.getElementById('diasCaducidadAdmin').style.display=this.value==='personalizado'?'block':'none'" aria-label="Duración de la licencia">
+                <option value="permanente">Permanente</option><option value="mensual">Mensual · 30 días</option><option value="anual">Anual · 365 días</option><option value="personalizado">Días personalizados</option>
+              </select>
+              <input id="diasCaducidadAdmin" type="number" min="1" placeholder="Días de caducidad" style="margin:0;display:none">
+              <select id="planCodigoAdmin" aria-label="Plan de suscripción"><option value="auto">Plan según código</option><option value="piloto">Plan Piloto</option><option value="direccion">Plan Dirección</option></select>
               <input id="dispositivosMaxAdmin" type="number" min="1" max="100" step="1" value="2" placeholder="Máx. dispositivos (1-100)" style="margin:0">
             </div>
-            <div style="font-size:10px;color:#999;margin-top:4px">El perfil ANTENA deja el móvil sin acceso a Piloto y Dirección. Después de activarlo, asígnale su perfil en la lista de códigos.</div>
+            <div style="font-size:10px;color:#999;margin-top:4px">Para ANTENA con suscripción elige un plan. Los códigos permanentes o de días personalizados no aportan al bote. El perfil ANTENA deja el móvil sin acceso a Piloto y Dirección.</div>
             <input id="nombreClienteAdmin" placeholder="Nombre del cliente" style="margin-top:6px">
             <input id="whatsappClienteAdmin" placeholder="WhatsApp del cliente" style="margin-top:6px">
             <button onclick="crearCodigoManualAdmin()" style="margin-top:6px;background:#20c997;color:#000">CREAR Y ACTIVAR CÓDIGO</button>
@@ -178,16 +193,22 @@
       <button type="button" class="acc-head" onclick="vibrar();toggleSeccionAdmin(this,'adminPrecios')" aria-expanded="false" aria-controls="adminPrecios"><b style="color:#20c997">💶 PRECIOS DE LAS LICENCIAS</b><span aria-hidden="true">▶</span></button>
       <div id="adminPrecios" class="acc-body" style="display:none">
         <div class="grid2">
-          <label style="font-size:11px;color:#bbb">Acceso Piloto (€)
-            <input id="precioPilotoAdmin" type="number" min="0.01" max="9999.99" step="0.01" value="2" style="margin-top:4px">
+          <label style="font-size:11px;color:#bbb">Piloto mensual (€)
+            <input id="precioPilotoAdmin" type="number" min="0.01" max="9999.99" step="0.01" value="5" style="margin-top:4px">
           </label>
-          <label style="font-size:11px;color:#bbb">Dirección y Antenas (€)
-            <input id="precioDireccionAdmin" type="number" min="0.01" max="9999.99" step="0.01" value="10" style="margin-top:4px">
+          <label style="font-size:11px;color:#bbb">Piloto anual (€)
+            <input id="precioPilotoAnualAdmin" type="number" min="0.01" max="9999.99" step="0.01" value="50" style="margin-top:4px">
+          </label>
+          <label style="font-size:11px;color:#bbb">Dirección mensual (€)
+            <input id="precioDireccionAdmin" type="number" min="0.01" max="9999.99" step="0.01" value="15" style="margin-top:4px">
+          </label>
+          <label style="font-size:11px;color:#bbb">Dirección anual (€)
+            <input id="precioDireccionAnualAdmin" type="number" min="0.01" max="9999.99" step="0.01" value="120" style="margin-top:4px">
           </label>
         </div>
         <button onclick="guardarPreciosLicenciaAdmin()" style="margin-top:6px;background:#20c997;color:#000">💾 GUARDAR PRECIOS</button>
-        <div id="estadoPreciosLicenciaAdmin" class="admin-msg">Precios actuales: 2 € y 10 €.</div>
-        <div style="font-size:10px;color:#777">Se aplican a las nuevas solicitudes. Las solicitudes anteriores conservan el importe con el que se hicieron. La prueba gratuita no cambia.</div>
+        <div id="estadoPreciosLicenciaAdmin" class="admin-msg">Cargando precios base...</div>
+        <div style="font-size:10px;color:#777">Precios base antes del descuento comunitario. El aporte mensual al bote sigue los valores fijos de cada plan, aunque cambie el precio. Las solicitudes anteriores conservan su importe y la prueba gratuita no cambia.</div>
       </div>
     </section>
 
@@ -212,6 +233,6 @@
 
 <script src="mx-core.js?v=202611290400"></script>
 <script src="mx-director-admin.js?v=202611282315"></script>
-<script src="mx-admin.js?v=202611291400"></script>
+<script src="mx-admin.js?v=202611291910"></script>
 </body>
 </html>
