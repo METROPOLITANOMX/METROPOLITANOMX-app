@@ -109,6 +109,33 @@ test("migración idempotente conserva datos y campos actuales incluso vacíos", 
   assert.equal(JSON.stringify(moto),unaVez);
   assert.equal(ctx.mxFichaPublica(moto.setup).ficha.direccion,"75");
 });
+test("los estados de neumáticos migran, se guardan por separado y se ocultan si no están definidos",()=>{
+  const {ctx,elementos,almacen}=entorno(), moto=ctx.mxGar._s.motos[0];
+  ctx.mxFichaPintar(moto);
+  assert.equal(moto.setup.ficha.estadoNeumaticoDel,"Sin especificar");
+  assert.equal(moto.setup.ficha.estadoNeumaticoTras,"Sin especificar");
+  assert.doesNotMatch(ctx.mxFichaHtml(moto),/Estado neumático (delantero|trasero)/);
+  assert.match(ctx.mxFichaFormulario(),/setup_estadoNeumaticoDel/);
+  elementos.gDisc.value="MX";elementos.setup_estadoNeumaticoDel.value="🟢 Nuevo";elementos.setup_estadoNeumaticoTras.value="🔴 Usado";
+  assert.equal(ctx.mxGar.guardarMoto(),true);
+  const guardada=JSON.parse(almacen.mxp_gar_ana)[0], publico=ctx.mxFichaPublica(guardada.setup);
+  assert.equal(publico.ficha.estadoNeumaticoDel,"🟢 Nuevo");assert.equal(publico.ficha.estadoNeumaticoTras,"🔴 Usado");
+  assert.match(ctx.mxFichaHtml({disc:"MX",setup:publico}),/Estado neumático delantero.*🟢 Nuevo/);
+  assert.match(ctx.mxFichaHtml({disc:"MX",setup:publico}),/Estado neumático trasero.*🔴 Usado/);
+});
+test("el showroom refleja los reglajes guardados de la moto seleccionada",()=>{
+  const {ctx}=entorno(), nodos={showroomHud:{},showroomEscena:{},showroomSetup:{}};
+  ctx.document.getElementById=id=>nodos[id];
+  ctx.miNom="Ana";ctx.mxPlacaTv=()=>"";ctx.mxHangarHtml=()=>"";ctx.mxFotoHangar=()=>"";
+  ctx.mxGar.actualizarRango=()=>({rng:"Pro"});
+  const piloto=leer("mx-piloto.js");
+  vm.runInContext(piloto.slice(piloto.indexOf("function pintarShowroom()"),piloto.indexOf("function verFotoFinish()")),ctx);
+  ctx.mxGar._s.motos[0].setup.ficha={ganancia:"45",modo:"Dirt",pinon:"21T",escPunch:"Nivel 2",aceiteDel:"200 cSt",aceiteTras:"650 cSt",neumaticoDel:"MX33",estadoNeumaticoDel:"🟢 Nuevo",neumaticoTras:"MX53",estadoNeumaticoTras:"Sin especificar"};
+  ctx.pintarShowroom();
+  for(const valor of ["45 %","Dirt","21T","Nivel 2","200 cSt","650 cSt","MX33","🟢 Nuevo","MX53"])assert.ok(nodos.showroomSetup.innerHTML.includes(valor),valor);
+  ctx.mxGar._s.motos.push({setup:{ficha:{ganancia:"70",neumaticoDel:"Otra"}}});ctx.mxGar._s.idx=1;ctx.pintarShowroom();
+  assert.match(nodos.showroomSetup.innerHTML,/70 %/);assert.doesNotMatch(nodos.showroomSetup.innerHTML,/MX33/);
+});
 
 test("clonar copia solo el setup y disciplina sin alterar fotos, colores o identidad", () => {
   const {ctx,elementos,almacen}=entorno();

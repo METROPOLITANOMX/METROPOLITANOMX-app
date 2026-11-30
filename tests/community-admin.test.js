@@ -64,6 +64,40 @@ function firebaseSimulado(context, initial) {
   return state;
 }
 
+test("borrar ranking usa la ruta real y el token administrador; informa de los errores",async()=>{
+  const {context:c,elementos}=crearContexto("mx-admin.js"), llamadas=[], avisos=[];
+  c.renovarTokenAdmin=async()=>"token";
+  c.alert=t=>avisos.push(t);
+  c.fbJson=async(url,opt)=>{const r=await c.fetch(url,opt);if(!r.ok)throw new Error("HTTP "+r.status);return r.json();};
+  c.fetch=async(url,opt)=>{llamadas.push({url,opt});return {ok:true,json:async()=>null};};
+  await c.borrarMundialDir();
+  assert.equal(llamadas[0].url,"https://firebase.test/mx_pro/mundial.json?auth=token");
+  assert.equal(llamadas[0].opt.method,"DELETE");
+  assert.match(elementos.msgAdminDatos.textContent,/borrado correctamente/);
+  assert.equal(elementos.btnBorrarMundial.disabled,false);
+  c.fetch=async()=>({ok:false,status:403});
+  await c.borrarMundialDir();
+  assert.match(elementos.msgAdminDatos.textContent,/No se pudo borrar.*403/);
+  assert.match(avisos[avisos.length-1],/403/);
+  assert.equal(elementos.btnBorrarMundial.disabled,false);
+});
+test("la tabla abierta del ranking vuelve a cargar al recibir cambios y cierra su conexión",async()=>{
+  const {context:c,elementos}=crearContexto("mx-index.js"), feeds=[];
+  class Fuente {
+    constructor(url){this.url=url;this.listeners={};feeds.push(this);}
+    addEventListener(tipo,fn){this.listeners[tipo]=fn;}
+    close(){this.cerrada=true;}
+  }
+  c.EventSource=Fuente;c.fbJson=async()=>null;
+  c.verSubGlobal("MUN");await new Promise(r=>setImmediate(r));
+  assert.match(elementos.listaMundial.innerHTML,/Sin tiempos/);
+  elementos.listaMundial.innerHTML="datos antiguos";
+  feeds[0].listeners.put();await new Promise(r=>setImmediate(r));
+  assert.match(elementos.listaMundial.innerHTML,/Sin tiempos/);
+  c.cargarPaddock=()=>{};c.verSubGlobal("PAD");
+  assert.equal(feeds[0].cerrada,true);
+});
+
 test("recalcula aportes activos, conserva precios y reintenta cambios simultáneos", async () => {
   const { context } = crearContexto("mx-admin.js");
   const state = firebaseSimulado(context, { bote_objetivo:2500, precio_piloto_mensual:7 });

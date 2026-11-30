@@ -30,16 +30,16 @@ function entorno() {
   return {ctx,el:elementos,voces,listeners,get rec(){return rec;},setMoto:m=>actual=m,setGaraje:v=>garaje=v,setSeguro:v=>seguro=v,setPista:v=>pista=v,
     texto(t){elementos.ingenieroTexto.value=t;ctx.mxIngeniero.consultarTexto();}};
 }
-test("catálogo distingue modelos, llantas e información no verificada",()=>{
+test("catálogo recomienda un solo modelo según terreno y advierte incompatibilidades",()=>{
   const e=entorno(),i=e.ctx.mxIngeniero;
-  const esperados={blanda:"MX33",media:"MX53",dura:"MX53",arena:"MX14",asfalto:"Supermoto"};
+  const esperados={blanda:"MX33",media:"MX53",dura:"Positron",arena:"MX14",asfalto:"Street Fighter"};
   for(const [terreno,neum] of Object.entries(esperados)){
     const r=i.recomendacion(terreno,"saltos");
     assert.match(r.texto,new RegExp(neum));assert.equal(r.campos.aceiteDel,"300 cSt");assert.equal(r.campos.aceiteTras,"650 cSt");
   }
   const arena=i.recomendacion("arena","tecnica");
-  assert.match(arena.campos.neumaticoDel,/MX33/);assert.match(arena.campos.neumaticoTras,/MX14/);assert.match(arena.texto,/V2/);
-  assert.match(i.recomendacion("dura","tecnica").texto,/compatibilidad Promoto sin confirmar/);
+  assert.equal(arena.campos.neumaticoDel,undefined);assert.match(arena.campos.neumaticoTras,/MX14/);assert.match(arena.texto,/V2/);
+  assert.match(i.recomendacion("dura","tecnica").texto,/compatibilidad.*sin confirmar/);
   assert.equal(i.recomendacion("asfalto","deslizante").campos.modo,undefined);
   assert.match(i.recomendacion("blanda","deslizante").campos.modo,/Dirt/);
 });
@@ -48,7 +48,7 @@ test("consultas y comandos reconocen las frases y números, con errores explíci
   for(const frase of ["tierra blanda","tierra media","tierra dura","arena","barro","asfalto","supermoto"])assert.equal(i.analizar("Qué neumático pongo para "+frase).tipo,"recomendacion");
   assert.equal(i.analizar("la moto rebota en saltos").perfil,"saltos");
   assert.equal(i.analizar("no gira bien").perfil,"tecnica");
-  assert.match(i.analizar("patina mucho").texto,/MX33.*MX53/);
+  assert.match(i.analizar("patina mucho").texto,/Indica el terreno/);
   assert.equal(i.analizar("quiero más velocidad punta").perfil,"rectas");
   assert.equal(i.analizar("rebote en dirección").perfil,"direccion");
   assert.equal(i.analizar("sube MS6X al sesenta por ciento").campos.ganancia,"60");
@@ -98,12 +98,50 @@ test("recomendaciones respetan disciplina y valores actuales de la ficha",()=>{
   e.texto("más agarre delante y frenada fuerte");
   assert.match(e.el.ingenieroRespuesta.textContent,/Supermoto Asfalto/);
   assert.match(e.el.ingenieroRespuesta.textContent,/400 cSt/);
-  assert.match(e.el.ingenieroRespuesta.textContent,/Hot Lap/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/Street Fighter/);
+  assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Hot Lap/);
   assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Geomax|MX33|MX53|MX14/);
   e.texto("aplica la recomendación");
   assert.equal(e.el.setup_aceiteDel.value,"500 cSt");
   assert.equal(e.el.setup_freno.value,"70");
   e.texto("pon MX33");assert.match(e.el.ingenieroRespuesta.textContent,/no se pueden aplicar/i);
+});
+test("elige exactamente un neumático para cada consulta, incluido asfalto muy frío",()=>{
+  const e=entorno();
+  for(const [disc,pregunta,modelo] of [
+    ["MX","neumáticos para tierra blanda húmeda","MX33"],
+    ["MX","neumáticos para tierra compacta","MX53"],
+    ["MX","neumáticos para tierra muy dura y polvorienta","Positron"],
+    ["MX","neumáticos para barro","MX14"],
+    ["SM","neumáticos para karting","Street Fighter"],
+    ["SM","neumáticos para asfalto muy frío","Hot Lap"]
+  ]){
+    e.el.gDisc.value=disc;e.el.setup_terreno.value="";e.texto(pregunta);
+    const texto=e.el.ingenieroRespuesta.textContent;
+    assert.match(texto,new RegExp(modelo),pregunta);
+    for(const otro of ["MX33","MX53","Positron","MX14","Street Fighter","Hot Lap"])
+      if(otro!==modelo)assert.doesNotMatch(texto,new RegExp(otro),pregunta);
+  }
+  e.el.gDisc.value="MX";e.texto("neumáticos para tierra");
+  assert.match(e.el.ingenieroRespuesta.textContent,/Indica cómo está la tierra/);
+  e.setPista(true);e.texto("neumáticos para arena");
+  assert.match(e.el.ingenieroRespuesta.textContent,/MX14/);
+  assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/MX33|MX53/);
+});
+test("la voz del taller convierte símbolos y mantiene el texto técnico en pantalla",()=>{
+  const e=entorno();e.el.setup_aceiteTras.value="650 cSt";e.el.setup_precargaTras.value="8 mm";e.el.gGyro.value="50";
+  e.texto("más tracción atrás");
+  const voz=e.voces[0];
+  assert.equal(voz.o.natural,true);assert.match(voz.t,/seiscientos cincuenta/);
+  assert.match(voz.t,/ocho milímetros/);assert.match(voz.t,/eme ese seis equis/);
+  assert.match(voz.t,/Mira, te explico por qué/);
+  assert.doesNotMatch(voz.t,/cSt|\bmm\b|%|\bESC\b|\//);
+  assert.match(e.el.ingenieroRespuesta.textContent,/650 cSt/);
+  e.el.gDisc.value="SM";e.el.setup_aceiteDel.value="200 cSt";e.el.setup_barras.value="+2 mm";
+  e.texto("frenada en asfalto");
+  assert.match(e.voces[1].t,/doscientos/);assert.match(e.voces[1].t,/dos milímetros/);
+  assert.match(e.voces[1].t,/por ciento/);
+  assert.doesNotMatch(e.voces[1].t,/cSt|\bmm\b|%|\bESC\b|\//);
 });
 test("la recomendación caduca si cambia la ficha y rechaza disciplina o terreno incompatibles",()=>{
   const e=entorno();e.el.gDisc.value="SM";e.el.setup_terreno.value="Asfalto Liso";

@@ -72,7 +72,8 @@
     <div class="showroom-kicker">MXPRO · TU HANGAR</div>
     <div id="showroomHud"></div>
     <div id="showroomEscena"></div>
-    <div class="box-sub">
+    <details class="box-sub">
+      <summary>🎙️ Configurar Ingeniero</summary>
       <label for="nombreIngenieroP">Nombre de tu Ingeniero Virtual</label>
       <input id="nombreIngenieroP" type="text" maxlength="30" autocomplete="off">
       <label for="apodoIngenieroP">¿Cómo quieres que te llame tu Ingeniero? (Apodo o trato)</label>
@@ -85,8 +86,9 @@
       <div id="estadoVozIngenieroP" role="status" aria-live="polite"></div>
       <button type="button" onclick="guardarNombreIngenieroP()">Guardar nombre del ingeniero</button>
       <div id="estadoNombreIngenieroP" role="status" aria-live="polite"></div>
-      <div id="notaRadioP" role="status"></div>
-    </div>
+    </details>
+    <div id="notaRadioP" role="status"></div>
+    <div id="showroomSetup" class="box-sub" aria-label="Reglajes activos de la moto"></div>
     <div class="showroom-actions">
       <button class="ingeniero-hablar ingeniero-nombre" onclick="vibrar();mxIngeniero.abrir(true)">🎙️ Hablar con Ingeniero MX</button>
       <button onclick="vibrar();verTab('garaje')">🔧 GARAJE / CAMBIAR MOTO</button>
@@ -238,16 +240,16 @@
     </div>
   </div>
 
-<script src="mx-core.js?v=202611301500"></script>
+<script src="mx-core.js?v=202611301800"></script>
 <script src="mx-ficha.js?v=202611301400"></script>
-<script src="mx-ingeniero.js?v=202611301600"></script>
+<script src="mx-ingeniero.js?v=202611301800"></script>
 <script src="mx-radio.js?v=202611301600"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
 <script src="mx-monitor.js?v=202611301400"></script>
 <script src="mx-garaje.js?v=202611301100"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
 <script src="mx-tiempos.js?v=202611301400"></script>
-<script src="mx-piloto.js?v=202611301700"></script>
+<script src="mx-piloto.js?v=202611301800"></script>
 <script src="mx-radio-piloto.js?v=202611301700"></script>
 </body>
 </html>

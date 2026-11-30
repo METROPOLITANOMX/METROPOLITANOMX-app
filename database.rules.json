@@ -194,6 +194,7 @@
       },
       "mundial": {
         ".read": true,
+        ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && !newData.exists()",
         "$id": {
           ".write": "newData.hasChildren(['nombre', 'mejorMs']) && newData.child('nombre').isString() && newData.child('nombre').val().length <= 40"
         }

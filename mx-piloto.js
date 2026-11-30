@@ -348,6 +348,17 @@ function pintarShowroom() {
   hud.innerHTML = '<div class="showroom-pilot">' + mxPlacaTv(moto.dorsal, moto) + '<strong>' + esc(miNom) + '</strong><span>' + esc(mxGar.actualizarRango().rng) + '</span></div>' +
     '<div class="showroom-info">' + esc(moto.modelo || "Losi Promoto-MX") + ' · ' + esc(moto.disc || "MX") + '<br>Cadena: ' + vueltas + '/40v · MS6X: ' + vueltas + '/100v</div>';
   escena.innerHTML = mxHangarHtml(moto, mxFotoHangar(moto));
+  var resumen=document.getElementById("showroomSetup"), ficha=moto.setup && moto.setup.ficha || {};
+  if(resumen) {
+    var valor=function(k){return ficha[k] && ficha[k]!=="Sin especificar" ? String(ficha[k]) : "Sin especificar";};
+    var neumatico=function(modelo,estado){var e=valor(estado);return valor(modelo)+(e!=="Sin especificar"?" · "+e:"");};
+    var filas=[["MS6X",valor("ganancia")+(valor("ganancia")!=="Sin especificar"?" %":"")],["Drive Mode",valor("modo")],
+      ["Piñón",valor("pinon")],["Punch ESC",valor("escPunch")],["Horquilla",valor("aceiteDel")],
+      ["Amortiguador",valor("aceiteTras")],["Neumático delantero",neumatico("neumaticoDel","estadoNeumaticoDel")],
+      ["Neumático trasero",neumatico("neumaticoTras","estadoNeumaticoTras")]];
+    resumen.innerHTML='<b>🔧 REGLAJES ACTIVOS</b><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:7px;margin-top:8px">'+
+      filas.map(function(f){return '<div><span style="color:#aaa;font-size:10px">'+esc(f[0])+'</span><br><strong>'+esc(f[1])+'</strong></div>';}).join("")+'</div>';
+  }
 }
 
 function verFotoFinish() {

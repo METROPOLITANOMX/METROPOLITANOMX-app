@@ -435,6 +435,7 @@ function aplicarIdioma() {
 
 function abrir(id) {
   if (localStorage.getItem("mxp_inst_role") === "ANTENA" && id !== "menu" && id !== "pPago") return;
+  if (id !== "pGlobal") cerrarRankingEnVivo();
   if (id === "menu" && !accesoLiberado) {
     ["menu", "pAuth", "pRec", "pDir", "pGuia", "pCirc", "pGlobal", "pRep", "pPago"].forEach(function(x) {
       var ocultar = document.getElementById(x); if (ocultar) ocultar.style.display = "none";
@@ -771,18 +772,32 @@ function actualizarEstadoSala() {
 }
 
 function abrirGlobal(sub) { if (localStorage.getItem("mxp_inst_role") === "ANTENA") return; abrir("pGlobal"); verSubGlobal(sub || "MUN"); }
+var _mundialFeed = null, _mundialConsulta = 0;
+function cerrarRankingEnVivo() {
+  if (_mundialFeed) { _mundialFeed.close(); _mundialFeed=null; }
+  _mundialConsulta++;
+}
+function conectarRankingEnVivo() {
+  if (_mundialFeed || typeof EventSource === "undefined") return;
+  var feed=new EventSource(FB_ROOT + "/mundial.json");
+  _mundialFeed=feed;
+  ["put","patch"].forEach(function(tipo){feed.addEventListener(tipo,function(){if(_mundialFeed===feed)cargarMundial();});});
+  feed.onerror=function(){console.warn("La actualización en vivo del ranking se ha interrumpido; el navegador intentará reconectar.");};
+}
 function verSubGlobal(sub) {
   document.getElementById("subGMun").style.display = (sub === "MUN") ? "block" : "none";
   document.getElementById("subGPad").style.display = (sub === "PAD") ? "block" : "none";
   document.getElementById("tabGMun").className = "tab" + (sub === "MUN" ? " act" : "");
   document.getElementById("tabGPad").className = "tab" + (sub === "PAD" ? " act" : "");
-  if (sub === "MUN") cargarMundial(); else cargarPaddock();
+  if (sub === "MUN") { cargarMundial(); conectarRankingEnVivo(); }
+  else { cerrarRankingEnVivo(); cargarPaddock(); }
 }
 
 function cargarMundial() {
-  var fil = document.getElementById("filSupMun").value, ord = document.getElementById("ordMun").value, bx = document.getElementById("listaMundial");
+  var consulta=++_mundialConsulta, fil = document.getElementById("filSupMun").value, ord = document.getElementById("ordMun").value, bx = document.getElementById("listaMundial");
   bx.innerHTML = "<div style='padding:10px;color:#888'>Cargando...</div>";
   fbJson(FB_ROOT + "/mundial.json?t=" + Date.now()).then(function(m) {
+    if(consulta!==_mundialConsulta)return;
     if (!m) { bx.innerHTML = "<div style='color:#888;padding:10px'>Sin tiempos mundiales aun.</div>"; return; }
     var arr = Object.keys(m).map(function(k){ return m[k]; }).filter(function(x){ return x && x.mejorMs && (fil === "TODOS" || ((x.sup || "") + " " + (x.disc || "")).toUpperCase().indexOf(fil) >= 0); });
     if (ord === "TEO") arr.sort(function(a, b){ return (a.teorico200Ms || 9e9) - (b.teorico200Ms || 9e9) || ((b.regPct || 0) - (a.regPct || 0)) || (a.mejorMs - b.mejorMs); });
@@ -792,7 +807,7 @@ function cargarMundial() {
       var teoTxt = x.teorico200Ms ? (" • 🏁 <b>200m Teo: " + (x.teorico200Ms / 1000).toFixed(2) + "s</b> (" + (x.velKmh || "--") + " km/h)") : "";
       return "<div class='fila-mun'><b>" + (i + 1) + "º " + mxPlacaTv(x.dorsal, { colores:x.colores }) + esc(x.nombre) + "</b> <span style='color:#0dcaf0'>(" + esc(x.circuito || "Global") + ")</span><br><span class='" + (Number(x.mejorMs) === mejorMundial ? "tv-vr" : "tv-rp") + "'>VR: " + (x.mejorMs / 1000).toFixed(2) + "s</span> • Reg: <b>" + (x.regPct || 100) + "%</b> • " + esc(x.disc || "MX") + teoTxt + "<div style='font-size:10px;color:#aaa'>Setup: " + esc(x.setupTxt || "Serie") + "</div></div>";
     }).join("") || "<div style='color:#888;padding:10px'>Sin registros.</div>");
-  }).catch(function(){ bx.innerHTML = "<div style='color:#ff4d5e;padding:10px'>Error cargando ranking</div>"; });
+  }).catch(function(err){ if(consulta===_mundialConsulta){console.error("Error cargando ranking:",err);bx.innerHTML = "<div style='color:#ff4d5e;padding:10px'>Error cargando ranking</div>";} });
 }
 
 function darLikePaddock(id) {

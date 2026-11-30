@@ -8,20 +8,29 @@ const leer=n=>fs.readFileSync(path.join(__dirname,"..",n),"utf8");
 
 function cola() {
   let ahora=100000, siguiente=0, actual=null, cancelaciones=0;
-  const timers=new Map(), dichos=[];
-  const speech={speak(u){actual=u;dichos.push(u.text);},cancel(){cancelaciones++;const viejo=actual;actual=null;if(viejo&&viejo.onerror)viejo.onerror({error:"interrupted"});}};
+  const timers=new Map(), dichos=[], locuciones=[];
+  const speech={speak(u){actual=u;dichos.push(u.text);locuciones.push(u);},cancel(){cancelaciones++;const viejo=actual;actual=null;if(viejo&&viejo.onerror)viejo.onerror({error:"interrupted"});}};
   const ctx={console,window:{speechSynthesis:speech},speechSynthesis:speech,Date:{now:()=>ahora},
     setTimeout(fn,ms){const id=++siguiente;timers.set(id,{fn,at:ahora+ms});return id;},clearTimeout:id=>timers.delete(id),
     SpeechSynthesisUtterance:function(t){this.text=t;}};
   vm.createContext(ctx);
   const core=leer("mx-core.js");
   vm.runInContext(core.slice(core.indexOf("var _mxAudioCtx"),core.indexOf("function flashRecord(")),ctx);
-  return {ctx,dichos,get cancelaciones(){return cancelaciones;},fin(){const u=actual;actual=null;u.onend();},tick(ms){
+  return {ctx,dichos,locuciones,get cancelaciones(){return cancelaciones;},fin(){const u=actual;actual=null;u.onend();},tick(ms){
     const fin=ahora+ms;
     for(;;){let elegido=null;for(const [id,t] of timers)if(t.at<=fin&&(!elegido||t.at<elegido.t.at))elegido={id,t};if(!elegido)break;ahora=elegido.t.at;timers.delete(elegido.id);elegido.t.fn();}
     ahora=fin;
   }};
 }
+test("las frases de taller esperan 250 ms y una bandera interrumpe también durante la pausa",()=>{
+  const c=cola(),q=c.ctx;q.hablarEnCola("Mira. Primer ajuste; segunda explicación.",3,{natural:true});
+  c.tick(5150);assert.deepEqual(c.dichos,["Mira."]);
+  assert.equal(c.locuciones[0].rate,1.03);assert.equal(c.locuciones[0].pitch,1.02);
+  c.fin();q.hablarEnCola("otro consejo",3);c.tick(249);
+  assert.equal(c.dichos.length,1);c.tick(1);assert.equal(c.dichos[1],"Primer ajuste;");
+  c.fin();c.tick(100);q.hablarEnCola("bandera",1);
+  assert.equal(c.dichos[2],"bandera");c.tick(500);assert.equal(c.dichos.length,3);
+});
 test("la cola prioriza Dirección, conserva la vuelta y separa el consejo cinco segundos de silencio",()=>{
   const c=cola(), q=c.ctx;
   q.hablarEnCola("vuelta",2);q.hablarEnCola("consejo",3);

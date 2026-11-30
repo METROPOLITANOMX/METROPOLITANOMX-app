@@ -1,10 +1,11 @@
 var mxIngeniero = (function() {
   var catalogo = {
-    blanda:{titulo:"Tierra blanda / suelta", principal:"Pro-Line Dunlop Geomax MX33 delantero y trasero (CR4, inserto de célula cerrada).", alternativa:"Pro-Line Hole Shot M3 para tierra compactada o regada; comprueba la llanta.", campos:{terreno:"Tierra Blanda / Suelta",neumaticoDel:"Pro-Line Dunlop Geomax MX33 CR4",neumaticoTras:"Pro-Line Dunlop Geomax MX33 CR4",insertoDel:"Célula cerrada",insertoTras:"Célula cerrada"}},
-    media:{titulo:"Tierra media / compacta", principal:"Losi Dunlop Geomax MX53 delantero y trasero.", alternativa:"Pro-Line Hole Shot M3; Blockade o Positron: compatibilidad Promoto sin confirmar.", campos:{terreno:"Tierra Media / Compacta",neumaticoDel:"Losi Dunlop Geomax MX53",neumaticoTras:"Losi Dunlop Geomax MX53"}},
-    dura:{titulo:"Tierra dura / seca", principal:"Losi Dunlop Geomax MX53 delantero y trasero.", alternativa:"Pro-Line Hole Shot M3 para tierra dura; Blockade o Positron: compatibilidad Promoto sin confirmar.", campos:{terreno:"Tierra Dura / Seca",neumaticoDel:"Losi Dunlop Geomax MX53",neumaticoTras:"Losi Dunlop Geomax MX53"}},
-    arena:{titulo:"Arena / barro", principal:"Pro-Line Dunlop Geomax MX14 trasero con MX33 delantero; inserto de célula cerrada.", alternativa:"Pro-Line Roost MX trasero de palas para arena. El MX14 desmontado requiere llanta Pro-Line V2 Bead; no encaja en la llanta Losi de serie.", campos:{terreno:"Arena",neumaticoDel:"Pro-Line Dunlop Geomax MX33 CR4",neumaticoTras:"Pro-Line Dunlop Geomax MX14 CR4",insertoDel:"Célula cerrada",insertoTras:"Célula cerrada"}},
-    asfalto:{titulo:"Asfalto / Supermoto", principal:"Pro-Line Supermoto 2.0 S3 semi-slick para Promoto-MX/SM.", alternativa:"Pro-Line Hot Lap MX M3 o S3, con llantas Supermoto compatibles.", campos:{terreno:"Asfalto Liso",neumaticoDel:"Pro-Line Supermoto S3",neumaticoTras:"Pro-Line Supermoto 2.0 S3",insertoDel:"Célula cerrada",insertoTras:"Célula cerrada"}}
+    blanda:{titulo:"Tierra blanda / suelta", principal:"Dunlop Geomax MX33 con inserto de célula cerrada.", campos:{terreno:"Tierra Blanda / Suelta",neumaticoDel:"Pro-Line Dunlop Geomax MX33 CR4",neumaticoTras:"Pro-Line Dunlop Geomax MX33 CR4",insertoDel:"Célula cerrada",insertoTras:"Célula cerrada"}},
+    media:{titulo:"Tierra media / compacta", principal:"Dunlop Geomax MX53 con inserto de serie o de célula cerrada.", campos:{terreno:"Tierra Media / Compacta",neumaticoDel:"Losi Dunlop Geomax MX53",neumaticoTras:"Losi Dunlop Geomax MX53"}},
+    dura:{titulo:"Tierra dura / seca", principal:"Pro-Line Positron en compuesto blando M3 o M4; compatibilidad con Promoto y llanta sin confirmar.", campos:{terreno:"Tierra Dura / Seca",neumaticoDel:"Pro-Line Positron M3/M4",neumaticoTras:"Pro-Line Positron M3/M4"}},
+    arena:{titulo:"Arena / barro", principal:"Dunlop Geomax MX14 trasero de palas. El neumático desmontado requiere llanta Pro-Line V2 Bead; comprueba la compatibilidad.", campos:{terreno:"Arena",neumaticoTras:"Pro-Line Dunlop Geomax MX14 CR4",insertoTras:"Célula cerrada"}},
+    asfalto:{titulo:"Asfalto / Supermoto", principal:"Pro-Line Supermoto Street Fighter con inserto firme; comprueba su compatibilidad con tu moto y llantas.", campos:{terreno:"Asfalto Liso",neumaticoDel:"Pro-Line Supermoto Street Fighter",neumaticoTras:"Pro-Line Supermoto Street Fighter",insertoDel:"Firme",insertoTras:"Firme"}},
+    asfaltoFrio:{titulo:"Asfalto muy frío", principal:"Pro-Line Hot Lap con inserto firme; comprueba su compatibilidad con tus llantas.", campos:{terreno:"Asfalto Liso",neumaticoDel:"Pro-Line Hot Lap",neumaticoTras:"Pro-Line Hot Lap",insertoDel:"Firme",insertoTras:"Firme"}}
   };
   var perfiles = {
     tecnica:{texto:"Técnica: barras +2 a +4 mm, Lean Bars altas y MS6X 30–40 %.",campos:{barras:"+2 mm",alturaLean:"Alta (Máxima inclinación)",ganancia:"35"}},
@@ -51,7 +52,7 @@ var mxIngeniero = (function() {
     if(!t || (perfil && !p))throw new Error("Selecciona terreno y característica de pista.");
     var campos=Object.assign({},t.campos,p?p.campos:{});
     if(perfil==="deslizante" && terreno!=="asfalto")campos.modo="Off-Road / Dirt (Serie - 1 parpadeo)";
-    return {terreno:terreno,perfil:perfil,campos:campos, texto:t.titulo+". Primera opción: "+t.principal+" Alternativa: "+t.alternativa+(p?" "+p.texto:"")};
+    return {terreno:terreno,perfil:perfil,campos:campos, texto:t.titulo+". Recomendación: "+t.principal+(p?" "+p.texto:"")};
   }
   function fichaActual() {
     var moto=cfg.moto()||{}, ficha=(moto.setup&&moto.setup.ficha)||{}, valores={};
@@ -70,7 +71,7 @@ var mxIngeniero = (function() {
     var actual=function(k){return f[k] || "sin especificar";};
     var numeroActual=function(k){var m=String(f[k]||"").match(/-?\d+(?:[.,]\d+)?/);return m?Number(m[0].replace(",",".")):null;};
     var campos={modo:sm?"On-Road / Street (2 parpadeos)":"Off-Road / Dirt (Serie - 1 parpadeo)"};
-    var detalle="", explicacion=[], breve="";
+    var detalle="", explicacion=[], breve="", recomendacionNeumatico="";
     var del=/\b(delante|delanter[ao]|giro|gira|girar|frenada|revirad[oa]|tecnic[oa])\b/.test(t);
     var tras=/\b(trasera|trasero|atras|salida de curva|salir de curva)\b/.test(t) ||
       (!del && /\b(traccion|patina|derrapa)\b/.test(t));
@@ -81,9 +82,11 @@ var mxIngeniero = (function() {
     if(perfil==="saltos")saltos=true;
     var terrenoActual=terreno || terrenoTexto(normalizar(f.terreno));
     if(sm) {
-      campos.neumaticoDel="Pro-Line Supermoto S3"; campos.neumaticoTras="Pro-Line Supermoto 2.0 S3";
-      campos.insertoDel="Firme"; campos.insertoTras="Firme";
-      detalle="Neumáticos Pro-Line Supermoto Street Fighter o slick (verifica compatibilidad), Supermoto 2.0 S3 semi-slick o Hot Lap compatible con llanta Supermoto, con inserto firme. Horquilla 350–600 cSt y amortiguador 650–1000 cSt.";
+      var tipoAsfalto=/\b(asfalto|karting|pavimento)\b/.test(t) && /\b(muy frio|muy fria|helado|helada)\b/.test(t) ? "asfaltoFrio" : "asfalto";
+      Object.assign(campos,catalogo[tipoAsfalto].campos);
+      delete campos.terreno;
+      recomendacionNeumatico=catalogo[tipoAsfalto].principal;
+      detalle=catalogo[tipoAsfalto].principal+" Horquilla 350–600 cSt y amortiguador 650–1000 cSt.";
       if(tras) {
         Object.assign(campos,{escPunch:"Nivel 3",ganancia:"45",aceiteTras:"700 cSt",precargaTras:"8.5 mm"});
         detalle+=" Para tracción: modo Street, Punch 3–4, MS6X 35–50 %, amortiguador 650–750 cSt y precarga 8–9 mm.";
@@ -103,8 +106,9 @@ var mxIngeniero = (function() {
       detalle="Horquilla normalmente 150–350 cSt y amortiguador 450–750 cSt.";
       if(terrenoActual && terrenoActual!=="asfalto" && catalogo[terrenoActual]) {
         Object.assign(campos,catalogo[terrenoActual].campos);
-        detalle+=" "+catalogo[terrenoActual].principal+" Alternativa: "+catalogo[terrenoActual].alternativa;
-      } else detalle+=" Para tierra blanda considera MX33, media o dura MX53 y arena o barro MX14; alternativa Hole Shot o Blockade, comprobando compatibilidad.";
+        recomendacionNeumatico=catalogo[terrenoActual].principal;
+        detalle+=" "+catalogo[terrenoActual].principal;
+      } else detalle+=" Indica cómo está la tierra para recomendarte un neumático adecuado.";
       if(tras) {
         var aceite=numeroActual("aceiteTras"), precarga=numeroActual("precargaTras"), ganancia=numeroActual("ganancia");
         Object.assign(campos,{escPunch:"Nivel 2"});
@@ -116,7 +120,7 @@ var mxIngeniero = (function() {
         if(ganancia!==null && ganancia<=95)campos.ganancia=String(Math.min(100,ganancia+5));
         detalle+=" Para tracción: baja el aceite trasero 50–100 cSt, reduce precarga 1–2 mm, Punch 2–3, sube MS6X 5–10 puntos y afloja el Slipper 1/4 de vuelta. El Slipper y los valores sin opción exacta deben ajustarse manualmente en la ficha.";
         detalle+=" Como referencia, prueba 450–500 cSt si el valor actual permite bajar hasta ese rango; no lo subas para conseguir más tracción.";
-        explicacion.push("Un aceite menos denso ofrece menos resistencia al movimiento del amortiguador y puede ayudar a la rueda a seguir los baches. Menos precarga cambia la altura y el recorrido disponible: comprueba que la suspensión no haga tope. Suavizar el Punch entrega la potencia de forma menos brusca; aflojar ligeramente el Slipper permite cierto deslizamiento en la transmisión. Un poco más de MS6X puede estabilizar la dirección, pero no aumenta por sí solo el agarre. El dibujo del MX33 favorece tierra suelta y el MX53 terrenos medios o duros.");
+        explicacion.push("Un aceite menos denso ofrece menos resistencia al movimiento del amortiguador y puede ayudar a la rueda a seguir los baches. Menos precarga cambia la altura y el recorrido disponible: comprueba que la suspensión no haga tope. Suavizar el Punch entrega la potencia de forma menos brusca; aflojar ligeramente el Slipper permite cierto deslizamiento en la transmisión. Un poco más de MS6X puede estabilizar la dirección, pero no aumenta por sí solo el agarre.");
         breve="Para tracción, al parar suaviza Punch a 2–3 y revisa suspensión y MS6X en boxes.";
       }
       if(del) {
@@ -151,6 +155,8 @@ var mxIngeniero = (function() {
     if(del)resumen.push(["alturaLean","Lean Bars"]);
     if(tras)resumen.push(["neumaticoTras","neumático trasero"],["insertoTras","inserto trasero"]);
     if(del && sm)resumen.push(["freno","freno delantero"],["escFreno","Brake Force"]);
+    if(/\b(neumaticos?|ruedas?|gomas?)\b/.test(t))
+      breve=recomendacionNeumatico || "Indica cómo está la tierra y te recomendaré un neumático.";
     var resumenTexto=resumen.map(function(par){return par[1]+": "+actual(par[0]);}).join("; ");
     return {campos:campos,disc:disc,actual:JSON.stringify(f),
       texto:nombre+". Ficha actual: "+resumenTexto+". "+detalle+(explicacion.length?" Por qué: "+explicacion.join(" "):"")+" Son ajustes orientativos; verifica compatibilidad y temperaturas.",
@@ -222,7 +228,9 @@ var mxIngeniero = (function() {
     if(orden && /\b(aplica|aplicar)\b.*\b(recomendacion|(?:estos|esos|los) cambios)\b/.test(t))return {tipo:"aplicar"};
     if(orden && /\b(mx\s*33|mx\s*53|mx\s*14)\b/.test(t)) {
       var clave=/mx\s*14/.test(t)?"arena":/mx\s*53/.test(t)?"media":"blanda", neum=catalogo[clave].campos;
-      return {tipo:"campos",campos:{neumaticoDel:neum.neumaticoDel,neumaticoTras:neum.neumaticoTras}, aviso:clave==="arena"?" El MX14 trasero desmontado necesita llanta V2 Bead.":""};
+      var camposNeumaticos={neumaticoTras:neum.neumaticoTras};
+      if(neum.neumaticoDel)camposNeumaticos.neumaticoDel=neum.neumaticoDel;
+      return {tipo:"campos",campos:camposNeumaticos, aviso:clave==="arena"?" El MX14 trasero desmontado necesita llanta V2 Bead.":""};
     }
     if(orden && /\b(ms\s*(?:6|seis)\s*(?:x|equis)|m\s+s\s*(?:6|seis)\s*(?:x|equis)|ganancia|giroscopio)\b/.test(t)) {
       var gain=numero(t);return gain===null||gain>100?{tipo:"error",texto:"Indica un MS6X entre 0 y 100 por ciento."}:{tipo:"campos",campos:{ganancia:String(gain)}};
@@ -243,18 +251,45 @@ var mxIngeniero = (function() {
     else if(/\b(direccion|salvaservos|servo)\b/.test(t))return {tipo:"perfil",perfil:"direccion"};
     if(terreno)return {tipo:"recomendacion",terreno:terreno,perfil:perfil};
     if(perfil && perfil!=="deslizante")return {tipo:"perfil",perfil:perfil};
-    if(perfil)return {tipo:"aclarar",texto:"Para tierra blanda prueba Geomax MX33; para tierra media o dura, MX53. Indica el terreno para afinar; en asfalto usa Supermoto. "+perfiles.deslizante.texto};
+    if(perfil)return {tipo:"aclarar",texto:"Indica el terreno para elegir un neumático. "+perfiles.deslizante.texto};
     return {tipo:"aclarar",texto:"Indica terreno o problema: neumáticos, saltos, dirección, agarre o rectas. En Garaje también puedes dictar cambios concretos."};
   }
   function estado(texto) {
     var el=document.getElementById("ingenieroRespuesta");if(el)el.textContent=texto;
+  }
+  function numeroVoz(n) {
+    var unidades=["cero","uno","dos","tres","cuatro","cinco","seis","siete","ocho","nueve",
+      "diez","once","doce","trece","catorce","quince","dieciséis","diecisiete","dieciocho","diecinueve",
+      "veinte","veintiuno","veintidós","veintitrés","veinticuatro","veinticinco","veintiséis","veintisiete","veintiocho","veintinueve"];
+    var decenas=["","","veinte","treinta","cuarenta","cincuenta","sesenta","setenta","ochenta","noventa"];
+    var centenas=["","","doscientos","trescientos","cuatrocientos","quinientos","seiscientos","setecientos","ochocientos","novecientos"];
+    if(n<30)return unidades[n];
+    if(n<100)return decenas[Math.floor(n/10)]+(n%10?" y "+unidades[n%10]:"");
+    if(n===100)return "cien";
+    if(n<1000)return (n<200?"ciento":centenas[Math.floor(n/100)])+(n%100?" "+numeroVoz(n%100):"");
+    if(n<1000000)return (Math.floor(n/1000)===1?"mil":numeroVoz(Math.floor(n/1000))+" mil")+(n%1000?" "+numeroVoz(n%1000):"");
+    return String(n);
+  }
+  function textoVozMecanica(texto) {
+    return texto.replace(/\bMS6X(?:\s+Gain)?\b/gi,"eme ese seis equis")
+      .replace(/\bESC\b/gi,"variador").replace(/\b1\s*\/\s*4\b/g,"un cuarto")
+      .replace(/(\d)\s*[–—-]\s*(?=\d)/g,"$1 a ")
+      .replace(/\+/g,"").replace(/\bcSt\b/gi,"").replace(/\bmm\b/gi,"milímetros")
+      .replace(/%/g," por ciento").replace(/\s*\/\s*/g," o ")
+      .replace(/\b\d+(?:[.,]\d+)?\b/g,function(valor){
+        var partes=valor.split(/[.,]/), entero=numeroVoz(Number(partes[0]));
+        return partes.length===1 ? entero : entero+" coma "+partes[1].split("").map(function(d){return numeroVoz(Number(d));}).join(" ");
+      })
+      .replace(/Por qué:/,"Mira, te explico por qué.")
+      .replace(/Si endureces demasiado/,"Ten en cuenta que si endureces demasiado")
+      .replace(/\s+/g," ").trim();
   }
   function responder(texto, vozPermitida, requiereParado) {
     estado(texto);
     if(vozPermitida===false)return;
     if(!("speechSynthesis" in window)){estado(texto+" La voz no está disponible en este navegador.");return;}
     if(!cfg.vozSegura()){estado(texto+" Voz omitida por seguridad cerca de meta; la respuesta permanece en pantalla.");return;}
-    hablarEnCola(texto,3,{valido:function(){
+    hablarEnCola(requiereParado?textoVozMecanica(texto):texto,3,{natural:!!requiereParado,valido:function(){
       var seguro=cfg.vozSegura() && !(requiereParado && cfg.enPista && cfg.enPista());
       if(!seguro)estado(texto+" Voz omitida por seguridad en pista; la respuesta permanece en pantalla.");
       return seguro;

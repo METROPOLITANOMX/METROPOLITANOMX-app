@@ -35,6 +35,12 @@ test("genera ficha vertical con fotos, diales, texto grande y altura dinámica",
   assert.ok(trazos.some(t=>t.includes("Prueba de tracción")));
   assert.ok(trazos.some(t=>t.includes("CADENA 12/40v")));
 });
+test("la infografía muestra el desgaste solo cuando está especificado",async()=>{
+  const {ctx,trazos}=entorno();
+  await ctx.mxGenerarFichaCanvas({disc:"MX",setup:{ficha:{estadoNeumaticoDel:"🟡 Medio uso",estadoNeumaticoTras:"Sin especificar"}}},{});
+  assert.ok(trazos.some(t=>t.includes("Estado neumático delantero: 🟡 Medio uso")));
+  assert.ok(!trazos.some(t=>t.includes("Estado neumático trasero")));
+});
 
 test("comparte el archivo solo con el segundo gesto y muestra explícitamente incompatibilidad", async () => {
   const {ctx,modal}=entorno();

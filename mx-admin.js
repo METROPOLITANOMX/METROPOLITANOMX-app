@@ -252,31 +252,24 @@ function borrarTiemposDiaDir() {
   });
 }
 
-function borrarMundialDir() {
+async function borrarMundialDir() {
+  var boton=document.getElementById("btnBorrarMundial");
+  if(boton.disabled)return;
   if (!confirm("¿Seguro que quieres borrar TODO el Ranking Mundial?")) return;
-  fetch(FB_ROOT + "/mundial.json", { method: "DELETE" }).then(function(res) {
-    if (res.ok) return true;
-    return fetch(FB_ROOT + "/mundial.json?shallow=true").then(function(r) {
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      return r.json();
-    }).then(function(data) {
-      if (!data || typeof data !== "object") return true;
-      var patch = {};
-      Object.keys(data).forEach(function(k){ patch[k] = null; });
-      return fetch(FB_ROOT + "/mundial.json", { method: "PATCH", body: JSON.stringify(patch) }).then(function(r) {
-        if (r.ok) return true;
-        return Promise.all(Object.keys(data).map(function(k) {
-          return fetch(FB_ROOT + "/mundial/" + encodeURIComponent(k) + ".json", { method: "DELETE" }).then(function(del) {
-            if (!del.ok) throw new Error("HTTP " + del.status);
-          });
-        }));
-      });
-    });
-  }).then(function() {
-    alert("Ranking mundial borrado ✓");
-  }).catch(function(err) {
-    alert("Error al borrar ranking mundial: " + (err.message || "red"));
-  });
+  var msg=document.getElementById("msgAdminDatos");
+  boton.disabled=true;
+  msg.style.color="#0dcaf0";msg.textContent="Borrando Ranking Mundial...";
+  try {
+    await fbAdminJson(FB_ROOT + "/mundial.json", {method:"DELETE"});
+    msg.style.color="#20c997";msg.textContent="✅ Ranking Mundial borrado correctamente";
+    alert("✅ Ranking Mundial borrado correctamente");
+  } catch(err) {
+    console.error("No se pudo borrar el Ranking Mundial:",err);
+    msg.style.color="#ff4d5e";msg.textContent="No se pudo borrar el Ranking Mundial: "+(err.message || "error de conexión");
+    alert(msg.textContent);
+  } finally {
+    boton.disabled=false;
+  }
 }
 
 function cargarModoDescargaAdmin() {

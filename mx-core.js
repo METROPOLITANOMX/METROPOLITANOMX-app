@@ -133,8 +133,10 @@ var MX_FICHA_GRUPOS = [
   ]},
   { titulo:"Neumáticos, insertos, lastre y notas", campos:[
     { key:"neumaticoDel", label:"Neumático delantero · modelo y compuesto" },
+    { key:"estadoNeumaticoDel", label:"Estado neumático delantero", opciones:["🟢 Nuevo","🟡 Medio uso","🔴 Usado"], defecto:"Sin especificar" },
     { key:"insertoDel", label:"Inserto delantero" },
     { key:"neumaticoTras", label:"Neumático trasero · modelo y compuesto" },
+    { key:"estadoNeumaticoTras", label:"Estado neumático trasero", opciones:["🟢 Nuevo","🟡 Medio uso","🔴 Usado"], defecto:"Sin especificar" },
     { key:"insertoTras", label:"Inserto trasero" },
     { key:"lastre", label:"Lastre / posición de batería" },
     { key:"notas", label:"Notas técnicas y sensaciones", tipo:"textarea", max:600 }
@@ -166,7 +168,7 @@ function mxFichaFormulario() {
     return '<details class="setup-group"><summary>' + esc(grupo.titulo) + '</summary><div class="setup-fields">' + grupo.campos.map(function(c) {
       var id = c.id || "setup_" + c.key, control;
       if (c.opciones) {
-        control = '<select id="' + id + '">' + (c.key === "disc" ? "" : '<option value="">Sin especificar</option>') + c.opciones.map(function(o) {
+        control = '<select id="' + id + '">' + (c.key === "disc" ? "" : '<option value="' + (c.defecto === "Sin especificar" ? "Sin especificar" : "") + '">Sin especificar</option>') + c.opciones.map(function(o) {
           var valor = Array.isArray(o) ? o[0] : o, texto = Array.isArray(o) ? o[1] : o;
           return '<option value="' + esc(valor) + '">' + esc(texto) + '</option>';
         }).join("") + '</select>';
@@ -224,7 +226,9 @@ function mxFichaPublica(setup) {
 function mxFichaBloques(moto) {
   migrarReglajesLosi(moto);
   var grupos = MX_FICHA_GRUPOS.map(function(grupo) {
-    return { titulo:grupo.titulo, campos:grupo.campos.map(function(c) {
+    return { titulo:grupo.titulo, campos:grupo.campos.filter(function(c) {
+      return !/^estadoNeumatico(Del|Tras)$/.test(c.key) || (mxFichaValor(moto,c) && mxFichaValor(moto,c) !== "Sin especificar");
+    }).map(function(c) {
       var valor = mxFichaValor(moto, c);
       if (c.opciones) c.opciones.forEach(function(o){ if (Array.isArray(o) && o[0] === valor) valor = o[1]; });
       return { key:c.key, label:c.label, valor:valor || "Sin especificar" };
@@ -498,9 +502,10 @@ function hablarEnCola(texto, prioridad, opciones) {
   opciones = opciones || {};
   if (typeof window.mxPrepararVozPiloto === "function") texto = window.mxPrepararVozPiloto(String(texto));
   var item = {texto:String(texto), prioridad:prioridad === 3 ? 3 : prioridad === 2 ? 2 : 1,
-    lang:opciones.lang || "es-ES", valido:opciones.valido, listoDesde:Date.now() + (prioridad === 3 ? 5000 : 0)};
+    lang:opciones.lang || "es-ES", valido:opciones.valido, natural:!!opciones.natural,
+    listoDesde:Date.now() + (prioridad === 3 ? 5000 : 0)};
   if(item.prioridad<3 && typeof mxIngeniero!=="undefined" && mxIngeniero.interrumpirEscucha) mxIngeniero.interrumpirEscucha();
-  if (_mxSpeechTimer) { clearTimeout(_mxSpeechTimer); _mxSpeechTimer = null; }
+  if (_mxSpeechTimer && (!_mxSpeechActive || item.prioridad < _mxSpeechActive.prioridad)) { clearTimeout(_mxSpeechTimer); _mxSpeechTimer = null; }
   if (_mxSpeechActive && item.prioridad < _mxSpeechActive.prioridad) {
     var interrumpido = _mxSpeechActive;
     _mxSpeechGeneration++; _mxSpeechActive = null;
@@ -556,12 +561,21 @@ function reproducirSiguienteMx() {
     reproducirSiguienteMx();
     if (!_mxSpeechActive && typeof window.mxRadioPausarVoz === "function") window.mxRadioPausarVoz(false);
   };
+  var frases=item.natural ? (item.texto.match(/[^.!?;]+(?:[.!?;]+|$)/g) || [item.texto]).map(function(t){return t.trim();}).filter(Boolean) : [item.texto];
+  var indiceFrase=0;
   function iniciar() {
     if (generacion !== _mxSpeechGeneration) return;
     if (item.valido && !item.valido()) { finalizar(); return; }
     try {
-      var u = new SpeechSynthesisUtterance(item.texto);
-      u.lang = item.lang; u.rate = 1.06; u.onend = finalizar;
+      var u = new SpeechSynthesisUtterance(frases[indiceFrase]);
+      u.lang = item.lang; u.rate = item.natural ? 1.03 : 1.06;
+      if(item.natural)u.pitch=1.02;
+      u.onend = function() {
+        if(generacion!==_mxSpeechGeneration)return;
+        indiceFrase++;
+        if(indiceFrase>=frases.length){finalizar();return;}
+        _mxSpeechTimer=setTimeout(function(){_mxSpeechTimer=null;iniciar();},250);
+      };
       if (typeof window.mxVozPiloto === "function") {
         try {
           var voz = window.mxVozPiloto();
