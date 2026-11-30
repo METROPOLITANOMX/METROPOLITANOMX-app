@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202611300400-ficha";
+var CACHE_NAME = "mxp-cache-v202611300500-ficha-pro";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
@@ -13,6 +13,7 @@ var ESSENTIAL_SHELL = [
   "./vivo.html",
   "./mx.css",
   "./mx-core.js",
+  "./mx-ficha.js",
   "./mx-monitor.js",
   "./mx-presencia.js",
   "./mx-index.js",

@@ -799,6 +799,12 @@ function darLikePaddock(id) {
   vibrar(25); if (localStorage.getItem("mxp_like_" + id)) return; localStorage.setItem("mxp_like_" + id, "1");
   fbJson(FB_ROOT + "/paddock/" + id + ".json").then(function(p){ if (p) return fetch(FB_ROOT + "/paddock/" + id + ".json", { method: "PATCH", body: JSON.stringify({ likes: Number(p.likes || 0) + 1 }) }); }).then(cargarPaddock).catch(function(){});
 }
+var _datosFichaPaddock = {};
+function compartirFichaPaddock(id) {
+  var moto = _datosFichaPaddock[id];
+  if (!moto) { alert("La moto ya no está disponible. Vuelve a abrir el Paddock."); return; }
+  mxCompartirFichaVisual(moto, { nombre:moto.piloto, mejorMs:moto.mejorMs });
+}
 function cargarPaddock() {
   var fil = document.getElementById("filSupPad").value, bx = document.getElementById("listaPaddock");
   bx.innerHTML = "<div style='padding:10px;color:#888'>Cargando motos...</div>";
@@ -807,11 +813,13 @@ function cargarPaddock() {
     if (!pd) { bx.innerHTML = "<div style='color:#888;padding:10px'>Aun no hay motos en el Paddock.</div>"; return; }
     var arr = Object.keys(pd).map(function(k){ return Object.assign({ id: k }, pd[k]); }).filter(function(x){ return x && x.modelo && (fil === "TODOS" || (x.disc || "MX") === fil); });
     arr.sort(function(a, b){ return (Number(b.likes || 0) - Number(a.likes || 0)) || (Number(b.ts || 0) - Number(a.ts || 0)); });
+    _datosFichaPaddock = {};
     bx.innerHTML = arr.slice(0, 30).map(function(x) {
       var img = mxHangarHtml(x, fts[x.id] && fts[x.id].img);
+      _datosFichaPaddock[x.id] = Object.assign({}, x, { fotos:[fts[x.id] && fts[x.id].img || ""], fotosRecortadas:[], fotoShowroomSlot:null });
       var liked = !!localStorage.getItem("mxp_like_" + x.id);
       return "<div class='pad-card'><details class='paddock-ficha'><summary>" + img + "<b>#" + esc(x.dorsal || "1") + " " + esc(x.modelo) + "</b>" +
-        "<div class='paddock-meta'>" + esc(x.piloto) + " • " + esc(x.circuito || "Global") + " • " + esc(x.disc || "MX") + (x.mvp ? (" • 🏆 " + esc(x.mvp)) : "") + "</div><span class='paddock-open'>🔧 VER FICHA TÉCNICA</span></summary>" + mxFichaHtml(x) + "</details>" +
+        "<div class='paddock-meta'>" + esc(x.piloto) + " • " + esc(x.circuito || "Global") + " • " + esc(x.disc || "MX") + (x.mvp ? (" • 🏆 " + esc(x.mvp)) : "") + "</div><span class='paddock-open'>🔧 VER FICHA TÉCNICA</span></summary>" + mxFichaHtml(x) + "<button class='setup-share-button' onclick=\"compartirFichaPaddock('" + esc(escJs(x.id)) + "')\">📲 COMPARTIR FICHA EN WHATSAPP</button></details>" +
         "<button onclick=\"darLikePaddock('" + esc(escJs(x.id)) + "')\" style='width:auto;padding:5px 9px;font-size:11px;background:" + (liked ? "#20c997" : "#262626") + ";color:" + (liked ? "#000" : "#ffc107") + "'>👍 " + (Number(x.likes) || 0) + "</button></div>";
     }).join("") || "<div style='color:#888;padding:10px'>Sin motos.</div>";
   }).catch(function(){ bx.innerHTML = "<div style='color:#ff4d5e;padding:10px'>Error cargando Paddock</div>"; });

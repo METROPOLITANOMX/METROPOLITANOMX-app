@@ -7,7 +7,7 @@ const vm = require("node:vm");
 const leer = nombre => fs.readFileSync(path.join(__dirname, "..", nombre), "utf8");
 
 function entorno() {
-  const elementos = {}, writes = [], avisos = [], urls = [], almacen = {};
+  const elementos = {}, writes = [], avisos = [], compartidas = [], almacen = {};
   const ctx = {
     console, Promise, JSON, Array, Object, String, Number, Math,
     document: {
@@ -16,7 +16,8 @@ function entorno() {
     },
     localStorage: { setItem:(k,v) => { almacen[k] = v; } },
     alert: msg => avisos.push(msg),
-    window: { open: url => urls.push(url) },
+    confirm: () => true,
+    mxCompartirFichaVisual: (m,o) => compartidas.push({m,o}),
     ahoraSrv: () => 123,
     FB_ROOT: "/fb",
     fetch: (url, opts) => { writes.push({url, data:JSON.parse(opts.body)}); return Promise.resolve({ok:true}); },
@@ -40,11 +41,11 @@ function entorno() {
   ctx.mxGar._s.motos = [{modelo:"Losi",dorsal:"7",disc:"MX",colores:[],fotos:[],setup:{terr:"Seco",gyro:"60% / Dirt",extra:"conservar",ficha:{futuro:"conservar"}}}];
   ctx.mxGar.pintarGaraje = () => {};
   elementos.gMod.value = "Losi"; elementos.gDor.value = "7"; elementos.gTerr.value = "Seco"; elementos.gGyroLegacy.value = "60% / Dirt";
-  return {ctx, elementos, writes, avisos, urls, almacen};
+  return {ctx, elementos, writes, avisos, compartidas, almacen};
 }
 
 test("la ficha guarda los ocho bloques por moto sin perder ajustes anteriores ni campos futuros", async () => {
-  const {ctx,elementos,writes,almacen,urls} = entorno();
+  const {ctx,elementos,writes,almacen,compartidas} = entorno();
   for (const grupo of ctx.MX_FICHA_GRUPOS) for (const campo of grupo.campos) {
     const el = elementos[campo.id || "setup_" + campo.key];
     el.value = campo.key === "disc" ? "MIXTO" : campo.opciones ? (Array.isArray(campo.opciones[0]) ? campo.opciones[0][0] : campo.opciones[0]) : campo.tipo === "porcentaje" ? "0" : campo.key === "notas" ? "Curvas y saltos" : "dato";
@@ -69,10 +70,7 @@ test("la ficha guarda los ocho bloques por moto sin perder ajustes anteriores ni
   assert.equal(elementos.gGyro.value,"0");
   assert.equal(elementos.setup_notas.value,"Curvas y saltos");
   ctx.mxGar.compartirWa();
-  const mensaje = decodeURIComponent(urls[0]);
-  assert.match(mensaje,/Curvas y saltos/);
-  assert.match(mensaje,/Reglajes anteriores/i);
-  assert.match(mensaje,/Trasero · inserto/);
+  assert.equal(compartidas[0].m.setup.ficha.notas,"Curvas y saltos");
   ctx.mxGar.publicarPaddock();
   await new Promise(resolve => setImmediate(resolve));
   const paddock = writes.find(x=>x.url.includes("/paddock/"));
@@ -84,7 +82,7 @@ test("los reglajes antiguos se conservan sin convertir y el contenido público s
   const antiguo = {disc:"MX",setup:{gyro:"60% / Dirt",des:"12T/40T",terr:"<img src=x onerror=alert(1)>"}};
   const bloques = ctx.mxFichaBloques(antiguo);
   assert.equal(bloques.length,9);
-  assert.equal(bloques[1].campos.find(x=>x.label.includes("ganancia")).valor,"No especificado");
+  assert.equal(bloques[1].campos.find(x=>x.label.includes("MS6X Gain")).valor,"50");
   const publico = {disc:"MX",setup:ctx.mxFichaPublica(antiguo.setup)};
   const html = ctx.mxFichaHtml(publico);
   assert.match(html,/60% \/ Dirt/);
@@ -92,6 +90,40 @@ test("los reglajes antiguos se conservan sin convertir y el contenido público s
   assert.match(html,/&lt;img/);
   assert.doesNotMatch(html,/<img/);
   assert.match(ctx.mxFichaHtml({setupTxt:"<script>antiguo</script>"}),/&lt;script&gt;antiguo/);
+});
+
+test("migración idempotente conserva datos y campos actuales incluso vacíos", () => {
+  const {ctx}=entorno();
+  const moto={modelo:"Losi",fotos:["original"],colores:[{hex:"#f00"}],vtas:42,setup:{gyro:"60% / Dirt",ficha:{ganancia:"",pinon:"12T Serie",notas:"Mis notas",direccion:"75"}}};
+  ctx.migrarReglajesLosi(moto);
+  assert.equal(moto.setup.ficha.ganancia,"");
+  assert.equal(moto.setup.ficha.pinon,"12T Serie");
+  assert.equal(moto.setup.ficha.escPunch,"Nivel 4 (Serie)");
+  assert.equal(moto.setup.ficha.clima,"Sin especificar");
+  assert.equal(moto.setup.ficha.muelleSalva,"");
+  assert.equal(moto.setup.ficha.notas,"Mis notas");
+  assert.equal(moto.setup.gyro,"60% / Dirt");
+  assert.deepEqual(moto.fotos,["original"]);
+  const unaVez=JSON.stringify(moto);
+  ctx.migrarReglajesLosi(moto);
+  assert.equal(JSON.stringify(moto),unaVez);
+  assert.equal(ctx.mxFichaPublica(moto.setup).ficha.direccion,"75");
+});
+
+test("clonar copia solo el setup y disciplina sin alterar fotos, colores o identidad", () => {
+  const {ctx,elementos,almacen}=entorno();
+  const destino=ctx.mxGar._s.motos[0];
+  const origen={modelo:"Otra",dorsal:"99",disc:"SM",setup:{ficha:{ganancia:"78",notas:"ajuste original"}}};
+  destino.fotos=["foto propia"]; destino.colores=[{hex:"#f00"}];
+  ctx.mxGar._s.motos.push(origen);
+  elementos.selClonarSetup={value:"1"};
+  ctx.mxGar.clonarSetup();
+  const copia=JSON.parse(almacen.mxp_gar_ana)[0];
+  assert.equal(copia.disc,"SM"); assert.equal(copia.dorsal,"7");
+  assert.equal(copia.setup.ficha.ganancia,"78");
+  assert.deepEqual(copia.fotos,["foto propia"]); assert.equal(copia.colores[0].hex,"#f00");
+  destino.setup.ficha.notas="cambiado";
+  assert.equal(origen.setup.ficha.notas,"ajuste original");
 });
 
 test("rechaza porcentajes inválidos antes de guardar y permite los extremos 0 y 100", () => {

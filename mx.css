@@ -639,3 +639,13 @@ body.sol .setup-group>summary,body.sol .setup-view-group>b,body.sol .setup-field
 body.sol .paddock-open{color:#164c32}
 body.sol .setup-modal #mSetBody{color:#111!important}
 @media(max-width:360px){.setup-fields{grid-template-columns:minmax(0,1fr)}}
+.setup-tools{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:8px 0}
+.setup-tools label{font-size:11px;color:#b9d1da}
+.setup-tools button,.setup-share-button{background:linear-gradient(180deg,#00e676,#00a967);color:#06160d}
+.setup-field input[type=range]{margin:4px 0}
+.setup-share-button{width:100%;margin:6px 0}
+.setup-share-modal{max-height:calc(100vh - 28px);overflow-y:auto}
+.setup-share-modal img{display:block;width:100%;max-height:55vh;object-fit:contain;margin:8px 0}
+.setup-share-status{color:#ffd86b;font-size:12px;overflow-wrap:anywhere}
+.setup-share-close{width:100%;background:#29343c;color:#fff}
+body.sol .setup-tools label{color:#152f3a}

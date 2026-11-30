@@ -76,59 +76,81 @@ function escJs(s) {
   return String(s || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "\\\"").replace(/\r?\n/g, " ");
 }
 var MX_FICHA_GRUPOS = [
-  { titulo:"Pista y condiciones", campos:[
+  { titulo:"Condiciones de pista y terreno", campos:[
     { key:"disc", id:"gDisc", label:"Disciplina", opciones:[["MX","MX Tierra"],["SM","Supermoto Asfalto"],["MIXTO","Mixto"]] },
-    { key:"terreno", label:"Tipo de terreno", opciones:["Tierra Blanda","Tierra Media","Tierra Dura","Arena","Asfalto","Mixto"] },
-    { key:"agarre", label:"Nivel de agarre", opciones:["Bajo","Medio","Alto"] }
+    { key:"terreno", label:"Superficie / terreno", opciones:["Tierra Blanda / Suelta","Tierra Media / Compacta","Tierra Dura / Seca","Arena","Asfalto Liso","Asfalto Bacheado / Urbano","Mixto Tierra-Asfalto"] },
+    { key:"agarre", label:"Agarre / tracción", opciones:["Muy Bajo (Deslizante / Polvo)","Bajo","Medio (Estándar)","Alto","Muy Alto (Engomado / Húmedo)"] },
+    { key:"clima", label:"Temperatura / clima", ejemplo:"22°C Soleado" }
   ]},
-  { titulo:"Electrónica y sistema MS6X", campos:[
-    { key:"modo", label:"Modo de conducción", opciones:["Dirt","Street","Wheelie Control"] },
-    { key:"ganancia", id:"gGyro", label:"Dial MS6X / ganancia giroscopio (%)", tipo:"porcentaje" },
-    { key:"flywheel", label:"RPM volante de inercia / Flywheel", opciones:["Baja","Media","Alta 100%"] },
-    { key:"acelerador", label:"Limitador de acelerador", opciones:["50%","75%","100%"] },
-    { key:"direccion", label:"Dual Rate dirección (%)", tipo:"porcentaje" },
-    { key:"expo", label:"Expo dirección", opciones:["Negativo suave","Lineal 0","Positivo rápido"] },
-    { key:"bateria", label:"Batería LiPo", ejemplo:"2S 5000mAh 50C" }
+  { titulo:"Emisora DX3PM y electrónica MS6X", campos:[
+    { key:"modo", label:"Drive Mode", opciones:["Off-Road / Dirt (Serie - 1 parpadeo)","On-Road / Street (2 parpadeos)","Wheelie Control (3 parpadeos)"], defecto:"Off-Road / Dirt (Serie - 1 parpadeo)" },
+    { key:"ganancia", id:"gGyro", label:"MS6X Gain (%)", tipo:"porcentaje", defecto:"50" },
+    { key:"acelerador", label:"TH Limit", opciones:["100% (Serie)","75%","50%"], defecto:"100% (Serie)" },
+    { key:"flywheel", label:"Flywheel", opciones:["ON - Activo (Serie)","OFF - Desactivado"], defecto:"ON - Activo (Serie)" },
+    { key:"bateria", label:"Batería LiPo", ejemplo:"2S 5000mAh 100C", defecto:"2S 5000mAh 50C (Serie)" }
   ]},
-  { titulo:"Transmisión y embrague", campos:[
-    { key:"pinon", label:"Piñón motor", opciones:["10T","11T","12T Serie","13T","14T"] },
-    { key:"corona", label:"Corona", opciones:["48T","50T Serie","52T"] },
-    { key:"cadena", label:"Cadena", opciones:["Estándar","Reforzada O-Ring","X-Ring"] },
+  { titulo:"Freno delantero independiente", campos:[
+    { key:"freno", label:"Front Brake Travel (%)", tipo:"porcentaje", defecto:"60" },
+    { key:"holguraFreno", label:"Tensión / holgura del cable", defecto:"1mm holgura libre (Serie)" },
+    { key:"disco", label:"Disco y conjunto de frenado", opciones:["Disco acero Serie","Disco perforado / ventilado","Doble disco delantero","Pastillas / Pinza mejorada aluminio"], defecto:"Disco acero Serie" }
+  ]},
+  { titulo:"Dirección y salvaservos", campos:[
+    { key:"salvaservos", label:"Tipo de salvaservos", opciones:["Serie Losi","Treal Aluminio","Otro / Modificado"], defecto:"Serie Losi" },
+    { key:"muelleSalva", label:"Muelle del salvaservos", opciones:["Serie Losi","Treal Blando (Plata)","Treal Medio (Negro)","Treal Duro (Oro)"] },
+    { key:"precargaSalva", label:"Precarga / anillo del salvaservos", ejemplo:"+1.5 vueltas" },
+    { key:"varillaje", label:"Brazo de servo / varillaje" }
+  ]},
+  { titulo:"Transmisión, embrague y Lean Bars", campos:[
+    { key:"pinon", label:"Piñón 32dp eje 1/8", opciones:["18T","19T","20T (Serie)","21T","22T"], defecto:"20T (Serie)" },
+    { key:"corona", label:"Corona / Spur Gear 32dp", opciones:["50T (Serie)","Otra modificada"], defecto:"50T (Serie)" },
+    { key:"cadena", label:"Cadena", opciones:["Cadena Serie","Cadena Reforzada O-Ring / X-Ring","Otra"], defecto:"Cadena Serie" },
     { key:"holguraCadena", label:"Holgura de cadena (mm)" },
-    { key:"slipper", label:"Slipper Clutch / vueltas desde tope", ejemplo:"1.5 vueltas" }
+    { key:"slipper", label:"Slipper Clutch", defecto:"4mm rosca visible (Serie)" },
+    { key:"alturaLean", label:"Altura Lean Bars", opciones:["Baja (Tope rápido)","Media (Serie)","Alta (Máxima inclinación)"], defecto:"Media (Serie)" },
+    { key:"materialLean", label:"Material Lean Bars", opciones:["Plástico Serie","Rodamientos / Goma","Aluminio CNC"] }
   ]},
-  { titulo:"Suspensión delantera", campos:[
-    { key:"aceiteDel", label:"Aceite horquilla", opciones:["30wt","35wt","40wt Serie","45wt","50wt","60wt"] },
-    { key:"muelleDel", label:"Muelle delantero", opciones:["Blando","Medio Serie","Duro"] },
-    { key:"precargaDel", label:"Precarga delantera (mm)" },
-    { key:"barras", label:"Altura de barras en tijas", opciones:["Al ras","+2mm","+4mm","-2mm"] }
+  { titulo:"Suspensiones · horquilla y amortiguador", campos:[
+    { key:"aceiteDel", label:"Horquilla · aceite cSt", opciones:["100 cSt","150 cSt","200 cSt (Serie - 20wt)","250 cSt","300 cSt","350 cSt","400 cSt","450 cSt","500 cSt","600 cSt","700 cSt","800 cSt","1000 cSt"], defecto:"200 cSt (Serie - 20wt)" },
+    { key:"muelleDel", label:"Horquilla · muelle superior", opciones:["Blando","Medio (Serie)","Duro"], defecto:"Medio (Serie)" },
+    { key:"muelleDelInf", label:"Horquilla · muelle inferior", opciones:["Blando (Serie)","Medio","Duro"], defecto:"Blando (Serie)" },
+    { key:"precargaDel", label:"Horquilla · espaciadores / precarga", defecto:"Serie (sin espaciadores extra)" },
+    { key:"barras", label:"Altura de barras en tijas (mm)", ejemplo:"+2.5 mm" },
+    { key:"aceiteTras", label:"Amortiguador · aceite cSt", opciones:["350 cSt","400 cSt","450 cSt","500 cSt","575 cSt (Serie - 45wt TLR)","650 cSt","700 cSt","800 cSt","900 cSt","1000 cSt","1200 cSt"], defecto:"575 cSt (Serie - 45wt TLR)" },
+    { key:"muelleTras", label:"Amortiguador · muelle", opciones:["Blando","Medio (Serie)","Duro"], defecto:"Medio (Serie)" },
+    { key:"precargaTras", label:"Amortiguador · precarga (mm)", defecto:"8mm (Serie)" }
   ]},
-  { titulo:"Suspensión trasera", campos:[
-    { key:"aceiteTras", label:"Aceite amortiguador", opciones:["40wt","50wt Serie","60wt","70wt","80wt"] },
-    { key:"muelleTras", label:"Muelle trasero", opciones:["Blando","Medio Serie","Duro"] },
-    { key:"precargaTras", label:"Precarga de muelle (mm de rosca)" },
-    { key:"bieleta", label:"Posición en bieleta", opciones:["Superior","Inferior"] }
+  { titulo:"Tarjeta programadora ESC", campos:[
+    { key:"escBateria", label:"1. Battery Type", opciones:["LiPo (Serie)","NiMH"], defecto:"LiPo (Serie)" },
+    { key:"escPunch", label:"2. Punch", opciones:["Nivel 1 (Suave)","Nivel 2","Nivel 3","Nivel 4 (Serie)","Nivel 5 (Máximo)"], defecto:"Nivel 4 (Serie)" },
+    { key:"escFreno", label:"3. Brake Force", opciones:["25%","37.5%","50% (Serie)","62.5%","75%","87.5%","100%"], defecto:"50% (Serie)" },
+    { key:"escModo", label:"4. Running Mode", opciones:["Forward/Brake (Serie)","Forward/Reverse/Brake"], defecto:"Forward/Brake (Serie)" },
+    { key:"escGiro", label:"5. Motor Rotation", opciones:["CCW (Serie)","CW"], defecto:"CCW (Serie)" },
+    { key:"escBec", label:"6. BEC Voltage", opciones:["6.0V (Serie)","7.4V"], defecto:"6.0V (Serie)" },
+    { key:"escFirmware", label:"Firmware del ESC" }
   ]},
-  { titulo:"Geometría, Lean Bars y freno delantero", campos:[
-    { key:"alturaLean", label:"Altura ruedas Lean Bars", opciones:["Baja","Media Serie","Alta"] },
-    { key:"materialLean", label:"Material Lean Bars", opciones:["Plástico Serie","Rodamientos","Goma","Aluminio"] },
-    { key:"lastre", label:"Lastre / pesos extra", ejemplo:"Sin lastre o gramos y posición" },
-    { key:"freno", label:"Brake Rate (%)", tipo:"porcentaje" },
-    { key:"holguraFreno", label:"Holgura del cable de freno" },
-    { key:"disco", label:"Disco de freno", opciones:["Serie","Acero perforado","Doble disco"] }
-  ]},
-  { titulo:"Neumáticos e insertos", campos:[
-    { key:"dibujoDel", label:"Delantero · modelo/dibujo", opciones:["Tacos MX","Palas Arena","Mixto","Slick Supermoto"] },
-    { key:"compuestoDel", label:"Delantero · compuesto", opciones:["Blando","Medio","Duro"] },
-    { key:"insertoDel", label:"Delantero · inserto", opciones:["Espuma Serie","Célula Cerrada","Dual Stage"] },
-    { key:"dibujoTras", label:"Trasero · modelo/dibujo", opciones:["Tacos MX","Palas Arena","Mixto","Slick Supermoto"] },
-    { key:"compuestoTras", label:"Trasero · compuesto", opciones:["Blando","Medio","Duro"] },
-    { key:"insertoTras", label:"Trasero · inserto", opciones:["Espuma Serie","Célula Cerrada","Dual Stage"] }
-  ]},
-  { titulo:"Notas de pista del piloto", campos:[
-    { key:"notas", label:"Curvas, saltos y tracción", tipo:"textarea", max:600 }
+  { titulo:"Neumáticos, insertos, lastre y notas", campos:[
+    { key:"neumaticoDel", label:"Neumático delantero · modelo y compuesto" },
+    { key:"insertoDel", label:"Inserto delantero" },
+    { key:"neumaticoTras", label:"Neumático trasero · modelo y compuesto" },
+    { key:"insertoTras", label:"Inserto trasero" },
+    { key:"lastre", label:"Lastre / posición de batería" },
+    { key:"notas", label:"Notas técnicas y sensaciones", tipo:"textarea", max:600 }
   ]}
 ];
+var MX_FICHA_LEGACY = [["direccion","Dual Rate dirección (%)"],["expo","Expo dirección"],["bieleta","Posición en bieleta"],["dibujoDel","Dibujo delantero"],["compuestoDel","Compuesto delantero"],["dibujoTras","Dibujo trasero"],["compuestoTras","Compuesto trasero"]];
+function migrarReglajesLosi(moto) {
+  if (!moto || typeof moto !== "object" || Array.isArray(moto)) throw new Error("Moto inválida para migrar reglajes");
+  var sinFicha = !moto.setup || !moto.setup.ficha;
+  if (!moto.setup || typeof moto.setup !== "object" || Array.isArray(moto.setup)) moto.setup = moto.setup == null ? {} : { valorAnterior:moto.setup };
+  var st = moto.setup;
+  if (sinFicha && moto.setupTxt && !st.resumenAnterior) st.resumenAnterior = moto.setupTxt;
+  if (!st.ficha || typeof st.ficha !== "object" || Array.isArray(st.ficha)) st.ficha = st.ficha == null ? {} : { valorAnterior:st.ficha };
+  MX_FICHA_GRUPOS.forEach(function(g){ g.campos.forEach(function(c){
+    if (c.key !== "disc" && !Object.prototype.hasOwnProperty.call(st.ficha, c.key)) st.ficha[c.key] = c.defecto !== undefined ? c.defecto : (c.tipo === "textarea" || c.opciones ? "" : "Sin especificar");
+  }); });
+  if (!Number.isInteger(st.version) || st.version < 2) st.version = 2;
+  return moto;
+}
 var MX_SETUP_ANTERIOR = [
   ["terr","Terreno"],["horq","Horquilla"],["amort","Amortiguador"],["des","Piñón/Corona"],["neum","Neumáticos"],["gyro","MS6X"]
 ];
@@ -141,19 +163,21 @@ function mxFichaFormulario() {
     return '<details class="setup-group"><summary>' + esc(grupo.titulo) + '</summary><div class="setup-fields">' + grupo.campos.map(function(c) {
       var id = c.id || "setup_" + c.key, control;
       if (c.opciones) {
-        control = '<select id="' + id + '">' + (c.key === "disc" ? "" : '<option value="">No especificado</option>') + c.opciones.map(function(o) {
+        control = '<select id="' + id + '">' + (c.key === "disc" ? "" : '<option value="">Sin especificar</option>') + c.opciones.map(function(o) {
           var valor = Array.isArray(o) ? o[0] : o, texto = Array.isArray(o) ? o[1] : o;
           return '<option value="' + esc(valor) + '">' + esc(texto) + '</option>';
         }).join("") + '</select>';
       } else if (c.tipo === "textarea") control = '<textarea id="' + id + '" maxlength="' + c.max + '" rows="4"></textarea>';
-      else control = '<input id="' + id + '" type="' + (c.tipo === "porcentaje" ? "number" : "text") + '"' +
+      else control = (c.tipo === "porcentaje" ? '<input id="' + id + '_slider" type="range" min="0" max="100" step="1" oninput="document.getElementById(\'' + id + '\').value=this.value">' : '') + '<input id="' + id + '" type="' + (c.tipo === "porcentaje" ? "number" : "text") + '"' +
         (c.tipo === "porcentaje" ? ' min="0" max="100" step="1" inputmode="numeric"' : ' maxlength="120"') +
+        (c.tipo === "porcentaje" ? ' oninput="if(this.value!==\'\')document.getElementById(\'' + id + '_slider\').value=this.value"' : '') +
         (c.ejemplo ? ' placeholder="' + esc(c.ejemplo) + '"' : '') + '>';
       return '<label class="setup-field' + (c.tipo === "textarea" ? ' setup-field-wide' : '') + '" for="' + id + '"><span>' + esc(c.label) + '</span>' + control + '</label>';
     }).join("") + '</div></details>';
   }).join("");
 }
 function mxFichaPintar(moto) {
+  migrarReglajesLosi(moto);
   MX_FICHA_GRUPOS.forEach(function(grupo) { grupo.campos.forEach(function(c) {
     var el = document.getElementById(c.id || "setup_" + c.key), valor = mxFichaValor(moto, c);
     if (c.key === "disc" && !valor) valor = "MX";
@@ -162,6 +186,8 @@ function mxFichaPintar(moto) {
       var opcion = document.createElement("option"); opcion.value = valor; opcion.textContent = valor + " (guardado)"; opcion.setAttribute("data-guardado", ""); el.appendChild(opcion);
     }
     el.value = valor;
+    var slider = c.tipo === "porcentaje" && document.getElementById((c.id || "setup_" + c.key) + "_slider");
+    if (slider) slider.value = valor || "0";
   }); });
 }
 function mxFichaLeer() {
@@ -179,27 +205,33 @@ function mxFichaLeer() {
   return datos;
 }
 function mxFichaPublica(setup) {
-  setup = setup && typeof setup === "object" ? setup : {};
-  var res = { version:1 }, ficha = {};
+  setup = migrarReglajesLosi({ setup:setup }).setup;
+  var res = { version:2 }, ficha = {};
+  if (typeof setup.resumenAnterior === "string") res.resumenAnterior = setup.resumenAnterior;
   MX_SETUP_ANTERIOR.forEach(function(c) { if (typeof setup[c[0]] === "string" && setup[c[0]]) res[c[0]] = setup[c[0]]; });
   MX_FICHA_GRUPOS.forEach(function(grupo) { grupo.campos.forEach(function(c) {
     if (c.key === "disc") return;
     var v = setup.ficha && setup.ficha[c.key];
     if ((typeof v === "string" || typeof v === "number") && String(v)) ficha[c.key] = String(v).slice(0, c.max || 120);
   }); });
+  MX_FICHA_LEGACY.forEach(function(c){ var v = setup.ficha[c[0]]; if (typeof v === "string" && v) ficha[c[0]] = v; });
   res.ficha = ficha;
   return res;
 }
 function mxFichaBloques(moto) {
+  migrarReglajesLosi(moto);
   var grupos = MX_FICHA_GRUPOS.map(function(grupo) {
     return { titulo:grupo.titulo, campos:grupo.campos.map(function(c) {
       var valor = mxFichaValor(moto, c);
       if (c.opciones) c.opciones.forEach(function(o){ if (Array.isArray(o) && o[0] === valor) valor = o[1]; });
-      return { label:c.label, valor:valor || "No especificado" };
+      return { key:c.key, label:c.label, valor:valor || "Sin especificar" };
     }) };
   });
   var st = moto && moto.setup || {}, anteriores = MX_SETUP_ANTERIOR.filter(function(c){ return typeof st[c[0]] === "string" && st[c[0]]; });
   if (anteriores.length) grupos.push({ titulo:"Reglajes anteriores", campos:anteriores.map(function(c){ return { label:c[1], valor:st[c[0]] }; }) });
+  var previos = MX_FICHA_LEGACY.filter(function(c){ return typeof st.ficha[c[0]] === "string" && st.ficha[c[0]]; });
+  if (previos.length) grupos.push({ titulo:"Campos anteriores conservados", campos:previos.map(function(c){ return { label:c[1], valor:st.ficha[c[0]] }; }) });
+  if (st.resumenAnterior) grupos.push({ titulo:"Resumen anterior", campos:[{label:"Reglaje",valor:st.resumenAnterior}] });
   return grupos;
 }
 function mxFichaTexto(moto) {
@@ -208,8 +240,8 @@ function mxFichaTexto(moto) {
   }).join("\n\n");
 }
 function mxFichaHtml(moto) {
-  if (!moto || !moto.setup || (!moto.setup.ficha && !moto.setup.version)) return '<div class="setup-legacy">' + esc(moto && moto.setupTxt || "Sin ficha técnica detallada.") + '</div>';
-  return mxFichaBloques(moto).map(function(grupo) {
+  if (!moto) return '<div class="setup-legacy">Sin ficha técnica detallada.</div>';
+  return '<p class="setup-notice">Valores iniciales de referencia: verifica los ajustes de tu moto y ESC. La app no los mide ni programa.</p>' + mxFichaBloques(moto).map(function(grupo) {
     return '<section class="setup-view-group"><b>' + esc(grupo.titulo) + '</b>' + grupo.campos.map(function(c) {
       return '<div><span>' + esc(c.label) + '</span><strong>' + esc(c.valor) + '</strong></div>';
     }).join("") + '</section>';

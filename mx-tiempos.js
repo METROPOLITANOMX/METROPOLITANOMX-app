@@ -263,7 +263,7 @@
       try {
         var obj = JSON.parse(txt);
         if (!Array.isArray(obj.motosGar) && !Array.isArray(obj.histDias)) throw new Error("Formato invalido");
-        if (Array.isArray(obj.motosGar) && obj.motosGar.length) { _s.motos = obj.motosGar; _s.idx = 0; localStorage.setItem("mxp_gar_" + _s.cfg.uid, JSON.stringify(_s.motos)); this.subirNube(); }
+        if (Array.isArray(obj.motosGar) && obj.motosGar.length) { _s.motos = obj.motosGar.map(migrarReglajesLosi); _s.idx = 0; localStorage.setItem("mxp_gar_" + _s.cfg.uid, JSON.stringify(_s.motos)); this.subirNube(); }
         if (Array.isArray(obj.histDias)) { _s.hist = obj.histDias; localStorage.setItem("mxp_hist_" + _s.cfg.uid, JSON.stringify(_s.hist)); }
         this.pintarGaraje(); this.pintarTiempos();
         msg.style.color = "#20c997"; msg.textContent = "✅ ¡Backup restaurado!";

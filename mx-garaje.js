@@ -21,6 +21,9 @@ var mxGar = (function() {
     try { _s.motos = JSON.parse(localStorage.getItem("mxp_gar_" + _s.cfg.uid) || "[]"); } catch (e) { _s.motos = []; }
     try { _s.hist = JSON.parse(localStorage.getItem("mxp_hist_" + _s.cfg.uid) || "[]"); } catch (e) { _s.hist = []; }
     if (!_s.motos.length) _s.motos = [{ modelo: "Losi Promoto-MX", dorsal: "1", disc: "MX", colores: [], fotos: ["", "", "", ""], vtas: 0, setup: {} }];
+    var antes = JSON.stringify(_s.motos);
+    _s.motos.forEach(migrarReglajesLosi);
+    if (JSON.stringify(_s.motos) !== antes) saveMotos();
   }
   function saveMotos() {
     try { localStorage.setItem("mxp_gar_" + _s.cfg.uid, JSON.stringify(_s.motos)); return true; }
@@ -41,6 +44,7 @@ var mxGar = (function() {
           '</div>' +
           (_s.cfg.allowEditNom ? '<div><label style="font-size:10px;color:#0dcaf0">NOMBRE EN PARRILLA</label><input id="gNomPil" placeholder="Nombre Piloto"></div>' : '') +
           '<select id="selMotoGar" onchange="mxGar.cambiarMoto(this.value)"></select>' +
+          '<div class="setup-tools"><button onclick="mxGar.actualizarMotos()">🔄 ACTUALIZAR TODAS MIS MOTOS AL FORMATO PRO</button><label for="selClonarSetup">Copiar reglajes desde</label><select id="selClonarSetup"></select><button onclick="mxGar.clonarSetup()">📋 CLONAR SETUP DE OTRA MOTO</button></div>' +
           '<div id="escenaGaraje"></div>' +
           '<div class="grid2"><div><label style="font-size:10px;color:#aaa">MODELO</label><input id="gMod" placeholder="Losi Promoto-MX"></div><div><label style="font-size:10px;color:#aaa">DORSAL</label><input id="gDor" placeholder="46"></div></div>' +
           '<div style="font-size:11px;color:#0dcaf0;font-weight:bold;margin:4px 0 6px">📸 GALERIA DE TU MOTO (4 FOTOS EN DIRECTO)</div>' +
@@ -77,7 +81,7 @@ var mxGar = (function() {
             '<button onclick="vibrar(25);mxGar.guardarFirma()" style="width:100%;background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;font-size:11px">💾 GUARDAR FIRMA EN NUBE</button>' +
           '</div>' +
           '<b style="color:#0dcaf0;font-size:11px">🔧 FICHA TÉCNICA DE REGLAJES</b>' +
-          '<p class="setup-notice">Al guardar, estos reglajes y sus notas serán visibles para quienes consulten el circuito. Guarda antes de compartir por WA o publicar en Paddock.</p>' +
+          '<p class="setup-notice">Los valores iniciales son una plantilla de referencia: comprueba tu moto y ESC. La app no los mide ni programa. Al guardar, reglajes y notas son visibles en el circuito. Guarda antes de compartir o publicar.</p>' +
           mxFichaFormulario() +
           '<details id="setupAnterior" class="setup-group"><summary>Reglajes anteriores conservados</summary><div class="grid2 setup-fields">' +
             '<input id="gTerr" placeholder="Terreno (Seco / Agarre)"><input id="gHorq" placeholder="Horquilla (ej. 50wt)">' +
@@ -86,8 +90,8 @@ var mxGar = (function() {
           '</div></details><div id="gEstadoSetup" role="status" aria-live="polite"></div>' +
           '<div style="display:flex;gap:6px;margin-bottom:6px">' +
             '<button onclick="vibrar(25);mxGar.guardarMoto()" style="flex:2;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">💾 GUARDAR MOTO</button>' +
-            '<button onclick="vibrar();mxGar.compartirWa()" style="flex:1;background:linear-gradient(180deg,#40c057,#25D366);color:#000;font-size:10px">💬 WA</button>' +
           '</div>' +
+          '<button onclick="vibrar();mxGar.compartirWa()" class="setup-share-button">📲 COMPARTIR FICHA EN WHATSAPP</button>' +
           '<button onclick="vibrar(25);mxGar.publicarPaddock()" style="width:100%;background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff;font-size:11px">🌍 PUBLICAR EN PADDOCK MUNDIAL</button>' +
           '<div id="infoDesgasteGar" style="margin-top:8px;font-size:11px;color:#aaa;background:#101218;padding:7px;border-radius:7px"></div>' +
         '</div>';
@@ -203,7 +207,9 @@ var mxGar = (function() {
     pintarGaraje: function() {
       var s = document.getElementById("selMotoGar"); if (!s) return;
       s.innerHTML = _s.motos.map(function(m, i){ return '<option value="' + i + '"' + (i === _s.idx ? ' selected' : '') + '>' + esc(m.modelo) + ' (#' + esc(m.dorsal || '--') + ')</option>'; }).join("");
-      var m = _s.motos[_s.idx] || _s.motos[0], st = m.setup || {};
+      var m = migrarReglajesLosi(_s.motos[_s.idx] || _s.motos[0]), st = m.setup;
+      var clonar = document.getElementById("selClonarSetup");
+      if (clonar) clonar.innerHTML = _s.motos.map(function(b, i){ return i === _s.idx ? "" : '<option value="' + i + '">' + esc(b.modelo || "Moto") + ' (#' + esc(b.dorsal || "--") + ')</option>'; }).join("");
       if (!Array.isArray(m.fotos)) m.fotos = ["", "", "", ""];
       var gn = document.getElementById("gNomPil"); if (gn) gn.value = _s.cfg.getNom();
       mxFichaPintar(m);
@@ -227,8 +233,25 @@ var mxGar = (function() {
     nuevaMoto: function() {
       var mod = prompt("Modelo de la moto:", "Losi Promoto-MX"); if (!mod) return;
       var dor = prompt("Numero de dorsal:", "46") || "1";
-      _s.motos.push({ modelo: mod.trim(), dorsal: dor.trim(), disc: "MX", colores: [], fotos: ["", "", "", ""], vtas: 0, setup: {} });
+      _s.motos.push(migrarReglajesLosi({ modelo: mod.trim(), dorsal: dor.trim(), disc: "MX", colores: [], fotos: ["", "", "", ""], vtas: 0, setup: {} }));
       _s.idx = _s.motos.length - 1; this.pintarGaraje(); this.guardarMoto();
+    },
+    actualizarMotos: function() {
+      var copia = JSON.stringify(_s.motos);
+      _s.motos.forEach(migrarReglajesLosi);
+      if (!saveMotos()) { _s.motos = JSON.parse(copia); return; }
+      this.pintarGaraje(); this.subirNube();
+      alert("Motos actualizadas en este móvil. Los valores nuevos son una plantilla de referencia; comprueba los ajustes reales.");
+    },
+    clonarSetup: function() {
+      var selector = document.getElementById("selClonarSetup"), ix = selector && selector.value;
+      if (ix === "" || ix == null || !_s.motos[Number(ix)] || Number(ix) === _s.idx) { alert("Crea o selecciona otra moto para copiar su setup."); return; }
+      if (!confirm("Se sustituirán los reglajes y la disciplina de la moto activa; los cambios sin guardar se perderán. ¿Continuar?")) return;
+      var destino = _s.motos[_s.idx], origen = migrarReglajesLosi(_s.motos[Number(ix)]), setup = destino.setup, disc = destino.disc;
+      destino.setup = JSON.parse(JSON.stringify(origen.setup)); destino.disc = origen.disc || "MX";
+      if (!saveMotos()) { destino.setup = setup; destino.disc = disc; return; }
+      this.pintarGaraje(); this.subirNube();
+      alert("Setup clonado y guardado en este móvil.");
     },
     guardarMoto: function() {
       var ficha = mxFichaLeer(); if (!ficha) return false;
@@ -249,7 +272,7 @@ var mxGar = (function() {
       return true;
     },
     subirNube: function() {
-      var m = _s.motos[_s.idx] || _s.motos[0], secuencia = ++_syncSetup, estado = document.getElementById("gEstadoSetup");
+      var m = migrarReglajesLosi(_s.motos[_s.idx] || _s.motos[0]), secuencia = ++_syncSetup, estado = document.getElementById("gEstadoSetup");
       var datos = { modelo: m.modelo, dorsal: m.dorsal || "1", disc: m.disc || "MX", motoId: m.podioMotoId || null, colores: m.colores || [], setupTxt: setupTxt(m).slice(0, 290), setup: mxFichaPublica(m.setup), ts: ahoraSrv() };
       _estadoSetup = "Sincronizando reglajes con el circuito…";
       if (estado) estado.textContent = _estadoSetup;
@@ -449,14 +472,14 @@ var mxGar = (function() {
     },
     compartirWa: function() {
       var m = _s.motos[_s.idx];
-      var t = "*FICHA TÉCNICA LOSI*\nPiloto: " + _s.cfg.getNom() + " (#" + m.dorsal + ")\nMoto: " + m.modelo + "\n\n" + mxFichaTexto(m);
-      window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank");
+      var tiempos = _s.hist.reduce(function(a, d){ return a.concat(Array.isArray(d.vtas) ? d.vtas : []); }, []).map(Number).filter(function(n){ return Number.isFinite(n) && n > 0; });
+      mxCompartirFichaVisual(m, { nombre:_s.cfg.getNom(), mejorMs:tiempos.length ? Math.min.apply(null, tiempos) : 0 });
     },
     publicarPaddock: function() {
       var m = _s.motos[_s.idx] || _s.motos[0], pid = _s.cfg.uid + "_" + _s.idx, foto = (Array.isArray(m.fotos) ? m.fotos.find(Boolean) : "") || "", rng = this.actualizarRango().rng;
       fbJson(FB_ROOT + "/paddock/" + pid + ".json", {
         method: "PATCH",
-        body: JSON.stringify({ modelo: (m.modelo || "Losi Promoto-MX").slice(0, 60), dorsal: m.dorsal || "1", piloto: _s.cfg.getNom(), circuito: _s.cfg.circNom, disc: m.disc || "MX", colores: m.colores || [], mvp: rng, setupTxt: setupTxt(m).slice(0, 290), setup: mxFichaPublica(m.setup), ts: ahoraSrv() })
+        body: JSON.stringify({ modelo: (m.modelo || "Losi Promoto-MX").slice(0, 60), dorsal: m.dorsal || "1", piloto: _s.cfg.getNom(), circuito: _s.cfg.circNom, disc: m.disc || "MX", colores: m.colores || [], mvp: rng, vtas:Number(m.vtas) || 0, mejorMs:_s.hist.reduce(function(mejor,d){ (Array.isArray(d.vtas) ? d.vtas : []).forEach(function(v){ v=Number(v); if (v>0 && (!mejor || v<mejor)) mejor=v; }); return mejor; },0), setupTxt: setupTxt(m).slice(0, 290), setup: mxFichaPublica(m.setup), ts: ahoraSrv() })
       }).then(function() {
         if (foto) return fetch(FB_ROOT + "/paddock_fotos/" + pid + ".json", { method: "PUT", body: JSON.stringify({ img: foto, ts: ahoraSrv() }) }).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status + " al publicar la foto"); });
       }).then(function() {
