@@ -28,7 +28,7 @@ var _deteniendoTandaP = false;
 var _intervalosPiloto = [], _lipoActivoP = false, _lipoMarcaP = 0, _lipoUltimaSesionP = "", _lipoUltimasVueltasP = 0, _lipoUltimoGuardadoP = 0, _lipoBoxesP = null;
 var _mantenimientoReintentoP = 0;
 var _lipoP = {ms:0,vueltas:0,avisada:false}, _pilotoCerrandoP = false;
-var nombreIngenieroP = localStorage.getItem("nombreIngeniero") || localStorage.getItem("mxp_nombre_ingeniero_" + uid) || "Ingeniero MX";
+var nombreIngenieroP = localStorage.getItem("nombreIngeniero") || localStorage.getItem("mxp_nombre_ingeniero_" + uid) || "Boxes";
 function getTratoPiloto() {
   return String(localStorage.getItem("apodoIngeniero") || "").trim() || String(miNom || "Piloto").trim() || "Piloto";
 }
@@ -125,8 +125,9 @@ var perfilesVozIngenieroP = {
   perfil_agil:{texto:"⚡ Ingeniero Joven (Dinámico / Rápido)",pitch:1.14,rate:1.08},
   perfil_femenina:{texto:"🎧 Ingeniera de Pista (Voz Clara / Femenina)",pitch:1,rate:1.03}
 };
-function vozIngenieroSeleccionadaP() {
-  var elegida = localStorage.getItem("vozIngeniero") || "perfil_natural", voces=vocesIngenieroP();
+function vozIngenieroSeleccionadaP(elegida) {
+  elegida = typeof elegida === "string" ? elegida : localStorage.getItem("vozIngeniero") || "perfil_natural";
+  var voces=vocesIngenieroP();
   var perfil=perfilesVozIngenieroP[elegida], voz=voces.find(function(v){return v.voiceURI===elegida;});
   var mejor=voces.find(function(v){return v.default;}) || voces.find(function(v){return v.localService;}) || voces[0] || null;
   if(!perfil && voz)return {voice:voz,rate:1.03,pitch:1};
@@ -138,10 +139,11 @@ function vozIngenieroSeleccionadaP() {
   }
   return {voice:mejor,rate:perfil.rate,pitch:perfil.pitch};
 }
+var vozIngenieroBorradorP = null;
 function pintarVocesIngenieroP() {
   var sel = document.getElementById("vozIngenieroP"), estado = document.getElementById("estadoVozIngenieroP");
   if (!sel) return;
-  var guardada = localStorage.getItem("vozIngeniero") || "perfil_natural", voces = vocesIngenieroP();
+  var guardada = vozIngenieroBorradorP || localStorage.getItem("vozIngeniero") || "perfil_natural", voces = vocesIngenieroP();
   sel.textContent = "";
   Object.keys(perfilesVozIngenieroP).forEach(function(id){var o=document.createElement("option");o.value=id;o.textContent=perfilesVozIngenieroP[id].texto;sel.appendChild(o);});
   voces.forEach(function(v){ var o = document.createElement("option"); o.value = v.voiceURI; o.textContent = v.name + " (" + v.lang + ")"; sel.appendChild(o); });
@@ -158,9 +160,20 @@ function guardarVozIngenieroP() {
 }
 function probarRadioP() {
   if (!("speechSynthesis" in window)) { document.getElementById("estadoVozIngenieroP").textContent = "La voz no está disponible en este navegador."; return; }
-  guardarApodoIngenieroP();
-  desbloquearAudioP(false);
-  hablarEnCola("Hola " + getTratoPiloto() + ", soy " + nombreIngenieroP + ", tu ingeniero de pista. Radio comprobada y lista para salir a rodar.", 2);
+  var nombre=document.getElementById("nombreIngenieroP").value.trim() || "Boxes";
+  var trato=document.getElementById("apodoIngenieroP").value.trim() || String(miNom || "Piloto").trim() || "Piloto";
+  try {
+    desbloquearAudioP(false);
+    mxCancelarVoz();
+    var u=new SpeechSynthesisUtterance("Hola " + trato + ", soy " + nombre + ", tu ingeniero de pista. Radio comprobada y lista para salir a rodar.");
+    var seleccion=vozIngenieroSeleccionadaP(document.getElementById("vozIngenieroP").value);
+    u.lang="es-ES";if(seleccion.voice)u.voice=seleccion.voice;u.pitch=seleccion.pitch;u.rate=seleccion.rate;
+    u.onerror=function(){document.getElementById("estadoVozIngenieroP").textContent="No se pudo reproducir la prueba de radio.";};
+    speechSynthesis.speak(u);
+  } catch(err) {
+    document.getElementById("estadoVozIngenieroP").textContent="No se pudo reproducir la prueba de radio.";
+    console.error("No se pudo probar la voz del ingeniero:",err);
+  }
 }
 
 function pintarNombreIngenieroP() {
@@ -168,18 +181,25 @@ function pintarNombreIngenieroP() {
   if (input) input.value = nombreIngenieroP;
   if (titulo) titulo.textContent = "🎙️ " + nombreIngenieroP;
   document.querySelectorAll(".ingeniero-nombre").forEach(function(b){ b.textContent = "🎙️ Hablar con " + nombreIngenieroP; });
+  var subtitulo=nombreIngenieroP, apodo=String(localStorage.getItem("apodoIngeniero") || "").trim();
+  if(apodo)subtitulo+=" · "+apodo;
+  document.querySelectorAll(".config-ingeniero-subtitulo").forEach(function(el){el.textContent=subtitulo;});
   pintarIngeniero();
 }
 function cargarConfigIngenieroP() {
-  nombreIngenieroP=localStorage.getItem("nombreIngeniero") || localStorage.getItem("mxp_nombre_ingeniero_" + uid) || "Ingeniero MX";
+  nombreIngenieroP=localStorage.getItem("nombreIngeniero") || localStorage.getItem("mxp_nombre_ingeniero_" + uid) || "Boxes";
   pintarNombreIngenieroP();
   document.getElementById("apodoIngenieroP").value=localStorage.getItem("apodoIngeniero") || "";
+  vozIngenieroBorradorP=null;
+  document.getElementById("estadoNombreIngenieroP").textContent="";
   pintarVocesIngenieroP();
 }
 function abrirConfigIngenieroP() {
   verTab("showroom");
+  if(_tabAct!=="showroom")return;
   var panel=document.getElementById("configIngenieroP");
-  cargarConfigIngenieroP();panel.open=true;panel.scrollIntoView({block:"start"});
+  if(panel.open)cargarConfigIngenieroP();else panel.open=true;
+  panel.scrollIntoView({block:"start"});
 }
 function guardarNombreIngenieroP() {
   var input = document.getElementById("nombreIngenieroP"), estado = document.getElementById("estadoNombreIngenieroP");
@@ -188,15 +208,41 @@ function guardarNombreIngenieroP() {
     estado.textContent = "Usa de 1 a 30 letras o números para el nombre.";
     return;
   }
-  if (/^(director|pilotos|boxes|pique)(?:\s|$)/i.test(nombre)) {
-    estado.textContent = "Director, Pilotos, Boxes y Pique están reservados para la radio.";
+  if (/^(director|pilotos|pique)(?:\s|$)/i.test(nombre) || /^boxes\s/i.test(nombre)) {
+    estado.textContent = "Director, Pilotos y Pique están reservados; Boxes solo puede usarse como nombre completo.";
     return;
   }
-  try { localStorage.setItem("nombreIngeniero", nombre); localStorage.setItem("mxp_nombre_ingeniero_" + uid, nombre); }
-  catch (err) { estado.textContent = "No se pudo guardar el nombre en este dispositivo."; console.error("No se pudo guardar el nombre del ingeniero:", err); return; }
+  try {
+    localStorage.setItem("nombreIngeniero", nombre);
+    localStorage.setItem("mxp_nombre_ingeniero_" + uid, nombre);
+    localStorage.setItem("apodoIngeniero", document.getElementById("apodoIngenieroP").value.trim());
+    localStorage.setItem("vozIngeniero", document.getElementById("vozIngenieroP").value);
+  } catch (err) {
+    estado.textContent = "No se pudo guardar toda la configuración. Comprueba el almacenamiento y vuelve a intentarlo.";
+    console.error("No se pudo guardar la configuración del ingeniero:", err); return;
+  }
   nombreIngenieroP = nombre;
-  estado.textContent = "Nombre guardado en este dispositivo.";
+  vozIngenieroBorradorP=null;
+  estado.textContent = "";
   pintarNombreIngenieroP();
+  document.getElementById("configIngenieroP").open=false;
+}
+
+function prepararConfigIngenieroP() {
+  var panel=document.getElementById("configIngenieroP"), resumen=panel.querySelector("summary");
+  var subtitulo=document.createElement("span");
+  subtitulo.className="config-ingeniero-subtitulo";subtitulo.style.cssText="display:block;font-size:10px;font-weight:normal;margin-top:3px";
+  resumen.appendChild(subtitulo);
+  document.querySelectorAll('[onclick="abrirConfigIngenieroP()"]').forEach(function(b){
+    var detalle=document.createElement("span");
+    detalle.className="config-ingeniero-subtitulo";detalle.style.cssText="display:block;font-size:10px;font-weight:normal;margin-top:3px";b.appendChild(detalle);
+  });
+  document.getElementById("apodoIngenieroP").removeAttribute("onchange");
+  var voz=document.getElementById("vozIngenieroP");
+  voz.removeAttribute("onchange");
+  voz.addEventListener("change",function(){vozIngenieroBorradorP=voz.value;});
+  var guardar=panel.querySelector('[onclick="guardarNombreIngenieroP()"]');
+  guardar.textContent="💾 Guardar y Cerrar";
 }
 
 function pintarIngeniero() {
@@ -2181,6 +2227,7 @@ mxGar.init({
     }
   }
 });
+prepararConfigIngenieroP();
 pintarNombreIngenieroP();
 document.getElementById("gDisc").addEventListener("change",function(){mxIngeniero.previsualizar(true);});
 window.mxVozPiloto = vozIngenieroSeleccionadaP;
