@@ -246,9 +246,9 @@ function pintarVivo() {
       if (p.activo) actCnt++;
       var g = gObj[p.id] || {}, dif = "";
       if (mj !== "ENTRENAMIENTO" && ix > 0 && p1) {
-        if ((mj === "REY" || mj === "SUPERPOLE") && p.mejorMs && p1.mejorMs) dif = " • +" + ((p.mejorMs - p1.mejorMs) / 1000).toFixed(2) + "s";
+        if ((mj === "REY" || mj === "SUPERPOLE") && p.mejorMs && p1.mejorMs) dif = " • " + formatearDiferenciaMS(p.mejorMs-p1.mejorMs);
         else if ((p1.vueltas || 0) > (p.vueltas || 0)) dif = " • -" + ((p1.vueltas || 0) - (p.vueltas || 0)) + "v";
-        else if (p.mejorMs && p1.mejorMs && p.mejorMs > p1.mejorMs) dif = " • +" + ((p.mejorMs - p1.mejorMs) / 1000).toFixed(2) + "s";
+        else if (p.mejorMs && p1.mejorMs && p.mejorMs > p1.mejorMs) dif = " • " + formatearDiferenciaMS(p.mejorMs-p1.mejorMs);
       }
       var pl = mxPlacaTv(p.dorsal, g), sw = renderSwatches(g);
       var clsT = (p.mejorMs && p.mejorMs === bestAll) ? "tv-vr" : "tv-rp";
@@ -312,6 +312,6 @@ setInterval(function() {
   var pid = document.getElementById("selPilotoMec").value, p = (rootCache.pilotos || {})[pid], el = document.getElementById("mecCrono");
   var tIni = Number(s.tsInicio || 0), tPaso = p ? Number(p.tsUltimoPaso || 0) : 0;
   var b = (tPaso && (!tIni || tPaso >= tIni)) ? tPaso : (s.monitor && s.monitor.esperarPrimerPaso ? 0 : tIni);
-  if (!p || est !== "EN_CURSO" || !b || ahoraSrv() < b) { el.textContent = "00.0s"; return; }
+  if (!p || est !== "EN_CURSO" || !b || ahoraSrv() < b) { el.textContent = "00:00.000"; return; }
   el.textContent = fmtCrono((ahoraSrv() - b) / 1000);
 }, 150);

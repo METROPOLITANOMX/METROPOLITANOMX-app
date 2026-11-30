@@ -22,6 +22,18 @@ function cola() {
     ahora=fin;
   }};
 }
+test("formato compartido conserva milésimas y signos incluso bajo un segundo",()=>{
+  const ctx={Number,Math,String};vm.createContext(ctx);
+  const core=leer("mx-core.js");
+  vm.runInContext(core.slice(core.indexOf("function formatearMinutosSegundos("),core.indexOf("function hashTxt(")),ctx);
+  assert.equal(ctx.formatearMinutosSegundos(74320),"01:14.320");
+  assert.equal(ctx.formatearMinutosSegundos(29480),"00:29.480");
+  assert.equal(ctx.formatearMinutosSegundos(215),"00:00.215");
+  assert.equal(ctx.formatearDiferenciaMS(65120),"+01:05.120");
+  assert.equal(ctx.formatearDiferenciaMS(-215),"-00:00.215");
+  assert.equal(ctx.fmtCrono(1.235),"00:01.235");
+  assert.match(ctx.fmtVoz(29480),/0 minutos, 29 segundos y 480 milésimas/);
+});
 test("las frases de taller esperan 250 ms y una bandera interrumpe también durante la pausa",()=>{
   const c=cola(),q=c.ctx;q.hablarEnCola("Mira. Primer ajuste; segunda explicación.",3,{natural:true});
   c.tick(5150);assert.deepEqual(c.dichos,["Mira."]);
@@ -127,6 +139,7 @@ test("en amistosa se canta la propia vuelta una sola vez y no se repiten datos a
 });
 function inteligencia() {
   const ctx={Number,Array,Object,Math,JSON};vm.createContext(ctx);
+  const core=leer("mx-core.js");vm.runInContext(core.slice(core.indexOf("function formatearMinutosSegundos("),core.indexOf("function hashTxt(")),ctx);
   const f=leer("mx-ficha.js");vm.runInContext(f.slice(f.indexOf("function mxEstadisticasTanda("),f.indexOf("function mxGenerarTandaCanvas(")),ctx);return ctx;
 }
 test("detecta patrones y excluye vueltas inválidas o manuales",()=>{

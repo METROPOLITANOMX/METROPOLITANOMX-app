@@ -159,8 +159,7 @@ function mxGenerarFichaCanvas(moto, opciones) {
   });
 }
 function mxTiempoPoster(ms) {
-  var n=Math.max(0,Math.round(Number(ms) || 0)), min=Math.floor(n/60000), seg=Math.floor(n/1000)%60;
-  return String(min).padStart(2,"0")+":"+String(seg).padStart(2,"0")+"."+String(n%1000).padStart(3,"0");
+  return formatearMinutosSegundos(ms);
 }
 function mxEstadisticasTanda(valores) {
   var laps=(valores || []).map(function(v){ return typeof v==="object" && v ? (v.manual || v.invalidada ? NaN : Number(v.ms)) : Number(v); }).filter(function(v){return Number.isFinite(v) && v>0;});
@@ -204,8 +203,7 @@ function mxComparativaSala(pilotos,sala,uid) {
 }
 function mxDiferenciaPoster(valor,referencia) {
   if(valor==null || referencia==null)return "—";
-  var d=Math.round(valor-referencia);
-  return (d<0?"-":"+")+mxTiempoPoster(Math.abs(d));
+  return formatearDiferenciaMS(valor-referencia);
 }
 function mxFatigaTanda(stats) {
   var primeras=stats.vueltas.slice(0,3),ultimas=stats.vueltas.slice(-3);
@@ -237,13 +235,13 @@ function mxInformeIngeniero(valores, setup, anterior) {
   }
   if(laps.length>=6) {
     var avg=function(a){return a.reduce(function(s,x){return s+x;},0)/a.length;}, caida=avg(laps.slice(-3))-avg(laps.slice(0,3));
-    if(caida>500) mensajes.push("Caída de "+(caida/1000).toFixed(3)+" s al final: revisa temperatura de motor y LiPo; prueba a reducir Brake Force o Punch.");
+    if(caida>500) mensajes.push("Caída de "+formatearDiferenciaMS(caida)+" al final: revisa temperatura de motor y LiPo; prueba a reducir Brake Force o Punch.");
   }
   if(!setup || !Object.keys(setup).length) mensajes.push("Setup de esta tanda no registrado: comprueba los ajustes antes de cambiarlos.");
   if(anterior && anterior.stats) {
-    var delta=(stats.media-anterior.stats.media)/1000, cambio=anterior.cambios;
+    var delta=stats.media-anterior.stats.media, cambio=anterior.cambios;
     var contexto=cambio===null?"Sin snapshots completos para comparar los reglajes.":cambio.length?"Reglajes cambiados: "+cambio.slice(0,5).map(function(c){return c.campo+" ("+c.antes+" → "+c.despues+")";}).join(", ")+(cambio.length>5?" y otros.":"."):"No se detectaron cambios de reglaje.";
-    mensajes.push(contexto+" Ritmo medio "+(delta<0?"más rápido":delta>0?"más lento":"igual")+(delta ? " por "+Math.abs(delta).toFixed(3)+" s" : "")+"; también pueden influir pista y batería.");
+    mensajes.push(contexto+" Ritmo medio "+(delta<0?"más rápido":delta>0?"más lento":"igual")+(delta ? " por "+formatearDiferenciaMS(delta) : "")+"; también pueden influir pista y batería.");
   }
   if(!mensajes.length) mensajes.push("Sin patrón concluyente: mantén el setup y compara otra tanda.");
   return mensajes;
@@ -257,7 +255,7 @@ function mxGenerarTandaCanvas(datos) {
     p.imagen(imgs[0],40,25,100,75);
     p.texto("TELEMETRÍA · METROPOLITANO MX",160,62,34,"#fff",true);
     var hi=datos.hora_inicio,hf=datos.hora_fin,duracion=hi&&hf?Math.max(0,Number(hf.timestamp)-Number(hi.timestamp)):0;
-    var cabecera=[datos.nombre || "PILOTO",moto.modelo,datos.disc || moto.disc,datos.circuito || "ENTRENAMIENTO LIBRE",Number(datos.metros)>0?datos.metros+" m":"",datos.fecha || "",hi&&hi.hhmm || "",hf&&hf.hhmm || "",duracion?Math.floor(duracion/60000)+" min":""].filter(Boolean).join(" · ");
+    var cabecera=[datos.nombre || "PILOTO",moto.modelo,datos.disc || moto.disc,datos.circuito || "ENTRENAMIENTO LIBRE",Number(datos.metros)>0?datos.metros+" m":"",datos.fecha || "",hi&&hi.hhmm || "",hf&&hf.hhmm || "",duracion?formatearMinutosSegundos(duracion):""].filter(Boolean).join(" · ");
     var lineasCabecera=p.lineas(cabecera,850,28,true);
     lineasCabecera.forEach(function(l,i){p.texto(l,160,103+i*34,28,"#d4ff00",true);});
     var top=Math.max(150,115+lineasCabecera.length*34);
@@ -276,7 +274,7 @@ function mxGenerarTandaCanvas(datos) {
     var evolucion=Array.isArray(datos.evolucionDia)?datos.evolucionDia:[];
     if(evolucion.length>1){
       var indiceActual=evolucion.findIndex(function(x){return x.id&&x.id===datos.tandaId;}),anterior=indiceActual>0?evolucion[indiceActual-1]:null;
-      if(anterior && validas.length)diagnostico+=" "+(anterior.mejor>=stats.mejor?"Mejoraste ":"La mejor vuelta fue más lenta por ")+(Math.abs(anterior.mejor-stats.mejor)/1000).toFixed(3)+" s frente a otra tanda del día.";
+      if(anterior && validas.length)diagnostico+=" "+(anterior.mejor>=stats.mejor?"Mejoraste ":"La mejor vuelta fue más lenta por ")+formatearDiferenciaMS(stats.mejor-anterior.mejor)+" frente a otra tanda del día.";
     }
     p.texto("EVOLUCIÓN DE TIEMPOS · LÍNEA = MEDIA",40,top+30,28,"#00e5ff",true);
     top+=42;p.panel(40,top,1000,180);var graficoTop=top;
@@ -301,7 +299,7 @@ function mxGenerarTandaCanvas(datos) {
       let hoja=mxPosterNuevo();paginas.push(hoja);
       hoja.lineas("HOJA DE VUELTAS · "+String(datos.nombre || "PILOTO"),1000,30,true).forEach(function(l,i){hoja.texto(l,40,52+i*33,30,"#fff",true);});
       hoja.texto("MAPA DE CALOR",40,108,28,"#00e5ff",true);
-      [["RÉCORD","#d500f9"],["ÓPTIMO <0.3s","#00e676"],["MEDIO 0.3–0.8s","#ffea00"],["FALLO >0.8s","#ff1744"]].forEach(function(item,i){
+      [["RÉCORD","#d500f9"],["ÓPTIMO <00:00.300","#00e676"],["MEDIO 00:00.300–00:00.800","#ffea00"],["FALLO >00:00.800","#ff1744"]].forEach(function(item,i){
         var x=50+(i%2)*500,y=145+Math.floor(i/2)*38;
         hoja.ops.push(function(){hoja.ctx.fillStyle=item[1];hoja.ctx.fillRect(x,y-16,16,16);});
         hoja.texto(item[0],x+26,y,28,item[1],true);
@@ -312,8 +310,8 @@ function mxGenerarTandaCanvas(datos) {
         hoja.ops.push(function(){var cx=hoja.ctx;cx.fillStyle="#102531";cx.fillRect(40,row,1000,46);cx.fillStyle=heat.fondo;cx.fillRect(40,row,1000,46);cx.fillStyle=heat.color;cx.fillRect(40,row,8,46);cx.save();cx.shadowColor=heat.color;cx.shadowBlur=12;cx.fillRect(60,row+15,16,16);cx.restore();});
         hoja.texto("V"+String(i+1).padStart(2,"0"),84,row+32,27,"#fff",true,true);
         hoja.texto(mxTiempoPoster(v),190,row+32,27,heat.color,true,true);
-        hoja.texto(dif===null?"—":(dif<0?"-":"+")+(Math.abs(dif)/1000).toFixed(3)+"s",395,row+32,26,"#fff",true,true);
-        hoja.texto("+"+(record/1000).toFixed(3)+"s",600,row+32,26,"#fff",true,true);
+        hoja.texto(dif===null?"—":formatearDiferenciaMS(dif),395,row+32,26,"#fff",true,true);
+        hoja.texto(formatearDiferenciaMS(record),600,row+32,26,"#fff",true,true);
         hoja.texto(mxTiempoPoster(acumulado),800,row+32,26,"#fff",true,true);
       });
       hoja.setY(1260);

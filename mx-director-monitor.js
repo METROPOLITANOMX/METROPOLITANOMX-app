@@ -104,14 +104,14 @@ function diferenciaMonitor(p, ref, m) {
   if (m.modo === "REY" || m.modo === "SUPERPOLE") {
     if (!p.mejorMs || !ref.mejorMs) return "—";
     var diferenciaMejor = Math.max(0, Number(p.mejorMs) + Number(p.sancionMs || 0) - Number(ref.mejorMs) - Number(ref.sancionMs || 0));
-    return "+" + (diferenciaMejor ? fmt(diferenciaMejor) : "0.00s");
+    return formatearDiferenciaMS(diferenciaMejor);
   }
   var diferencia = Number(ref.vueltasClasificacion || 0) - Number(p.vueltasClasificacion || 0);
   if (diferencia > 0) return "+" + diferencia + " v";
   var tp = Number(p.tsClasificacion || p.tsUltimoPaso), tr = Number(ref.tsClasificacion || ref.tsUltimoPaso);
   if (!tp || !tr) return "—";
   var diferenciaTiempo = Math.max(0, tp + Number(p.sancionMs || 0) - tr - Number(ref.sancionMs || 0));
-  return "+" + (diferenciaTiempo ? fmt(diferenciaTiempo) : "0.00s");
+  return formatearDiferenciaMS(diferenciaTiempo);
 }
 
 function pintarMonitorDir() {
@@ -179,7 +179,7 @@ function pintarMonitorDir() {
     var estado = p.situacion && p.situacion !== "ACTIVO" ? esc(p.situacion) + " · " : "";
     var conectado = p.tsActivo && Math.abs(ah - Number(p.tsActivo)) < 25000;
     var pista = p.activo ? "En lista" : "Sin conexión";
-    var ajuste = p.sancionMs || p.sancionVueltas ? '<div style="color:#ffa94d">Sanción: +' + (Number(p.sancionMs || 0) / 1000) + 's · −' + Number(p.sancionVueltas || 0) + 'v</div>' : "";
+    var ajuste = p.sancionMs || p.sancionVueltas ? '<div style="color:#ffa94d">Sanción: ' + formatearDiferenciaMS(Number(p.sancionMs || 0)) + ' · −' + Number(p.sancionVueltas || 0) + 'v</div>' : "";
     var manual = p.correccionTs ? '<div style="color:#ffa94d">Corrección manual ' + new Date(Number(p.correccionTs)).toLocaleTimeString("es-ES") + '</div>' : "";
     var acciones = m && !m.descartado ? '<div class="monitor-acciones">' + (m.estado === "ACTIVO" ? '<button data-id="' + esc(p.id) + '" data-tipo="mas" onclick="accionMonitor(this)">+1 VUELTA</button><button data-id="' + esc(p.id) + '" data-tipo="menos" onclick="accionMonitor(this)">−1 VUELTA</button>' : '') + (!libre ? '<button data-id="' + esc(p.id) + '" data-tipo="sancion" onclick="accionMonitor(this)">SANCIÓN / RETIRAR</button>' : '') + '</div>' : '—';
     return '<tr>' + (libre ? '' : '<td data-label="Pos.">' + (ix + 1) + 'º</td>') + '<td data-label="Piloto / firma">' + mxPlacaTv(p.dorsal, gar[p.id]) + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + '</b><div>' + coloresMonitor(gar[p.id] || {}, s.modoDet || "TODO") + '</div>' + ajuste + manual + '</td>' +
@@ -195,7 +195,7 @@ function pintarMonitorDir() {
     var p = pilotos.find(function(x){ return x.id === celda.dataset.id; });
     var base = p && Number(p.tsUltimoPaso || (m && !m.esperarPrimerPaso && inicio) || 0);
     var anulada = m && p && (p.vueltaInvalidada || mxMonitor.caducada(s, p, ah));
-    celda.textContent = anulada ? "00.00 · ANULADA / ESPERA META" : (m && m.estado === "ACTIVO" && p && p.activo && base && ah >= base ? fmtCrono((ah - base) / 1000) : "—");
+    celda.textContent = anulada ? "00:00.000 · ANULADA / ESPERA META" : (m && m.estado === "ACTIVO" && p && p.activo && base && ah >= base ? fmtCrono((ah - base) / 1000) : "—");
   });
   document.getElementById("avisoCarreraDir").style.display = (s.modoDet || "TODO") === "TODO" ? "block" : "none";
   document.getElementById("monitorFinal").style.display = m && m.estado === "FINALIZADO" && !m.descartado ? "block" : "none";

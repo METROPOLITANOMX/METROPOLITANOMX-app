@@ -102,6 +102,8 @@ test("la varita de firma se inicializa y registra el gesto de captura", () => {
 test("el historial muestra las vueltas antiguas sin inventar distancia y calcula las nuevas por tanda", () => {
   const codigo=leer("mx-tiempos.js"), ctx={Number,Array,Math,Date,esc:String,fmt:n=>(n/1000).toFixed(2)+" s"};
   vm.createContext(ctx);
+  const core=leer("mx-core.js");
+  vm.runInContext(core.slice(core.indexOf("function formatearMinutosSegundos("),core.indexOf("function hashTxt(")),ctx);
   const ficha=leer("mx-ficha.js");
   vm.runInContext(ficha.slice(ficha.indexOf("function mxColorVuelta("),ficha.indexOf("function mxPosterCabecera(")),ctx);
   vm.runInContext(ficha.slice(ficha.indexOf("function mxEstadisticasTanda("),ficha.indexOf("function mxGenerarTandaCanvas(")),ctx);
@@ -112,9 +114,9 @@ test("el historial muestra las vueltas antiguas sin inventar distancia y calcula
   ]};
   const html=ctx.renderHistorialDia(dia,0);
   assert.match(html,/tanda no registrada/); assert.match(html,/distancia del circuito no registrada/);
-  assert.match(html,/Circuito A/); assert.match(html,/MEJOR/); assert.match(html,/\+1\.00 s/);
-  assert.match(html,/10:15 → 10:28 · 13 min/);assert.match(html,/heat-record/);assert.match(html,/hist-heat-legend/);
-  assert.match(html,/hist-heat-badge/);assert.match(html,/V01/);assert.match(html,/Fallo &gt;0,8 s/);
+  assert.match(html,/Circuito A/); assert.match(html,/MEJOR/); assert.match(html,/\+00:01\.000/);
+  assert.match(html,/10:15 → 10:28 · 13:00\.000/);assert.match(html,/heat-record/);assert.match(html,/hist-heat-legend/);
+  assert.match(html,/hist-heat-badge/);assert.match(html,/V01/);assert.match(html,/Fallo &gt;00:00\.800/);
   assert.match(html,/72\.0 km\/h/); assert.match(html,/65\.5 km\/h/); assert.match(html,/18\.0 km\/h/);
   assert.equal((html.match(/compartirTandaHistorial/g)||[]).length,3);
   const vacia={fecha:"30/11/2026",vtas:[12000],tandas:[
@@ -124,6 +126,18 @@ test("el historial muestra las vueltas antiguas sin inventar distancia y calcula
   const htmlVacia=ctx.renderHistorialDia(vacia,0);
   assert.match(htmlVacia,/Circuito B/);assert.match(htmlVacia,/Sin vueltas válidas/);
   assert.equal((htmlVacia.match(/compartirTandaHistorial/g)||[]).length,2);
+});
+test("ranking mundial muestra vuelta y tiempo teórico con milésimas",async()=>{
+  const codigo=leer("mx-index.js"),core=leer("mx-core.js"),elementos={filSupMun:{value:"TODOS"},ordMun:{value:"TEO"},listaMundial:{}};
+  const ctx={Number,Math,String,Date,Object,console,_mundialConsulta:0,FB_ROOT:"/firebase",esIngles:false,
+    document:{getElementById:id=>elementos[id]},mxCabeceraTv:()=>"",mxPlacaTv:()=>"",esc:String,
+    fbJson:()=>Promise.resolve({a:{nombre:"Ana",mejorMs:29480,teorico200Ms:74320}})};
+  vm.createContext(ctx);
+  vm.runInContext(core.slice(core.indexOf("function formatearMinutosSegundos("),core.indexOf("function hashTxt(")),ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function cargarMundial()"),codigo.indexOf("function darLikePaddock(")),ctx);
+  ctx.cargarMundial();await new Promise(r=>setImmediate(r));
+  assert.match(elementos.listaMundial.innerHTML,/VR: 00:29\.480/);
+  assert.match(elementos.listaMundial.innerHTML,/200m Teo: 01:14\.320/);
 });
 
 test("la tanda activa se bloquea y se habilita al caducar o finalizar", () => {

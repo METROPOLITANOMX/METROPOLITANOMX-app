@@ -253,7 +253,7 @@ function pintarDirUI() {
         var ultimoHistorialSector = p.sectores.historial[p.sectores.historial.length - 1];
         if (ultimoHistorialSector && Array.isArray(ultimoHistorialSector.parciales)) parciales = ultimoHistorialSector.parciales;
       }
-      var htmlSectores = parciales.length ? '<div style="font-size:10px;color:#b197fc;margin:3px 0 0 20px">⏱️ ' + parciales.map(function(x){ return esc(x.desde) + ' → ' + esc("SECTOR " + x.sector) + ': ' + (Number(x.ms) / 1000).toFixed(2) + 's'; }).join(' · ') + '</div>' : '';
+      var htmlSectores = parciales.length ? '<div style="font-size:10px;color:#b197fc;margin:3px 0 0 20px">⏱️ ' + parciales.map(function(x){ return esc(x.desde) + ' → ' + esc("SECTOR " + x.sector) + ': ' + fmt(Number(x.ms)); }).join(' · ') + '</div>' : '';
       hPil += '<div class="fila' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '"><span>' + dot + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hsPiloto && hsPiloto.id === p.id ? ' ⚡ HS' : '') + '</b>' + (typeof radioEnBoxesVista==="function" && radioEnBoxesVista(p) ? ' 🛠️ EN BOXES' : '') + ' (' + (p.vueltas || 0) + 'v)</span><b class="' + (p.mejorMs && p.mejorMs === mejorPil ? "tv-vr" : "tv-rp") + '">' + fmt(p.mejorMs) + '</b></div>' + htmlSectores;
     });
     document.getElementById("listaSalaPiloto").innerHTML = mxCabeceraTv(circNom, s.modoJuego === "ENTRENAMIENTO" ? "ENTRENAMIENTO LIBRE" : "MANGA OFICIAL") + (hPil || '<div style="color:#777;font-size:12px">Ningun piloto en sala.</div>');
@@ -411,17 +411,17 @@ function iniciarDirector() {
       lblL.textContent = minL.toFixed(1) + "m / 12m";
     } else if (barL && lblL) { barL.style.width = "0%"; lblL.textContent = "0m / 12m"; }
     if (s.estado === "WARMUP" && tIni > 0) return;
-    if (s.estado !== "EN_CURSO" || !b || ahoraSrv() < b) { el.textContent = "00.0s"; if (rb) rb.textContent = "EN ESPERA"; return; }
+    if (s.estado !== "EN_CURSO" || !b || ahoraSrv() < b) { el.textContent = "00:00.000"; if (rb) rb.textContent = "EN ESPERA"; return; }
     if (pilotoMonitor && (pilotoMonitor.vueltaInvalidada || mxMonitor.caducada(s, pilotoMonitor, ahoraSrv()))) {
       el.textContent = "00.00 · VUELTA ANULADA"; if (rb) rb.textContent = "ESPERANDO META"; return;
     }
     if (yo.eliminado) { el.textContent = "💀 ELIM"; if (rb) rb.textContent = "💀 ELIM"; return; }
     var d = (ahoraSrv() - b) / 1000, mj = s.modoJuego || "NORMAL";
     if (mj === "BOMBA" && s.estado === "EN_CURSO") {
-      var rB = Math.max(0, 45 - d); el.textContent = rB <= 0 ? "💥 ¡BOOM!" : ("💣 " + rB.toFixed(1) + "s"); if (rb) rb.textContent = el.textContent;
+      var rB = Math.max(0, 45 - d); el.textContent = rB <= 0 ? "💥 ¡BOOM!" : ("💣 " + fmtCrono(rB)); if (rb) rb.textContent = el.textContent;
       if (rB <= 0 && !_bombaExplotada) { _bombaExplotada = true; mxBeep(280, 450); mxHablar("Bomba explotada, cruza meta"); }
     } else if (mj === "ELIM" && s.estado === "EN_CURSO") {
-      el.textContent = "💀 " + (60 - ((ahoraSrv() - Number((s.monitor && mxMonitor.inicioCrono(s.monitor)) || s.tsInicio || b)) / 1000) % 60).toFixed(1) + "s"; if (rb) rb.textContent = el.textContent;
+      el.textContent = "💀 " + fmtCrono(60 - ((ahoraSrv() - Number((s.monitor && mxMonitor.inicioCrono(s.monitor)) || s.tsInicio || b)) / 1000) % 60); if (rb) rb.textContent = el.textContent;
     } else { var txtC = fmtCrono(d); el.textContent = txtC; if (rb) rb.textContent = txtC; }
     if (s.tsInicio && (ahoraSrv() - Number(s.tsInicio)) >= 720000 && !avisoLipoP) { avisoLipoP = true; mxHablar("Llevas 12 minutos rodando, revisa bateria LiPo"); }
   }, 120);

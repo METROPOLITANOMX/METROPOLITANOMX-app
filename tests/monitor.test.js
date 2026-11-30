@@ -497,3 +497,15 @@ test("el crono muestra transcurrido y restante en entrenamiento, y restante en c
   assert.equal(elementos.monitorReloj.textContent, "120000");
   assert.match(elementos.monitorEstado.textContent, /Warm-Up/);
 });
+
+test("las diferencias de clasificación de dirección conservan milésimas y signo", () => {
+  const context={Number,Math,String};
+  vm.createContext(context);
+  const core=fs.readFileSync(path.join(__dirname,"..","mx-core.js"),"utf8");
+  vm.runInContext(core.slice(core.indexOf("function formatearMinutosSegundos("),core.indexOf("function hashTxt(")),context);
+  const codigo=fs.readFileSync(path.join(__dirname,"..","mx-director-monitor.js"),"utf8");
+  vm.runInContext(codigo.slice(codigo.indexOf("function diferenciaMonitor("),codigo.indexOf("function pintarMonitorDir(")),context);
+  assert.equal(context.diferenciaMonitor({id:"b",mejorMs:30215},{id:"a",mejorMs:30000},{modo:"REY"}),"+00:00.215");
+  assert.equal(context.diferenciaMonitor({id:"b",mejorMs:30000},{id:"a",mejorMs:30000},{modo:"REY"}),"+00:00.000");
+  assert.equal(context.diferenciaMonitor({id:"b",tsUltimoPaso:165120},{id:"a",tsUltimoPaso:100000},{modo:"NORMAL"}),"+01:05.120");
+});

@@ -133,7 +133,7 @@
     if(cmp){
       if(resumen.length<2)cmp.textContent="Guarda al menos dos tandas del mismo día para compararlas.";
       else {
-        var ra=resumen[Number(aSel.value)]||resumen[0],rb=resumen[Number(bSel.value)]||resumen[1],df=function(v){return (v>0?"+":"")+(v/1000).toFixed(3)+" s";};
+        var ra=resumen[Number(aSel.value)]||resumen[0],rb=resumen[Number(bSel.value)]||resumen[1],df=formatearDiferenciaMS;
         var cambios=diferenciasSetup(ra.tanda,rb.tanda);
         cmp.innerHTML='<div class="evolucion-diffs"><span>MEJOR <b>'+df(rb.stats.mejor-ra.stats.mejor)+'</b></span><span>MEDIA <b>'+df(rb.stats.media-ra.stats.media)+'</b></span><span>REGULARIDAD <b>'+(rb.stats.regularidad-ra.stats.regularidad).toFixed(1)+' pp</b></span></div>'+
           '<div class="setup-diff-list"><b>Cambios de reglaje</b>'+(!ra.tanda.setup_snapshot||!rb.tanda.setup_snapshot?'<div>Falta un snapshot; no se puede comparar el setup de ambas tandas.</div>':(cambios.length?cambios.map(function(x){return '<div>'+esc(x.campo)+': '+esc(x.antes)+' → <b>'+esc(x.despues)+'</b></div>';}).join(""):'<div>No se detectaron cambios entre los snapshots.</div>'))+'</div>';
@@ -146,10 +146,10 @@
       else {
         var last=Number(document.getElementById("evolucionTandaB")&&document.getElementById("evolucionTandaB").value)||0,r=resumen[last]||resumen[0],laps=r.stats.vueltas,first=laps.slice(0,3),end=laps.slice(-3),avg=function(xs){return xs.reduce(function(s,n){return s+n;},0)/xs.length;},caida=first.length&&end.length?(avg(end)-avg(first))/avg(first)*100:0;
         var color=caida>8?"🔴":caida>2.5?"🟡":"🟢",fatiga=caida>8?"Caída fuerte al final":caida>2.5?"Ligera caída de batería o agarre":caida< -2.5?"Mejora de ritmo al final":"Ritmo constante";
-      if(top3El)top3El.textContent="Ritmo potencial Top 3: "+fmt(r.stats.top3)+" · "+Math.max(0,(r.stats.top3-r.stats.mejor)/1000).toFixed(3)+" s del récord";
+      if(top3El)top3El.textContent="Ritmo potencial Top 3: "+fmt(r.stats.top3)+" · "+formatearDiferenciaMS(Math.max(0,r.stats.top3-r.stats.mejor))+" del récord";
       if(fatigaEl)fatigaEl.textContent=color+" "+fatiga+" · "+caida.toFixed(1)+"%";
-      var mejora=last>0?(resumen[last-1].stats.mejor-r.stats.mejor)/1000:0;
-      var frente=last>0?(mejora>=0?"Mejoraste "+mejora.toFixed(3)+" s frente a la tanda anterior.":"La mejor vuelta fue "+Math.abs(mejora).toFixed(3)+" s más lenta que en la tanda anterior."):"";
+      var mejora=last>0?r.stats.mejor-resumen[last-1].stats.mejor:0;
+      var frente=last>0?(mejora<=0?"Mejoraste "+formatearDiferenciaMS(mejora)+" frente a la tanda anterior.":"La mejor vuelta fue "+formatearDiferenciaMS(mejora)+" más lenta que en la tanda anterior."):"";
       diag.textContent=(r.stats.regularidad>=95?"Tanda muy regular.":r.stats.regularidad>=85?"Tanda con variación moderada.":"Conviene revisar tráfico, agarre o reglajes.")+" "+frente;
       }
     }
@@ -183,17 +183,16 @@
       if(horaInicio||horaFin){
           var duracion=Number(t.hora_fin&&t.hora_fin.timestamp||t.fin)-Number(t.hora_inicio&&t.hora_inicio.timestamp||t.inicio);
         titulo+=" · "+(horaInicio||"—")+" → "+(horaFin||"en curso");
-          if(horaFin&&duracion>=0)titulo+=" · "+(duracion<60000?"<1 min":Math.floor(duracion/60000)+" min");
+          if(horaFin&&duracion>=0)titulo+=" · "+formatearMinutosSegundos(duracion);
       }
       html += '<details class="hist-tanda" data-hist="tanda-' + indice + '-' + n + '"><summary>' + titulo + ' · ' + tiempos.length + ' vueltas · Mejor ' + fmt(best) + '</summary>';
       if ((!t.inicio || t.fin) && numeros.length) html += '<div class="ingeniero-informe"><b>🎙️ Informe del ingeniero</b>'+mxInformeIngeniero(marcarIncidentesHistorial(tiempos,t),t.setup_snapshot,informeAnterior(t,d)).map(function(texto){return '<p>'+esc(texto)+'</p>';}).join("")+'</div>';
       if (!numeros.length) html += '<div class="hist-nota">Sin vueltas válidas.</div>';
-      html += '<div class="hist-heat-legend"><span>🟣 Récord</span><span>🟢 Óptimo &lt;0,3 s</span><span>🟡 Medio 0,3–0,8 s</span><span>🔴 Fallo &gt;0,8 s</span></div>';
+      html += '<div class="hist-heat-legend"><span>🟣 Récord</span><span>🟢 Óptimo &lt;00:00.300</span><span>🟡 Medio 00:00.300–00:00.800</span><span>🔴 Fallo &gt;00:00.800</span></div>';
       html += '<div class="hist-columnas"><span>VUELTA</span><span>TIEMPO</span><span>DIF. MEJOR</span><span>MEDIA</span></div>';
       html += tiempos.map(function(ms, ix) {
         var lap = Number(ms), valido = Number.isFinite(lap) && lap > 0;
-        var diferencia=valido&&best?(lap-best)/1000:Infinity;
-        var dif = valido && best ? (lap === best ? 'MEJOR' : '+' + diferencia.toFixed(2) + ' s') : '—';
+        var dif = valido && best ? (lap === best ? 'MEJOR' : formatearDiferenciaMS(lap-best)) : '—';
         var heat=valido&&best?mxColorVuelta(lap,best).clase:"";
         var velocidad = valido && Number.isFinite(metros) && metros > 0 ? (metros * 3600 / lap).toFixed(1) + ' km/h' : '—';
         return '<div class="hist-vuelta '+heat+'"><span>'+(heat?'<i class="hist-heat-badge" aria-hidden="true"></i>':'')+'V'+String(ix+1).padStart(2,"0") + ((t.incidentes||[])[ix] ? ' ⚠️ '+esc((t.incidentes||[])[ix]) : '') + '</span><b>' + (valido ? fmt(lap) : '—') + '</b><span' + (dif === 'MEJOR' ? ' class="tv-vr"' : '') + '>' + dif + '</span><span>' + velocidad + '</span></div>';
@@ -253,12 +252,7 @@
         if (_s.cfg.onSpeak && (!_s.cfg.isDirSilent || !_s.cfg.isDirSilent())) _s.cfg.onSpeak(vozEntreno,2);
         return;
       }
-      var fmtDeltaVoz = function(ms) {
-        var dTot = Math.max(1, Math.round(ms / 100));
-        if (dTot < 10) return dTot + (dTot === 1 ? " decima" : " decimas");
-        var sg = Math.floor(dTot / 10), dc = dTot % 10;
-        return sg + (sg === 1 ? " segundo" : " segundos") + (dc > 0 ? (" y " + dc + (dc === 1 ? " decima" : " decimas")) : "");
-      };
+      var fmtDeltaVoz = fmtVoz;
       var todas = []; _s.hist.forEach(function(d){ if (Array.isArray(d.vtas)) todas = todas.concat(d.vtas); });
       var mejorHist = todas.length ? Math.min.apply(null, todas) : 0, esRP = (!mejorHist || lap < mejorHist);
       var p1 = pils[0], root = _s.cfg.getRoot(), participante = salaActual.monitor && (salaActual.monitor.participantes || {})[_s.cfg.uid];
@@ -266,8 +260,8 @@
       var difH = "Ultima: " + fmt(lap), difB = fmt(lap), voz = "Vuelta " + v + ", " + fmtVoz(lap);
       if (esRP && v > 1 && mejorHist > 0) {
         voz += ", record personal, " + fmtDeltaVoz(mejorHist - lap) + " menos";
-        difH = "Ultima: <span class='tv-rp'>" + fmt(lap) + " (-" + ((mejorHist - lap) / 1000).toFixed(2) + "s 🟢 RP)</span>";
-        difB = "-" + ((mejorHist - lap) / 1000).toFixed(2) + "s 🟢";
+        difH = "Ultima: <span class='tv-rp'>" + fmt(lap) + " (" + formatearDiferenciaMS(lap-mejorHist) + " 🟢 RP)</span>";
+        difB = formatearDiferenciaMS(lap-mejorHist) + " 🟢";
         mxBeep(1150, 140); flashRecord("RP");
       } else if (p1 && p1.mejorMs) {
         var dL = lap - Number(p1.mejorMs);
@@ -277,8 +271,8 @@
           difB = "LIDER 👑"; mxBeep(1280, 180); flashRecord("VR");
         } else {
           voz += ", a " + fmtDeltaVoz(dL) + " del mejor";
-          difH = "Ultima: <span class='tv-lag'>" + fmt(lap) + " (+" + (dL / 1000).toFixed(2) + "s)</span>";
-          difB = "+" + (dL / 1000).toFixed(2) + "s";
+          difH = "Ultima: <span class='tv-lag'>" + fmt(lap) + " (" + formatearDiferenciaMS(dL) + ")</span>";
+          difB = formatearDiferenciaMS(dL);
         }
       }
       var elD = document.getElementById(lblDeltaId), elB = document.getElementById(deltaBolId);
@@ -440,8 +434,8 @@
       if (!rk || !pAll[rk]) { bx.innerHTML=tabla || "Entra en Sala Pista con amigos para comparar tiempos y setups."; return; }
       var rv = pAll[rk], gR = gAll[rk] || {}, yo = pAll[_s.cfg.uid] || {}, difHtml = "";
       if (yo.mejorMs && rv.mejorMs) {
-        var df = (yo.mejorMs - rv.mejorMs) / 1000;
-        difHtml = df <= 0 ? "<span class='tv-rp'> (" + df.toFixed(2) + "s por delante)</span>" : "<span style='color:#ff4d5e'> (+" + df.toFixed(2) + "s detras)</span>";
+        var df = yo.mejorMs - rv.mejorMs;
+        difHtml = df <= 0 ? "<span class='tv-rp'> (" + formatearDiferenciaMS(df) + " por delante)</span>" : "<span style='color:#ff4d5e'> (" + formatearDiferenciaMS(df) + " detras)</span>";
       }
       bx.innerHTML = tabla + "<div style='background:#101218;padding:9px;border-radius:8px;margin-top:6px'><b>" + esc(_s.cfg.getNom()) + ":</b> " + fmt(yo.mejorMs) + " vs <b>" + esc(rv.nombre) + ":</b> " + fmt(rv.mejorMs) + difHtml +
         "<br><span style='color:#0dcaf0;font-size:11px'>Moto rival (" + esc(gR.disc || "MX") + "): " + esc(gR.modelo || "Losi Promoto-MX") + "<br>Setup: " + esc(gR.setupTxt || "Serie") + "</span></div>";

@@ -280,7 +280,7 @@ function procesarPasoRadar(ev, modoAntiguo) {
   var esMax = kmh > _radarMaxKmh;
   if (esMax) _radarMaxKmh = kmh;
   var kmhFix = Number(kmh.toFixed(1)), maxFix = Number(_radarMaxKmh.toFixed(1));
-  var txt = "📡 " + kmhFix.toFixed(1) + " km/h (" + (dt / 1000).toFixed(2) + "s / " + dist + "m • Max: " + maxFix.toFixed(1) + " km/h)";
+  var txt = "📡 " + kmhFix.toFixed(1) + " km/h (" + formatearMinutosSegundos(dt) + " / " + dist + "m • Max: " + maxFix.toFixed(1) + " km/h)";
   if (lbl) lbl.textContent = txt;
   s.radarLastKmh = kmhFix; s.radarMaxKmh = maxFix; s.radarLastTxt = txt;
   var status = document.getElementById("lblEstadoGlobDir");

@@ -211,7 +211,38 @@ test("el apodo y la voz elegida se usan en la cola sin cambiar el nombre oficial
   assert.equal(ctx.miNom,"Ana");
   assert.equal(ctx.window.mxPrepararVozPiloto("Hola Campeón, radio lista."),"Hola Campeón, radio lista.");
   datos.apodoIngeniero="   ";assert.equal(ctx.getTratoPiloto(),"Ana");
-  datos.vozIngeniero="desaparecida";assert.equal(ctx.vozIngenieroSeleccionadaP(),null);
+  datos.vozIngeniero="desaparecida";assert.equal(ctx.vozIngenieroSeleccionadaP().voice,voz);
+});
+test("perfiles y voces españolas se actualizan al cargarse y se aplican a la locución",()=>{
+  const codigo=leer("mx-piloto.js"),core=leer("mx-core.js"),datos={vozIngeniero:"perfil_veterano"},habladas=[];
+  let voces=[],cambio;
+  const select={children:[],value:"",set textContent(v){this.children=[];},appendChild(o){this.children.push(o);}},estado={};
+  const speech={getVoices:()=>voces,addEventListener:(evento,fn)=>{if(evento==="voiceschanged")cambio=fn;},speak:u=>habladas.push(u),cancel(){}};
+  const ctx={console,miNom:"Ana",window:{speechSynthesis:speech},speechSynthesis:speech,
+    document:{getElementById:id=>id==="vozIngenieroP"?select:estado,createElement:()=>({})},
+    localStorage:{getItem:k=>datos[k]||null,setItem:(k,v)=>{datos[k]=v;}},SpeechSynthesisUtterance:function(t){this.text=t;},
+    setTimeout,clearTimeout,Date};
+  vm.createContext(ctx);
+  vm.runInContext(core.slice(core.indexOf("var _mxAudioCtx"),core.indexOf("function flashRecord(")),ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("function pintarNombreIngenieroP()")),ctx);
+  const inicio=codigo.indexOf('if ("speechSynthesis" in window) {',codigo.indexOf("window.mxVozPiloto ="));
+  ctx.pintarVocesIngenieroP();
+  vm.runInContext(codigo.slice(inicio,codigo.indexOf("_presenciaPiloto =",inicio)),ctx);
+  assert.equal(select.children.length,4);assert.equal(select.value,"perfil_veterano");assert.match(estado.textContent,/todavía/);
+  const voz={voiceURI:"es-mx",lang:"es-MX",name:"Paulina"};
+  voces=[voz,{voiceURI:"en",lang:"en-US",name:"English"}];cambio();
+  assert.equal(select.children.length,5);assert.equal(select.value,"perfil_veterano");
+  ctx.window.mxVozPiloto=ctx.vozIngenieroSeleccionadaP;
+  ctx.hablarEnCola("Prueba",2);
+  assert.equal(habladas[0].voice,voz);assert.equal(habladas[0].pitch,0.84);assert.equal(habladas[0].rate,0.98);
+  select.value="perfil_agil";ctx.guardarVozIngenieroP();assert.equal(datos.vozIngeniero,"perfil_agil");
+  assert.equal(ctx.vozIngenieroSeleccionadaP().pitch,1.14);assert.equal(ctx.vozIngenieroSeleccionadaP().rate,1.08);
+  habladas[0].onend();ctx.hablarEnCola("Otra prueba",2);
+  assert.equal(habladas[1].pitch,1.14);assert.equal(habladas[1].rate,1.08);
+  select.value="es-mx";ctx.guardarVozIngenieroP();cambio();assert.equal(select.value,"es-mx");
+  assert.equal(ctx.vozIngenieroSeleccionadaP().voice,voz);
+  datos.vozIngeniero="perfil_femenina";assert.equal(ctx.vozIngenieroSeleccionadaP().voice,voz);
+  voces=[{voiceURI:"es",lang:"es-ES",name:"Otra"}];assert.equal(ctx.vozIngenieroSeleccionadaP().pitch,1.22);
 });
 test("el cierre cuenta solo vueltas válidas y el humor queda fuera de mangas oficiales",()=>{
   const piloto=leer("mx-piloto.js"), radio=leer("mx-radio-piloto.js"), voces=[], respuestas=[];

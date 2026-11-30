@@ -28,6 +28,7 @@ function entorno() {
   vm.createContext(ctx);
   const core=leer("mx-core.js");
   vm.runInContext(core.slice(core.indexOf("function esc("),core.indexOf("function mxMinLapValido")),ctx);
+  vm.runInContext(core.slice(core.indexOf("function formatearMinutosSegundos("),core.indexOf("function hashTxt(")),ctx);
   vm.runInContext(leer("mx-ficha.js"),ctx);
   return {ctx,canvases,modal,imagenes};
 }
@@ -72,7 +73,7 @@ test("tanda divide las vueltas en páginas de veinte y conserva acumulados y dif
     assert.ok(hojas.every(p=>p.posiciones.filter(x=>/^V\d+$/.test(x.texto)).length<=20));
     assert.equal(filas[cantidad-1].texto,"V"+String(cantidad).padStart(2,"0"));
     assert.ok(textos(hojas).includes(ctx.mxTiempoPoster(vueltas.reduce((a,b)=>a+b,0))));
-    if(cantidad>20)assert.ok(hojas[1].posiciones.some(x=>x.texto==="+0.100s"));
+    if(cantidad>20)assert.ok(hojas[1].posiciones.some(x=>x.texto==="+00:00.100"));
     assert.ok(paginas[0].posiciones.some(x=>x.texto.includes("ENTRENAMIENTO LIBRE")));
     assert.ok(!paginas[0].posiciones.some(x=>/no registrado/i.test(x.texto)&&x.y<150));
     for(const titulo of ["VUELTA","TIEMPO","DIF. ANT.","DIF. RÉC.","ACUMULADO"])assert.ok(textos(hojas).includes(titulo));
@@ -91,6 +92,13 @@ test("colores y rectángulos térmicos respetan los umbrales exactos",async()=>{
     assert.ok(rect.some(r=>r.color===color&&r.w===8&&r.h===46));
     assert.ok(rect.some(r=>r.color===color&&r.w===16&&r.h===16));
   }
+});
+test("las diferencias exportadas mantienen signo y minutos completos",async()=>{
+  const {ctx}=entorno();
+  const paginas=await ctx.mxGenerarTandaCanvas({vueltas:[10000,75120,10000],moto:{}});
+  const salida=textos(paginas);
+  assert.ok(salida.includes("+01:05.120"));assert.ok(salida.includes("-01:05.120"));
+  comprobarPaginas(paginas);
 });
 test("estadísticas filtran vueltas inválidas sin eliminar incidentes",()=>{
   const {ctx}=entorno(),stats=ctx.mxEstadisticasTanda([10000,{ms:11000,incidente:"caida"},{ms:9000,manual:true},{ms:8000,invalidada:true}]);
