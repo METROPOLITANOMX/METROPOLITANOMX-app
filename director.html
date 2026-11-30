@@ -38,13 +38,22 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
   .cap-row{display:flex;gap:8px;align-items:center}
   .cap-row img{width:92px;height:64px;object-fit:cover;border-radius:6px;border:1px solid #444;background:#000;flex-shrink:0}
   .carrera-table-wrap{border:1px solid #3c4656;border-radius:9px}
-  .carrera-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:clamp(7px,1vw,11px);text-align:left}
+  .carrera-table{width:100%;min-width:800px;border-collapse:collapse;font-size:12px;text-align:left;font-variant-numeric:tabular-nums}
   .carrera-table th{background:#242b36;color:#ffd65a;font-size:inherit;padding:5px 2px;overflow-wrap:anywhere}
   .carrera-table td{padding:6px 2px;border-top:1px solid #343946;vertical-align:middle;overflow-wrap:anywhere}
   .carrera-table tbody tr:nth-child(even){background:linear-gradient(100deg,#174354,#0b3040)}
   .carrera-estado{font-size:10px;white-space:nowrap}
   .monitor-crono{text-align:center;background:#101820;border:1px solid #344456;border-radius:10px;padding:12px;margin-bottom:10px}
-  .monitor-reloj{font:900 clamp(36px,9vw,76px) monospace;color:#20c997;line-height:1.1}
+  .monitor-reloj{font:900 clamp(36px,9vw,76px) monospace;color:#20c997;line-height:1.1;font-variant-numeric:tabular-nums}
+  .carrera-table-wrap{overflow-x:auto}
+  #vivoRelojP,#relBol,.monitor-vuelta{font-variant-numeric:tabular-nums}
+  .dir-subtabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+  .dir-subtabs button{padding:10px 5px;background:#202936;color:#ddd;border:1px solid #536478}
+  .dir-subtabs button[aria-selected="true"]{background:#0dcaf0;color:#061118;border-color:#0dcaf0}
+  .dir-vivo-cabecera{position:sticky;top:0;z-index:4;background:#090a0c;padding:5px;border:1px solid #344456;border-radius:10px}
+  .dir-vivo-cabecera .monitor-crono{padding:3px;margin:0}
+  .dir-vivo-cabecera .monitor-reloj{font-size:clamp(30px,7vw,56px)}
+  .dir-vivo-cabecera button{font-size:10px;padding:7px 3px}
   .monitor-acciones{display:flex;gap:4px;flex-wrap:wrap;min-width:0}
   .monitor-acciones button{padding:4px 2px;font-size:inherit}
   .monitor-final{background:#302600;border:1px solid #ffc107;border-radius:8px;padding:8px;margin:8px 0}
@@ -108,7 +117,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
     <div id="avisoRadioVista" class="card" role="status" style="display:none"></div>
     <div id="estadoRadioVista" class="card" role="status" style="display:none"></div>
     <div id="revisionesRadioDir" class="card" style="display:none"></div>
-    <details class="card">
+    <details id="configRadioDireccion" class="card">
       <summary>🎙️ Control de radio de pilotos</summary>
       <p>Para cambiar el bloqueo, inicia sesión con la cuenta Firebase del administrador. La contraseña no se guarda.</p>
       <input id="emailRadioDir" type="email" autocomplete="username" placeholder="Correo Firebase">
@@ -139,6 +148,12 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
     </div>
 
     <div id="secDir_control">
+      <nav class="dir-subtabs" aria-label="Secciones de Dirección">
+        <button id="subtabSetupDir" type="button" aria-selected="true" onclick="verSubtabDireccion('setup')">1. SETUP Y ANTENAS</button>
+        <button id="subtabVivoDir" type="button" aria-selected="false" onclick="verSubtabDireccion('vivo')">2. DIRECTOR DE CARRERA (EN VIVO)</button>
+      </nav>
+      <div id="subseccionSetupDir"></div>
+      <div id="subseccionVivoDir" style="display:none"></div>
       <div class="acc-box" style="border-color:#20c997">
         <button class="acc-head" onclick="vibrar();toggleAcc('acc_chk')">
           <span><b style="color:#20c997">✅ CHECKLIST Y ESTADO</b> <small id="lblEstadoGlobDir" style="color:#ffc107;margin-left:6px">ESPERA</small></span>
@@ -153,7 +168,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           <span id="arw_acc_carrera">▶</span>
         </button>
         <div id="acc_carrera" class="acc-body" style="display:none">
-          <div class="monitor-crono"><b id="monitorModo">ESPERANDO MANGA</b><div id="monitorReloj" class="monitor-reloj">00:00</div><div id="monitorEstado">Resultados provisionales</div></div>
+          <div id="relojMangaDir" class="monitor-crono"><b id="monitorModo">ESPERANDO MANGA</b><div id="monitorReloj" class="monitor-reloj">00:00.000</div><div id="monitorEstado">Resultados provisionales</div></div>
           <div id="monitorHoleshot" style="color:#ffc107;font-weight:bold;margin:8px 0"></div>
           <div id="holeshotManual" style="display:none"><label for="selHoleshot">Holeshot provisional o anónimo: confirmar ganador</label><select id="selHoleshot"></select><button onclick="asignarHoleshotManual()">CONFIRMAR HOLESHOT</button></div>
           <div id="pasosPendientesDir" style="display:none;margin:8px 0;padding:8px;border:1px solid #ffa94d;border-radius:8px">
@@ -294,12 +309,12 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           <div id="estadoMinLapDir" role="status" aria-live="polite"></div>
           <label for="maxLapSec">Tiempo máximo de vuelta (segundos; 0 desactiva)</label>
           <input id="maxLapSec" type="number" min="0" step="any" value="60" onchange="guardarMaxLapDir()">
-          <div class="grid2">
+          <div id="controlesInicioDir" class="grid2">
             <button onclick="vibrar(25);cmdSala('WARMUP')" style="background:linear-gradient(180deg,#ffa94d,#fd7e14);color:#000">🔥 WARM-UP (3m)</button>
             <button onclick="vibrar(25);cmdSala('VALLA_MX')" class="btn-shine" style="background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff">🚧 VALLA MX</button>
           </div>
           <button id="btnIniciarEntrenamiento" onclick="vibrar(25);cmdSala('ENTRENAMIENTO')" style="display:none;width:100%;margin-top:6px;background:#20c997;color:#000">⏱️ INICIAR ENTRENAMIENTO</button>
-          <div class="grid3" style="margin-top:6px">
+          <div id="controlesMangaDir" class="grid3" style="margin-top:6px">
             <button onclick="vibrar();cmdSala('ESPERA')" style="background:linear-gradient(180deg,#ff6b6b,#e03131);color:#fff">🛑 PARAR MANGA</button>
             <button onclick="vibrar();nuevaMangaDir()" style="background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000">🔄 NUEVA MANGA</button>
             <button onclick="vibrar(25);guardarMangaCamp()" style="background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">🏆 GUARDAR MANGA</button>
@@ -318,7 +333,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
             <div id="radarPuestoEstadoDir" style="font-size:10px;color:#aaa;margin-top:5px;text-align:center">📱 Móvil Radar: desconectado</div>
           </div>
 
-          <div class="box-sub">
+          <div id="megafoniaRapidaDir" class="box-sub">
             <b style="color:#20c997;font-size:11px">📢 MEGAFONIA ESTEREO (MICROFONO O TEXTO)</b>
             <div style="display:flex;gap:5px;margin-top:6px">
               <button id="btnMicroDir" onclick="vibrar(25);toggleDictadoMicro()" style="background:linear-gradient(180deg,#ff6b6b,#e03131);color:#fff;white-space:nowrap">🎙️ HABLAR</button>
@@ -326,9 +341,10 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
               <button onclick="vibrar();enviarMegafonia(document.getElementById('inpMega').value,true)" style="background:#20c997;color:#000">📢</button>
             </div>
             <div id="lblMicroEst" style="font-size:10px;color:#0dcaf0;margin-top:4px;min-height:14px"></div>
+            <div id="estadoEnvioMegaDir" role="status" aria-live="polite"></div>
           </div>
 
-          <div class="box-sub" style="border-color:#ffc107">
+          <div id="banderasRapidasDir" class="box-sub" style="border-color:#ffc107">
             <b style="color:#ffc107;font-size:11px">🚩 ESTADO DE PISTA Y AVISOS</b>
             <div class="grid3" style="margin-top:4px">
               <button onclick="vibrar();ponerBandera('AMARILLA')" style="background:#ffc107;color:#000;font-size:9px;padding:8px 5px">🟨 BANDERA AMARILLA</button>

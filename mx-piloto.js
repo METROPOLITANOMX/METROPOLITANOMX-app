@@ -706,7 +706,8 @@ window.addEventListener("pagehide", function() {
   }
   if (_soloIndividual) return;
   var yo = (rootCache.pilotos || {})[uid];
-  if (yo && !(yo.vueltas > 0)) fetch(FB + "/pilotos/" + uid + ".json", { method: "DELETE", keepalive: true }).catch(function(){});
+  var salaActual = rootCache.sala || {}, inscrito = salaActual.monitor && salaActual.monitor.estado === "ACTIVO" && (salaActual.monitor.participantes || {})[uid];
+  if (yo && !(yo.vueltas > 0) && !inscrito && ["WARMUP","SALIDA_30","VALLA_MX","EN_CURSO"].indexOf(salaActual.estado) < 0) fetch(FB + "/pilotos/" + uid + ".json", { method: "DELETE", keepalive: true }).catch(function(){});
   else fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", keepalive: true, body: JSON.stringify({ enPista: false, tsActivo: 0 }) }).catch(function(){});
 });
 
@@ -719,7 +720,9 @@ function cancelarUnlockBol(ev) { mxCancelarUnlockBolsillo(ev); }
 function salirPiloto() {
   mxGar.cerrarCamaras(); if (_esRoot) try { _esRoot.close(); } catch (e) {}
   var yo = (rootCache.pilotos || {})[uid];
-  var op = (yo && yo.vueltas > 0) ? fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: false, tsActivo: 0 }) }) : fetch(FB + "/pilotos/" + uid + ".json", { method: "DELETE" });
+  var sala = rootCache.sala || {}, inscrito = sala.monitor && sala.monitor.estado === "ACTIVO" && (sala.monitor.participantes || {})[uid];
+  var conservar = yo && (yo.vueltas > 0 || inscrito || ["WARMUP","SALIDA_30","VALLA_MX","EN_CURSO"].indexOf(sala.estado) >= 0);
+  var op = conservar ? fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: false, tsActivo: 0 }) }) : fetch(FB + "/pilotos/" + uid + ".json", { method: "DELETE" });
   op.catch(function(){}).finally(function(){ localStorage.removeItem("mxp_uid"); location.href = "index.html"; });
 }
 
@@ -1891,6 +1894,7 @@ window.addEventListener("message", function(ev) {
 });
 document.addEventListener("visibilitychange", function() {
   actualizarLipoP();
+  if (!_soloIndividual) actualizarSenalPiloto(document.visibilityState === "visible");
   if (_soloIndividual && document.visibilityState !== "visible") detenerSalidaIndividual("Sesión detenida: la aplicación dejó de estar visible.");
   if (document.visibilityState === "visible" && window._mxPilotoOculto) {
     window._mxPilotoOculto = false;
@@ -2494,15 +2498,19 @@ mostrarResultadoIndividual();
 cargarLipoP();
 actualizarLipoP();
 
-function iniciarIntervalosPiloto() {
-if (_intervalosPiloto.length) return;
-_intervalosPiloto.push(setInterval(function(){
-  if (_soloIndividual) return;
-  fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).then(function(r) {
+function actualizarSenalPiloto(visible) {
+  var datos = { enPista: visible, tsActivo: visible ? ahoraSrv() : 0 };
+  fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", keepalive: !visible, body: JSON.stringify(datos) }).then(function(r) {
     if (!r.ok) throw new Error("HTTP " + r.status);
     document.getElementById("presenciaPiloto").style.display = "none";
   }).catch(function(err){ console.error("No se pudo actualizar la conexión del piloto:", err); var aviso = document.getElementById("presenciaPiloto"); aviso.firstChild.textContent = "❌ No se pudo sincronizar la conexión: " + err.message; aviso.style.display = "block"; });
-  if (usarSalaAmistosa()) fetch(rutaSalaAmistosa() + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).catch(function(){});
+  if (usarSalaAmistosa()) fetch(rutaSalaAmistosa() + "/pilotos/" + uid + ".json", { method: "PATCH", keepalive: !visible, body: JSON.stringify(datos) }).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);}).catch(mostrarErrorSalaAmistosa);
+}
+function iniciarIntervalosPiloto() {
+if (_intervalosPiloto.length) return;
+_intervalosPiloto.push(setInterval(function(){
+  if (_soloIndividual || document.visibilityState !== "visible") return;
+  actualizarSenalPiloto(true);
 }, 7000));
 _intervalosPiloto.push(setInterval(function() {
   if (!_esRoot || _esRoot.readyState !== 1) {

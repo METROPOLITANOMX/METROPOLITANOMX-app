@@ -123,7 +123,7 @@ var mxMonitor = (function() {
   }
 
   function aplicarPaso(s, id, pilotoId, piloto, ts, minMs, esManual, identificable, historico) {
-      if ((!historico && !vigente(s, id)) || (historico && (!s.monitor || s.monitor.id !== id)) || (s.excluidos && s.excluidos[pilotoId]) || (!historico && !esPilotoActivo(piloto, true))) return null;
+      if ((!historico && !vigente(s, id)) || (historico && (!s.monitor || s.monitor.id !== id)) || (s.excluidos && s.excluidos[pilotoId]) || (!historico && !(s.monitor.participantes || {})[pilotoId] && !esPilotoActivo(piloto, true))) return null;
       var m = s.monitor, fin = limite(m), ah = ahoraSrv();
       if (ts < Number(m.inicio) || (fin && (ts >= fin || (!historico && ah >= fin))) || (historico && m.fin && ts >= Number(m.fin))) return null;
       if (!m.participantes) m.participantes = {};
@@ -236,7 +236,7 @@ var mxMonitor = (function() {
       });
       var sinIdentificar = !ev.pilotoUid && (ambiguo || participantes.length > 1);
       if (sinIdentificar || pendientes(s.monitor).length) return encolarEnSala(s, id, ev, sinIdentificar ? "" : pilotoId);
-      if (!pilotoId || !piloto) return null;
+      if (!pilotoId || (!piloto && !(s.monitor.participantes || {})[pilotoId])) return null;
       var res = aplicarPaso(s, id, pilotoId, piloto, Number(ev.ts), minMs, false, true, false);
       if (res) {
         if (!s.monitor.pasosResueltos) s.monitor.pasosResueltos = {};

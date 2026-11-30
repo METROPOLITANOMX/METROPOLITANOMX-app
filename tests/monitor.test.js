@@ -98,6 +98,19 @@ test("el paso manual usa el mínimo configurado sin alterar la sesión oficial",
   e.state.ahora=inicio+7000;
   assert.equal((await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,900,true)).cambiado,true);
 });
+test("un piloto inscrito sin señal conserva sus tiempos y registra pasos de antena",async()=>{
+  const e=crearFirebase(),{inicio,id,p}=iniciar(e,"NORMAL");
+  p.enPista=false;p.tsActivo=0;e.state.ahora=inicio+6234;
+  const res=await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:e.state.ahora,pilotoUid:"ana"},"ana",null,5000,false);
+  assert.equal(res.cambiado,true);
+  assert.equal(e.state.sala.monitor.participantes.ana.ultimaMs,6234);
+  e.state.ahora+=4999;
+  const rebote=await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:e.state.ahora,pilotoUid:"ana"},"ana",p,5000,false);
+  assert.equal(rebote.cambiado,false);assert.equal(e.state.sala.monitor.participantes.ana.vueltas,1);
+  e.state.ahora+=1;
+  const paso=await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:e.state.ahora,pilotoUid:"ana"},"ana",p,5000,false);
+  assert.equal(paso.cambiado,true);assert.equal(e.state.sala.monitor.participantes.ana.ultimaMs,5000);
+});
 
 test("valla, escritura simultánea y fin congelado con corte exacto", async () => {
   const e = crearFirebase(), { inicio, id, p } = iniciar(e);
@@ -472,10 +485,11 @@ test("el crono muestra transcurrido y restante en entrenamiento, y restante en c
   let ahora = 61000;
   const context = {
     rootCache:{ sala:{ monitor:m }, pilotos:{}, garaje:{} },
-    document:{ getElementById:id => elementos[id] ||= { style:{}, value:"", textContent:"", innerHTML:"", querySelectorAll:() => [] } },
+    document:{ getElementById:id => elementos[id] ||= { style:{}, value:"", textContent:"", innerHTML:"", querySelectorAll:() => [] }, querySelectorAll:()=>[] },
     localStorage:{ getItem:() => null }, ordenarPilotos:() => [],
     mxMonitor:{ inicioCrono:x => x.inicio, limite:x => x.duracionMin ? x.inicio + x.duracionMin * 60000 : 0, pendientes:() => [] },
-    ahoraSrv:() => ahora, fmtCuentaRegresivaManga:ms => String(ms), mxCabeceraTv:() => "", circNom:"Circuito",
+    ahoraSrv:() => ahora, Date:class extends Date {static now(){return ahora;}}, performance:{now:()=>ahora}, _offSrv:0,
+    formatearMinutosSegundos:ms => String(ms), mxCabeceraTv:() => "", circNom:"Circuito",
     esc:String, console
   };
   vm.createContext(context);
@@ -496,6 +510,18 @@ test("el crono muestra transcurrido y restante en entrenamiento, y restante en c
   assert.equal(elementos.monitorModo.textContent, "WARM-UP");
   assert.equal(elementos.monitorReloj.textContent, "120000");
   assert.match(elementos.monitorEstado.textContent, /Warm-Up/);
+});
+test("el reloj usa tiempo monotónico entre fotogramas y resincroniza al volver a primer plano",()=>{
+  let reloj=1000000,mono=50,visible;
+  const elementos={monitorReloj:{style:{}},monitorEstado:{}};
+  const ctx={rootCache:{sala:{monitor:{inicio:990000,inicioCrono:990000,estado:"ACTIVO",modo:"ENTRENAMIENTO",duracionMin:0}}},
+    Date:class extends Date{static now(){return reloj;}},performance:{now:()=>mono},_offSrv:0,
+    document:{visibilityState:"visible",getElementById:id=>elementos[id],querySelectorAll:()=>[],addEventListener:(event,fn)=>{if(event==="visibilitychange")visible=fn;}},
+    mxMonitor:{inicioCrono:m=>m.inicioCrono,limite:()=>0},formatearMinutosSegundos:ms=>Math.round(ms),requestAnimationFrame:()=>1};
+  vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-director-monitor.js"),"utf8"),ctx);
+  ctx.iniciarRelojMonitorDir();ctx.actualizarRelojMonitorDir();assert.equal(elementos.monitorReloj.textContent,10000);
+  reloj+=60000;mono+=123.4;ctx.actualizarRelojMonitorDir();assert.equal(elementos.monitorReloj.textContent,10123);
+  visible();ctx.actualizarRelojMonitorDir();assert.equal(elementos.monitorReloj.textContent,70000);
 });
 
 test("las diferencias de clasificación de dirección conservan milésimas y signo", () => {

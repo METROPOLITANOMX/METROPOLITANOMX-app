@@ -28,6 +28,30 @@ var _ultVtasSinc = -1, _ultLapSinc = 0, _bombaExplotada = false, avisoLipoP = fa
 var _ultSecLoc = -999, _ultSecWu = -1, _wuFinAviso = false, _salidaShowHasta = 0, _ultReacTsP = 0, _lastWuSig = "", _lastPilSig = "";
 var _presenciaDir = null, _saliendoDirector = false;
 
+function prepararSubtabsDireccion() {
+  var setup=document.getElementById("subseccionSetupDir"), vivo=document.getElementById("subseccionVivoDir");
+  ["acc_chk","acc_lab","acc_wu"].forEach(function(id){ setup.appendChild(document.getElementById(id).parentNode); });
+  setup.appendChild(document.getElementById("configRadioDireccion"));
+  var cabecera=document.createElement("div"); cabecera.className="dir-vivo-cabecera";
+  ["relojMangaDir","controlesInicioDir","btnIniciarEntrenamiento","controlesMangaDir"].forEach(function(id){cabecera.appendChild(document.getElementById(id));});
+  vivo.appendChild(cabecera);
+  var aviso=document.createElement("div"); aviso.id="avisoAuthRadioVivo"; aviso.className="card"; aviso.setAttribute("role","status");
+  vivo.appendChild(aviso);
+  ["banderasRapidasDir","megafoniaRapidaDir"].forEach(function(id){vivo.appendChild(document.getElementById(id));});
+  vivo.appendChild(document.getElementById("acc_carrera").parentNode);
+  vivo.appendChild(document.getElementById("acc_man").parentNode);
+  document.getElementById("acc_carrera").style.display="block";
+  document.getElementById("arw_acc_carrera").textContent="▼";
+  pintarControlRadioDir();
+}
+function verSubtabDireccion(tab) {
+  var vivo=tab==="vivo";
+  document.getElementById("subseccionSetupDir").style.display=vivo?"none":"block";
+  document.getElementById("subseccionVivoDir").style.display=vivo?"block":"none";
+  document.getElementById("subtabSetupDir").setAttribute("aria-selected",String(!vivo));
+  document.getElementById("subtabVivoDir").setAttribute("aria-selected",String(vivo));
+}
+
 fetch(FB_ROOT + "/circuitos_lista/" + circId + ".json").then(function(r){ return r.ok ? r.json() : null; }).then(function(c){
   if (c) { if (Number(c.metros) > 0) { circMeta.metros = Number(c.metros); circMeta.metrosConocidos = true; } if (Number(c.factor) > 0) circMeta.factor = Number(c.factor); }
 }).catch(function(){});
@@ -43,10 +67,15 @@ window.addEventListener("beforeunload", function(e) {
 window.addEventListener("pagehide", function() {
   if (_dirIniciado && rootCache.sala && rootCache.sala.dirSession === dirSessionId) fetch(FB + "/sala.json", { method: "PATCH", keepalive: true, body: JSON.stringify({ dirSession: "", dirTs: 0 }) }).catch(function(){});
   if (dirPilotoOn) {
-    var yo = (rootCache.pilotos || {})[uid];
-    if (yo && !(yo.vueltas > 0)) fetch(FB + "/pilotos/" + uid + ".json", { method: "DELETE", keepalive: true }).catch(function(){});
-    else fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", keepalive: true, body: JSON.stringify({ enPista: false, tsActivo: 0 }) }).catch(function(){});
+    fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", keepalive: true, body: JSON.stringify({ enPista: false, tsActivo: 0 }) }).catch(function(err){console.error("No se pudo actualizar la señal de Dirección-Piloto:",err);});
   }
+});
+document.addEventListener("visibilitychange", function() {
+  if (!dirPilotoOn) return;
+  var visible=document.visibilityState==="visible";
+  fetch(FB + "/pilotos/" + uid + ".json", {method:"PATCH",keepalive:!visible,body:JSON.stringify({enPista:visible,tsActivo:visible?ahoraSrv():0})})
+    .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);})
+    .catch(function(err){console.error("No se pudo actualizar la señal de Dirección-Piloto:",err);});
 });
 
 function toggleAcc(id) {
@@ -62,9 +91,7 @@ function salirDirector() {
   mxGar.cerrarCamaras(); [_esRoot, _esImg1, _esImg2, _esWu].forEach(function(es){ if (es) try { es.close(); } catch (e) {} });
   var ops = [fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ dirSession: "", dirTs: 0 }) }).catch(function(){})];
   if (dirPilotoOn) {
-    var yo = (rootCache.pilotos || {})[uid];
-    if (yo && !(yo.vueltas > 0)) ops.push(fetch(FB + "/pilotos/" + uid + ".json", { method: "DELETE" }).catch(function(){}));
-    else ops.push(fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: false, tsActivo: 0 }) }).catch(function(){}));
+    ops.push(fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: false, tsActivo: 0 }) }).catch(function(err){console.error("No se pudo actualizar la señal de Dirección-Piloto:",err);}));
   }
   Promise.all(ops).finally(function(){ localStorage.removeItem("mxp_dir_ok"); location.href = "index.html"; });
 }
@@ -80,11 +107,11 @@ function aplicarModoDirPilotoUI(limpiarUid) {
   } else {
     b.textContent = "🏍️ DIR-PILOTO: OFF"; b.style.background = "#2b2b2b"; b.style.color = "#ffc107"; tb.style.display = "none"; br.style.display = "none";
     verTabDir("control");
-    fetch(FB + "/pilotos/director.json", { method: "DELETE" }).catch(function(){});
-    if (rootCache.pilotos && rootCache.pilotos.director) delete rootCache.pilotos.director;
+    fetch(FB + "/pilotos/director.json", { method: "PATCH", body: JSON.stringify({enPista:false,tsActivo:0}) }).catch(function(err){console.error("No se pudo actualizar la señal de Dirección-Piloto:",err);});
+    if (rootCache.pilotos && rootCache.pilotos.director) Object.assign(rootCache.pilotos.director,{enPista:false,tsActivo:0});
     if (limpiarUid && uid && uid !== "director") {
-      fetch(FB + "/pilotos/" + uid + ".json", { method: "DELETE" }).catch(function(){});
-      if (rootCache.pilotos) delete rootCache.pilotos[uid];
+      fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({enPista:false,tsActivo:0}) }).catch(function(err){console.error("No se pudo actualizar la señal de Dirección-Piloto:",err);});
+      if (rootCache.pilotos && rootCache.pilotos[uid]) Object.assign(rootCache.pilotos[uid],{enPista:false,tsActivo:0});
     }
   }
 }
@@ -341,6 +368,7 @@ function conectarSseStreams() {
 
 function iniciarDirector() {
   _dirIniciado = true;
+  iniciarRelojMonitorDir();
   _presenciaDir = mxPresencia.crear({ elemento:"presenciaDir" });
   mxGar.init({
     uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: true,
@@ -355,7 +383,7 @@ function iniciarDirector() {
 
   setInterval(function() {
     fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ dirSession: dirSessionId, dirTs: ahoraSrv() }) }).catch(function(){});
-    if (dirPilotoOn) fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).catch(function(err){ console.error("No se pudo actualizar la conexión del piloto de Dirección:", err); });
+    if (dirPilotoOn && document.visibilityState === "visible") fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).catch(function(err){ console.error("No se pudo actualizar la conexión del piloto de Dirección:", err); });
   }, 7000);
 
   setInterval(function() {
@@ -427,6 +455,7 @@ function iniciarDirector() {
   }, 120);
 }
 
+prepararSubtabsDireccion();
 if (_directorBloqueadoRol) location.replace("index.html");
 else if (!esDirOk) document.getElementById("modalAuthDir").style.display = "flex";
 else comprobarBloqueoUnicoYArrancar();

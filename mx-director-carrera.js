@@ -3,7 +3,16 @@ var _monitorResetPendiente = false;
 
 function hablarYAntenas(texto, conBeep, tambienLocal, urgente, tipo, destinoUid) {
   if (!texto) return; if (tambienLocal !== false) mxHablar(texto);
-  fetch(FB + "/sala/megafonia.json", { method: "PUT", body: JSON.stringify({ id: "mg_" + ahoraSrv() + "_" + Math.random().toString(36).slice(2, 5), ts: ahoraSrv(), texto: texto, beep: !!conBeep, urgente: !!(urgente || conBeep), tipo: tipo || "", destinoUid: destinoUid || "" }) }).catch(function(){});
+  var mensaje={ id:"mg_"+ahoraSrv()+"_"+Math.random().toString(36).slice(2,5),ts:ahoraSrv(),texto:texto,beep:!!conBeep,urgente:!!(urgente||conBeep),tipo:tipo||"",destinoUid:destinoUid||"" };
+  return tokenRadioDir().then(function(token){
+    return fetch(FB + "/sala/megafonia.json" + (token ? "?auth="+encodeURIComponent(token) : ""), {method:"PUT",body:JSON.stringify(mensaje)});
+  }).then(function(r){
+    if(!r.ok)throw new Error("HTTP "+r.status+". Comprueba la conexión y, si falta permiso, inicia sesión Firebase en Setup y Antenas.");
+    var estado=document.getElementById("estadoEnvioMegaDir");if(estado)estado.textContent="";
+  }).catch(function(err){
+    console.error("No se pudo enviar megafonía:",err);
+    var estado=document.getElementById("estadoEnvioMegaDir");if(estado)estado.textContent="❌ No se pudo enviar la orden: "+err.message;
+  });
 }
 
 function ejecutarComandoVozDirector(texto) {
@@ -156,6 +165,7 @@ function cmdSala(est, limpiar) {
         Object.keys(rootCache.pilotos || {}).forEach(function(k){ if (rootCache.pilotos[k]) rootCache.pilotos[k].tsUltimoPaso = 0; });
       }
       actualizarCronosDir();
+      if (est === "WARMUP" || est === "VALLA_MX" || est === "SALIDA_30" || est === "ENTRENAMIENTO") verSubtabDireccion("vivo");
       if (anuncio) hablarYAntenas(anuncio, beepAnuncio, true, urgenteAnuncio);
     })
     .catch(function(err) {
@@ -182,6 +192,7 @@ function cambiarModoJuegoVoz(modo) {
 }
 function nuevaMangaDir() {
   if (_monitorResetPendiente) return;
+  verSubtabDireccion("vivo");
   var m = (rootCache.sala || {}).monitor;
   if (m && !m.descartado && !confirm("¿Limpiar la sesión actual de la sala? Guarda antes los resultados locales si deseas conservarlos.")) return;
   _monitorResetPendiente = true;
@@ -476,7 +487,9 @@ function manejarEventoAntena(ev) {
     if (s.estado === "WARMUP" || s.estado === "TEST") return;
     var md = s.modoDet || "TODO";
     if (md !== "TODO" && !ev.pilotoUid) return;
-    var pils = ordenarPilotos(rootCache.pilotos, s, true).filter(function(p){ return p.activo && !p.eliminado; }), target = ev.pilotoUid || (pils.length ? pils[0].id : "");
+    var pils = ordenarPilotos(rootCache.pilotos, s, true).filter(function(p){
+      return !p.eliminado && (s.monitor && s.monitor.estado === "ACTIVO" ? p.situacion === "ACTIVO" && !p.detencionTs : p.activo);
+    }), target = ev.pilotoUid || (pils.length ? pils[0].id : "");
     var ambiguo = !ev.pilotoUid && pils.length > 1;
     if (s.monitor && s.monitor.estado === "ACTIVO" && Number(ev.ts) >= Number(s.monitor.inicio)) {
       if (!target || (!ambiguo && fusionarEventoAntena(ev, target))) return;

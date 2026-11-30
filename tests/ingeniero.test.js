@@ -187,15 +187,24 @@ test("el récord de tanda exige mejorar una vuelta válida anterior",()=>{
 });
 test("la megafonía de Dirección identifica los cantos de vuelta destinados a un piloto",async()=>{
   const codigo=leer("mx-director-carrera.js"), envios=[], voces=[];
-  const ctx={FB:"/circuito",ahoraSrv:()=>1000,Math,JSON,
+  const ctx={FB:"/circuito",ahoraSrv:()=>1000,Math,JSON,tokenRadioDir:()=>Promise.resolve(""),document:{getElementById:()=>null},
     mxHablar:t=>voces.push(t),fetch:(url,opt)=>{envios.push({url,datos:JSON.parse(opt.body)});return Promise.resolve({ok:true});}};
   vm.createContext(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("function hablarYAntenas("),codigo.indexOf("function ejecutarComandoVozDirector(")),ctx);
-  ctx.hablarYAntenas("Ana, 30 segundos",false,true,false,"VUELTA","ana");
+  await ctx.hablarYAntenas("Ana, 30 segundos",false,true,false,"VUELTA","ana");
   assert.deepEqual(voces,["Ana, 30 segundos"]);
   assert.equal(envios[0].datos.tipo,"VUELTA");assert.equal(envios[0].datos.destinoUid,"ana");
-  ctx.hablarYAntenas("Bandera amarilla",true,true,true);
+  await ctx.hablarYAntenas("Bandera amarilla",true,true,true);
   assert.equal(envios[1].datos.destinoUid,"");assert.equal(envios[1].datos.texto,"Bandera amarilla");
+});
+test("la megafonía muestra el error cuando Firebase rechaza el envío",async()=>{
+  const codigo=leer("mx-director-carrera.js"),estado={textContent:""},ctx={FB:"/circuito",ahoraSrv:()=>1000,Math,JSON,console,
+    tokenRadioDir:()=>Promise.resolve(""),document:{getElementById:()=>estado},mxHablar(){},
+    fetch:()=>Promise.resolve({ok:false,status:403})};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function hablarYAntenas("),codigo.indexOf("function ejecutarComandoVozDirector(")),ctx);
+  await ctx.hablarYAntenas("Pista abierta",false);
+  assert.match(estado.textContent,/HTTP 403.*inicia sesión Firebase/);
 });
 test("en amistosa se canta la propia vuelta una sola vez y no se repiten datos antiguos",()=>{
   const codigo=leer("mx-piloto.js"), dichos=[];
