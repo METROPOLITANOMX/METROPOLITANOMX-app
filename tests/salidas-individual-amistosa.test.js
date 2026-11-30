@@ -58,3 +58,59 @@ test("salida amistosa usa el primer paso como base y no como vuelta", async () =
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(p.vueltas, 2); assert.equal(p.ultimaMs, 7000);
 });
+
+test("reloj en pista avanza por reloj monotónico y respeta espera, vuelta anulada y parada", () => {
+  let mono=100, epoch=100000;
+  const elementos={};
+  const ctx={
+    document:{getElementById:id => elementos[id] ||= {textContent:""}},
+    performance:{now:() => mono}, Date:{now:() => epoch}, _anclaRelojPiloto:null, _offSrv:0,
+    _soloIndividual:null, _deteniendoTandaP:false, uid:"ana", amistosaCache:{}, usarSalaAmistosa:() => false,
+    rootCache:{sala:{estado:"EN_CURSO",tsInicio:99000,monitor:{participantes:{ana:{tsUltimoPaso:99000}}}},pilotos:{ana:{}}},
+    mxMonitor:{caducada:() => false}, fmtCrono:s => s.toFixed(3), fmt:n => n ? String(n) : "--"
+  };
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function actualizarRelojFluidoP()"),codigo.indexOf("function iniciarRelojFluidoP()")),ctx);
+  ctx.actualizarRelojFluidoP();
+  assert.equal(elementos.vivoReloj.textContent,"1.000");
+  epoch+=90000; mono+=123;
+  ctx.actualizarRelojFluidoP();
+  assert.equal(elementos.vivoReloj.textContent,"1.123");
+  ctx.rootCache.sala.monitor.participantes.ana.vueltaInvalidada=true;
+  ctx.actualizarRelojFluidoP();
+  assert.equal(elementos.vivoReloj.textContent,"00:00.000");
+  assert.match(elementos.relBol.textContent,/VUELTA ANULADA/);
+  ctx.rootCache.sala.monitor.participantes.ana.detencionTs=100001;
+  ctx.actualizarRelojFluidoP();
+  assert.equal(elementos.relBol.textContent,"TANDA DETENIDA");
+  ctx.rootCache.sala={estado:"EN_CURSO",tsInicio:99000,monitor:{esperarPrimerPaso:true,participantes:{ana:{}}}};
+  ctx.actualizarRelojFluidoP();
+  assert.equal(elementos.relBol.textContent,"EN ESPERA");
+  ctx._soloIndividual={fase:"en_curso",ultimoPaso:100,camOk:true,ultima:12000,mejor:11000};
+  ctx.actualizarRelojFluidoP();
+  assert.equal(elementos.vivoReloj.textContent,"0.123");
+  assert.equal(elementos.lblMejorVivo.textContent,"Mejor: 11000");
+});
+
+test("parada personal requiere tanda habilitada y confirmación", () => {
+  let aceptada=false, paradas=0, amistosa=false;
+  const boton={disabled:true};
+  const ctx={
+    document:{getElementById:() => boton}, uid:"ana", _soloIndividual:null, _deteniendoTandaP:false,
+    rootCache:{sala:{monitor:{modo:"ENTRENAMIENTO",estado:"ACTIVO",participantes:{ana:{}}}}},
+    usarSalaAmistosa:() => amistosa, confirm:() => aceptada, finalizarTandaPiloto:() => {paradas++; }
+  };
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function actualizarBotonParadaPersonalP()"),codigo.indexOf("function cambioMenuAmistoso()")),ctx);
+  ctx.actualizarBotonParadaPersonalP();
+  assert.equal(boton.disabled,false);
+  ctx.confirmarParadaPersonalP();
+  assert.equal(paradas,0);
+  aceptada=true;
+  ctx.confirmarParadaPersonalP();
+  assert.equal(paradas,1);
+  amistosa=true; ctx.actualizarBotonParadaPersonalP();
+  assert.equal(boton.disabled,true);
+  ctx._soloIndividual={}; ctx.actualizarBotonParadaPersonalP();
+  assert.equal(boton.disabled,false);
+});

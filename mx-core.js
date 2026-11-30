@@ -427,12 +427,17 @@ var _mxWakeLock = null, _mxWakeLockPendiente = false;
 function activarWakeLock() {
   if (!("wakeLock" in navigator) || _mxWakeLockPendiente || (_mxWakeLock && !_mxWakeLock.released) || document.visibilityState !== "visible") return;
   _mxWakeLockPendiente = true;
-  navigator.wakeLock.request("screen").then(function(lock) {
-    _mxWakeLock = lock;
-    lock.addEventListener("release", function() { if (_mxWakeLock === lock) _mxWakeLock = null; });
-  }).catch(function(err) {
+  try {
+    Promise.resolve(navigator.wakeLock.request("screen")).then(function(lock) {
+      _mxWakeLock = lock;
+      lock.addEventListener("release", function() { if (_mxWakeLock === lock) _mxWakeLock = null; });
+    }).catch(function(err) {
+      console.warn("No se pudo mantener la pantalla encendida:", err);
+    }).finally(function() { _mxWakeLockPendiente = false; });
+  } catch (err) {
+    _mxWakeLockPendiente = false;
     console.warn("No se pudo mantener la pantalla encendida:", err);
-  }).finally(function() { _mxWakeLockPendiente = false; });
+  }
 }
 document.addEventListener("visibilitychange", function(){
   if (document.visibilityState === "visible") activarWakeLock();
