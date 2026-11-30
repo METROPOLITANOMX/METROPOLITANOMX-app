@@ -75,6 +75,14 @@
     <div class="box-sub">
       <label for="nombreIngenieroP">Nombre de tu Ingeniero Virtual</label>
       <input id="nombreIngenieroP" type="text" maxlength="30" autocomplete="off">
+      <label for="apodoIngenieroP">¿Cómo quieres que te llame tu Ingeniero? (Apodo o trato)</label>
+      <input id="apodoIngenieroP" type="text" maxlength="40" autocomplete="off" placeholder="Ej. Jefe, Campeón, Richi... (vacío = tu nombre)" onchange="guardarApodoIngenieroP()">
+      <label for="vozIngenieroP">Voz del Ingeniero</label>
+      <div style="display:flex;gap:6px;align-items:center">
+        <select id="vozIngenieroP" onchange="guardarVozIngenieroP()" style="flex:1;min-width:0"></select>
+        <button type="button" onclick="probarRadioP()" style="width:auto">🔊 Probar Radio</button>
+      </div>
+      <div id="estadoVozIngenieroP" role="status" aria-live="polite"></div>
       <button type="button" onclick="guardarNombreIngenieroP()">Guardar nombre del ingeniero</button>
       <div id="estadoNombreIngenieroP" role="status" aria-live="polite"></div>
       <div id="notaRadioP" role="status"></div>
@@ -230,16 +238,16 @@
     </div>
   </div>
 
-<script src="mx-core.js?v=202611301300"></script>
+<script src="mx-core.js?v=202611301500"></script>
 <script src="mx-ficha.js?v=202611301400"></script>
-<script src="mx-ingeniero.js?v=202611301400"></script>
+<script src="mx-ingeniero.js?v=202611301500"></script>
 <script src="mx-radio.js?v=202611301400"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
 <script src="mx-monitor.js?v=202611301400"></script>
 <script src="mx-garaje.js?v=202611301100"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
 <script src="mx-tiempos.js?v=202611301400"></script>
-<script src="mx-piloto.js?v=202611301400"></script>
-<script src="mx-radio-piloto.js?v=202611301400"></script>
+<script src="mx-piloto.js?v=202611301500"></script>
+<script src="mx-radio-piloto.js?v=202611301500"></script>
 </body>
 </html>

@@ -13,7 +13,7 @@ var mxIngeniero = (function() {
     deslizante:{texto:"Poco agarre: Punch 2–3, MS6X 60–75 %, horquilla 150–200 cSt y amortiguador 450–500 cSt; en tierra, modo Dirt.",campos:{escPunch:"Nivel 2",ganancia:"65",aceiteDel:"150 cSt",aceiteTras:"450 cSt"}},
     direccion:{texto:"Revisa holguras y varillaje; considera un salvaservos Treal de aluminio con muelle medio o duro, compatible con tu servo.",campos:{salvaservos:"Treal Aluminio",muelleSalva:"Treal Medio (Negro)"}}
   };
-  var cfg = null, reconocimiento = null, temporizador = null, secuencia = 0, ultima = null, esperandoRadio = false;
+  var cfg = null, reconocimiento = null, temporizador = null, secuencia = 0, ultima = null, esperandoRadio = false, disciplinaVisual = "";
   var fuentes = [
     ["MX33","https://www.losi.com/product/pro-line-racing-1-4-dunlop-geomax-mx33-cr4-front-tire-mtd-black-promoto-mx/PRO1022910.html"],
     ["MX53","https://www.losi.com/product/losi-dunlop-mx53-front-tire-with-foam-60-shore-promoto-mx/LOS46008.html"],
@@ -53,6 +53,78 @@ var mxIngeniero = (function() {
     if(perfil==="deslizante" && terreno!=="asfalto")campos.modo="Off-Road / Dirt (Serie - 1 parpadeo)";
     return {terreno:terreno,perfil:perfil,campos:campos, texto:t.titulo+". Primera opción: "+t.principal+" Alternativa: "+t.alternativa+(p?" "+p.texto:"")};
   }
+  function fichaActual() {
+    var moto=cfg.moto()||{}, ficha=(moto.setup&&moto.setup.ficha)||{}, valores={};
+    MX_FICHA_GRUPOS.forEach(function(g){g.campos.forEach(function(c){
+      var el=cfg.enGaraje()&&document.getElementById(c.id||"setup_"+c.key);
+      valores[c.key]=String((el ? el.value : c.key==="disc" ? moto.disc : ficha[c.key]) || "");
+    });});
+    return valores;
+  }
+  function consultaMecanica(texto, terreno, perfil) {
+    var f=fichaActual(), disc=f.disc, t=normalizar(texto);
+    if(disc!=="MX" && disc!=="SM")throw new Error("Selecciona MX Tierra o Supermoto Asfalto en la ficha antes de pedir reglajes.");
+    var sm=disc==="SM", nombre=sm?"Supermoto Asfalto":"MX Tierra";
+    if(terreno && ((sm && terreno!=="asfalto") || (!sm && terreno==="asfalto")))
+      throw new Error(nombre+": el terreno seleccionado no coincide con la disciplina de la moto.");
+    var actual=function(k){return f[k] || "sin especificar";};
+    var numeroActual=function(k){var m=String(f[k]||"").match(/-?\d+(?:[.,]\d+)?/);return m?Number(m[0].replace(",",".")):null;};
+    var campos={modo:sm?"On-Road / Street (2 parpadeos)":"Off-Road / Dirt (Serie - 1 parpadeo)"};
+    var detalle="", tras=/\b(trasera|trasero|atras|traccion|patina|salida de curva)\b/.test(t);
+    var del=/\b(delante|delanter[ao]|giro|gira|curva|frenada|revirad[oa]|tecnic[oa])\b/.test(t);
+    var saltos=/\b(saltos?|tope|recepcion|rebota|rebote)\b/.test(t);
+    if(perfil==="deslizante" && !del)tras=true;
+    if(perfil==="tecnica")del=true;
+    if(perfil==="saltos")saltos=true;
+    var terrenoActual=terreno || terrenoTexto(normalizar(f.terreno));
+    if(sm) {
+      campos.neumaticoDel="Pro-Line Supermoto S3"; campos.neumaticoTras="Pro-Line Supermoto 2.0 S3";
+      campos.insertoDel="Firme"; campos.insertoTras="Firme";
+      detalle="Neumáticos Pro-Line Supermoto Street Fighter o slick (verifica compatibilidad), Supermoto 2.0 S3 semi-slick o Hot Lap compatible con llanta Supermoto, con inserto firme. Horquilla 350–600 cSt y amortiguador 650–1000 cSt.";
+      if(tras) { Object.assign(campos,{escPunch:"Nivel 3",ganancia:"45",aceiteTras:"700 cSt",precargaTras:"8.5 mm"}); detalle+=" Para tracción: Punch 3–4, MS6X 35–50 %, amortiguador 650–750 cSt y precarga 8–9 mm."; }
+      if(del) { Object.assign(campos,{aceiteDel:"500 cSt",barras:"+2 mm",alturaLean:"Alta (Máxima inclinación)",freno:"70",escFreno:"50% (Serie)"}); detalle+=" Para frenada y giro: horquilla 450–600 cSt o muelle duro, barras +2/+3 mm, Lean Bars altas, freno delantero 65–80 % y Brake Force 50–62.5 %."; }
+      if(saltos) detalle+=" Para saltos, revisa recorridos y muelles antes de cambiar suspensiones.";
+    } else {
+      detalle="Horquilla normalmente 150–350 cSt y amortiguador 450–750 cSt.";
+      if(terrenoActual && terrenoActual!=="asfalto" && catalogo[terrenoActual]) {
+        Object.assign(campos,catalogo[terrenoActual].campos);
+        detalle+=" "+catalogo[terrenoActual].principal+" Alternativa: "+catalogo[terrenoActual].alternativa;
+      } else detalle+=" Para tierra blanda considera MX33, media o dura MX53 y arena o barro MX14; alternativa Hole Shot o Blockade, comprobando compatibilidad.";
+      if(tras) {
+        var aceite=numeroActual("aceiteTras"), precarga=numeroActual("precargaTras"), ganancia=numeroActual("ganancia");
+        Object.assign(campos,{escPunch:"Nivel 2"});
+        if(aceite!==null) {
+          var opciones=[350,400,450,500,575,650,700,800,900,1000,1200].filter(function(n){return n<=aceite-50 && n>=aceite-100;});
+          if(opciones.length) campos.aceiteTras=opciones[opciones.length-1]+" cSt"+(opciones[opciones.length-1]===575?" (Serie - 45wt TLR)":"");
+        }
+        if(precarga!==null && precarga>=1)campos.precargaTras=(precarga-1)+" mm";
+        if(ganancia!==null && ganancia<=95)campos.ganancia=String(Math.min(100,ganancia+5));
+        detalle+=" Para tracción: baja el aceite trasero 50–100 cSt, reduce precarga 1–2 mm, Punch 2–3, sube MS6X 5–10 puntos y afloja el Slipper 1/4 de vuelta. El Slipper y los valores sin opción exacta deben ajustarse manualmente en la ficha.";
+      }
+      if(del) {
+        var barras=numeroActual("barras"), gain=numeroActual("ganancia");
+        Object.assign(campos,{aceiteDel:"200 cSt (Serie - 20wt)",alturaLean:"Alta (Máxima inclinación)"});
+        if(barras!==null)campos.barras=(barras+2>=0?"+":"")+(barras+2)+" mm";
+        if(gain!==null && gain>=5)campos.ganancia=String(gain-5);
+        detalle+=" Para giro: sube barras 2 mm respecto al valor actual, horquilla 150–200 cSt, Lean Bars altas y baja MS6X 5–10 puntos.";
+      }
+      if(saltos) {
+        var prec=numeroActual("precargaTras");
+        Object.assign(campos,{aceiteTras:"700 cSt",muelleTras:"Duro",aceiteDel:"350 cSt"});
+        if(prec!==null)campos.precargaTras=(prec+2)+" mm";
+        detalle+=" Para saltos: amortiguador 650–800 cSt, muelle duro, aumenta la precarga 2 mm y horquilla 300–400 cSt.";
+      }
+    }
+    if(perfil==="rectas" || /\b(recta|rectas|punta|velocidad)\b/.test(t)) { campos.pinon="21T"; detalle+=" En rectas, prueba piñón 21T o 22T y vigila la temperatura."; }
+    if(perfil==="direccion" || /\b(salvaservos|servo)\b/.test(t)) detalle+=" Revisa holguras y varillaje antes de cambiar el salvaservos.";
+    var resumen=[["modo","Drive Mode"],["terreno","terreno"],["ganancia","MS6X"]];
+    if(tras || saltos)resumen.push(["aceiteTras","amortiguador"],["precargaTras","precarga trasera"],["escPunch","Punch"]);
+    if(tras && !sm)resumen.push(["slipper","Slipper"]);
+    if(del || saltos)resumen.push(["aceiteDel","horquilla"],["barras","barras"]);
+    if(del && sm)resumen.push(["freno","freno delantero"],["escFreno","Brake Force"]);
+    var resumenTexto=resumen.map(function(par){return par[1]+": "+actual(par[0]);}).join("; ");
+    return {campos:campos,disc:disc,actual:JSON.stringify(f),texto:nombre+". Ficha actual: "+resumenTexto+". "+detalle+" Son ajustes orientativos; verifica compatibilidad y temperaturas."};
+  }
   function formulario() {
     return '<details class="ingeniero-setup" id="asistenteSetup"><summary>💡 Asistente Visual Setup (Losi &amp; Pro-Line)</summary>'+
       '<button type="button" class="ingeniero-hablar ingeniero-nombre" onclick="mxIngeniero.abrir(true)">🎙️ Hablar con Ingeniero MX</button>'+
@@ -67,7 +139,15 @@ var mxIngeniero = (function() {
   function previsualizar(recordar) {
     var t=document.getElementById("ingenieroTerreno"), p=document.getElementById("ingenieroPerfil"), vista=document.getElementById("ingenieroVista");
     if(!t || !p || !vista)return null;
-    var r=recomendacion(t.value,p.value);
+    var disc=fichaActual().disc;
+    if(disc!==disciplinaVisual) {
+      disciplinaVisual=disc;
+      if(disc==="SM")t.value="asfalto";
+      else if(disc==="MX" && t.value==="asfalto")t.value="blanda";
+    }
+    var r;
+    try { r=consultaMecanica("",t.value,p.value); }
+    catch(e){vista.textContent=e.message;ultima=null;return null;}
     if(cfg && cfg.enGaraje() && (recordar || !ultima || ultima.moto!==cfg.moto()))ultima={moto:cfg.moto(),recomendacion:r};
     var resumen=[["Horquilla","aceiteDel"],["Amortiguador","aceiteTras"],["Piñón","pinon"],["Punch","escPunch"],["MS6X","ganancia"],["Barras","barras"]].map(function(par){
       var c=null;MX_FICHA_GRUPOS.forEach(function(g){g.campos.forEach(function(campo){if(campo.key===par[1])c=campo;});});
@@ -100,7 +180,7 @@ var mxIngeniero = (function() {
   }
   function aplicarVisual() {
     try {
-      var r=previsualizar();if(!r)throw new Error("Abre el asistente de setup.");
+      var r=previsualizar();if(!r)return;
       aplicarCampos(r.campos);ultima={moto:cfg.moto(),recomendacion:r};
       previsualizar();
       document.getElementById("ingenieroVista").textContent+=" Hoja actualizada sin guardar; pulsa GUARDAR MOTO.";
@@ -156,15 +236,20 @@ var mxIngeniero = (function() {
         if(!cfg.enGaraje() || !tabInicial || cfg.moto()!==motoInicial)throw new Error("Abre el Garaje y selecciona la moto antes de dictar cambios.");
         if(a.tipo==="aplicar") {
           if(!ultima || ultima.moto!==cfg.moto())throw new Error("Primero consulta o previsualiza una recomendación para esta moto.");
+          if(ultima.recomendacion.disc && ultima.recomendacion.disc!==fichaActual().disc)throw new Error("La disciplina ha cambiado; vuelve a consultar antes de aplicar.");
+          if(ultima.recomendacion.actual && ultima.recomendacion.actual!==JSON.stringify(fichaActual()))throw new Error("La ficha ha cambiado; vuelve a consultar antes de aplicar.");
           aplicarCampos(ultima.recomendacion.campos);
-        } else aplicarCampos(a.campos);
+        } else {
+          var disc=fichaActual().disc;
+          if(disc!=="MX" && disc!=="SM")throw new Error("Selecciona MX Tierra o Supermoto Asfalto antes de aplicar cambios.");
+          if(disc==="SM" && (a.campos.neumaticoDel || a.campos.neumaticoTras))throw new Error("Supermoto Asfalto: no se pueden aplicar neumáticos de tacos MX.");
+          aplicarCampos(a.campos);
+        }
         respuesta="Hecho "+nombre+", actualizado en tu hoja de setup. Revisa y guarda la moto."+(a.aviso||"");
-      } else if(a.tipo==="recomendacion") {
-        var r=recomendacion(a.terreno,a.perfil);ultima={moto:cfg.moto(),recomendacion:r};
+      } else if(a.tipo==="recomendacion" || a.tipo==="perfil" || a.tipo==="aclarar") {
+        var terrenoPedido=/\b(neumaticos?|ruedas?|terreno|tierra|arena|barro|asfalto|supermoto|karting|pista)\b/.test(normalizar(texto))?a.terreno:"";
+        var r=consultaMecanica(texto,terrenoPedido,a.perfil);ultima={moto:cfg.moto(),recomendacion:r};
         respuesta=nombre+", "+r.texto;
-      } else if(a.tipo==="perfil") {
-        ultima={moto:cfg.moto(),recomendacion:{campos:Object.assign({},perfiles[a.perfil].campos)}};
-        respuesta=nombre+", "+perfiles[a.perfil].texto;
       }
       else {ultima=null;respuesta=nombre+", "+a.texto;}
     } catch(e){respuesta=e.message;}

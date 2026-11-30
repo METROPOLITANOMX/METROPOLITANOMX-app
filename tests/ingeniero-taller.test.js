@@ -7,7 +7,7 @@ const vm=require("node:vm");
 const leer=n=>fs.readFileSync(path.join(__dirname,"..",n),"utf8");
 
 function entorno() {
-  const elementos={}, voces=[], listeners={}, ventana={}, moto={id:1};
+  const elementos={}, voces=[], listeners={}, ventana={}, moto={id:1,disc:"MX",setup:{ficha:{precargaTras:"7 mm"}}};
   let actual=moto, garaje=true, seguro=true, rec;
   const document={visibilityState:"visible",getElementById:id=>elementos[id]||null,addEventListener:(k,f)=>listeners[k]=f};
   class SR {constructor(){rec=this;} start(){this.iniciado=true;} stop(){this.onend();} abort(){this.abortado=true;} }
@@ -22,6 +22,7 @@ function entorno() {
     elementos[id]={value:"",options:(c.opciones||[]).map(o=>({value:Array.isArray(o)?o[0]:o}))};
     if(c.tipo==="porcentaje")elementos[id+"_slider"]={value:""};
   }));
+  elementos.gDisc.value="MX";elementos.setup_precargaTras.value="7 mm";
   for(const id of ["ingenieroVista","ingenieroRespuesta","gEstadoSetup","ingenieroTexto"])elementos[id]={textContent:"",value:""};
   elementos.ingenieroTerreno={value:"blanda"};elementos.ingenieroPerfil={value:"tecnica"};elementos.ingenieroModal={style:{}};
   vm.runInContext(leer("mx-ingeniero.js"),ctx);
@@ -79,6 +80,93 @@ test("una recomendación consultada fuera del garaje puede aplicarse a la misma 
   e.setGaraje(true);e.ctx.mxIngeniero.previsualizar();
   e.texto("aplica la recomendación");assert.match(e.el.setup_neumaticoTras.value,/MX14/);
   assert.equal(e.el.gGyro.value,"");
+});
+test("recomendaciones respetan disciplina y valores actuales de la ficha",()=>{
+  const e=entorno();
+  e.el.setup_terreno.value="Tierra Media / Compacta";
+  e.el.setup_aceiteTras.value="650 cSt";e.el.setup_precargaTras.value="8 mm";e.el.gGyro.value="50";
+  e.texto("quiero más tracción atrás");
+  assert.match(e.el.ingenieroRespuesta.textContent,/MX Tierra/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/650 cSt/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/MX53/);
+  assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Hot Lap|Supermoto/);
+  e.texto("aplica la recomendación");
+  assert.equal(e.el.setup_aceiteTras.value,"575 cSt (Serie - 45wt TLR)");
+  assert.equal(e.el.setup_precargaTras.value,"7 mm");
+  assert.equal(e.el.gGyro.value,"55");
+  e.el.gDisc.value="SM";e.el.setup_terreno.value="Asfalto Liso";e.el.setup_aceiteDel.value="400 cSt";
+  e.texto("más agarre delante y frenada fuerte");
+  assert.match(e.el.ingenieroRespuesta.textContent,/Supermoto Asfalto/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/400 cSt/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/Hot Lap/);
+  assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Geomax|MX33|MX53|MX14/);
+  e.texto("aplica la recomendación");
+  assert.equal(e.el.setup_aceiteDel.value,"500 cSt");
+  assert.equal(e.el.setup_freno.value,"70");
+  e.texto("pon MX33");assert.match(e.el.ingenieroRespuesta.textContent,/no se pueden aplicar/i);
+});
+test("la recomendación caduca si cambia la ficha y rechaza disciplina o terreno incompatibles",()=>{
+  const e=entorno();e.el.gDisc.value="SM";e.el.setup_terreno.value="Asfalto Liso";
+  e.texto("más tracción atrás");e.el.gGyro.value="60";
+  e.texto("aplica la recomendación");assert.match(e.el.ingenieroRespuesta.textContent,/ficha ha cambiado/i);
+  e.texto("neumáticos para arena");assert.match(e.el.ingenieroRespuesta.textContent,/no coincide/i);
+  e.el.gDisc.value="MIXTO";e.texto("más tracción");assert.match(e.el.ingenieroRespuesta.textContent,/Selecciona MX Tierra o Supermoto/);
+});
+test("el apodo y la voz elegida se usan en la cola sin cambiar el nombre oficial",()=>{
+  const codigo=leer("mx-piloto.js"), core=leer("mx-core.js"), datos={apodoIngeniero:"  Campeón  ",vozIngeniero:"voz-es"};
+  const voz={voiceURI:"voz-es",lang:"es-ES",name:"Español"}, habladas=[];
+  const speech={getVoices:()=>[voz,{voiceURI:"en",lang:"en-US"}],speak:u=>habladas.push(u),cancel(){}};
+  const ctx={console,miNom:"Ana",window:{speechSynthesis:speech},speechSynthesis:speech,
+    localStorage:{getItem:k=>datos[k]||null},SpeechSynthesisUtterance:function(t){this.text=t;},
+    setTimeout,clearTimeout,Date};
+  vm.createContext(ctx);
+  vm.runInContext(core.slice(core.indexOf("var _mxAudioCtx"),core.indexOf("function flashRecord(")),ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("function pintarNombreIngenieroP()")),ctx);
+  ctx.window.mxVozPiloto=ctx.vozIngenieroSeleccionadaP;
+  ctx.hablarEnCola("Ana, bandera amarilla",1);
+  assert.equal(habladas[0].text,"Campeón, bandera amarilla");assert.equal(habladas[0].voice,voz);
+  assert.equal(ctx.miNom,"Ana");
+  assert.equal(ctx.window.mxPrepararVozPiloto("Hola Campeón, radio lista."),"Hola Campeón, radio lista.");
+  datos.apodoIngeniero="   ";assert.equal(ctx.getTratoPiloto(),"Ana");
+  datos.vozIngeniero="desaparecida";assert.equal(ctx.vozIngenieroSeleccionadaP(),null);
+});
+test("el cierre cuenta solo vueltas válidas y el humor queda fuera de mangas oficiales",()=>{
+  const piloto=leer("mx-piloto.js"), radio=leer("mx-radio-piloto.js"), voces=[], respuestas=[];
+  const ctx={Number,Array,Math,vozP:true,_cierresIngeniero:{},_radioCaidasP:{},
+    hablarEnCola:(t,p)=>voces.push({t,p}),radioResponderP:t=>respuestas.push(t),
+    getTratoPiloto:()=>"Jefe",fmtVoz:n=>(n/1000).toFixed(2)};
+  vm.createContext(ctx);
+  vm.runInContext(piloto.slice(piloto.indexOf("function vueltasValidasIngeniero("),piloto.indexOf("function tandaIngenieroActiva(")),ctx);
+  vm.runInContext(radio.slice(radio.indexOf("function confirmarIncidenteRadioP("),radio.indexOf("function radioEnviarBanderaP(")),ctx);
+  ctx.cerrarTandaIngeniero("a",[30000,{ms:29000,invalidada:true}],"fin");assert.equal(voces.length,0);
+  ctx.cerrarTandaIngeniero("a",[30000,{ms:31000,incidente:"caida"},{ms:29000,manual:true}],"fin");
+  ctx.cerrarTandaIngeniero("a",[30000,31000],"fin");
+  assert.equal(voces.length,1);assert.match(voces[0].t,/Jefe.*30\.00/);assert.equal(voces[0].p,2);
+  const oficial={id:"oficial",salaId:"oficial",sala:{modoJuego:"NORMAL"}};
+  ctx.confirmarIncidenteRadioP(oficial,"caida");ctx.confirmarIncidenteRadioP(oficial,"caida");
+  assert.doesNotMatch(respuestas[1],/ruedas/);
+  const amistosa={id:"amistosa",salaId:"1234",sala:{}};
+  ctx.confirmarIncidenteRadioP(amistosa,"caida");ctx.confirmarIncidenteRadioP(amistosa,"caida");
+  assert.match(respuestas[3],/ruedas/);
+});
+test("el tono usa marcas reales y conserva los avisos de seguridad",()=>{
+  const codigo=leer("mx-piloto.js"), voces=[];
+  const ctx={Number,Array,Math,ingenieroOn:true,_ingenieroSesion:"",_ingenieroPaso:0,_ingenieroUltimoConsejo:-3,
+    _soloIndividual:{},circId:"METROPOLITANO",rootCache:{sala:{modoJuego:"NORMAL"}},
+    mxGar:{_s:{hist:[{vtas:[30000],tandas:[{id:"previa",circId:"METROPOLITANO",desde:0,hasta:1}]}]}},
+    usarSalaAmistosa:()=>false,mxCancelarIngeniero(){},hablarEnCola:(t,p,o)=>voces.push({t,p,o}),
+    mxConsejoEnPista:()=>"Ritmo cayendo, gestiona gatillo y batería.",
+    mxEstadisticasTanda:()=>({regularidad:99}),tandaIngenieroActiva:()=>true,
+    getTratoPiloto:()=>"Jefe",fmtVoz:n=>(n/1000).toFixed(2)};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function evaluarIngeniero("),codigo.indexOf("function tandaIngenieroActiva(")),ctx);
+  ctx.evaluarIngeniero("a",[31000,30500,29000],1000,true,()=>1000,false);
+  assert.match(voces[0].t,/Vueltón.*Jefe.*29\.00/);
+  ctx._soloIndividual=null;
+  ctx.evaluarIngeniero("b",[31000,30500,29000],2000,true,()=>2000,false);
+  assert.match(voces[1].t,/mejor vuelta personal/);assert.doesNotMatch(voces[1].t,/Vueltón/);
+  ctx.evaluarIngeniero("c",[30000,31000,32000,33000],3000,true,()=>3000,false);
+  assert.match(voces[2].t,/Ritmo cayendo/);
 });
 test("micrófono rechaza cambios si se cambia de moto y ofrece alternativa ante error",()=>{
   const e=entorno();e.ctx.mxIngeniero.abrir(true);assert.equal(e.rec.iniciado,true);assert.equal(e.rec.lang,"es-ES");

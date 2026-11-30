@@ -562,6 +562,14 @@ function reproducirSiguienteMx() {
     try {
       var u = new SpeechSynthesisUtterance(item.texto);
       u.lang = item.lang; u.rate = 1.06; u.onend = finalizar;
+      if (typeof window.mxVozPiloto === "function") {
+        try {
+          var voz = window.mxVozPiloto();
+          if (voz) u.voice = voz;
+        } catch (errorVoz) {
+          console.warn("No se pudo seleccionar la voz; se usará la predeterminada:", errorVoz);
+        }
+      }
       u.onerror = function(e){ if(generacion===_mxSpeechGeneration) console.warn("No se pudo reproducir el aviso de voz:", e.error || e); finalizar(); };
       speechSynthesis.speak(u);
     } catch (e) {
