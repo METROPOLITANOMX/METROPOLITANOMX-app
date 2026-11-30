@@ -154,7 +154,7 @@ test("boxes solo dura hasta el siguiente paso y los incidentes no cambian los ti
   assert.equal(marcadas[1].incidente,undefined);
   assert.equal(JSON.stringify(laps),original);
 });
-test("el piloto envía bandera y avisos solo con radio habilitada y no permite pique oficial",async()=>{
+function entornoPiloto(){
   const peticiones=[], voces=[], elementos={}, fuentes=[];
   class Fuente {
     constructor(url){this.url=url;this.listeners={};fuentes.push(this);}
@@ -163,27 +163,58 @@ test("el piloto envía bandera y avisos solo con radio habilitada y no permite p
     emitir(path,data){this.listeners.put({type:"put",data:JSON.stringify({path,data})});}
   }
   const contexto={
-    console,Promise,JSON,Number,Array,Object,Math,Date,Error,EventSource:Fuente,encodeURIComponent,setTimeout,clearTimeout,
+    console:{error(){}},Promise,JSON,Number,Array,Object,Math,Date,Error,EventSource:Fuente,encodeURIComponent,
+    setTimeout(fn,ms){const timer=setTimeout(fn,ms);timer.unref();return timer;},clearTimeout,
     document:{visibilityState:"visible",addEventListener(){},getElementById(id){return elementos[id]||(elementos[id]={textContent:"",style:{},setAttribute(){}});}},
     window:{addEventListener(){}},localStorage:{getItem(){return null;},setItem(){}},
     FB_ROOT:"/mx_pro",FB:"/mx_pro/circuitos/x",circId:"x",uid:"ana",miNom:"Ana",nombreIngenieroP:"Jarvis",
     rootCache:{sala:{estado:"EN_CURSO",monitor:{id:"m1",estado:"ACTIVO",participantes:{ana:{dorsal:"7",vueltas:1,tsUltimoPaso:9000}}}},pilotos:{},radioControl:{permitir:false}},
-    amistosaCache:{},amistosaId:"",_soloIndividual:null,_mxSpeechActive:null,vozP:true,
+    amistosaCache:{},amistosaId:"",_soloIndividual:null,_mxSpeechActive:null,_ultimaBanderaPiloto:"",vozP:true,
     usarSalaAmistosa:()=>false,ahoraSrv:()=>10000,vozConsultaIngenieroSegura:()=>true,
+    getTratoPiloto:()=>"Jefa",performance:{now:()=>10000},
     hablarEnCola:(t,p)=>voces.push([t,p]),mxCancelarIngeniero(){},desbloquearAudioP(){},
     tandaActualParaCompartir:()=>({vueltaActiva:true}),
-    mxIngeniero:{procesarRadio(){}},ordenarPilotos:()=>[],mxMonitor:{},
+    guardarResultadoIndividual:()=>true,rutaSalaAmistosa:()=>"/amistosa",
+    mxIngeniero:{procesarRadio(){}},ordenarPilotos:()=>[],mxMonitor:{
+      marcarIncidente(base,id,piloto,paso,tipo){
+        const p=contexto.rootCache.sala.monitor.participantes[piloto];
+        (p.incidentesRadio||(p.incidentesRadio={}))[paso]=tipo;return Promise.resolve();
+      },
+      marcarIncidenteAmistoso(base,piloto,paso,tipo){
+        const p=contexto.amistosaCache.pilotos[piloto];
+        (p.incidentesRadio||(p.incidentesRadio={}))[paso]=tipo;return Promise.resolve();
+      }
+    },
     fetch:async(url,opt)=>{peticiones.push({url,opt});return {ok:true,status:200};}
   };
   vm.createContext(contexto);
   vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),contexto);
   vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8"),contexto);
-  contexto.radioComandoP(contexto.mxRadio.analizar("Director caída en curva 5","Jarvis"));
+  return {contexto,peticiones,voces,elementos,fuentes};
+}
+test("el piloto envía bandera y avisos solo con radio habilitada y no permite pique oficial",async()=>{
+  const {contexto,peticiones,voces,elementos,fuentes}=entornoPiloto();
+  await contexto.radioComandoP(contexto.mxRadio.analizar("Director caída en curva 5","Jarvis"));
   assert.equal(peticiones.length,0);
+  assert.match(elementos.estadoMicroRadioP.textContent,/caída anotada.*no se pudo lanzar.*bloqueada/i);
   contexto.rootCache.radioControl.permitir=true;
   await contexto.radioComandoP(contexto.mxRadio.analizar("Director caída en curva 5","Jarvis"));
   assert.equal(peticiones[0].url,"/mx_pro/circuitos/x/sala.json");
   assert.equal(JSON.parse(peticiones[0].opt.body).zonaBandera,"curva 5");
+  assert.equal(contexto.rootCache.sala.monitor.participantes.ana.incidentesRadio["9000"],"caida");
+  assert.equal(contexto._radioCaidasP["monitor:m1"],2);
+  const piloto=fs.readFileSync(path.join(__dirname,"..","mx-piloto.js"),"utf8");
+  vm.runInContext(piloto.slice(piloto.indexOf("function actualizarSemaforoP()"),piloto.indexOf("  var ov = document.getElementById(\"overlaySem\")",piloto.indexOf("function actualizarSemaforoP()")))+"}",contexto);
+  contexto.aplicarBanderaUI=()=>{};contexto.mxHablar=t=>voces.push([t,1]);
+  contexto.rootCache.sala.bandera="VERDE";contexto.rootCache.sala.banderaTs=9999;
+  contexto.actualizarSemaforoP();
+  contexto.rootCache.sala.bandera="AMARILLA";contexto.rootCache.sala.banderaTs=10000;
+  contexto.actualizarSemaforoP();
+  assert.equal(voces.filter(([t])=>/Atención, bandera amarilla/.test(t)).length,0);
+  assert.equal(contexto.radioBanderaPropiaP("oficial:AMARILLA:10000"),false);
+  assert.ok(voces.some(([t,p])=>t==="Jefa, bandera amarilla lanzada en curva 5 y caída anotada en tu vuelta."&&p===1));
+  const vueltas=contexto.mxRadio.vueltasConIncidentes([{ms:20000,ts:29000}],contexto.rootCache.sala.monitor.participantes.ana.incidentesRadio,false);
+  assert.equal(vueltas[0].incidente,"caida");
   await contexto.radioComandoP(contexto.mxRadio.analizar("Pilotos mucho polvo","Jarvis"));
   const aviso=JSON.parse(peticiones[1].opt.body);
   assert.equal(aviso.sesion,"monitor:m1");assert.equal(aviso.vuelta,2);assert.equal(aviso.sala,"oficial");
@@ -193,4 +224,60 @@ test("el piloto envía bandera y avisos solo con radio habilitada y no permite p
   assert.match(elementos.avisoRadioP.textContent,/mucho polvo/);
   assert.ok(voces.some(([texto,prioridad])=>/precaución/.test(texto)&&prioridad===1));
   clearTimeout(contexto._radioAvisoTimerP);
+});
+test("Director anota la caída en solitario y el aviso privado no lanza bandera",async()=>{
+  const {contexto,peticiones,voces}=entornoPiloto();
+  contexto._soloIndividual={sessionId:"solo1",fase:"en_curso",ultimoPaso:9000,vueltas:1,tiempos:[20000]};
+  await contexto.radioComandoP(contexto.mxRadio.analizar("Director peligro en curva 3","Jarvis"));
+  assert.equal(contexto._soloIndividual.incidentesRadio["1"],"caida");
+  assert.equal(contexto.mxRadio.vueltasConIncidentes([20000,21000],contexto._soloIndividual.incidentesRadio,true)[1].incidente,"caida");
+  assert.deepEqual(voces[0],["Anotado caída en esta vuelta, Jefa.",3]);
+  await contexto.radioComandoP(contexto.mxRadio.analizar("Jarvis me he caído","Jarvis"));
+  assert.equal(contexto._radioCaidasP.solo1,2);
+  assert.match(voces[1][0],/dos ruedas/);
+  assert.equal(peticiones.length,0);
+});
+test("la sala amistosa marca únicamente al autor y publica su zona",async()=>{
+  const {contexto,peticiones,voces}=entornoPiloto();
+  contexto.usarSalaAmistosa=()=>true;contexto.amistosaId="1234";
+  contexto.amistosaCache={sala:{estado:"EN_CURSO",heatId:"manga"},pilotos:{
+    ana:{dorsal:"7",vueltas:1,tsUltimoPaso:9000},otro:{tsUltimoPaso:9000}
+  }};
+  contexto.rootCache.radioControl.permitir=true;
+  await contexto.radioComandoP(contexto.mxRadio.analizar("Director accidente en la curva 3","Jarvis"));
+  assert.equal(peticiones[0].url,"/amistosa/sala.json");
+  assert.equal(JSON.parse(peticiones[0].opt.body).zonaBandera,"la curva 3");
+  assert.equal(contexto.amistosaCache.pilotos.ana.incidentesRadio["9000"],"caida");
+  assert.equal(contexto.amistosaCache.pilotos.otro.incidentesRadio,undefined);
+  assert.equal(voces.length,1);assert.equal(voces[0][1],1);
+});
+test("los fallos parciales no confirman operaciones que no se realizaron",async()=>{
+  const e=entornoPiloto(), c=e.contexto;
+  c.rootCache.radioControl.permitir=true;
+  c.mxMonitor.marcarIncidente=()=>Promise.reject(new Error("vuelta cambiada"));
+  await c.radioComandoP(c.mxRadio.analizar("Director bandera amarilla","Jarvis"));
+  assert.equal(e.peticiones.length,1);
+  assert.match(e.voces[0][0],/bandera amarilla lanzada.*no se pudo anotar.*vuelta cambiada/i);
+  assert.equal(c._radioCaidasP["monitor:m1"],0);
+  c.mxMonitor.marcarIncidente=()=>Promise.resolve();
+  c.fetch=async()=>({ok:false,status:403});
+  await c.radioComandoP(c.mxRadio.analizar("Director caída","Jarvis"));
+  assert.match(e.voces[1][0],/caída anotada.*no se pudo lanzar.*403/i);
+  assert.equal(c._radioCaidasP["monitor:m1"],1);
+});
+test("una vuelta inválida no impide avisar a la sala ni se confirma como anotada",async()=>{
+  const {contexto:c,peticiones,voces}=entornoPiloto();
+  c.rootCache.radioControl.permitir=true;c.tandaActualParaCompartir=()=>({vueltaActiva:false});
+  await c.radioComandoP(c.mxRadio.analizar("Director peligro","Jarvis"));
+  assert.equal(peticiones.length,1);
+  assert.match(voces[0][0],/bandera amarilla lanzada.*no se pudo anotar.*vuelta válida/i);
+  c._soloIndividual={sessionId:"solo1",fase:"en_curso",ultimoPaso:9000,vueltas:1,vueltaInvalidada:true};
+  await assert.rejects(c.radioComandoP(c.mxRadio.analizar("Director caída","Jarvis")),/vuelta válida/);
+  assert.equal(c._soloIndividual.incidentesRadio,undefined);
+});
+test("la caída privada en sala no cambia la bandera",async()=>{
+  const {contexto:c,peticiones,voces}=entornoPiloto();
+  await c.radioComandoP(c.mxRadio.analizar("Jarvis caída","Jarvis"));
+  assert.equal(c.rootCache.sala.monitor.participantes.ana.incidentesRadio["9000"],"caida");
+  assert.equal(peticiones.length,0);assert.match(voces[0][0],/Anotado caída/);
 });

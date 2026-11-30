@@ -1598,7 +1598,8 @@ function actualizarSemaforoP() {
   var claveBandera = (usaAmistosa ? amistosaId : "oficial") + ":" + String(s.bandera || "") + ":" + String(s.banderaTs || "");
   if (s.banderaTs && claveBandera !== _ultimaBanderaPiloto) {
     _ultimaBanderaPiloto = claveBandera;
-    if (Math.abs(ah - Number(s.banderaTs)) < 10000) {
+    if (Math.abs(ah - Number(s.banderaTs)) < 10000 &&
+        !(typeof radioBanderaPropiaP === "function" && radioBanderaPropiaP(claveBandera))) {
       if (s.bandera === "AMARILLA") mxHablar("Atención, bandera amarilla en " + String(s.zonaBandera || "pista").slice(0, 80) + ", precaución.", vozP);
       else if (s.bandera === "VERDE") mxHablar("Pista libre, bandera verde.", vozP);
     }

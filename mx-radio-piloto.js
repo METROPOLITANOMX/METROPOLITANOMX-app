@@ -1,5 +1,5 @@
 var _radioDatosP = {}, _radioSesionP = "", _radioObjetivoP = null, _radioAtaqueP = null, _radioGestionP = null, _radioBateriaP = null, _radioAvisoTimerP = null;
-var _radioCaidasP = {};
+var _radioCaidasP = {}, _radioBanderasPropiasP = {};
 var _radioFeedP = mxRadio.crearFeed(FB_ROOT + "/radio/" + encodeURIComponent(circId) + "/eventos", function(datos, nuevos) {
   _radioDatosP = datos;
   var estado=document.getElementById("estadoMicroRadioP");
@@ -42,9 +42,10 @@ function radioActualizarP(sala, amistosa) {
   }
   _radioFeedP.conectar(sesion);
 }
-function radioResponderP(texto) {
+function radioResponderP(texto, prioridad) {
   document.getElementById("estadoMicroRadioP").textContent = texto;
-  if (vozP && vozConsultaIngenieroSegura()) hablarEnCola(texto,3,{valido:vozConsultaIngenieroSegura});
+  if (vozP && prioridad===1) hablarEnCola(texto,1);
+  else if (vozP && vozConsultaIngenieroSegura()) hablarEnCola(texto,3,{valido:vozConsultaIngenieroSegura});
 }
 function radioObjetivoTextoP(texto, lap) {
   if (!_radioObjetivoP || _radioObjetivoP.sesion !== radioContextoP().id || !(Number(lap) > 0)) return texto;
@@ -108,13 +109,70 @@ function confirmarIncidenteRadioP(ctx, incidente) {
   }
   radioResponderP(mensaje);
 }
-function radioEnviarBanderaP(c,ctx) {
+function radioBanderaPropiaP(clave) {
+  if(!Object.prototype.hasOwnProperty.call(_radioBanderasPropiasP,clave))return false;
+  delete _radioBanderasPropiasP[clave];
+  return true;
+}
+function radioMarcarIncidenteP(ctx, incidente) {
+  if(incidente==="caida" && !Object.prototype.hasOwnProperty.call(_radioCaidasP,ctx.id))
+    _radioCaidasP[ctx.id]=Object.values(ctx.piloto && ctx.piloto.incidentesRadio || {}).filter(function(v){return v==="caida";}).length;
+  var promesa;
+  if(ctx.solo){
+    if(ctx.piloto.fase!=="en_curso"||!ctx.piloto.ultimoPaso||ctx.piloto.vueltaInvalidada||
+      (ctx.piloto.maxLapMs&&performance.now()-ctx.piloto.ultimoPaso>ctx.piloto.maxLapMs))throw new Error("No hay una vuelta válida en curso.");
+    var marcas=ctx.piloto.incidentesRadio||(ctx.piloto.incidentesRadio={}), clave=String(ctx.piloto.vueltas), anterior=marcas[clave];
+    marcas[clave]=incidente;
+    if(!guardarResultadoIndividual(ctx.piloto)){if(anterior)marcas[clave]=anterior;else delete marcas[clave];throw new Error("No se pudo guardar el incidente.");}
+    promesa=Promise.resolve();
+  }else{
+    var p=ctx.piloto,m=ctx.sala.monitor, paso=Number(p&&p.tsUltimoPaso)||0, actual=tandaActualParaCompartir();
+    if(!p||!actual||!actual.vueltaActiva)throw new Error("No hay una vuelta válida en curso.");
+    if(ctx.salaId==="oficial"&&m&&m.estado==="ACTIVO"){
+      paso=paso||(m.esperarPrimerPaso?0:Number(m.inicioCrono||m.inicio));
+      if(!paso)throw new Error("Espera al primer paso por meta.");
+      promesa=mxMonitor.marcarIncidente(FB,m.id,uid,paso,incidente);
+    }else if(ctx.salaId!=="oficial"&&ctx.sala.estado==="EN_CURSO"){
+      if(!paso)throw new Error("Espera al primer paso por meta.");
+      promesa=mxMonitor.marcarIncidenteAmistoso(rutaSalaAmistosa(),uid,paso,incidente);
+    }else throw new Error("No se puede asociar el incidente de forma segura a esta sesión.");
+  }
+  return promesa;
+}
+function radioEnviarBanderaP(c,ctx, silenciarPropia) {
   var base=ctx.salaId==="oficial"?FB:rutaSalaAmistosa();
   var parche={bandera:c.tipo==="amarilla"?"AMARILLA":"VERDE",banderaTs:ahoraSrv(),
     zonaBandera:c.tipo==="amarilla"?c.zona:null,
     reportadoPor:c.tipo==="amarilla"?"#"+String(ctx.piloto.dorsal||"1")+" "+miNom:null};
+  var clave=ctx.salaId+":"+parche.bandera+":"+parche.banderaTs;
+  if(silenciarPropia){
+    _radioBanderasPropiasP[clave]=true;
+    setTimeout(function(){delete _radioBanderasPropiasP[clave];},15000);
+  }
   return fetch(base+"/sala.json",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(parche)})
-    .then(function(r){if(!r.ok)throw new Error("No se pudo cambiar la bandera: HTTP "+r.status);});
+    .then(function(r){if(!r.ok)throw new Error("No se pudo cambiar la bandera: HTTP "+r.status);})
+    .catch(function(err){if(silenciarPropia)delete _radioBanderasPropiasP[clave];throw err;});
+}
+function radioCaidaDirectorP(c,ctx) {
+  var incidente=Promise.resolve().then(function(){return radioMarcarIncidenteP(ctx,"caida");})
+    .then(function(){_radioCaidasP[ctx.id]=(_radioCaidasP[ctx.id]||0)+1;});
+  if(ctx.solo)return incidente.then(function(){radioResponderP("Anotado caída en esta vuelta, "+getTratoPiloto()+".");});
+  var bandera=Promise.resolve().then(function(){
+    if(!ctx.piloto)throw new Error("No hay una sala compartida disponible.");
+    if(!rootCache.radioControl||rootCache.radioControl.permitir!==true)throw new Error("La radio compartida está bloqueada o no está configurada por Dirección.");
+    return radioEnviarBanderaP(c,ctx,true);
+  });
+  function resultado(promesa, operacion) {
+    return promesa.then(function(){return null;},function(err){console.error(operacion+":",err);return err;});
+  }
+  return Promise.all([resultado(bandera,"Bandera amarilla"),resultado(incidente,"Registro de caída")]).then(function(errores){
+    var trato=getTratoPiloto(), mensaje;
+    if(!errores[0]&&!errores[1]) mensaje=trato+", bandera amarilla lanzada en "+c.zona+" y caída anotada en tu vuelta.";
+    else if(!errores[0]) mensaje=trato+", bandera amarilla lanzada en "+c.zona+", pero no se pudo anotar la caída: "+errores[1].message;
+    else if(!errores[1]) mensaje=trato+", caída anotada en tu vuelta, pero no se pudo lanzar la bandera amarilla: "+errores[0].message;
+    else mensaje=trato+", no se pudo lanzar la bandera amarilla: "+errores[0].message+" Tampoco se pudo anotar la caída: "+errores[1].message;
+    radioResponderP(mensaje,1);
+  });
 }
 function radioComandoP(c) {
   var ctx=radioContextoP();
@@ -139,28 +197,9 @@ function radioComandoP(c) {
     catch(e){throw new Error("No se pudo guardar la nota de boxes: "+e.message);}
     return;
   }
+  if(c.tipo==="amarilla")return radioCaidaDirectorP(c,ctx);
   if(c.tipo==="incidente"){
-    if(c.incidente==="caida" && !Object.prototype.hasOwnProperty.call(_radioCaidasP,ctx.id))
-      _radioCaidasP[ctx.id]=Object.values(ctx.piloto && ctx.piloto.incidentesRadio || {}).filter(function(v){return v==="caida";}).length;
-    if(ctx.solo){
-      if(ctx.piloto.fase!=="en_curso"||!ctx.piloto.ultimoPaso||ctx.piloto.vueltaInvalidada||
-        (ctx.piloto.maxLapMs&&performance.now()-ctx.piloto.ultimoPaso>ctx.piloto.maxLapMs))throw new Error("No hay una vuelta válida en curso.");
-      var marcas=ctx.piloto.incidentesRadio||(ctx.piloto.incidentesRadio={}), clave=String(ctx.piloto.vueltas), anterior=marcas[clave];
-      marcas[clave]=c.incidente;
-      if(!guardarResultadoIndividual(ctx.piloto)){if(anterior)marcas[clave]=anterior;else delete marcas[clave];throw new Error("No se pudo guardar el incidente.");}
-      confirmarIncidenteRadioP(ctx,c.incidente);return;
-    }
-    var p=ctx.piloto,m=ctx.sala.monitor, paso=Number(p&&p.tsUltimoPaso)||0, promesa, actual=tandaActualParaCompartir();
-    if(!p||!actual||!actual.vueltaActiva)throw new Error("No hay una vuelta válida en curso.");
-    if(ctx.salaId==="oficial"&&m&&m.estado==="ACTIVO"){
-      paso=paso||(m.esperarPrimerPaso?0:Number(m.inicioCrono||m.inicio));
-      if(!paso)throw new Error("Espera al primer paso por meta.");
-      promesa=mxMonitor.marcarIncidente(FB,m.id,uid,paso,c.incidente);
-    }else if(ctx.salaId!=="oficial"&&ctx.sala.estado==="EN_CURSO"){
-      if(!paso)throw new Error("Espera al primer paso por meta.");
-      promesa=mxMonitor.marcarIncidenteAmistoso(rutaSalaAmistosa(),uid,paso,c.incidente);
-    }else throw new Error("No se puede asociar el incidente de forma segura a esta sesión.");
-    return promesa.then(function(){confirmarIncidenteRadioP(ctx,c.incidente);});
+    return radioMarcarIncidenteP(ctx,c.incidente).then(function(){confirmarIncidenteRadioP(ctx,c.incidente);});
   }
   if(c.tipo==="desconocido"){radioResponderP("No he entendido el comando.");return;}
   if(ctx.solo||!ctx.piloto){radioResponderP("No hay una sala compartida disponible.");return;}
