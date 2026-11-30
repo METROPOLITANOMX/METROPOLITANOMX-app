@@ -1,0 +1,193 @@
+var mxRadio = (function() {
+  function normalizar(texto) {
+    return String(texto || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[¡!¿?;:]/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function separar(texto, ingeniero) {
+    var t = normalizar(texto), nombre = normalizar(ingeniero), palabras = [
+      { canal:"director", prefijo:"director" },
+      { canal:"pilotos", prefijo:"pilotos" },
+      { canal:"boxes", prefijo:"boxes" },
+      { canal:"pique", prefijo:"pique" }
+    ];
+    if (nombre && !/^(director|pilotos|boxes|pique)(?:\s|$)/.test(nombre)) palabras.push({ canal:"ingeniero", prefijo:nombre });
+    for (var i = 0; i < palabras.length; i++) {
+      var p = palabras[i];
+      if (t.indexOf(p.prefijo + " ") === 0 || t.indexOf(p.prefijo + ",") === 0) {
+        var resto = t.slice(p.prefijo.length).replace(/^[,\s]+/, "").trim();
+        if (resto) return { canal:p.canal, texto:resto };
+      }
+    }
+    return null;
+  }
+  function analizar(texto, ingeniero) {
+    var comando = separar(texto, ingeniero);
+    if (!comando) return null;
+    var t = comando.texto, m;
+    if (comando.canal === "director") {
+      if (/\b(revisar vuelta|revisar toque|revisar incidencia|toque)\b/.test(t)) return { tipo:"revision", texto:t };
+      if (/\b(pista libre|bandera verde|todo despejado|pista limpia)\b/.test(t)) return { tipo:"verde" };
+      if (/\b(caida|accidente|peligro|bandera amarilla)\b/.test(t)) {
+        m = t.match(/\ben\s+(.+)$/);
+        return { tipo:"amarilla", zona:m ? m[1].slice(0, 80).trim() : "pista" };
+      }
+    } else if (comando.canal === "pilotos") return { tipo:"aviso", texto:t.slice(0, 160) };
+    else if (comando.canal === "pique") return { tipo:"pique", texto:t.slice(0, 120) };
+    else if (comando.canal === "boxes" && /\b(entro|cambio de bateria)\b/.test(t)) return /\bcambio de bateria\b/.test(t) ? { tipo:"boxes", bateria:true } : { tipo:"boxes" };
+    else if (comando.canal === "ingeniero") {
+      if (/\b(caida|me he caido|suelo|golpe)\b/.test(t)) return { tipo:"incidente", incidente:"caida" };
+      if (/\b(trafico|tapado|molestado|doblado)\b/.test(t)) return { tipo:"incidente", incidente:"trafico" };
+      if (/\b(patina|desliza|no agarra)\b/.test(t)) return { tipo:"nota", texto:"Falta de tracción trasera" };
+      if (/\b(bandera azul)\b/.test(t)) return { tipo:"azul" };
+      if (/\b(modo ataque)\b/.test(t)) return { tipo:"ataque" };
+      if (/\b(gestionar|conservar)\b/.test(t)) return { tipo:"gestionar" };
+      m = t.match(/\bobjetivo\s+(\d{1,3})(?:[.,]|\s+punto\s+|\s+coma\s+)?(\d{1,3})?\b/);
+      if (m) {
+        var segundos = Number(m[1] + (m[2] ? "." + m[2] : ""));
+        return segundos > 0 && segundos <= 300 ? { tipo:"objetivo", ms:Math.round(segundos * 1000) } : { tipo:"invalido", texto:"Indica un objetivo entre 0 y 300 segundos." };
+      }
+      if (/\b(bateria|tiempo restante)\b/.test(t)) return { tipo:"bateria" };
+      if (/\b(gaps|diferencias)\b/.test(t)) return { tipo:"gaps" };
+      if (/\b(como voy|posicion|resumen)\b/.test(t)) return { tipo:"resumen" };
+      return { tipo:"consulta", texto:t };
+    }
+    return { tipo:"desconocido" };
+  }
+  function crearMicrofono(cfg) {
+    var activo = false, pausadoVoz = false, pausadoTaller = false, rec = null, timer = null, esperando = [];
+    function estado(texto) { cfg.estado(texto, activo); }
+    function detenerReconocimiento() {
+      if (!rec || rec.invalidado) return;
+      rec.invalidado = true;
+      try { rec.abort(); } catch (e) { console.warn("No se pudo detener el micrófono:", e); }
+    }
+    function cancelarTimer() { if (timer) { clearTimeout(timer); timer = null; } }
+    function reanudar() {
+      if (!activo || pausadoVoz || pausadoTaller || rec || timer || document.visibilityState !== "visible") return;
+      timer = setTimeout(function(){ timer = null; iniciar(); }, 300);
+    }
+    function iniciar() {
+      if (!activo || pausadoVoz || pausadoTaller || rec || document.visibilityState !== "visible") return;
+      var SR = window.SpeechRecognition || window.webkitSpeechRecognition, actual;
+      if (!SR) { activo = false; estado("El navegador no admite reconocimiento de voz."); return; }
+      try { actual = new SR(); } catch (e) { activo = false; estado("No se pudo abrir el micrófono: " + e.message); return; }
+      rec = actual; actual.lang = "es-ES"; actual.continuous = true; actual.interimResults = false; actual.maxAlternatives = 1;
+      actual.invalidado = false;
+      var procesados = {};
+      actual.onresult = function(ev) {
+        if (!activo || rec !== actual || actual.invalidado || pausadoVoz || pausadoTaller) return;
+        for (var i = ev.resultIndex || 0; i < ev.results.length; i++) {
+          var resultado = ev.results[i];
+          if (!resultado || !resultado.isFinal || !resultado[0] || procesados[i]) continue;
+          procesados[i] = true;
+          var comando = analizar(resultado[0].transcript, cfg.nombre());
+          if (comando) {
+            Promise.resolve().then(function(c){ return function(){ return cfg.procesar(c); }; }(comando))
+              .catch(function(e){ console.error("Error procesando radio:", e); estado("No se pudo procesar el comando: " + e.message); });
+          }
+        }
+      };
+      actual.onerror = function(ev) {
+        if (rec !== actual || actual.invalidado || ev.error === "aborted" || ev.error === "no-speech") return;
+        activo = false; actual.invalidado = true;
+        estado("Micrófono detenido: " + (ev.error || "error") + ". Comprueba permisos y conexión.");
+      };
+      actual.onend = function() {
+        if (rec !== actual) return;
+        rec = null;
+        esperando.splice(0).forEach(function(resolver){ resolver(); });
+        if (activo) { estado("Micrófono activo; esperando comandos."); reanudar(); }
+      };
+      try { actual.start(); estado("Micrófono activo. La voz puede enviarse al servicio de reconocimiento del navegador."); }
+      catch (e) { rec = null; activo = false; estado("No se pudo iniciar el micrófono: " + e.message); }
+    }
+    function apagar(mensaje) {
+      activo = false; cancelarTimer(); detenerReconocimiento(); estado(mensaje || "Micrófono desactivado.");
+    }
+    document.addEventListener("visibilitychange", function(){ if (document.visibilityState !== "visible" && activo) apagar("Micrófono desactivado al salir de la aplicación."); });
+    window.addEventListener("pagehide", function(){ if (activo) apagar("Micrófono desactivado."); });
+    return {
+      alternar:function() { if (activo) apagar(); else { activo = true; iniciar(); } },
+      voz:function(pausa) { pausadoVoz = !!pausa; if (pausadoVoz) { cancelarTimer(); detenerReconocimiento(); } else reanudar(); },
+      taller:function(pausa) {
+        pausadoTaller = !!pausa;
+        if (pausadoTaller) {
+          cancelarTimer(); detenerReconocimiento();
+          return rec ? new Promise(function(resolve,reject){
+            var fin = false, timeout = setTimeout(function(){
+              if (fin) return; fin = true;
+              var indice = esperando.indexOf(liberado); if (indice >= 0) esperando.splice(indice,1);
+              reject(new Error("El micrófono de radio no se ha liberado. Ciérralo y vuelve a intentarlo."));
+            },3000);
+            function liberado(){ if (fin) return; fin=true; clearTimeout(timeout); resolve(); }
+            esperando.push(liberado);
+          }) : Promise.resolve();
+        }
+        reanudar(); return Promise.resolve();
+      },
+      apagar:apagar
+    };
+  }
+  function sesion(sala, salaId) {
+    sala = sala || {};
+    if (salaId === "oficial" && sala.monitor && sala.monitor.id) return "monitor:" + sala.monitor.id;
+    if (salaId !== "oficial") return "amistosa:" + salaId + ":" + String(sala.heatId || sala.tsInicio || "espera");
+    return "salida:" + String(sala.tsInicio || "espera");
+  }
+  function crearFeed(url, cambio, error) {
+    var fuente = null, actual = "", datos = {}, vistos = {};
+    function conectar(id) {
+      if (id === actual) return;
+      if (fuente) fuente.close();
+      actual = id; datos = {}; vistos = {};
+      cambio(datos, []);
+      if (!id) return;
+      try {
+        var q = "?orderBy=" + encodeURIComponent('"sesion"') + "&equalTo=" + encodeURIComponent(JSON.stringify(id));
+        var abierto = new EventSource(url + ".json" + q);
+        fuente = abierto;
+        function recibir(ev) {
+          if (fuente !== abierto) return;
+          try {
+            var m = JSON.parse(ev.data);
+            if (!m || typeof m.path !== "string") throw new Error("Respuesta de radio inválida");
+            if (m.path === "/") {
+              if (ev.type === "put") datos = m.data || {};
+              else Object.assign(datos, m.data || {});
+            } else {
+              var clave = m.path.slice(1);
+              if (clave.indexOf("/") !== -1) throw new Error("Actualización parcial de radio inesperada");
+              if (m.data === null) delete datos[clave]; else datos[clave] = m.data;
+            }
+            var nuevos = [];
+            Object.keys(datos).forEach(function(k) {
+              if (!vistos[k] && datos[k]) { vistos[k] = true; nuevos.push(datos[k]); }
+            });
+            nuevos.sort(function(a,b){ return Number(a.ts) - Number(b.ts); });
+            cambio(datos, nuevos);
+          } catch (e) { error(e); }
+        }
+        abierto.addEventListener("put", recibir); abierto.addEventListener("patch", recibir);
+        abierto.addEventListener("cancel", function(e) { if (fuente === abierto) error(new Error("Firebase rechazó la lectura de radio: " + e.data)); });
+        abierto.onerror = function() { if (fuente === abierto) error(new Error("Conexión de radio interrumpida; comprueba la red y las reglas publicadas.")); };
+      } catch (e) { error(e); }
+    }
+    return { conectar:conectar, cerrar:function(){ if (fuente) fuente.close(); fuente = null; actual = ""; } };
+  }
+  function enBoxes(eventos, id, paso, salaId) {
+    return Object.keys(eventos || {}).some(function(k) {
+      var e = eventos[k];
+      return e && e.tipo === "boxes" && e.uid === id && (!salaId || e.sala === salaId) && Number(e.ts) >= (Number(paso) || 0);
+    });
+  }
+  function vueltasConIncidentes(valores, marcas, individual) {
+    return (Array.isArray(valores) ? valores : []).map(function(v,i) {
+      var base=individual ? i : v && typeof v==="object" ? Number(v.ts)-Number(v.ms) : 0;
+      var incidente=marcas && marcas[String(base)];
+      if (!incidente) return v;
+      return typeof v==="object" && v ? Object.assign({},v,{incidente:incidente}) : {ms:Number(v),incidente:incidente};
+    });
+  }
+  return { normalizar:normalizar, analizar:analizar, crearMicrofono:crearMicrofono,
+    sesion:sesion, crearFeed:crearFeed, enBoxes:enBoxes, vueltasConIncidentes:vueltasConIncidentes };
+})();

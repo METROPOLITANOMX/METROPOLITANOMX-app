@@ -26,6 +26,7 @@ function crearContexto(archivo) {
     confirm:() => true, alert() {}
   };
   vm.createContext(context);
+  if (archivo === "mx-admin.js") vm.runInContext(fs.readFileSync(path.join(root, "mx-auth.js"), "utf8"), context);
   let source = fs.readFileSync(path.join(root, archivo), "utf8");
   if (archivo === "mx-index.js") source = source.slice(0, source.lastIndexOf("\naplicarIdioma();"));
   vm.runInContext(source, context);

@@ -17,7 +17,7 @@ var esDirOk = (localStorage.getItem("mxp_dir_ok") === "1");
 var _directorBloqueadoRol = localStorage.getItem("mxp_inst_role") !== "DIRECCION";
 var dirPilotoOn = false;
 localStorage.removeItem("mxp_dir_piloto");
-var rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {} };
+var rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {}, radioControl: {} };
 var warmupCaps = {}, perfilesCam = {}, circMeta = { metros: 200, factor: 1.0, metrosConocidos:false };
 var testOn = false, _slidersLocked = true, _tabDir = "control", _dirIniciado = false;
 var _ultEvD = {}, _ultCruceAntD = {}, _lockVtaD = {}, _ultRondaElim = 0, _ultRondaRuleta = 0, _ultMovida = {};
@@ -164,6 +164,8 @@ function pintarControlCarreraDir() {
 
 function pintarDirUI() {
   var s = rootCache.sala || {}, pils = ordenarPilotos(rootCache.pilotos, s, true), gar = rootCache.garaje || {}, ah = ahoraSrv();
+  if(typeof radioActualizarVista==="function")radioActualizarVista(s);
+  pintarControlRadioDir();
   sincronizarMinLapDir(s);
   pintarControlCarreraDir();
   var testActual = s.estado === "TEST";
@@ -239,7 +241,7 @@ function pintarDirUI() {
   previewRoi("ant_1"); previewRoi("ant_2");
   pintarChecklist(antsAct, pils, s);
 
-  var pilSig = (s.modoJuego || "NORMAL") + "|" + (s.monitor && s.monitor.holeshot && s.monitor.holeshot.id || "") + "|" + pils.map(function(p){ return p.id + ":" + p.nombre + ":" + p.dorsal + ":" + mxFirmaTv(gar[p.id]) + ":" + p.vueltas + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado + ":" + (p.sectores && p.sectores.baseTs || 0) + ":" + (p.sectores && Array.isArray(p.sectores.parciales) ? p.sectores.parciales.map(function(x){ return x.ts; }).join(",") : ""); }).join("|");
+  var pilSig = (s.modoJuego || "NORMAL") + "|" + (s.monitor && s.monitor.holeshot && s.monitor.holeshot.id || "") + "|" + pils.map(function(p){ return p.id + ":" + p.nombre + ":" + p.dorsal + ":" + mxFirmaTv(gar[p.id]) + ":" + p.vueltas + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado + ":" + (typeof radioEnBoxesVista==="function" && radioEnBoxesVista(p)) + ":" + (p.sectores && p.sectores.baseTs || 0) + ":" + (p.sectores && Array.isArray(p.sectores.parciales) ? p.sectores.parciales.map(function(x){ return x.ts; }).join(",") : ""); }).join("|");
   if (pilSig !== _lastPilSig) {
     _lastPilSig = pilSig;
     var hPil = "", mejorPil = pils.reduce(function(b,p){ return p.mejorMs > 0 && (!b || p.mejorMs < b) ? p.mejorMs : b; }, 0);
@@ -252,7 +254,7 @@ function pintarDirUI() {
         if (ultimoHistorialSector && Array.isArray(ultimoHistorialSector.parciales)) parciales = ultimoHistorialSector.parciales;
       }
       var htmlSectores = parciales.length ? '<div style="font-size:10px;color:#b197fc;margin:3px 0 0 20px">⏱️ ' + parciales.map(function(x){ return esc(x.desde) + ' → ' + esc("SECTOR " + x.sector) + ': ' + (Number(x.ms) / 1000).toFixed(2) + 's'; }).join(' · ') + '</div>' : '';
-      hPil += '<div class="fila' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '"><span>' + dot + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hsPiloto && hsPiloto.id === p.id ? ' ⚡ HS' : '') + '</b> (' + (p.vueltas || 0) + 'v)</span><b class="' + (p.mejorMs && p.mejorMs === mejorPil ? "tv-vr" : "tv-rp") + '">' + fmt(p.mejorMs) + '</b></div>' + htmlSectores;
+      hPil += '<div class="fila' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '"><span>' + dot + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hsPiloto && hsPiloto.id === p.id ? ' ⚡ HS' : '') + '</b>' + (typeof radioEnBoxesVista==="function" && radioEnBoxesVista(p) ? ' 🛠️ EN BOXES' : '') + ' (' + (p.vueltas || 0) + 'v)</span><b class="' + (p.mejorMs && p.mejorMs === mejorPil ? "tv-vr" : "tv-rp") + '">' + fmt(p.mejorMs) + '</b></div>' + htmlSectores;
     });
     document.getElementById("listaSalaPiloto").innerHTML = mxCabeceraTv(circNom, s.modoJuego === "ENTRENAMIENTO" ? "ENTRENAMIENTO LIBRE" : "MANGA OFICIAL") + (hPil || '<div style="color:#777;font-size:12px">Ningun piloto en sala.</div>');
   }

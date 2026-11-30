@@ -166,3 +166,16 @@ test("sincroniza timestamps y setup congelado sin duplicar ni perder vueltas loc
   assert.equal(hist[0].tandas[0].hora_fin.timestamp,inicio+780000);
   assert.equal(stored.length,3);
 });
+
+test("el historial conserva las vueltas con incidentes y guarda sus marcas por separado",()=>{
+  const hist=[],stored=[];
+  const ctx={console,Date,Number,Array,Object,String,Math,JSON,localStorage:{setItem:(k,v)=>stored.push(JSON.parse(v))},
+    ahoraSrv:()=>Date.now(),esc:String,fmt:String,FB_ROOT:"/firebase",mxGar:{_s:{hist,cfg:{uid:"ana",circId:"c1",circNom:"Circuito"},motos:[],idx:0}}};
+  vm.createContext(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);
+  const meta={id:"monitor:m",inicio:Date.now()};
+  ctx.mxGar.sincronizarTandaLocal(meta,[{ms:10000,incidente:"caida"},{ms:11000},{ms:12000,manual:true}]);
+  assert.deepEqual(Array.from(hist[0].vtas),[10000,11000]);
+  assert.deepEqual(Array.from(hist[0].tandas[0].incidentes),["caida",""]);
+  ctx.mxGar.sincronizarTandaLocal(meta,[{ms:10000,incidente:"trafico"},{ms:11000}]);
+  assert.deepEqual(Array.from(stored.at(-1)[0].tandas[0].incidentes),["trafico",""]);
+});

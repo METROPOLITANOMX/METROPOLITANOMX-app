@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202611301100-taller";
+var CACHE_NAME = "mxp-cache-v202611301400-radio";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
@@ -13,8 +13,12 @@ var ESSENTIAL_SHELL = [
   "./vivo.html",
   "./mx.css",
   "./mx-core.js",
+  "./mx-auth.js",
   "./mx-ficha.js",
   "./mx-ingeniero.js",
+  "./mx-radio.js",
+  "./mx-radio-piloto.js",
+  "./mx-radio-vistas.js",
   "./mx-monitor.js",
   "./mx-presencia.js",
   "./mx-index.js",
@@ -26,6 +30,7 @@ var ESSENTIAL_SHELL = [
   "./mx-tiempos.js",
   "./mx-director-cam.js",
   "./mx-director-admin.js",
+  "./mx-director-radio.js",
   "./mx-director-carrera.js",
   "./mx-director-monitor.js",
   "./mx-director-main.js",

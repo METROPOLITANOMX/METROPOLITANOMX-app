@@ -4,7 +4,7 @@ var FB = FB_ROOT + "/circuitos/" + circId;
 var uid = localStorage.getItem("mxp_uid") || "director";
 var dirSessionId = "admin_" + Math.random().toString(36).slice(2, 10);
 var rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {} };
-var adminIdToken = "", adminRefreshToken = "", adminTokenExpira = 0;
+var adminAuth = mxCrearAuthAdmin();
 var colaBoteAdmin = Promise.resolve(), timerBoteAdmin = null;
 
 document.getElementById("txtCircAdmin").textContent = "🏁 " + circNom;
@@ -28,20 +28,7 @@ function entrarAdmin() {
   if (!FB_API_KEY) { msg.style.color = "#ff4d5e"; msg.textContent = "Falta configurar la Web API Key de Firebase en mx-core.js."; return; }
   if (!email || !clave) { msg.style.color = "#ff4d5e"; msg.textContent = "Introduce correo y contraseña de Firebase Authentication."; return; }
   msg.style.color = "#0dcaf0"; msg.textContent = "Verificando...";
-  fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + encodeURIComponent(FB_API_KEY), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: email, password: clave, returnSecureToken: true })
-  }).then(function(res) {
-    return res.json().then(function(data) {
-      if (!res.ok) throw new Error(data && data.error && data.error.message ? data.error.message : "Error de autenticación.");
-      return data;
-    });
-  }).then(function(auth) {
-    if (auth.localId !== MX_ADMIN_UID) throw new Error("Esta cuenta no está autorizada como administradora.");
-    adminIdToken = auth.idToken;
-    adminRefreshToken = auth.refreshToken;
-    adminTokenExpira = Date.now() + (Number(auth.expiresIn) || 3600) * 1000;
+  adminAuth.entrar(email, clave).then(function() {
     document.getElementById("modalAdminAuth").style.display = "none";
     document.getElementById("adminApp").style.display = "block";
     cargarRaizAdmin();
@@ -60,21 +47,7 @@ function entrarAdmin() {
 }
 
 function renovarTokenAdmin() {
-  if (!adminRefreshToken || !FB_API_KEY) return Promise.reject(new Error("Sesión administrativa no iniciada."));
-  if (adminIdToken && adminTokenExpira > Date.now() + 60000) return Promise.resolve(adminIdToken);
-  return fetch("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(FB_API_KEY), {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(adminRefreshToken)
-  }).then(function(res) {
-    return res.json().then(function(data) {
-      if (!res.ok) throw new Error(data && data.error && data.error.message ? data.error.message : "No se pudo renovar la sesión.");
-      adminIdToken = data.id_token;
-      adminRefreshToken = data.refresh_token || adminRefreshToken;
-      adminTokenExpira = Date.now() + (Number(data.expires_in) || 3600) * 1000;
-      return adminIdToken;
-    });
-  });
+  return adminAuth.token();
 }
 function fbAdminJson(url, opt) {
   return renovarTokenAdmin().then(function(token) {

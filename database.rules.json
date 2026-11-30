@@ -45,8 +45,12 @@
       "circuitos": {
         "$circId": {
           ".read": true,
+          "radioControl": {
+            ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+            ".validate": "newData.hasChild('permitir') && newData.child('permitir').isBoolean()"
+          },
           "sala": {
-            ".write": true
+            ".write": "(auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2') || (newData.exists() && (root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() !== false || (newData.child('bandera').val() === data.child('bandera').val() && newData.child('banderaTs').val() === data.child('banderaTs').val() && newData.child('zonaBandera').val() === data.child('zonaBandera').val() && newData.child('reportadoPor').val() === data.child('reportadoPor').val()) || (newData.child('bandera').val() === 'CUADROS' && data.child('monitor/estado').val() === 'ACTIVO' && newData.child('monitor/estado').val() === 'FINALIZADO' && newData.child('estado').val() === 'FINISHED')))"
           },
           "fotos_podio": {
             "$circId": {
@@ -93,9 +97,9 @@
           ".read": true,
           "$roomId": {
             ".read": true,
-            ".write": "(!data.exists() && $roomId.matches(/^[0-9]{4}$/) && newData.hasChildren(['status', 'code', 'circuitId', 'hostUid', 'hostName', 'createdAt', 'sala', 'pilotos', 'garaje']) && newData.child('status').val() === 'ACTIVE' && newData.child('code').val() === $roomId && newData.child('circuitId').val() === $circId && newData.child('hostUid').isString() && newData.child('hostName').isString() && newData.child('hostName').val().length <= 40 && newData.child('createdAt').isNumber()) || (data.exists() && newData.child('hostUid').val() === data.child('hostUid').val() && newData.child('code').val() === data.child('code').val() && newData.child('circuitId').val() === data.child('circuitId').val() && newData.child('status').val() === 'FINISHED')",
+            ".write": "(!data.exists() && $roomId.matches(/^[0-9]{4}$/) && newData.hasChildren(['status', 'code', 'circuitId', 'hostUid', 'hostName', 'createdAt', 'sala', 'pilotos', 'garaje']) && newData.child('status').val() === 'ACTIVE' && newData.child('code').val() === $roomId && newData.child('circuitId').val() === $circId && newData.child('hostUid').isString() && newData.child('hostName').isString() && newData.child('hostName').val().length <= 40 && newData.child('createdAt').isNumber() && (root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() !== false || (!newData.child('sala/bandera').exists() && !newData.child('sala/banderaTs').exists() && !newData.child('sala/zonaBandera').exists() && !newData.child('sala/reportadoPor').exists()))) || (data.exists() && newData.child('hostUid').val() === data.child('hostUid').val() && newData.child('code').val() === data.child('code').val() && newData.child('circuitId').val() === data.child('circuitId').val() && newData.child('status').val() === 'FINISHED' && (root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() !== false || (newData.child('sala/bandera').val() === data.child('sala/bandera').val() && newData.child('sala/banderaTs').val() === data.child('sala/banderaTs').val() && newData.child('sala/zonaBandera').val() === data.child('sala/zonaBandera').val() && newData.child('sala/reportadoPor').val() === data.child('sala/reportadoPor').val())))",
             "sala": {
-              ".write": true
+              ".write": "(auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2') || (newData.exists() && (root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() !== false || (newData.child('bandera').val() === data.child('bandera').val() && newData.child('banderaTs').val() === data.child('banderaTs').val() && newData.child('zonaBandera').val() === data.child('zonaBandera').val() && newData.child('reportadoPor').val() === data.child('reportadoPor').val())))"
             },
             "pilotos": {
               ".write": true
@@ -135,6 +139,20 @@
               "$capId": {
                 ".write": "newData.val() === null || (newData.hasChildren(['ts', 'antId']) && newData.child('ts').isNumber() && newData.child('antId').isString() && (!newData.hasChild('img') || (newData.child('img').isString() && newData.child('img').val().length <= 100000)))"
               }
+            }
+          }
+        }
+      },
+      "radio": {
+        "$circId": {
+          ".read": true,
+          "eventos": {
+            ".indexOn": ["sesion"],
+            "$evento": {
+              ".write": "(auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && !newData.exists()) || (!data.exists() && newData.exists() && root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() === true && (newData.child('sala').val() === 'oficial' || (newData.child('sala').isString() && newData.child('sala').val().matches(/^[0-9]{4}$/) && root.child('mx_pro').child('amistosas').child($circId).child(newData.child('sala').val()).child('status').val() === 'ACTIVE')))",
+              ".validate": "newData.hasChildren(['tipo', 'texto', 'uid', 'nombre', 'dorsal', 'ts', 'sesion', 'sala', 'vuelta']) && (newData.child('tipo').val() === 'aviso' || newData.child('tipo').val() === 'revision' || newData.child('tipo').val() === 'boxes' || (newData.child('tipo').val() === 'pique' && newData.child('sala').val() !== 'oficial')) && newData.child('texto').isString() && newData.child('texto').val().length <= 160 && newData.child('uid').isString() && newData.child('uid').val().length <= 80 && newData.child('nombre').isString() && newData.child('nombre').val().length <= 40 && newData.child('dorsal').isString() && newData.child('dorsal').val().length <= 20 && newData.child('sesion').isString() && newData.child('sesion').val().length <= 120 && newData.child('vuelta').isNumber() && newData.child('vuelta').val() >= 0 && newData.child('vuelta').val() <= 100000 && newData.child('ts').isNumber() && newData.child('ts').val() >= now - 15000 && newData.child('ts').val() <= now + 5000",
+              "tipo": {}, "texto": {}, "uid": {}, "nombre": {}, "dorsal": {}, "ts": {}, "sesion": {}, "sala": {}, "vuelta": {},
+              "$other": { ".validate": false }
             }
           }
         }

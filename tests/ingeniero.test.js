@@ -53,18 +53,68 @@ test("el pulso Bluetooth dura 150 ms y el apagado no borra avisos obligatorios",
 });
 test("el interruptor guarda su estado y solo cancela el ingeniero",()=>{
   const datos={},boton={setAttribute(k,v){this[k]=v;}},cancelados=[];
-  const ctx={ingenieroOn:true,document:{getElementById:()=>boton},localStorage:{setItem:(k,v)=>datos[k]=v},
+  const ctx={ingenieroOn:true,nombreIngenieroP:"Ingeniero MX",document:{getElementById:()=>boton},localStorage:{setItem:(k,v)=>datos[k]=v},
     desbloquearAudioP(){},mxCancelarIngeniero:()=>cancelados.push("ingeniero")};
   vm.createContext(ctx);const codigo=leer("mx-piloto.js");
   vm.runInContext(codigo.slice(codigo.indexOf("function pintarIngeniero()"),codigo.indexOf("function hablarVueltaP(")),ctx);
   ctx.toggleIngenieroP();assert.equal(datos.mxp_ingeniero,"off");assert.equal(boton["aria-pressed"],"false");assert.deepEqual(cancelados,["ingeniero"]);
   ctx.toggleIngenieroP();assert.equal(datos.mxp_ingeniero,"on");assert.equal(boton["aria-pressed"],"true");assert.deepEqual(cancelados,["ingeniero"]);
 });
+test("el nombre del ingeniero se guarda por piloto y reserva los prefijos de radio",()=>{
+  const datos={}, input={value:""}, estado={textContent:""}, titulo={}, toggle={setAttribute(){}}, botones=[{}];
+  const els={nombreIngenieroP:input,estadoNombreIngenieroP:estado,ingenieroTitulo:titulo,btnIngenieroP:toggle};
+  const ctx={console,uid:"ana",ingenieroOn:true,nombreIngenieroP:"Ingeniero MX",
+    document:{getElementById:id=>els[id],querySelectorAll:()=>botones},
+    localStorage:{setItem:(k,v)=>datos[k]=v}};
+  vm.createContext(ctx);const codigo=leer("mx-piloto.js");
+  vm.runInContext(codigo.slice(codigo.indexOf("function pintarNombreIngenieroP()"),codigo.indexOf("function toggleIngenieroP()")),ctx);
+  input.value="  Jarvis  ";ctx.guardarNombreIngenieroP();
+  assert.equal(datos.mxp_nombre_ingeniero_ana,"Jarvis");assert.equal(botones[0].textContent,"🎙️ Hablar con Jarvis");
+  assert.equal(toggle.textContent,"🎙️ Jarvis: ON");assert.equal(titulo.textContent,"🎙️ Jarvis");
+  input.value="Boxes";ctx.guardarNombreIngenieroP();assert.match(estado.textContent,/reservados/);assert.equal(datos.mxp_nombre_ingeniero_ana,"Jarvis");
+  input.value="Director equipo";ctx.guardarNombreIngenieroP();assert.match(estado.textContent,/reservados/);
+  input.value="";ctx.guardarNombreIngenieroP();assert.match(estado.textContent,/letras o números/);
+});
 test("la cola avisa al dictado antes de mensajes prioritarios",()=>{
   const c=cola();let cortes=0;c.ctx.mxIngeniero={interrumpirEscucha:()=>cortes++};
   c.ctx.hablarEnCola("consejo",3);assert.equal(cortes,0);
   c.ctx.hablarEnCola("vuelta",2);assert.equal(cortes,1);
   c.ctx.hablarEnCola("dirección",1);assert.equal(cortes,2);
+});
+test("en piloto todos los mensajes pasan por el tratamiento de voz sin duplicar el nombre",()=>{
+  const c=cola(),codigo=leer("mx-piloto.js");
+  c.ctx.miNom="Ana";
+  vm.runInContext(codigo.slice(codigo.indexOf("window.mxPrepararVozPiloto ="),codigo.indexOf("function pintarNombreIngenieroP()")),c.ctx);
+  c.ctx.hablarEnCola("Bandera amarilla",1);assert.deepEqual(c.dichos,["Ana, Bandera amarilla"]);c.fin();
+  c.ctx.hablarEnCola("Ana, treinta segundos",2);assert.equal(c.dichos[1],"Ana, treinta segundos");
+});
+test("la megafonía de Dirección identifica los cantos de vuelta destinados a un piloto",async()=>{
+  const codigo=leer("mx-director-carrera.js"), envios=[], voces=[];
+  const ctx={FB:"/circuito",ahoraSrv:()=>1000,Math,JSON,
+    mxHablar:t=>voces.push(t),fetch:(url,opt)=>{envios.push({url,datos:JSON.parse(opt.body)});return Promise.resolve({ok:true});}};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function hablarYAntenas("),codigo.indexOf("function ejecutarComandoVozDirector(")),ctx);
+  ctx.hablarYAntenas("Ana, 30 segundos",false,true,false,"VUELTA","ana");
+  assert.deepEqual(voces,["Ana, 30 segundos"]);
+  assert.equal(envios[0].datos.tipo,"VUELTA");assert.equal(envios[0].datos.destinoUid,"ana");
+  ctx.hablarYAntenas("Bandera amarilla",true,true,true);
+  assert.equal(envios[1].datos.destinoUid,"");assert.equal(envios[1].datos.texto,"Bandera amarilla");
+});
+test("en amistosa se canta la propia vuelta una sola vez y no se repiten datos antiguos",()=>{
+  const codigo=leer("mx-piloto.js"), dichos=[];
+  let ahora=100000;
+  const ctx={_vozAmistosaSesion:"",_vozAmistosaVueltas:0,_vozAmistosaPaso:0,
+    ahoraSrv:()=>ahora,fmtVoz:ms=>ms+" ms",hablarVueltaP:t=>dichos.push(t),Number,Array};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function cantarVueltaAmistosa("),codigo.indexOf("function evaluarIngeniero(")),ctx);
+  const sala={estado:"EN_CURSO",heatId:"a"},p={vueltas:1,tsUltimoPaso:90000,ultimaMs:30000,tiempos:[]};
+  ctx.cantarVueltaAmistosa(sala,p,"1234");assert.equal(dichos.length,0);
+  p.vueltas=2;p.tsUltimoPaso=100000;p.tiempos=[{ms:30000,manual:true}];
+  ctx.cantarVueltaAmistosa(sala,p,"1234");ctx.cantarVueltaAmistosa(sala,p,"1234");
+  assert.deepEqual(dichos,["Vuelta 2, 30000 ms, tiempo manual aproximado"]);
+  ahora=120001;p.vueltas=3;p.tsUltimoPaso=110000;ctx.cantarVueltaAmistosa(sala,p,"1234");
+  assert.equal(dichos.length,1);
+  ctx.cantarVueltaAmistosa({...sala,heatId:"b"},p,"1234");assert.equal(dichos.length,1);
 });
 function inteligencia() {
   const ctx={Number,Array,Object,Math,JSON};vm.createContext(ctx);
@@ -77,6 +127,7 @@ test("detecta patrones y excluye vueltas inválidas o manuales",()=>{
   assert.match(x.mxConsejoEnPista([30000,30700,30800]),/regularidad/);
   assert.match(x.mxConsejoEnPista([30000,30000,30000,31000,31000,31000]),/cayendo/);
   assert.equal(x.mxConsejoEnPista([32000,{ms:31000,manual:true},30000]),"");
+  assert.equal(x.mxConsejoEnPista([32000,{ms:31000,incidente:"caida"},30000]),"");
 });
 test("recomendaciones usan el snapshot y comparan medias sin atribuir causalidad",()=>{
   const x=inteligencia(), setup={ficha:{ganancia:"96"}};
@@ -88,7 +139,7 @@ test("recomendaciones usan el snapshot y comparan medias sin atribuir causalidad
 });
 test("el ingeniero respeta cadencia, corte al 60 % y no analiza reinicios o vueltas manuales",()=>{
   let ahora=1000, encolados=[];
-  const ctx={Number,Array,Math,ingenieroOn:true,_ingenieroSesion:"",_ingenieroPaso:0,_ingenieroUltimoConsejo:-3,
+  const ctx={Number,Array,Math,ingenieroOn:true,nombreIngenieroP:"Ingeniero MX",_ingenieroSesion:"",_ingenieroPaso:0,_ingenieroUltimoConsejo:-3,
     document:{getElementById:()=>null},mxCancelarIngeniero(){},hablarEnCola:(t,p,o)=>encolados.push({t,p,o}),
     mxConsejoEnPista:inteligencia().mxConsejoEnPista,tandaIngenieroActiva:()=>true};
   vm.createContext(ctx);const codigo=leer("mx-piloto.js");

@@ -32,6 +32,12 @@
   function lapsValidas(valores) {
     return (Array.isArray(valores)?valores:[]).map(function(v){return v&&typeof v==="object"?(v.manual||v.invalidada?NaN:Number(v.ms)):Number(v);}).filter(function(n){return Number.isFinite(n)&&n>0;});
   }
+  function marcarIncidentesHistorial(valores,t) {
+    return valores.map(function(v,i){
+      var marca=t.incidentes&&t.incidentes[i];
+      return marca ? {ms:Number(v),incidente:marca} : v;
+    });
+  }
   function estadisticas(valores) {
     var laps=lapsValidas(valores);
     if(!laps.length)return null;
@@ -41,7 +47,7 @@
     return {vueltas:laps,mejor:mejor,media:media,regularidad:Math.max(0,100-sd/media*100),top3:top.reduce(function(a,b){return a+b;},0)/top.length};
   }
   function resumenTanda(t,d) {
-    var valores=(d.vtas||[]).slice(Number(t.desde)||0,Number(t.hasta)||0), stats=estadisticas(valores);
+    var valores=(d.vtas||[]).slice(Number(t.desde)||0,Number(t.hasta)||0).filter(function(v,i){return !(t.incidentes||[])[i];}), stats=estadisticas(valores);
     if(!stats)return null;
     var inicio=t.hora_inicio&&Number(t.hora_inicio.timestamp)||Number(t.inicio)||0;
     return {tanda:t,stats:stats,inicio:inicio,label:t.hora_inicio&&t.hora_inicio.hhmm|| (inicio?new Date(inicio).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}):"Hora no registrada")};
@@ -56,7 +62,7 @@
     if(!Array.isArray(dia.tandas))dia.tandas=[];
     var t=dia.tandas.filter(function(x){return x&&x.id===id&&x.circId===_s.cfg.circId;})[0];
     if(!t){t={id:id,circId:_s.cfg.circId,circuito:meta.circuito||_s.cfg.circNom,desde:dia.vtas.length,hasta:dia.vtas.length,metros:Number(meta.metros)||null,moto:meta.moto||null};dia.tandas.push(t);}
-    var antesInicio=Number(t.inicio)||0,antesFin=Number(t.fin)||0,antesSetup=JSON.stringify(t.setup_snapshot||null),antesMoto=JSON.stringify(t.moto||null),antesMetros=Number(t.metros)||0;
+    var antesInicio=Number(t.inicio)||0,antesFin=Number(t.fin)||0,antesSetup=JSON.stringify(t.setup_snapshot||null),antesMoto=JSON.stringify(t.moto||null),antesMetros=Number(t.metros)||0,antesIncidentes=JSON.stringify(t.incidentes||[]);
     t.inicio=inicio;t.hora_inicio=marcaHora(inicio);
     if(meta.fin){var fin=Number(meta.fin);t.fin=fin;t.hora_fin=marcaHora(fin);}
     if(meta.setup_snapshot&&!t.setup_snapshot)t.setup_snapshot=JSON.parse(JSON.stringify(meta.setup_snapshot));
@@ -64,6 +70,8 @@
     if(meta.metros)t.metros=Number(meta.metros);
     if(meta.radar)t.radar=Number(meta.radar);
     var laps=lapsValidas(valores),anteriores=dia.vtas.slice(t.desde,t.hasta);
+    t.incidentes=(Array.isArray(valores)?valores:[]).filter(function(v){var n=v&&typeof v==="object"?(v.manual||v.invalidada?NaN:Number(v.ms)):Number(v);return Number.isFinite(n)&&n>0;})
+      .map(function(v){return v&&typeof v==="object"&&v.incidente?v.incidente:"";});
     var iguales=anteriores.length===laps.length&&anteriores.every(function(v,i){return Number(v)===laps[i];});
     if(!iguales){
       var finAnterior=t.hasta,delta=laps.length-(finAnterior-t.desde);
@@ -74,7 +82,7 @@
       });
     }
     t.vueltasRegistradas=Array.isArray(valores)?valores.length:laps.length;
-    var metadataCambiada=antesInicio!==inicio||antesFin!==(Number(meta.fin)||0)||antesSetup!==JSON.stringify(t.setup_snapshot||null)||antesMoto!==JSON.stringify(t.moto||null)||antesMetros!==(Number(t.metros)||0);
+    var metadataCambiada=antesInicio!==inicio||antesFin!==(Number(meta.fin)||0)||antesSetup!==JSON.stringify(t.setup_snapshot||null)||antesMoto!==JSON.stringify(t.moto||null)||antesMetros!==(Number(t.metros)||0)||antesIncidentes!==JSON.stringify(t.incidentes||[]);
     if(iguales&&!metadataCambiada)return t;
     ordenarHistorialPorFecha();
     localStorage.setItem("mxp_hist_"+_s.cfg.uid,JSON.stringify(_s.hist));
@@ -174,7 +182,7 @@
           if(horaFin&&duracion>=0)titulo+=" · "+(duracion<60000?"<1 min":Math.floor(duracion/60000)+" min");
       }
       html += '<details class="hist-tanda" data-hist="tanda-' + indice + '-' + n + '"><summary>' + titulo + ' · ' + tiempos.length + ' vueltas · Mejor ' + fmt(best) + '</summary>';
-      if ((!t.inicio || t.fin) && numeros.length) html += '<div class="ingeniero-informe"><b>🎙️ Informe del ingeniero</b>'+mxInformeIngeniero(tiempos,t.setup_snapshot,informeAnterior(t,d)).map(function(texto){return '<p>'+esc(texto)+'</p>';}).join("")+'</div>';
+      if ((!t.inicio || t.fin) && numeros.length) html += '<div class="ingeniero-informe"><b>🎙️ Informe del ingeniero</b>'+mxInformeIngeniero(marcarIncidentesHistorial(tiempos,t),t.setup_snapshot,informeAnterior(t,d)).map(function(texto){return '<p>'+esc(texto)+'</p>';}).join("")+'</div>';
       html += '<div class="hist-heat-legend"><span>🟣 Récord</span><span>🟢 Óptimo &lt;0,30 s</span><span>🟡 Medio 0,30–0,80 s</span><span>🔴 &gt;0,80 s</span></div>';
       html += '<div class="hist-columnas"><span>VUELTA</span><span>TIEMPO</span><span>DIF. MEJOR</span><span>MEDIA</span></div>';
       html += tiempos.map(function(ms, ix) {
@@ -183,7 +191,7 @@
         var dif = valido && best ? (lap === best ? 'MEJOR' : '+' + diferencia.toFixed(2) + ' s') : '—';
         var heat=lap===best?"heat-record":diferencia<.3?"heat-optimo":diferencia<=.8?"heat-medio":"heat-fallo";
         var velocidad = valido && Number.isFinite(metros) && metros > 0 ? (metros * 3600 / lap).toFixed(1) + ' km/h' : '—';
-        return '<div class="hist-vuelta '+(valido?heat:"")+'"><span>' + (ix + 1) + '</span><b>' + (valido ? fmt(lap) : '—') + '</b><span' + (dif === 'MEJOR' ? ' class="tv-vr"' : '') + '>' + dif + '</span><span>' + velocidad + '</span></div>';
+        return '<div class="hist-vuelta '+(valido?heat:"")+'"><span>' + (ix + 1) + ((t.incidentes||[])[ix] ? ' ⚠️ '+esc((t.incidentes||[])[ix]) : '') + '</span><b>' + (valido ? fmt(lap) : '—') + '</b><span' + (dif === 'MEJOR' ? ' class="tv-vr"' : '') + '>' + dif + '</span><span>' + velocidad + '</span></div>';
       }).join("");
       if (!(Number.isFinite(metros) && metros > 0)) html += '<div class="hist-nota">Velocidad no disponible: distancia del circuito no registrada.</div>';
       html += '<button class="setup-share-button compartir-tanda-hist" onclick="mxGar.compartirTandaHistorial(' + indice + ',' + n + ')">📲 COMPARTIR TANDA EN WHATSAPP</button></details>';
@@ -209,6 +217,7 @@
   function datosTanda(t, vueltas, fecha, dia) {
     var actual=_s.motos[_s.idx] || _s.motos[0] || {}, guardada=t.moto, moto=guardada ? Object.assign({},guardada) : actual;
     if (guardada && guardada.modelo===actual.modelo && guardada.dorsal===actual.dorsal) { moto.fotos=actual.fotos; moto.fotosRecortadas=actual.fotosRecortadas; moto.fotoShowroomSlot=actual.fotoShowroomSlot; }
+    if(t.incidentes)vueltas=marcarIncidentesHistorial(vueltas,t);
     return { vueltas:vueltas, fecha:t.inicio ? new Date(Number(t.inicio)).toLocaleDateString("es-ES") : (fecha || "Fecha no registrada"),
       circuito:t.circuito || "", metros:t.metros, nombre:_s.cfg.getNom(), moto:moto,
       disc:moto.disc==="SM" ? "Supermoto" : moto.disc==="MIXTO" ? "Mixto" : moto.disc==="MX" ? "MX Tierra" : "",
@@ -247,7 +256,8 @@
       };
       var todas = []; _s.hist.forEach(function(d){ if (Array.isArray(d.vtas)) todas = todas.concat(d.vtas); });
       var mejorHist = todas.length ? Math.min.apply(null, todas) : 0, esRP = (!mejorHist || lap < mejorHist);
-      var p1 = pils[0], root = _s.cfg.getRoot(), v = ((root.pilotos || {})[_s.cfg.uid] || {}).vueltas || 1;
+      var p1 = pils[0], root = _s.cfg.getRoot(), participante = salaActual.monitor && (salaActual.monitor.participantes || {})[_s.cfg.uid];
+      var v = (participante || (root.pilotos || {})[_s.cfg.uid] || {}).vueltas || 1;
       var difH = "Ultima: " + fmt(lap), difB = fmt(lap), voz = "Vuelta " + v + ", " + fmtVoz(lap);
       if (esRP && v > 1 && mejorHist > 0) {
         voz += ", record personal, " + fmtDeltaVoz(mejorHist - lap) + " menos";

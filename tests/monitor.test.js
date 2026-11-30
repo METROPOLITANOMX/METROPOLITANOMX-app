@@ -53,6 +53,21 @@ function iniciar(env, modo = "ENTRENAMIENTO", minutos = 5) {
   env.state.sala = { estado: "VALLA_MX", tsInicio: inicio, modoJuego: modo, duracionMin: minutos, monitor: m };
   return { inicio, id: m.id, p };
 }
+test("incidentes quedan asociados a la base de vuelta y rechazan pasos concurrentes",async()=>{
+  const e=crearFirebase(),{inicio,id,p}=iniciar(e);
+  e.state.ahora=inicio+6000;
+  await e.monitor.marcarIncidente("/circuito",id,"ana",inicio,"caida");
+  await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,5000);
+  const piloto=e.state.sala.monitor.participantes.ana;
+  assert.equal(piloto.incidentesRadio[String(inicio)],"caida");
+  assert.equal(piloto.tiempos[0].ms,6000);
+  await assert.rejects(e.monitor.marcarIncidente("/circuito",id,"ana",inicio,"trafico"),/vuelta ha cambiado/);
+  e.state.pilotos.ana={nombre:"Ana",tsUltimoPaso:inicio};
+  await e.monitor.marcarIncidenteAmistoso("/amistosa","ana",inicio,"trafico");
+  assert.equal(e.state.pilotos.ana.incidentesRadio[String(inicio)],"trafico");
+  e.state.pilotos.ana.tsUltimoPaso=inicio+6000;
+  await assert.rejects(e.monitor.marcarIncidenteAmistoso("/amistosa","ana",inicio,"caida"),/vuelta ha cambiado/);
+});
 
 test("valla, escritura simultánea y fin congelado con corte exacto", async () => {
   const e = crearFirebase(), { inicio, id, p } = iniciar(e);

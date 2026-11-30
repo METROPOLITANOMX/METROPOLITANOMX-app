@@ -71,7 +71,7 @@ function vocesMonitorDir(s) {
         }
       }
     }
-    if (m.modo !== "ENTRENAMIENTO") hablarYAntenas(texto, record, true, record);
+    if (m.modo !== "ENTRENAMIENTO") hablarYAntenas(texto, record, true, record, "VUELTA", id);
     else if (dirPilotoOn && id === uid) mxHablar(texto);
     if (dirPilotoOn && id === uid && _ultLapSinc !== ts && !p.ultimaManual) {
       _ultLapSinc = ts; _ultVtasSinc = Number(p.vueltas); _bombaExplotada = false;

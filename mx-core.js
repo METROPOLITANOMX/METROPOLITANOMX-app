@@ -496,6 +496,7 @@ function mxHablar(t, activo, lang) {
 function hablarEnCola(texto, prioridad, opciones) {
   if (!texto || !("speechSynthesis" in window)) return;
   opciones = opciones || {};
+  if (typeof window.mxPrepararVozPiloto === "function") texto = window.mxPrepararVozPiloto(String(texto));
   var item = {texto:String(texto), prioridad:prioridad === 3 ? 3 : prioridad === 2 ? 2 : 1,
     lang:opciones.lang || "es-ES", valido:opciones.valido, listoDesde:Date.now() + (prioridad === 3 ? 5000 : 0)};
   if(item.prioridad<3 && typeof mxIngeniero!=="undefined" && mxIngeniero.interrumpirEscucha) mxIngeniero.interrumpirEscucha();
@@ -517,11 +518,13 @@ function mxCancelarIngeniero() {
   }
   if (_mxSpeechTimer) { clearTimeout(_mxSpeechTimer); _mxSpeechTimer = null; }
   reproducirSiguienteMx();
+  if (!_mxSpeechActive && typeof window.mxRadioPausarVoz === "function") window.mxRadioPausarVoz(false);
 }
 function mxCancelarVoz() {
   _mxSpeechQueue.length = 0; _mxSpeechGeneration++; _mxSpeechActive = null;
   if (_mxSpeechTimer) { clearTimeout(_mxSpeechTimer); _mxSpeechTimer = null; }
   if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if (typeof window.mxRadioPausarVoz === "function") window.mxRadioPausarVoz(false);
 }
 function mxDespertarBluetooth() {
   if (!_mxAudioCtx || _mxAudioCtx.state !== "running") return;
@@ -544,12 +547,14 @@ function reproducirSiguienteMx() {
   if (item.valido && !item.valido()) { reproducirSiguienteMx(); return; }
   var terminado = false, generacion = _mxSpeechGeneration;
   _mxSpeechActive = item;
+  if (typeof window.mxRadioPausarVoz === "function") window.mxRadioPausarVoz(true);
   var finalizar = function() {
     if (terminado || generacion !== _mxSpeechGeneration) return;
     terminado = true; _mxSpeechActive = null;
     _mxUltimaVozFin = Date.now();
     if (item.prioridad === 2) _mxUltimaVozVuelta = Date.now();
     reproducirSiguienteMx();
+    if (!_mxSpeechActive && typeof window.mxRadioPausarVoz === "function") window.mxRadioPausarVoz(false);
   };
   function iniciar() {
     if (generacion !== _mxSpeechGeneration) return;
@@ -824,7 +829,9 @@ function aplicarBanderaUI(s, banId) {
   if (el) {
     if (isAm) {
       el.className = "flag-yellow";
-      el.innerHTML = "<span>⚠️ BANDERA AMARILLA EN PISTA — PRECAUCION</span>";
+      var zona = String(s.zonaBandera || "pista").slice(0, 80).toLocaleUpperCase("es");
+      var reportado = String(s.reportadoPor || "").slice(0, 80);
+      el.innerHTML = "<span>⚠️ BANDERA AMARILLA · " + esc(zona) + (reportado ? " (Reportada por " + esc(reportado) + ")" : "") + "</span>";
       el.style.display = "block";
     } else if (isVe) {
       el.className = "flag-green";

@@ -105,6 +105,18 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
   <div class="wrap">
     <div id="presenciaDir" class="card" style="font-size:11px"></div>
     <div id="banBanderaAmDir" class="flag-yellow"><span>⚠️ BANDERA AMARILLA EN PISTA — PRECAUCION</span></div>
+    <div id="avisoRadioVista" class="card" role="status" style="display:none"></div>
+    <div id="estadoRadioVista" class="card" role="status" style="display:none"></div>
+    <div id="revisionesRadioDir" class="card" style="display:none"></div>
+    <details class="card">
+      <summary>🎙️ Control de radio de pilotos</summary>
+      <p>Para cambiar el bloqueo, inicia sesión con la cuenta Firebase del administrador. La contraseña no se guarda.</p>
+      <input id="emailRadioDir" type="email" autocomplete="username" placeholder="Correo Firebase">
+      <input id="claveRadioDir" type="password" autocomplete="current-password" placeholder="Contraseña Firebase">
+      <button type="button" onclick="entrarRadioDir()">Iniciar sesión Firebase</button>
+      <button id="btnRadioPilotos" type="button" onclick="cambiarRadioDir()" disabled>🎙️ Activar radio de pilotos</button>
+      <div id="estadoRadioDir" role="status" aria-live="polite"></div>
+    </details>
     <div class="top">
       <div style="text-align:left">
         <b style="color:#0dcaf0;font-size:14px">👑 DIRECCION PRO <span id="badgeRangoDir" style="display:none;background:#20c997;color:#000;font-size:9px;padding:2px 5px;border-radius:4px">ROOKIE</span></b>
@@ -360,17 +372,21 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
     <div id="secDir_tiempos" style="display:none"><div id="slotTiempos"></div></div>
   </div>
 
-<script src="mx-core.js?v=202611301100"></script>
-<script src="mx-ficha.js?v=202611301000"></script>
+<script src="mx-core.js?v=202611301300"></script>
+<script src="mx-radio.js?v=202611301400"></script>
+<script src="mx-auth.js?v=202611301300"></script>
+<script src="mx-ficha.js?v=202611301400"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
-<script src="mx-monitor.js?v=202611292300"></script>
+<script src="mx-monitor.js?v=202611301400"></script>
 <script src="mx-garaje.js?v=202611301100"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
-<script src="mx-tiempos.js?v=202611301000"></script>
+<script src="mx-tiempos.js?v=202611301400"></script>
 <script src="mx-director-cam.js?v=202611300100"></script>
-<script src="mx-director-carrera.js?v=202611292300"></script>
+<script src="mx-director-carrera.js?v=202611301300"></script>
 <script src="mx-director-admin.js?v=202611292100"></script>
-<script src="mx-director-monitor.js?v=202611300400"></script>
-<script src="mx-director-main.js?v=202611300700"></script>
+<script src="mx-director-radio.js?v=202611301300"></script>
+<script src="mx-director-monitor.js?v=202611301300"></script>
+<script src="mx-director-main.js?v=202611301400"></script>
+<script src="mx-radio-vistas.js?v=202611301400"></script>
 </body>
 </html>

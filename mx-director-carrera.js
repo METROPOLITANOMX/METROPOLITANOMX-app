@@ -1,9 +1,9 @@
 var _radarArm = null, _radarMaxKmh = 0, _radarPrevModo = "";
 var _monitorResetPendiente = false;
 
-function hablarYAntenas(texto, conBeep, tambienLocal, urgente) {
+function hablarYAntenas(texto, conBeep, tambienLocal, urgente, tipo, destinoUid) {
   if (!texto) return; if (tambienLocal !== false) mxHablar(texto);
-  fetch(FB + "/sala/megafonia.json", { method: "PUT", body: JSON.stringify({ id: "mg_" + ahoraSrv() + "_" + Math.random().toString(36).slice(2, 5), ts: ahoraSrv(), texto: texto, beep: !!conBeep, urgente: !!(urgente || conBeep) }) }).catch(function(){});
+  fetch(FB + "/sala/megafonia.json", { method: "PUT", body: JSON.stringify({ id: "mg_" + ahoraSrv() + "_" + Math.random().toString(36).slice(2, 5), ts: ahoraSrv(), texto: texto, beep: !!conBeep, urgente: !!(urgente || conBeep), tipo: tipo || "", destinoUid: destinoUid || "" }) }).catch(function(){});
 }
 
 function ejecutarComandoVozDirector(texto) {
@@ -292,11 +292,19 @@ function procesarPasoRadar(ev, modoAntiguo) {
 
 function ponerBandera(col) {
   var ahB = ahoraSrv();
-  if (!rootCache.sala) rootCache.sala = {};
-  rootCache.sala.bandera = col; rootCache.sala.banderaTs = ahB;
-  aplicarBanderaUI(rootCache.sala, "banBanderaAmDir");
-  fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ bandera: col, banderaTs: ahB, dirTs: ahB, dirSession: dirSessionId }) }).catch(function(){});
-  hablarYAntenas("Bandera " + col.toLowerCase() + " en pista", true, true, true);
+  return tokenRadioDir().then(function(token) {
+    var url = FB + "/sala.json" + (token ? "?auth=" + encodeURIComponent(token) : "");
+    return fetch(url, { method:"PATCH", body:JSON.stringify({ bandera:col, banderaTs:ahB, zonaBandera:null, reportadoPor:null, dirTs:ahB, dirSession:dirSessionId }) });
+  }).then(function(res) {
+    if (!res.ok) throw new Error("HTTP " + res.status + ". Si la radio está bloqueada, inicia sesión con la cuenta Firebase administradora.");
+    if (!rootCache.sala) rootCache.sala = {};
+    Object.assign(rootCache.sala, {bandera:col, banderaTs:ahB, zonaBandera:null, reportadoPor:null});
+    aplicarBanderaUI(rootCache.sala, "banBanderaAmDir");
+    hablarYAntenas("Bandera " + col.toLowerCase() + " en pista", true, true, true, col === "CUADROS" ? "" : "BANDERA");
+  }).catch(function(err) {
+    console.error("No se pudo cambiar la bandera:", err);
+    alert("No se pudo cambiar la bandera: " + err.message);
+  });
 }
 function enviarMegafonia(texto, beep) { var t = String(texto || "").trim(); if (!t) return; document.getElementById("inpMega").value = ""; hablarYAntenas(t, beep); }
 

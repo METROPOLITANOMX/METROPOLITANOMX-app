@@ -1,0 +1,173 @@
+var _radioDatosP = {}, _radioSesionP = "", _radioObjetivoP = null, _radioAtaqueP = null, _radioGestionP = null, _radioBateriaP = null, _radioAvisoTimerP = null;
+var _radioFeedP = mxRadio.crearFeed(FB_ROOT + "/radio/" + encodeURIComponent(circId) + "/eventos", function(datos, nuevos) {
+  _radioDatosP = datos;
+  var estado=document.getElementById("estadoMicroRadioP");
+  if(estado.textContent.indexOf("Radio sin sincronizar:")===0)estado.textContent="Radio sincronizada.";
+  nuevos.forEach(radioRecibirP);
+}, function(err) {
+  console.error("Radio del piloto:", err);
+  document.getElementById("estadoMicroRadioP").textContent = "Radio sin sincronizar: " + err.message;
+});
+var _radioMicroP = mxRadio.crearMicrofono({
+  nombre:function(){ return nombreIngenieroP; },
+  procesar:radioComandoP,
+  estado:function(texto, activo) {
+    var b = document.getElementById("btnMicroRadioP");
+    b.textContent = "🎤 Micrófono Boxes: " + (activo ? "ON" : "OFF");
+    b.setAttribute("aria-pressed", String(activo));
+    document.getElementById("estadoMicroRadioP").textContent = texto;
+  }
+});
+window.mxRadioPausarVoz = function(pausa){ _radioMicroP.voz(pausa); };
+window.mxRadioTallerCambio = function(pausa){ return _radioMicroP.taller(pausa); };
+if (_mxSpeechActive) _radioMicroP.voz(true);
+window.addEventListener("pagehide", function(){ _radioFeedP.cerrar(); });
+
+function toggleMicroRadioP() { desbloquearAudioP(false); _radioMicroP.alternar(); }
+function radioContextoP() {
+  if (_soloIndividual) return { solo:true, id:_soloIndividual.sessionId, piloto:_soloIndividual, sala:{} };
+  var amistosa = usarSalaAmistosa(), sala = amistosa ? (amistosaCache.sala || {}) : (rootCache.sala || {});
+  var salaId = amistosa ? amistosaId : "oficial", monitor = !amistosa && sala.monitor;
+  var pilotos = amistosa ? (amistosaCache.pilotos || {}) : (rootCache.pilotos || {});
+  return { solo:false, sala:sala, salaId:salaId, id:mxRadio.sesion(sala,salaId), pilotos:pilotos,
+    piloto:monitor ? (monitor.participantes || {})[uid] : pilotos[uid] };
+}
+function radioActualizarP(sala, amistosa) {
+  var sesion=mxRadio.sesion(sala,amistosa ? amistosaId : "oficial");
+  if(_radioSesionP!==sesion){
+    _radioSesionP=sesion;
+    if(_radioAvisoTimerP)clearTimeout(_radioAvisoTimerP);
+    document.getElementById("avisoRadioP").style.display="none";
+  }
+  _radioFeedP.conectar(sesion);
+}
+function radioResponderP(texto) {
+  document.getElementById("estadoMicroRadioP").textContent = texto;
+  if (vozP && vozConsultaIngenieroSegura()) hablarEnCola(texto,3,{valido:vozConsultaIngenieroSegura});
+}
+function radioObjetivoTextoP(texto, lap) {
+  if (!_radioObjetivoP || _radioObjetivoP.sesion !== radioContextoP().id || !(Number(lap) > 0)) return texto;
+  var delta = Math.round(Number(lap) - _radioObjetivoP.ms);
+  return texto + (delta === 0 ? ", objetivo exacto" : ", " + (Math.abs(delta)/1000).toFixed(3).replace(".",",") + " segundos " + (delta < 0 ? "por debajo" : "por encima") + " de objetivo");
+}
+function radioClasificacionP(ctx) {
+  if (ctx.solo) return {lista:[], indice:-1};
+  var lista = ordenarPilotos(ctx.pilotos,ctx.sala), indice = lista.findIndex(function(p){ return p.id === uid; });
+  return {lista:lista,indice:indice};
+}
+function radioDiferenciaP(a,b) {
+  if (!a || !b || Number(a.vueltas) !== Number(b.vueltas)) return null;
+  var ta=Number(a.tsClasificacion || a.tsUltimoPaso), tb=Number(b.tsClasificacion || b.tsUltimoPaso);
+  return ta && tb ? Math.abs(ta-tb) : null;
+}
+function radioResumenP(ctx, ambos) {
+  var c=radioClasificacionP(ctx), i=c.indice, yo=c.lista[i];
+  if (!yo) return "No tengo una clasificación disponible.";
+  var delante=radioDiferenciaP(yo,c.lista[i-1]), detras=radioDiferenciaP(yo,c.lista[i+1]);
+  var t="Vas en posición " + (i+1) + (yo.mejorMs ? ", mejor vuelta " + fmtVoz(yo.mejorMs) : ", sin mejor vuelta registrada");
+  if (ambos) return t + ". En el último paso por meta, delante " + (delante!==null ? (fmtVoz(delante)||"cero segundos") : "sin dato") + ", detrás " + (detras!==null ? (fmtVoz(detras)||"cero segundos") : "sin dato") + ".";
+  return t + (delante!==null ? ", en el último paso por meta estabas a " + (fmtVoz(delante)||"cero segundos") + " del piloto de delante." : ", diferencia con el de delante no disponible.");
+}
+function radioSuspenderConsejoP(id,paso) {
+  var ctx=radioContextoP();
+  if (!ctx.solo && ctx.id===id && mxRadio.enBoxes(_radioDatosP,uid,paso,ctx.salaId)) return true;
+  if (_radioAtaqueP && _radioAtaqueP.sesion===id && _radioAtaqueP.restantes>0) { _radioAtaqueP.restantes--; return true; }
+  if (_radioGestionP && _radioGestionP.sesion===id) {
+    var c=radioClasificacionP(ctx), diferencia=radioDiferenciaP(c.lista[c.indice],c.lista[c.indice+1]);
+    if (diferencia!==null && _radioGestionP.anterior!==null && diferencia<_radioGestionP.anterior)
+      radioResponderP("En el último paso por meta tenías " + (fmtVoz(diferencia)||"cero segundos") + " de ventaja; el perseguidor recorta, mantén un ritmo seguro.");
+    if (diferencia!==null) _radioGestionP.anterior=diferencia;
+    return true;
+  }
+  return false;
+}
+function radioEnviarEventoP(c,ctx) {
+  if(String(uid).length>80||ctx.id.length>120)throw new Error("El identificador del piloto o de la sesión es demasiado largo para la radio.");
+  var p=ctx.piloto || {}, actual=tandaActualParaCompartir(), ev={tipo:c.tipo,texto:String(c.texto || "entro en boxes").slice(0,160),uid:String(uid),
+    nombre:String(miNom).slice(0,40),dorsal:String(p.dorsal || "1").slice(0,20),ts:ahoraSrv(),sesion:ctx.id,
+    sala:ctx.salaId,vuelta:actual&&actual.vueltaActiva?Math.min(100000,Math.max(0,Number(p.vueltas)||0)+1):0};
+  return fetch(FB_ROOT+"/radio/"+encodeURIComponent(circId)+"/eventos.json",{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(ev)
+  }).then(function(r) {
+    if(!r.ok)throw new Error("Firebase HTTP "+r.status+". Comprueba las reglas y el control de radio.");
+    if(c.tipo==="boxes"&&c.bateria)_radioBateriaP={sesion:ctx.id,desde:ev.ts};
+    radioResponderP(c.tipo==="revision"?"Incidencia anotada para revisión de Dirección.":c.tipo==="boxes"?"Marcado en boxes.":"Mensaje enviado.");
+  });
+}
+function radioEnviarBanderaP(c,ctx) {
+  var base=ctx.salaId==="oficial"?FB:rutaSalaAmistosa();
+  var parche={bandera:c.tipo==="amarilla"?"AMARILLA":"VERDE",banderaTs:ahoraSrv(),
+    zonaBandera:c.tipo==="amarilla"?c.zona:null,
+    reportadoPor:c.tipo==="amarilla"?"#"+String(ctx.piloto.dorsal||"1")+" "+miNom:null};
+  return fetch(base+"/sala.json",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(parche)})
+    .then(function(r){if(!r.ok)throw new Error("No se pudo cambiar la bandera: HTTP "+r.status);});
+}
+function radioComandoP(c) {
+  var ctx=radioContextoP();
+  if(c.tipo==="resumen"||c.tipo==="gaps"){radioResponderP(radioResumenP(ctx,c.tipo==="gaps"));return;}
+  if(c.tipo==="azul"){radioResponderP("No puedo determinar la posición real de las motos. Bandera azul automática no disponible.");return;}
+  if(c.tipo==="bateria"){
+    var m=ctx.sala.monitor, inicio=m?mxMonitor.inicioCrono(m):Number(ctx.sala.inicioCrono||ctx.sala.tsInicio), duracion=Number(m?m.duracionMin:ctx.sala.duracionMin);
+    var bateria=_radioBateriaP&&_radioBateriaP.sesion===ctx.id ? "Llevas "+Math.floor(Math.max(0,ahoraSrv()-_radioBateriaP.desde)/60000)+" minutos con esta batería." : "No conozco el tiempo de esta batería.";
+    radioResponderP((inicio&&duracion?"Quedan "+Math.ceil(Math.max(0,inicio+duracion*60000-ahoraSrv())/60000)+" minutos de manga. ":"")+bateria);return;
+  }
+  if(c.tipo==="objetivo"){_radioObjetivoP={sesion:ctx.id,ms:c.ms};radioResponderP("Objetivo fijado en "+(c.ms/1000)+" segundos.");return;}
+  if(c.tipo==="ataque"){_radioAtaqueP={sesion:ctx.id,restantes:2};_radioGestionP=null;radioResponderP("Modo ataque activado durante dos vueltas.");return;}
+  if(c.tipo==="gestionar"){_radioGestionP={sesion:ctx.id,anterior:null};_radioAtaqueP=null;radioResponderP("Modo gestión activado; mantén un ritmo seguro.");return;}
+  if(c.tipo==="invalido"){radioResponderP(c.texto);return;}
+  if(c.tipo==="consulta"){
+    mxIngeniero.procesarRadio(c.texto,vozP);
+    document.getElementById("estadoMicroRadioP").textContent=document.getElementById("ingenieroRespuesta").textContent;
+    return;
+  }
+  if(c.tipo==="nota"){
+    try { localStorage.setItem("mxp_nota_radio_"+uid,c.texto); document.getElementById("notaRadioP").textContent="Nota de boxes: "+c.texto; radioResponderP("Anotada falta de agarre para boxes."); }
+    catch(e){throw new Error("No se pudo guardar la nota de boxes: "+e.message);}
+    return;
+  }
+  if(c.tipo==="incidente"){
+    if(ctx.solo){
+      if(ctx.piloto.fase!=="en_curso"||!ctx.piloto.ultimoPaso||ctx.piloto.vueltaInvalidada||
+        (ctx.piloto.maxLapMs&&performance.now()-ctx.piloto.ultimoPaso>ctx.piloto.maxLapMs))throw new Error("No hay una vuelta válida en curso.");
+      var marcas=ctx.piloto.incidentesRadio||(ctx.piloto.incidentesRadio={}), clave=String(ctx.piloto.vueltas), anterior=marcas[clave];
+      marcas[clave]=c.incidente;
+      if(!guardarResultadoIndividual(ctx.piloto)){if(anterior)marcas[clave]=anterior;else delete marcas[clave];throw new Error("No se pudo guardar el incidente.");}
+      radioResponderP("Anotado "+(c.incidente==="caida"?"caída":"tráfico")+" en esta vuelta.");return;
+    }
+    var p=ctx.piloto,m=ctx.sala.monitor, paso=Number(p&&p.tsUltimoPaso)||0, promesa, actual=tandaActualParaCompartir();
+    if(!p||!actual||!actual.vueltaActiva)throw new Error("No hay una vuelta válida en curso.");
+    if(ctx.salaId==="oficial"&&m&&m.estado==="ACTIVO"){
+      paso=paso||(m.esperarPrimerPaso?0:Number(m.inicioCrono||m.inicio));
+      if(!paso)throw new Error("Espera al primer paso por meta.");
+      promesa=mxMonitor.marcarIncidente(FB,m.id,uid,paso,c.incidente);
+    }else if(ctx.salaId!=="oficial"&&ctx.sala.estado==="EN_CURSO"){
+      if(!paso)throw new Error("Espera al primer paso por meta.");
+      promesa=mxMonitor.marcarIncidenteAmistoso(rutaSalaAmistosa(),uid,paso,c.incidente);
+    }else throw new Error("No se puede asociar el incidente de forma segura a esta sesión.");
+    return promesa.then(function(){radioResponderP("Anotado "+(c.incidente==="caida"?"caída":"tráfico")+" en esta vuelta.");});
+  }
+  if(c.tipo==="desconocido"){radioResponderP("No he entendido el comando.");return;}
+  if(ctx.solo||!ctx.piloto){radioResponderP("No hay una sala compartida disponible.");return;}
+  if(!rootCache.radioControl||rootCache.radioControl.permitir!==true){radioResponderP("La radio compartida está bloqueada o no está configurada por Dirección.");return;}
+  if(c.tipo==="pique"&&ctx.salaId==="oficial"){radioResponderP("El pique solo está disponible en salas amistosas.");return;}
+  return c.tipo==="amarilla"||c.tipo==="verde"?radioEnviarBanderaP(c,ctx):radioEnviarEventoP(c,ctx);
+}
+function radioRecibirP(ev) {
+  var ctx=radioContextoP(), edad=ahoraSrv()-Number(ev.ts);
+  if(ctx.solo||ev.sala!==ctx.salaId||ev.sesion!==ctx.id||edad < -5000||edad>=15000)return;
+  if(ev.tipo==="boxes"&&ev.uid===uid&&mxRadio.enBoxes(_radioDatosP,uid,ctx.piloto&&ctx.piloto.tsUltimoPaso,ctx.salaId)){mxCancelarIngeniero();}
+  else if(ev.tipo==="aviso"){
+    var banner=document.getElementById("avisoRadioP");
+    banner.textContent="📢 AVISO DE PISTA: "+ev.texto;banner.style.display="block";
+    if(_radioAvisoTimerP)clearTimeout(_radioAvisoTimerP);
+    _radioAvisoTimerP=setTimeout(function(){banner.style.display="none";},Math.max(0,15000-edad));
+    if(vozP)hablarEnCola("Algunos equipos comentan que "+ev.texto+", precaución.",1);
+  }else if(ev.tipo==="pique"&&ev.uid!==uid&&ctx.salaId!=="oficial"){
+    radioResponderP("Mensaje de radio de "+ev.nombre+": "+ev.texto);
+  }
+}
+radioActualizarP(usarSalaAmistosa()?amistosaCache.sala:rootCache.sala,usarSalaAmistosa());
+try {
+  var notaRadioGuardadaP=localStorage.getItem("mxp_nota_radio_"+uid);
+  if(notaRadioGuardadaP)document.getElementById("notaRadioP").textContent="Nota de boxes: "+notaRadioGuardadaP;
+} catch(e) { console.error("No se pudo leer la nota de boxes:",e); document.getElementById("notaRadioP").textContent="No se pudo leer la nota de boxes."; }

@@ -13,7 +13,7 @@ var mxIngeniero = (function() {
     deslizante:{texto:"Poco agarre: Punch 2–3, MS6X 60–75 %, horquilla 150–200 cSt y amortiguador 450–500 cSt; en tierra, modo Dirt.",campos:{escPunch:"Nivel 2",ganancia:"65",aceiteDel:"150 cSt",aceiteTras:"450 cSt"}},
     direccion:{texto:"Revisa holguras y varillaje; considera un salvaservos Treal de aluminio con muelle medio o duro, compatible con tu servo.",campos:{salvaservos:"Treal Aluminio",muelleSalva:"Treal Medio (Negro)"}}
   };
-  var cfg = null, reconocimiento = null, temporizador = null, secuencia = 0, ultima = null;
+  var cfg = null, reconocimiento = null, temporizador = null, secuencia = 0, ultima = null, esperandoRadio = false;
   var fuentes = [
     ["MX33","https://www.losi.com/product/pro-line-racing-1-4-dunlop-geomax-mx33-cr4-front-tire-mtd-black-promoto-mx/PRO1022910.html"],
     ["MX53","https://www.losi.com/product/losi-dunlop-mx53-front-tire-with-foam-60-shore-promoto-mx/LOS46008.html"],
@@ -55,7 +55,7 @@ var mxIngeniero = (function() {
   }
   function formulario() {
     return '<details class="ingeniero-setup" id="asistenteSetup"><summary>💡 Asistente Visual Setup (Losi &amp; Pro-Line)</summary>'+
-      '<button type="button" class="ingeniero-hablar" onclick="mxIngeniero.abrir(true)">🎙️ Hablar con Ingeniero MX</button>'+
+      '<button type="button" class="ingeniero-hablar ingeniero-nombre" onclick="mxIngeniero.abrir(true)">🎙️ Hablar con Ingeniero MX</button>'+
       '<label for="ingenieroTerreno">Terreno</label><select id="ingenieroTerreno" onchange="mxIngeniero.previsualizar(true)">'+
       '<option value="blanda">Tierra Blanda</option><option value="media">Tierra Media</option><option value="dura">Tierra Dura</option><option value="arena">Arena / Barro</option><option value="asfalto">Asfalto Supermoto</option></select>'+
       '<label for="ingenieroPerfil">Característica de pista</label><select id="ingenieroPerfil" onchange="mxIngeniero.previsualizar(true)">'+
@@ -138,8 +138,9 @@ var mxIngeniero = (function() {
   function estado(texto) {
     var el=document.getElementById("ingenieroRespuesta");if(el)el.textContent=texto;
   }
-  function responder(texto) {
+  function responder(texto, vozPermitida) {
     estado(texto);
+    if(vozPermitida===false)return;
     if(!("speechSynthesis" in window)){estado(texto+" La voz no está disponible en este navegador.");return;}
     if(!cfg.vozSegura()){estado(texto+" Voz omitida por seguridad cerca de meta; la respuesta permanece en pantalla.");return;}
     hablarEnCola(texto,3,{valido:function(){
@@ -148,7 +149,7 @@ var mxIngeniero = (function() {
       return seguro;
     }});
   }
-  function procesar(texto, motoInicial, tabInicial) {
+  function procesar(texto, motoInicial, tabInicial, vozPermitida) {
     var a=analizar(texto), respuesta="", nombre=cfg.nombre()||"piloto";
     try {
       if(a.tipo==="campos" || a.tipo==="aplicar") {
@@ -167,13 +168,15 @@ var mxIngeniero = (function() {
       }
       else {ultima=null;respuesta=nombre+", "+a.texto;}
     } catch(e){respuesta=e.message;}
-    responder(respuesta);
+    responder(respuesta,vozPermitida);
   }
   function cerrar() {
     secuencia++;
+    esperandoRadio=false;
     if(temporizador){clearTimeout(temporizador);temporizador=null;}
     if(reconocimiento){try{reconocimiento.abort();}catch(e){console.warn("No se pudo detener el micrófono:",e);}reconocimiento=null;}
     document.getElementById("ingenieroModal").style.display="none";
+    if(typeof window.mxRadioTallerCambio==="function")window.mxRadioTallerCambio(false);
   }
   function interrumpirEscucha() {
     if(!reconocimiento)return;
@@ -184,6 +187,7 @@ var mxIngeniero = (function() {
     estado("Escucha interrumpida por un aviso de pista. Vuelve a tocar el micrófono cuando termine.");
   }
   function escuchar() {
+    if(esperandoRadio){estado("Esperando a que se libere el micrófono de radio. También puedes escribir la consulta.");return;}
     var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
     if(!SR){estado("El navegador no admite reconocimiento de voz. Escribe tu consulta abajo.");return;}
     if(reconocimiento){estado("Ya estoy escuchando.");return;}
@@ -207,10 +211,16 @@ var mxIngeniero = (function() {
     } catch(e) {reconocimiento=null;estado("No se pudo iniciar el micrófono: "+e.message+". Escribe tu consulta.");}
   }
   function abrir(conMicro) {
+    var libre=typeof window.mxRadioTallerCambio==="function"?window.mxRadioTallerCambio(true):null, turno=++secuencia;
+    esperandoRadio=!!libre;
     document.getElementById("ingenieroModal").style.display="flex";
     estado("Consulta neumáticos o reglajes. El reconocimiento de voz depende del navegador y puede usar un servicio externo.");
     desbloquearAudioCore();
-    if(conMicro)escuchar();
+    if(libre)Promise.resolve(libre).then(function(){
+      if(turno!==secuencia)return;
+      esperandoRadio=false;if(conMicro)escuchar();
+    }).catch(function(e){if(turno===secuencia)estado(e.message+" También puedes escribir la consulta.");});
+    else if(conMicro)escuchar();
   }
   function consultarTexto() {
     var el=document.getElementById("ingenieroTexto"), texto=el.value.trim();
@@ -223,5 +233,7 @@ var mxIngeniero = (function() {
       document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible" && reconocimiento)cerrar();});
       window.addEventListener("pagehide",function(){if(reconocimiento)cerrar();});
     },formulario:formulario,previsualizar:previsualizar,aplicarVisual:aplicarVisual,
-    abrir:abrir,cerrar:cerrar,escuchar:escuchar,interrumpirEscucha:interrumpirEscucha,consultarTexto:consultarTexto,analizar:analizar,recomendacion:recomendacion,catalogo:catalogo};
+    abrir:abrir,cerrar:cerrar,escuchar:escuchar,interrumpirEscucha:interrumpirEscucha,consultarTexto:consultarTexto,
+    procesarRadio:function(texto,vozPermitida){procesar(texto,cfg.moto(),cfg.enGaraje(),vozPermitida);},
+    analizar:analizar,recomendacion:recomendacion,catalogo:catalogo};
 })();

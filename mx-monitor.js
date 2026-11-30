@@ -182,6 +182,26 @@ var mxMonitor = (function() {
       return aplicarPaso(s, id, pilotoId, piloto, ts, minMs, esManual, identificable, false);
     });
   }
+  function marcarIncidente(base, id, pilotoId, paso, tipo) {
+    if (tipo !== "caida" && tipo !== "trafico") return Promise.reject(new Error("Tipo de incidente inválido"));
+    return transaccion(base + "/sala.json", function(s) {
+      if (!vigente(s,id)) throw new Error("La sesión ya no está activa");
+      var m=s.monitor, p=(m.participantes||{})[pilotoId];
+      if (!p || p.situacion!=="ACTIVO" || p.vueltaInvalidada || ahoraSrv()<paso || caducada(s,p,ahoraSrv()) || (limite(m)&&ahoraSrv()>=limite(m)) || baseVuelta(m,p)!==paso) throw new Error("La vuelta ha cambiado o está anulada; vuelve a intentarlo");
+      p.incidentesRadio=p.incidentesRadio||{};
+      p.incidentesRadio[String(paso)]=tipo;
+      return true;
+    });
+  }
+  function marcarIncidenteAmistoso(base, pilotoId, paso, tipo) {
+    if (tipo !== "caida" && tipo !== "trafico") return Promise.reject(new Error("Tipo de incidente inválido"));
+    return transaccion(base + "/pilotos/" + encodeURIComponent(pilotoId) + ".json", function(p) {
+      if (!p.nombre || p.eliminado || p.vueltaInvalidada || Number(p.tsUltimoPaso)!==paso) throw new Error("La vuelta ha cambiado o está anulada; vuelve a intentarlo");
+      p.incidentesRadio=p.incidentesRadio||{};
+      p.incidentesRadio[String(paso)]=tipo;
+      return true;
+    });
+  }
 
   function encolarEnSala(s, id, ev, pilotoId) {
     var ts = Number(ev.ts), antId = String(ev.antId || "");
@@ -414,5 +434,5 @@ var mxMonitor = (function() {
     return lista;
   }
 
-  return { crear: crear, registrar: registrar, registrarEvento: registrarEvento, encolarPaso: encolarPaso, pendientes: pendientes, resolverPaso: resolverPaso, invalidarCaducadas: invalidarCaducadas, vigilar: vigilar, vigilarAmistosa: vigilarAmistosa, caducada: caducada, maximoVuelta: maximoVuelta, holeshotManual: holeshotManual, finalizar: finalizar, marcarInicio: marcarInicio, unirse: unirse, fijarSetup:fijarSetup, ajustar: ajustar, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto };
+  return { crear: crear, registrar: registrar, marcarIncidente:marcarIncidente, marcarIncidenteAmistoso:marcarIncidenteAmistoso, registrarEvento: registrarEvento, encolarPaso: encolarPaso, pendientes: pendientes, resolverPaso: resolverPaso, invalidarCaducadas: invalidarCaducadas, vigilar: vigilar, vigilarAmistosa: vigilarAmistosa, caducada: caducada, maximoVuelta: maximoVuelta, holeshotManual: holeshotManual, finalizar: finalizar, marcarInicio: marcarInicio, unirse: unirse, fijarSetup:fijarSetup, ajustar: ajustar, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto };
 })();

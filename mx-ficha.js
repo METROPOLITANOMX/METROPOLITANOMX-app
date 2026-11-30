@@ -150,7 +150,7 @@ function mxFatigaTanda(stats) {
     texto:cambio>8?"Caída fuerte al final":cambio>2.5?"Ligera caída de batería o agarre":cambio< -2.5?"Mejora de ritmo al final":"Ritmo constante"};
 }
 function mxConsejoEnPista(valores) {
-  var v=(valores||[]).map(function(x){return x&&typeof x==="object"?(x.manual||x.invalidada?NaN:Number(x.ms)):Number(x);}).filter(function(x){return Number.isFinite(x)&&x>0;});
+  var v=(valores||[]).map(function(x){return x&&typeof x==="object"?(x.manual||x.invalidada||x.incidente?NaN:Number(x.ms)):Number(x);}).filter(function(x){return Number.isFinite(x)&&x>0;});
   var n=v.length, media=function(a){return a.reduce(function(s,x){return s+x;},0)/a.length;};
   if(n>=6 && media(v.slice(-3))-media(v.slice(0,3))>450) return "Ritmo cayendo, gestiona gatillo y batería.";
   if(n>=3 && v[n-2]-v[n-3]>600 && v[n-1]-v[n-3]>600) return "Frena antes, busca mayor regularidad.";
@@ -160,7 +160,7 @@ function mxConsejoEnPista(valores) {
 }
 function mxInformeIngeniero(valores, setup, anterior) {
   var stats;
-  try { stats=mxEstadisticasTanda(valores); } catch (e) { return ["Sin vueltas válidas para analizar."]; }
+  try { stats=mxEstadisticasTanda((valores||[]).filter(function(v){return !v || typeof v!=="object" || !v.incidente;})); } catch (e) { return ["Sin vueltas válidas para analizar."]; }
   var laps=stats.vueltas, f=setup&&setup.ficha||{}, mensajes=[], gain=Number(f.ganancia);
   if(stats.regularidad<85) {
     mensajes.push("Regularidad baja: prueba a subir el MS6X Gain hasta 10 puntos porcentuales o suavizar el Punch, de uno en uno.");

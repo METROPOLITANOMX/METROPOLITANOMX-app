@@ -1,0 +1,39 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const vm=require("node:vm");
+function crear(fetch,ahora=1000) {
+  const c={fetch,FB_API_KEY:"test",MX_ADMIN_UID:"admin",Date:{now:()=>ahora},Promise,Number,encodeURIComponent};
+  vm.createContext(c);
+  vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-auth.js"),"utf8"),c);
+  return {auth:c.mxCrearAuthAdmin(),avanzar(ms){ahora+=ms;}};
+}
+test("solo la cuenta autorizada inicia sesión y renueva el token",async()=>{
+  let llamadas=0;
+  const x=crear(async url=>{
+    llamadas++;
+    return {ok:true,json:async()=>url.includes("signInWithPassword")
+      ? {localId:"admin",idToken:"primero",refreshToken:"refresco",expiresIn:"120"}
+      : {user_id:"admin",id_token:"segundo",refresh_token:"nuevo",expires_in:"3600"}};
+  });
+  await x.auth.entrar("admin@example.invalid","clave");
+  assert.equal(await x.auth.token(),"primero");
+  x.avanzar(61000);
+  assert.equal(await x.auth.token(),"segundo");
+  assert.equal(llamadas,2);
+  x.auth.salir();await assert.rejects(x.auth.token(),/no iniciada/);
+});
+test("rechaza otras cuentas y no restaura una sesión cancelada",async()=>{
+  let resolver;
+  const x=crear(()=>new Promise(r=>{resolver=r;}));
+  const pendiente=x.auth.entrar("a","b");
+  x.auth.salir();
+  resolver({ok:true,json:async()=>({localId:"admin",idToken:"a",refreshToken:"b",expiresIn:3600})});
+  await assert.rejects(pendiente,/sesión cambió/);
+  await assert.rejects(x.auth.token(),/no iniciada/);
+  const y=crear(async()=>({ok:true,json:async()=>({localId:"otra",idToken:"a",refreshToken:"b",expiresIn:3600})}));
+  await assert.rejects(y.auth.entrar("a","b"),/no está autorizada/);
+  await assert.rejects(y.auth.token(),/no iniciada/);
+});
