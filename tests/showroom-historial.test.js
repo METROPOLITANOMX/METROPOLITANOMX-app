@@ -104,11 +104,13 @@ test("el historial muestra las vueltas antiguas sin inventar distancia y calcula
   vm.createContext(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("  function agruparVueltasDia"),codigo.indexOf("  Object.assign(mxGar,")),ctx);
   const dia={fecha:"30/11/2026",vtas:[12000,10000,11000,20000],tandas:[
-    {desde:1,hasta:3,circuito:"Circuito A",metros:200}, {desde:3,hasta:4,circuito:"Circuito B",metros:100}
+    {desde:1,hasta:3,circuito:"Circuito A",metros:200,inicio:1796033700000,hora_inicio:{hhmm:"10:15",timestamp:1796033700000},fin:1796034480000,hora_fin:{hhmm:"10:28",timestamp:1796034480000}},
+    {desde:3,hasta:4,circuito:"Circuito B",metros:100}
   ]};
   const html=ctx.renderHistorialDia(dia,0);
   assert.match(html,/tanda no registrada/); assert.match(html,/distancia del circuito no registrada/);
   assert.match(html,/Circuito A/); assert.match(html,/MEJOR/); assert.match(html,/\+1\.00 s/);
+  assert.match(html,/10:15 → 10:28 · 13 min/);assert.match(html,/heat-record/);assert.match(html,/hist-heat-legend/);
   assert.match(html,/72\.0 km\/h/); assert.match(html,/65\.5 km\/h/); assert.match(html,/18\.0 km\/h/);
   assert.equal((html.match(/compartirTandaHistorial/g)||[]).length,3);
 });
@@ -116,7 +118,7 @@ test("el historial muestra las vueltas antiguas sin inventar distancia y calcula
 test("la tanda activa se bloquea y se habilita al caducar o finalizar", () => {
   const codigo=leer("mx-piloto.js"), inicio=codigo.indexOf("function tandaActualParaCompartir()");
   const monitor={estado:"ACTIVO",modo:"ENTRENAMIENTO",inicio:1000,inicioCrono:1000,participantes:{ana:{situacion:"ACTIVO",tsUltimoPaso:2000,tiempos:[{ms:700}]}}};
-  const ctx={console,claveResultadoIndividual:()=>"individual",_soloIndividual:null,usarSalaAmistosa:()=>false,rootCache:{sala:{monitor},pilotos:{}},uid:"ana",circNom:"Circuito",circId:"c",
+  const ctx={console,claveResultadoIndividual:()=>"individual",horaLocalTanda:ts=>ts?{hhmm:"10:00",timestamp:ts}:null,_soloIndividual:null,usarSalaAmistosa:()=>false,rootCache:{sala:{monitor},pilotos:{}},uid:"ana",circNom:"Circuito",circId:"c",
     ahoraSrv:()=>5000,mxMonitor:{maximoVuelta:()=>4000,limite:()=>0},performance:{now:()=>6000},localStorage:{getItem:()=>null},mxGar:{_s:{hist:[]}}};
   vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,codigo.indexOf("mxGar.init({",inicio)),ctx);
   assert.equal(ctx.tandaActualParaCompartir().vueltaActiva,true);
@@ -129,7 +131,7 @@ test("la tanda activa se bloquea y se habilita al caducar o finalizar", () => {
 
 test("las nuevas vueltas mantienen el formato anterior y guardan el rango y distancia de su tanda", () => {
   const hoy=new Date().toLocaleDateString("es-ES"), hist=[{fecha:hoy,vtas:[12000]}];
-  const root={sala:{monitor:{id:"a",inicio:1000,modo:"NORMAL"}},pilotos:{ana:{vueltas:1}}};
+  const inicio=Date.now(),root={sala:{monitor:{id:"a",inicio,modo:"NORMAL"}},pilotos:{ana:{vueltas:1}}};
   const ctx={console,Date,Number,Array,Math,Promise,JSON,FB_ROOT:"/firebase",ahoraSrv:()=>1000,
     mxGar:{_setupTxt:()=>"",_s:{hist,motos:[{vtas:0}],idx:0,cfg:{uid:"ana",circId:"c1",circNom:"Circuito",getNom:()=>"Ana",getRoot:()=>root,getCircMeta:()=>({metros:200,metrosConocidos:true,factor:1})}}},
     document:{getElementById:()=>({})},localStorage:{setItem(){}},fmt:String,fmtVoz:String,mxBeep(){},flashRecord(){},
@@ -138,8 +140,27 @@ test("las nuevas vueltas mantienen el formato anterior y guardan el rango y dist
   vm.createContext(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);
   ctx.mxGar.procesarMiVuelta(11000,11000,[],"delta","bol");
   ctx.mxGar.procesarMiVuelta(10000,10000,[],"delta","bol");
-  root.sala.monitor={id:"b",inicio:2000,modo:"NORMAL"};
+  root.sala.monitor={id:"b",inicio:inicio+1000,modo:"NORMAL"};
   ctx.mxGar.procesarMiVuelta(15000,10000,[],"delta","bol");
   assert.deepEqual(hist[0].vtas,[12000,11000,10000,15000]);
   assert.deepEqual(Array.from(hist[0].tandas,x=>[x.desde,x.hasta,x.metros]),[[1,3,200],[3,4,200]]);
+  assert.equal(hist[0].tandas[0].hora_inicio.timestamp,inicio);
+  assert.deepEqual(hist[0].tandas[0].setup_snapshot,{});
+});
+
+test("sincroniza timestamps y setup congelado sin duplicar ni perder vueltas locales", () => {
+  const hist=[],stored=[];
+  const ctx={console,Date,Number,Array,Object,String,Math,JSON,localStorage:{setItem:(k,v)=>stored.push(JSON.parse(v))},
+    ahoraSrv:()=>Date.now(),esc:String,fmt:String,FB_ROOT:"/firebase",mxGar:{_s:{hist,cfg:{uid:"ana",circId:"c1",circNom:"Circuito"},motos:[],idx:0}}};
+  vm.createContext(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);
+  const inicio=Date.now(),setup={ficha:{ganancia:"45"}},meta={id:"amistosa:r:h",inicio,circuito:"Circuito",setup_snapshot:setup,moto:{modelo:"Losi",dorsal:"7"}};
+  ctx.mxGar.sincronizarTandaLocal(meta,[10000,11000]);
+  setup.ficha.ganancia="90";
+  ctx.mxGar.sincronizarTandaLocal(meta,[10000,11000,10500]);
+  assert.equal(hist.length,1);assert.deepEqual(Array.from(hist[0].vtas),[10000,11000,10500]);
+  assert.deepEqual(JSON.parse(JSON.stringify(hist[0].tandas[0].setup_snapshot)),{ficha:{ganancia:"45"}});
+  assert.equal(hist[0].tandas[0].hora_inicio.timestamp,inicio);
+  ctx.mxGar.finalizarTandaLocal(meta.id,inicio+780000);
+  assert.equal(hist[0].tandas[0].hora_fin.timestamp,inicio+780000);
+  assert.equal(stored.length,3);
 });

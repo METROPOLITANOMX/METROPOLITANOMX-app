@@ -142,13 +142,22 @@ function mxEstadisticasTanda(valores) {
   var top=laps.slice().sort(function(a,b){return a-b;}).slice(0,3);
   return {vueltas:laps,total:total,media:media,mejor:mejor,mejorIndice:laps.indexOf(mejor),top:top.reduce(function(a,b){return a+b;},0)/top.length,topCantidad:top.length,regularidad:Math.max(0,100-desviacion/media*100)};
 }
+function mxFatigaTanda(stats) {
+  var primeras=stats.vueltas.slice(0,3),ultimas=stats.vueltas.slice(-3);
+  var media=function(xs){return xs.reduce(function(a,b){return a+b;},0)/xs.length;};
+  var cambio=primeras.length&&ultimas.length?(media(ultimas)-media(primeras))/media(primeras)*100:0;
+  return {cambio:cambio,color:cambio>8?"#ff4d5e":cambio>2.5?"#ffd43b":"#00e676",
+    texto:cambio>8?"Caída fuerte al final":cambio>2.5?"Ligera caída de batería o agarre":cambio< -2.5?"Mejora de ritmo al final":"Ritmo constante"};
+}
 function mxGenerarTandaCanvas(datos) {
   var stats=mxEstadisticasTanda(datos.vueltas), moto=datos.moto || {}, foto=mxFotosFicha(moto).principal;
   return Promise.all([mxImagenFicha("logo.png"),mxImagenFicha(foto || "logo.png")]).then(function(imgs) {
     var p=mxPosterNuevo(), fecha=datos.fecha || "Fecha no registrada";
     mxPosterCabecera(p,imgs[0],"LAP TIMES TELEMETRY · METROPOLITANO MX",datos.nombre,moto,
       (datos.disc || "Superficie no registrada")+" · "+(Number(datos.metros)>0 ? datos.metros+" m" : "Longitud no registrada"));
-    p.parrafo(fecha+" · "+(datos.circuito || "Circuito no registrado"),28,"#b8d7e0");
+    var hi=datos.hora_inicio, hf=datos.hora_fin, duracion=hi&&hf?Math.max(0,Number(hf.timestamp)-Number(hi.timestamp)):0;
+    var franja=fecha+" · "+(hi&&hi.hhmm||"Inicio no registrado")+" → "+(hf&&hf.hhmm||"Fin no registrado")+(duracion?" · "+Math.floor(duracion/60000)+" min":"");
+    p.tarjeta("FRANJA HORARIA · "+(datos.circuito||"Circuito no registrado"),[franja]);
     if(datos.avisoMoto) p.parrafo(datos.avisoMoto,28,"#d4ff00",true);
     var top=p.getY(); p.panel(40,top,1000,340); p.imagen(imgs[1],50,top+10,980,320); p.setY(top+358);
     p.parrafo("ESTADÍSTICAS DE LA TANDA",34,"#00e5ff",true);
@@ -168,6 +177,44 @@ function mxGenerarTandaCanvas(datos) {
       top+=alto+16;
     }
     p.setY(top);
+    var fatiga=mxFatigaTanda(stats),diagnostico=stats.regularidad>=95?"Tanda muy regular.":stats.regularidad>=85?"Ritmo con variación moderada.":"Conviene revisar tráfico, agarre o reglajes.";
+    var evolucion=Array.isArray(datos.evolucionDia)?datos.evolucionDia:[];
+    if(evolucion.length>1){
+      var indiceActual=evolucion.findIndex(function(x){return x.id&&x.id===datos.tandaId;}),anterior=indiceActual>0?evolucion[indiceActual-1]:null;
+      if(anterior)diagnostico+=" "+(anterior.mejor>=stats.mejor?"Mejoraste ":"La mejor vuelta fue más lenta por ")+(Math.abs(anterior.mejor-stats.mejor)/1000).toFixed(3)+" s frente a otra tanda del día.";
+    }
+    p.parrafo("TELEMETRÍA AVANZADA · BOXES",34,"#00e5ff",true);
+    top=p.getY();p.panel(40,top,1000,88);var fatigaTop=top;
+    p.ops.push(function(){var cx=p.ctx;cx.fillStyle=fatiga.color;cx.beginPath();cx.arc(82,fatigaTop+44,16,0,Math.PI*2);cx.fill();});
+    p.texto("ÍNDICE DE FATIGA · "+fatiga.texto+" · "+(fatiga.cambio>0?"+":"")+fatiga.cambio.toFixed(1)+"%",115,top+54,30,fatiga.color,true);
+    p.setY(top+104);
+    p.tarjeta("DIAGNÓSTICO RÁPIDO DE BOXES",[
+      "Ritmo potencial Top 3: "+mxTiempoPoster(stats.top)+" · "+Math.max(0,(stats.top-stats.mejor)/1000).toFixed(3)+" s sobre el récord",
+      diagnostico
+    ]);
+    if(evolucion.length>1){
+      p.parrafo("EVOLUCIÓN DEL DÍA · MEJOR VUELTA Y MEDIA",32,"#00e5ff",true);
+      p.parrafo("MORADO: MEJOR · CIAN: MEDIA · LIMA: TANDA ACTUAL",26,"#d4ff00",true);
+      top=p.getY();p.panel(40,top,1000,300);var evolTop=top;
+      p.ops.push(function(){
+        var cx=p.ctx,min=Infinity,max=-Infinity;
+        evolucion.forEach(function(r){min=Math.min(min,Number(r.mejor),Number(r.media));max=Math.max(max,Number(r.mejor),Number(r.media));});
+        var rango=max-min||1000;
+        function px(i){return evolucion.length===1?540:70+i*940/(evolucion.length-1);}
+        function py(n){return evolTop+45+(max-n)*190/rango;}
+        [["mejor","#d500f9"],["media","#00e5ff"]].forEach(function(prop){
+          cx.beginPath();cx.strokeStyle=prop[1];cx.lineWidth=4;
+          evolucion.forEach(function(r,i){var v=Number(r[prop[0]]);if(i)cx.lineTo(px(i),py(v));else cx.moveTo(px(i),py(v));});cx.stroke();
+          evolucion.forEach(function(r,i){cx.beginPath();cx.fillStyle=r.id===datos.tandaId?"#d4ff00":prop[1];cx.arc(px(i),py(Number(r[prop[0]])),r.id===datos.tandaId?10:6,0,Math.PI*2);cx.fill();});
+        });
+        cx.font="bold 26px Arial";cx.fillStyle="#edf8fa";
+        evolucion.forEach(function(r,i){var label=(r.label||"—")+" · "+Number(r.regularidad||0).toFixed(0)+"%",x=Math.max(50,px(i)-55);x=Math.min(x,1060-cx.measureText(label).width);cx.fillText(label,x,evolTop+276);});
+      });
+      p.setY(top+320);
+      p.tarjeta("TANDAS DEL DÍA · MEJOR / MEDIA / REGULARIDAD",evolucion.map(function(r){
+        return (r.label||"Hora no registrada")+" · "+mxTiempoPoster(r.mejor)+" / "+mxTiempoPoster(r.media)+" · "+Number(r.regularidad||0).toFixed(1)+"%";
+      }));
+    }
     p.parrafo("EVOLUCIÓN DE TIEMPOS · LÍNEA = MEDIA",32,"#00e5ff",true);
     top=p.getY(); p.panel(40,top,1000,260);
     var graficoTop=top;
@@ -179,15 +226,21 @@ function mxGenerarTandaCanvas(datos) {
       cx.strokeStyle="#00e5ff";cx.lineWidth=4;cx.beginPath();laps.forEach(function(v,i){if(i)cx.lineTo(px(i),py(v));else cx.moveTo(px(i),py(v));});cx.stroke();
       laps.forEach(function(v,i){cx.beginPath();cx.fillStyle=i===stats.mejorIndice?"#d500f9":"#00e5ff";cx.arc(px(i),py(v),i===stats.mejorIndice?9:5,0,Math.PI*2);cx.fill();});
     });
-    p.setY(top+280); p.parrafo("VUELTA POR VUELTA",34,"#00e5ff",true);
+    p.setY(top+280); p.parrafo("MAPA DE CALOR · CONSISTENCIA",34,"#00e5ff",true);
+    top=p.getY();p.panel(40,top,1000,66);var leyendaTop=top;
+    var leyenda=[["RÉCORD","#d500f9"],["ÓPTIMO <0.30s","#00e676"],["MEDIO 0.30–0.80s","#ffd43b"],["FALLO >0.80s","#ff4d5e"]];
+    leyenda.forEach(function(item,i){var x=54+i*245;p.ops.push(function(){p.ctx.fillStyle=item[1];p.ctx.beginPath();p.ctx.arc(x+8,leyendaTop+33,9,0,Math.PI*2);p.ctx.fill();});p.texto(item[0],x+25,leyendaTop+42,26,item[1],true);});
+    p.setY(leyendaTop+78);p.parrafo("VUELTA POR VUELTA · SOLO PASOS POR META",34,"#00e5ff",true);
     top=p.getY(); p.panel(40,top,1000,58);
     [["VUELTA",52],["TIEMPO",175],["DIF. ANT.",380],["DIF. RÉC.",585],["ACUMULADO",790]].forEach(function(t){p.texto(t[0],t[1],top+39,26,"#d4ff00",true);});
     p.setY(top+64); var acumulado=0;
     stats.vueltas.forEach(function(v,i){
       var row=p.getY(), dif=i ? v-stats.vueltas[i-1] : null, record=v-stats.mejor; acumulado+=v;
       var alto=i===stats.mejorIndice ? 96 : 58;
+      var delta=(v-stats.mejor)/1000,heat=i===stats.mejorIndice?"#d500f9":delta<.3?"#00e676":delta<=.8?"#ffd43b":"#ff4d5e";
       p.ops.push(function(){p.ctx.fillStyle=i%2?"#12313d":"#102531";p.ctx.fillRect(40,row,1000,alto);});
       p.texto("V"+String(i+1).padStart(2,"0"),52,row+39,27,"#fff",true,true);
+      p.ops.push(function(){p.ctx.fillStyle=heat;p.ctx.beginPath();p.ctx.arc(145,row+31,8,0,Math.PI*2);p.ctx.fill();});
       p.texto(mxTiempoPoster(v),175,row+39,27,i===stats.mejorIndice?"#d500f9":"#fff",true,true);
       p.texto(dif===null?"—":(dif<0?"-":"+")+(Math.abs(dif)/1000).toFixed(3)+"s",380,row+39,26,dif<0?"#00e676":"#ffba61",true,true);
       p.texto("+"+(record/1000).toFixed(3)+"s",585,row+39,26,i===stats.mejorIndice?"#d500f9":"#fff",true,true);

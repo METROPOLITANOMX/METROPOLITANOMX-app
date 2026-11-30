@@ -14,7 +14,7 @@ test("salida individual espera primer paso y descarta vueltas que superan el lí
   const ctx = {
     _soloIndividual:sesion, performance:{ now:() => ahora }, window:{ addEventListener:(nombre, fn) => { if (nombre === "message") mensaje = fn; } },
     location:{ origin:"https://local" }, camaraIndividualLista:() => true, mxHablar:t => voces.push(t), vozP:true,
-    guardarResultadoIndividual(){}, mxBeep(){}, textoTiemposIndividual:() => "", fmtVoz:String,
+    ahoraSrv:() => 123456789, sincronizarHistorialIndividual(){}, guardarResultadoIndividual(){}, mxBeep(){}, textoTiemposIndividual:() => "", fmtVoz:String,
     document:{ getElementById:id => elementos[id] ||= {} }
   };
   vm.createContext(ctx);
@@ -35,7 +35,7 @@ test("salida amistosa usa el primer paso como base y no como vuelta", async () =
   const p = { nombre:"Ana", dorsal:"5", tsUltimoPaso:0, vueltas:0 };
   const sala = { estado:"EN_CURSO", tsInicio:1000, inicioCrono:0, esperarPrimerPaso:true, heatId:"h", minLapSec:5 };
   const escrituras = [], ctx = {
-    uid:"ana", amistosaCache:{ hostUid:"ana", pilotos:{ana:p}, sala }, _amLockVta:{},
+    uid:"ana", amistosaCache:{ hostUid:"ana", pilotos:{ana:p}, sala }, _amLockVta:{},sincronizarHistorialAmistosoLocal(){},
     usarSalaAmistosa:() => true, ahoraSrv:() => 10000, rutaSalaAmistosa:() => "/amistosa", mxMonitor:{ maximoVuelta:s => s.maxLapSec == null ? 60000 : s.maxLapSec * 1000 },
     escribirSalaAmistosa:(url, metodo, datos) => { escrituras.push({url,metodo,datos}); return Promise.resolve(); },
     pintarSalaUI(){}, renderSalaAmistosa(){}, mostrarErrorSalaAmistosa(err){ throw err; },

@@ -15,6 +15,135 @@
     if (cursor < vueltas.length) grupos.push({ desde:cursor, hasta:vueltas.length });
     return grupos;
   }
+  function marcaHora(ts) {
+    var valor=Number(ts);
+    if(!Number.isFinite(valor)||valor<=0)return null;
+    return {hhmm:new Date(valor).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}),timestamp:valor};
+  }
+  function ordenarHistorialPorFecha() {
+    function clave(d) {
+      var inicios=(d.tandas||[]).map(function(t){return Number(t&&t.inicio)||0;}).filter(function(n){return n>0;});
+      if(inicios.length)return Math.min.apply(null,inicios);
+      var m=String(d.fecha||"").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      return m?new Date(Number(m[3]),Number(m[2])-1,Number(m[1])).getTime():0;
+    }
+    _s.hist.sort(function(a,b){return clave(a)-clave(b);});
+  }
+  function lapsValidas(valores) {
+    return (Array.isArray(valores)?valores:[]).map(function(v){return v&&typeof v==="object"?(v.manual||v.invalidada?NaN:Number(v.ms)):Number(v);}).filter(function(n){return Number.isFinite(n)&&n>0;});
+  }
+  function estadisticas(valores) {
+    var laps=lapsValidas(valores);
+    if(!laps.length)return null;
+    var media=laps.reduce(function(a,b){return a+b;},0)/laps.length, mejor=Math.min.apply(null,laps);
+    var sd=Math.sqrt(laps.reduce(function(a,v){return a+Math.pow(v-media,2);},0)/laps.length);
+    var top=laps.slice().sort(function(a,b){return a-b;}).slice(0,3);
+    return {vueltas:laps,mejor:mejor,media:media,regularidad:Math.max(0,100-sd/media*100),top3:top.reduce(function(a,b){return a+b;},0)/top.length};
+  }
+  function resumenTanda(t,d) {
+    var valores=(d.vtas||[]).slice(Number(t.desde)||0,Number(t.hasta)||0), stats=estadisticas(valores);
+    if(!stats)return null;
+    var inicio=t.hora_inicio&&Number(t.hora_inicio.timestamp)||Number(t.inicio)||0;
+    return {tanda:t,stats:stats,inicio:inicio,label:t.hora_inicio&&t.hora_inicio.hhmm|| (inicio?new Date(inicio).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}):"Hora no registrada")};
+  }
+  function instalarTandaLocal(meta, valores) {
+    meta=meta||{};
+    var inicio=Number(meta.inicio)||ahoraSrv(), fecha=new Date(inicio).toLocaleDateString("es-ES"), id=String(meta.id||"");
+    if(!id)return null;
+    var dia=_s.hist.filter(function(d){return d.fecha===fecha;})[0];
+    if(!dia){dia={fecha:fecha,vtas:[],tandas:[]};_s.hist.push(dia);}
+    if(!Array.isArray(dia.vtas))dia.vtas=[];
+    if(!Array.isArray(dia.tandas))dia.tandas=[];
+    var t=dia.tandas.filter(function(x){return x&&x.id===id&&x.circId===_s.cfg.circId;})[0];
+    if(!t){t={id:id,circId:_s.cfg.circId,circuito:meta.circuito||_s.cfg.circNom,desde:dia.vtas.length,hasta:dia.vtas.length,metros:Number(meta.metros)||null,moto:meta.moto||null};dia.tandas.push(t);}
+    var antesInicio=Number(t.inicio)||0,antesFin=Number(t.fin)||0,antesSetup=JSON.stringify(t.setup_snapshot||null),antesMoto=JSON.stringify(t.moto||null),antesMetros=Number(t.metros)||0;
+    t.inicio=inicio;t.hora_inicio=marcaHora(inicio);
+    if(meta.fin){var fin=Number(meta.fin);t.fin=fin;t.hora_fin=marcaHora(fin);}
+    if(meta.setup_snapshot&&!t.setup_snapshot)t.setup_snapshot=JSON.parse(JSON.stringify(meta.setup_snapshot));
+    if(meta.moto&&!t.moto)t.moto=JSON.parse(JSON.stringify(meta.moto));
+    if(meta.metros)t.metros=Number(meta.metros);
+    if(meta.radar)t.radar=Number(meta.radar);
+    var laps=lapsValidas(valores),anteriores=dia.vtas.slice(t.desde,t.hasta);
+    var iguales=anteriores.length===laps.length&&anteriores.every(function(v,i){return Number(v)===laps[i];});
+    if(!iguales){
+      var finAnterior=t.hasta,delta=laps.length-(finAnterior-t.desde);
+      Array.prototype.splice.apply(dia.vtas,[t.desde,finAnterior-t.desde].concat(laps));
+      t.hasta=t.desde+laps.length;
+      dia.tandas.forEach(function(otra){
+        if(otra!==t&&Number(otra.desde)>=finAnterior){otra.desde+=delta;otra.hasta+=delta;}
+      });
+    }
+    t.vueltasRegistradas=Array.isArray(valores)?valores.length:laps.length;
+    var metadataCambiada=antesInicio!==inicio||antesFin!==(Number(meta.fin)||0)||antesSetup!==JSON.stringify(t.setup_snapshot||null)||antesMoto!==JSON.stringify(t.moto||null)||antesMetros!==(Number(t.metros)||0);
+    if(iguales&&!metadataCambiada)return t;
+    ordenarHistorialPorFecha();
+    localStorage.setItem("mxp_hist_"+_s.cfg.uid,JSON.stringify(_s.hist));
+    return t;
+  }
+  function diferenciasSetup(a,b) {
+    var left=a&&a.setup_snapshot,right=b&&b.setup_snapshot, cambios=[];
+    function recorrer(x,y,prefijo) {
+      var claves=Object.keys(Object.assign({},x&&typeof x==="object"?x:{},y&&typeof y==="object"?y:{})).sort();
+      claves.forEach(function(k){
+        var av=x&&x[k],bv=y&&y[k],path=prefijo?prefijo+" · "+k:k;
+        if(av&&bv&&typeof av==="object"&&typeof bv==="object")recorrer(av,bv,path);
+        else if(JSON.stringify(av)!==JSON.stringify(bv))cambios.push({campo:path,antes:av==null||av===""?"Sin dato":String(av),despues:bv==null||bv===""?"Sin dato":String(bv)});
+      });
+    }
+    recorrer(left,right,"");
+    return cambios;
+  }
+  function pintarEvolucionDia() {
+    var selector=document.getElementById("evolucionFecha"), panel=document.getElementById("evolucionDiaPanel");
+    if(!selector||!panel)return;
+    var dias=_s.hist.slice().reverse(),prev=selector.value;
+    selector.innerHTML=dias.map(function(d,i){return '<option value="'+i+'">'+esc(d.fecha||"Fecha no registrada")+'</option>';}).join("")||'<option value="">Sin tandas</option>';
+    selector.value=prev&&Number(prev)<dias.length?prev:"0";
+    var dia=dias[Number(selector.value)]||{vtas:[],tandas:[]}, resumen=agruparVueltasDia(dia).map(function(t){return resumenTanda(t,dia);}).filter(Boolean);
+    var aSel=document.getElementById("evolucionTandaA"),bSel=document.getElementById("evolucionTandaB"),cmp=document.getElementById("evolucionComparativa");
+    var options=resumen.map(function(r,i){return '<option value="'+i+'">'+esc(r.label)+' · Mejor '+fmt(r.stats.mejor)+'</option>';}).join("");
+    if(aSel){var av=aSel.value;aSel.innerHTML=options;aSel.value=av&&Number(av)<resumen.length?av:"0";}
+    if(bSel){var bv=bSel.value;bSel.innerHTML=options;bSel.value=bv&&Number(bv)<resumen.length?bv:String(Math.max(0,resumen.length-1));}
+    if(cmp){
+      if(resumen.length<2)cmp.textContent="Guarda al menos dos tandas del mismo día para compararlas.";
+      else {
+        var ra=resumen[Number(aSel.value)]||resumen[0],rb=resumen[Number(bSel.value)]||resumen[1],df=function(v){return (v>0?"+":"")+(v/1000).toFixed(3)+" s";};
+        var cambios=diferenciasSetup(ra.tanda,rb.tanda);
+        cmp.innerHTML='<div class="evolucion-diffs"><span>MEJOR <b>'+df(rb.stats.mejor-ra.stats.mejor)+'</b></span><span>MEDIA <b>'+df(rb.stats.media-ra.stats.media)+'</b></span><span>REGULARIDAD <b>'+(rb.stats.regularidad-ra.stats.regularidad).toFixed(1)+' pp</b></span></div>'+
+          '<div class="setup-diff-list"><b>Cambios de reglaje</b>'+(!ra.tanda.setup_snapshot||!rb.tanda.setup_snapshot?'<div>Falta un snapshot; no se puede comparar el setup de ambas tandas.</div>':(cambios.length?cambios.map(function(x){return '<div>'+esc(x.campo)+': '+esc(x.antes)+' → <b>'+esc(x.despues)+'</b></div>';}).join(""):'<div>No se detectaron cambios entre los snapshots.</div>'))+'</div>';
+      }
+    }
+    var top3El=document.getElementById("evolucionTop3"),fatigaEl=document.getElementById("evolucionFatiga");
+    var diag=document.getElementById("evolucionDiagnostico");
+    if(diag){
+    if(!resumen.length){diag.textContent="Aún no hay vueltas válidas para analizar.";if(top3El)top3El.textContent="Top 3: —";if(fatigaEl)fatigaEl.textContent="Fatiga: —";}
+      else {
+        var last=Number(document.getElementById("evolucionTandaB")&&document.getElementById("evolucionTandaB").value)||0,r=resumen[last]||resumen[0],laps=r.stats.vueltas,first=laps.slice(0,3),end=laps.slice(-3),avg=function(xs){return xs.reduce(function(s,n){return s+n;},0)/xs.length;},caida=first.length&&end.length?(avg(end)-avg(first))/avg(first)*100:0;
+        var color=caida>8?"🔴":caida>2.5?"🟡":"🟢",fatiga=caida>8?"Caída fuerte al final":caida>2.5?"Ligera caída de batería o agarre":caida< -2.5?"Mejora de ritmo al final":"Ritmo constante";
+      if(top3El)top3El.textContent="Ritmo potencial Top 3: "+fmt(r.stats.top3)+" · "+Math.max(0,(r.stats.top3-r.stats.mejor)/1000).toFixed(3)+" s del récord";
+      if(fatigaEl)fatigaEl.textContent=color+" "+fatiga+" · "+caida.toFixed(1)+"%";
+      var mejora=last>0?(resumen[last-1].stats.mejor-r.stats.mejor)/1000:0;
+      var frente=last>0?(mejora>=0?"Mejoraste "+mejora.toFixed(3)+" s frente a la tanda anterior.":"La mejor vuelta fue "+Math.abs(mejora).toFixed(3)+" s más lenta que en la tanda anterior."):"";
+      diag.textContent=(r.stats.regularidad>=95?"Tanda muy regular.":r.stats.regularidad>=85?"Tanda con variación moderada.":"Conviene revisar tráfico, agarre o reglajes.")+" "+frente;
+      }
+    }
+    var canvas=document.getElementById("evolucionDiaCanvas");
+    if(canvas){
+      var cx=canvas.getContext("2d"),w=canvas.width,h=canvas.height;cx.clearRect(0,0,w,h);cx.fillStyle="#09121a";cx.fillRect(0,0,w,h);
+      if(resumen.length){
+        var vals=[];resumen.forEach(function(r){vals.push(r.stats.mejor,r.stats.media);});var min=Math.min.apply(null,vals),max=Math.max.apply(null,vals),range=max-min||1000;
+        function px(i){return resumen.length===1?w/2:45+i*(w-90)/(resumen.length-1);}
+        function py(n){return 35+(max-n)*((h-80)/range);}
+        [ ["mejor","#d500f9"],["media","#00e5ff"] ].forEach(function(linea){
+          cx.beginPath();cx.strokeStyle=linea[1];cx.lineWidth=4;
+          resumen.forEach(function(r,i){var v=r.stats[linea[0]];if(i)cx.lineTo(px(i),py(v));else cx.moveTo(px(i),py(v));});cx.stroke();
+          resumen.forEach(function(r,i){cx.beginPath();cx.fillStyle=linea[1];cx.arc(px(i),py(r.stats[linea[0]]),7,0,Math.PI*2);cx.fill();});
+        });
+        cx.font="16px Arial";cx.fillStyle="#d4ff00";
+        resumen.forEach(function(r,i){cx.fillText(r.label+" · "+r.stats.regularidad.toFixed(0)+"%",Math.max(8,px(i)-50),h-12);});
+      }
+    }
+  }
   function renderHistorialDia(d, indice) {
     var vueltas = Array.isArray(d.vtas) ? d.vtas : [], validas = vueltas.filter(function(v){ return Number.isFinite(Number(v)) && Number(v) > 0; }).map(Number);
     var mejor = validas.length ? Math.min.apply(null, validas) : 0;
@@ -23,14 +152,23 @@
       var tiempos = vueltas.slice(t.desde, t.hasta), numeros = tiempos.map(Number).filter(function(v){ return Number.isFinite(v) && v > 0; });
       var best = numeros.length ? Math.min.apply(null, numeros) : 0, metros = Number(t.metros);
       var titulo = t.circuito ? 'Tanda · ' + esc(t.circuito) : 'Vueltas anteriores · tanda no registrada';
-      if (Number(t.inicio) > 0) titulo += ' · ' + esc(new Date(Number(t.inicio)).toLocaleTimeString("es-ES", {hour:"2-digit", minute:"2-digit"}));
+      var horaInicio=t.hora_inicio&&t.hora_inicio.hhmm|| (Number(t.inicio)>0?new Date(Number(t.inicio)).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}):"");
+      var horaFin=t.hora_fin&&t.hora_fin.hhmm||"";
+      if(horaInicio||horaFin){
+          var duracion=Number(t.hora_fin&&t.hora_fin.timestamp||t.fin)-Number(t.hora_inicio&&t.hora_inicio.timestamp||t.inicio);
+        titulo+=" · "+(horaInicio||"—")+" → "+(horaFin||"en curso");
+          if(horaFin&&duracion>=0)titulo+=" · "+(duracion<60000?"<1 min":Math.floor(duracion/60000)+" min");
+      }
       html += '<details class="hist-tanda" data-hist="tanda-' + indice + '-' + n + '"><summary>' + titulo + ' · ' + tiempos.length + ' vueltas · Mejor ' + fmt(best) + '</summary>';
+      html += '<div class="hist-heat-legend"><span>🟣 Récord</span><span>🟢 Óptimo &lt;0,30 s</span><span>🟡 Medio 0,30–0,80 s</span><span>🔴 &gt;0,80 s</span></div>';
       html += '<div class="hist-columnas"><span>VUELTA</span><span>TIEMPO</span><span>DIF. MEJOR</span><span>MEDIA</span></div>';
       html += tiempos.map(function(ms, ix) {
         var lap = Number(ms), valido = Number.isFinite(lap) && lap > 0;
-        var dif = valido && best ? (lap === best ? 'MEJOR' : '+' + ((lap - best) / 1000).toFixed(2) + ' s') : '—';
+        var diferencia=valido&&best?(lap-best)/1000:Infinity;
+        var dif = valido && best ? (lap === best ? 'MEJOR' : '+' + diferencia.toFixed(2) + ' s') : '—';
+        var heat=lap===best?"heat-record":diferencia<.3?"heat-optimo":diferencia<=.8?"heat-medio":"heat-fallo";
         var velocidad = valido && Number.isFinite(metros) && metros > 0 ? (metros * 3600 / lap).toFixed(1) + ' km/h' : '—';
-        return '<div class="hist-vuelta"><span>' + (ix + 1) + '</span><b>' + (valido ? fmt(lap) : '—') + '</b><span' + (dif === 'MEJOR' ? ' class="tv-vr"' : '') + '>' + dif + '</span><span>' + velocidad + '</span></div>';
+        return '<div class="hist-vuelta '+(valido?heat:"")+'"><span>' + (ix + 1) + '</span><b>' + (valido ? fmt(lap) : '—') + '</b><span' + (dif === 'MEJOR' ? ' class="tv-vr"' : '') + '>' + dif + '</span><span>' + velocidad + '</span></div>';
       }).join("");
       if (!(Number.isFinite(metros) && metros > 0)) html += '<div class="hist-nota">Velocidad no disponible: distancia del circuito no registrada.</div>';
       html += '<button class="setup-share-button compartir-tanda-hist" onclick="mxGar.compartirTandaHistorial(' + indice + ',' + n + ')">📲 COMPARTIR TANDA EN WHATSAPP</button></details>';
@@ -47,13 +185,21 @@
     var limite=mxMonitor.limite(monitor);
     return { vueltaActiva:!!(activo && base && !p.vueltaInvalidada && !caducada && (!limite || ahoraSrv()<limite)), vueltas:p.tiempos || [], inicio:monitor.inicio, circuito:_s.cfg.circNom };
   }
-  function datosTanda(t, vueltas, fecha) {
+  function evolucionDelDia(dia) {
+    return agruparVueltasDia(dia||{}).map(function(t){
+      var r=resumenTanda(t,dia||{vtas:[]});
+      return r?{id:t.id||"",inicio:r.inicio,label:r.label,mejor:r.stats.mejor,media:r.stats.media,regularidad:r.stats.regularidad}:null;
+    }).filter(Boolean);
+  }
+  function datosTanda(t, vueltas, fecha, dia) {
     var actual=_s.motos[_s.idx] || _s.motos[0] || {}, guardada=t.moto, moto=guardada ? Object.assign({},guardada) : actual;
     if (guardada && guardada.modelo===actual.modelo && guardada.dorsal===actual.dorsal) { moto.fotos=actual.fotos; moto.fotosRecortadas=actual.fotosRecortadas; moto.fotoShowroomSlot=actual.fotoShowroomSlot; }
-    return { vueltas:vueltas, fecha:t.inicio ? new Date(Number(t.inicio)).toLocaleString("es-ES") : (fecha || "Fecha no registrada"),
+    return { vueltas:vueltas, fecha:t.inicio ? new Date(Number(t.inicio)).toLocaleDateString("es-ES") : (fecha || "Fecha no registrada"),
       circuito:t.circuito || "", metros:t.metros, nombre:_s.cfg.getNom(), moto:moto,
       disc:moto.disc==="SM" ? "Supermoto" : moto.disc==="MIXTO" ? "Mixto" : moto.disc==="MX" ? "MX Tierra" : "",
-      avisoMoto:guardada ? (moto.fotos ? "FOTO ACTUAL DE LA MOTO" : "FOTO DE LA TANDA NO DISPONIBLE") : "MOTO ACTUAL · NO REGISTRADA EN LA TANDA", radar:t.radar };
+      avisoMoto:guardada ? (moto.fotos ? "FOTO ACTUAL DE LA MOTO" : "FOTO DE LA TANDA NO DISPONIBLE") : "MOTO ACTUAL · NO REGISTRADA EN LA TANDA",
+      hora_inicio:t.hora_inicio||marcaHora(t.inicio),hora_fin:t.hora_fin||marcaHora(t.fin),
+      evolucionDia:evolucionDelDia(dia),tandaId:t.id,setup_snapshot:t.setup_snapshot,radar:t.radar };
   }
 
   Object.assign(mxGar, {
@@ -110,24 +256,31 @@
       if (elB) elB.textContent = difB;
       if (_s.cfg.onSpeak && (!_s.cfg.isDirSilent || !_s.cfg.isDirSilent())) _s.cfg.onSpeak(voz);
 
-      var hoy = new Date().toLocaleDateString("es-ES");
-      if (!_s.hist.length || _s.hist[_s.hist.length - 1].fecha !== hoy) _s.hist.push({ fecha: hoy, vtas: [] });
-      var dia = _s.hist[_s.hist.length - 1], inicioTanda = Number(salaActual.monitor && salaActual.monitor.inicio || salaActual.tsInicio || 0);
+      var hoy = new Date().toLocaleDateString("es-ES"), monitorActual=salaActual.monitor, pilotoMonitor=monitorActual&&((monitorActual.participantes||{})[_s.cfg.uid]);
+      var pilotoLegacy=(salaActual.pilotos||{})[_s.cfg.uid],snapshotPiloto=pilotoMonitor||pilotoLegacy;
+      var inicioTanda = Number(monitorActual&&(monitorActual.inicioCrono||monitorActual.inicio)||salaActual.tsInicio||0);
+      var fechaTanda=inicioTanda?new Date(inicioTanda).toLocaleDateString("es-ES"):hoy;
+      var dia=_s.hist.filter(function(x){return x.fecha===fechaTanda;})[0];
+      if(!dia){dia={fecha:fechaTanda,vtas:[],tandas:[]};_s.hist.push(dia);}
       var idTanda = salaActual.monitor && salaActual.monitor.id ? "monitor:" + salaActual.monitor.id : (inicioTanda > 0 ? "salida:" + inicioTanda : "");
       var infoCircuito = _s.cfg.getCircMeta ? _s.cfg.getCircMeta() : null;
       if (idTanda) {
         if (!Array.isArray(dia.tandas)) dia.tandas = [];
         var ultimaTanda = dia.tandas[dia.tandas.length - 1];
         if (!ultimaTanda || ultimaTanda.id !== idTanda || ultimaTanda.circId !== _s.cfg.circId || ultimaTanda.hasta !== dia.vtas.length) {
-          var motoActual=_s.motos[_s.idx] || _s.motos[0] || {};
-          ultimaTanda = { id:idTanda, circId:_s.cfg.circId, circuito:_s.cfg.circNom, inicio:inicioTanda, desde:dia.vtas.length, hasta:dia.vtas.length, metros:infoCircuito && infoCircuito.metrosConocidos ? Number(infoCircuito.metros) : null,
-            moto:{modelo:motoActual.modelo || "",dorsal:motoActual.dorsal || "",disc:motoActual.disc || "",colores:motoActual.colores || []} };
+          var motoActual=snapshotPiloto&&snapshotPiloto.moto_snapshot?Object.assign({},snapshotPiloto.moto_snapshot):(_s.motos[_s.idx] || _s.motos[0] || {});
+          ultimaTanda = { id:idTanda, circId:_s.cfg.circId, circuito:_s.cfg.circNom, inicio:inicioTanda, hora_inicio:marcaHora(inicioTanda), desde:dia.vtas.length, hasta:dia.vtas.length, metros:infoCircuito && infoCircuito.metrosConocidos ? Number(infoCircuito.metros) : null,
+            moto:{modelo:motoActual.modelo || "",dorsal:motoActual.dorsal || "",disc:motoActual.disc || "",colores:motoActual.colores || []},
+            setup_snapshot:JSON.parse(JSON.stringify(snapshotPiloto&&snapshotPiloto.setup_snapshot||motoActual.setup||{})) };
           dia.tandas.push(ultimaTanda);
         }
+        if(!ultimaTanda.hora_inicio)ultimaTanda.hora_inicio=marcaHora(inicioTanda);
+        if(!ultimaTanda.setup_snapshot)ultimaTanda.setup_snapshot=JSON.parse(JSON.stringify(snapshotPiloto&&snapshotPiloto.setup_snapshot||(_s.motos[_s.idx]||{}).setup||{}));
         if (!ultimaTanda.metros && infoCircuito && infoCircuito.metrosConocidos) ultimaTanda.metros = Number(infoCircuito.metros);
         ultimaTanda.hasta++;
       }
       dia.vtas.push(lap);
+      ordenarHistorialPorFecha();
       localStorage.setItem("mxp_hist_" + _s.cfg.uid, JSON.stringify(_s.hist));
       _s.motos[_s.idx].vtas = (_s.motos[_s.idx].vtas || 0) + 1;
       localStorage.setItem("mxp_gar_" + _s.cfg.uid, JSON.stringify(_s.motos));
@@ -148,22 +301,28 @@
         })
       }).catch(function(){});
     },
+    sincronizarTandaLocal: function(meta, valores) {
+      return instalarTandaLocal(meta,valores);
+    },
+    finalizarTandaLocal: function(id, fin) {
+      var actualizado=false;
+      _s.hist.forEach(function(d){
+        (d.tandas||[]).forEach(function(t){
+          if(t&&t.id===id&&t.circId===_s.cfg.circId){
+            var ts=Number(fin)||ahoraSrv();
+            if(Number(t.fin)!==ts){t.fin=ts;t.hora_fin=marcaHora(ts);actualizado=true;}
+          }
+        });
+      });
+      if(actualizado)localStorage.setItem("mxp_hist_"+_s.cfg.uid,JSON.stringify(_s.hist));
+      return actualizado;
+    },
     pintarTiempos: function() {
       var stM = document.getElementById("stMejor"); if (!stM) return;
       var infoR = this.actualizarRango(), todas = [];
       _s.hist.forEach(function(d){ if (Array.isArray(d.vtas)) todas = todas.concat(d.vtas); });
       var mej = todas.length ? Math.min.apply(null, todas) : 0, med = todas.length ? (todas.reduce(function(a, b){ return a + b; }, 0) / todas.length) : 0;
-      var pilotoActual = (_s.cfg.getRoot().pilotos || {})[_s.cfg.uid] || {}, datosSectores = pilotoActual.sectores || {};
-      var parciales = Array.isArray(datosSectores.parciales) && datosSectores.parciales.length ? datosSectores.parciales : [];
-      if (!parciales.length && Array.isArray(datosSectores.historial) && datosSectores.historial.length) {
-        var ultimoHistorialSector = datosSectores.historial[datosSectores.historial.length - 1];
-        if (ultimoHistorialSector && Array.isArray(ultimoHistorialSector.parciales)) parciales = ultimoHistorialSector.parciales;
-      }
       stM.textContent = fmt(mej);
-      var listaParciales = document.getElementById("listaParcialesPiloto");
-      if (listaParciales) listaParciales.innerHTML = parciales.length
-        ? parciales.map(function(x){ return '<div class="fila"><span>' + esc(x.desde || "META") + ' → SECTOR ' + esc(x.sector) + '</span><b style="color:#b197fc">' + (Number(x.ms) / 1000).toFixed(2) + ' s</b></div>'; }).join("")
-        : '<div style="color:#777;font-size:12px">Sin parciales identificados todavía. En modo «Cualquier paso» los cruces no se asignan a pilotos.</div>';
       document.getElementById("stReg").textContent = med > 0 ? Math.max(50, Math.min(100, Math.round((mej / med) * 100))) + "%" : "--%";
       document.getElementById("stVtas").textContent = infoR.tot;
       document.getElementById("stRango").textContent = infoR.rng;
@@ -197,6 +356,9 @@
         listaHist.innerHTML = htmlHist; listaHist._mxHistRender = htmlHist;
         Array.prototype.forEach.call(listaHist.querySelectorAll("details[data-hist]"), function(el){ if (abiertos.indexOf(el.getAttribute("data-hist")) >= 0) el.open = true; });
       }
+      pintarEvolucionDia();
+      var monitor=root.sala&&root.sala.monitor;
+      if(monitor&&monitor.estado!=="ACTIVO"&&monitor.fin)this.finalizarTandaLocal("monitor:"+monitor.id,monitor.fin);
       this.actualizarCompartirTanda();
     },
     actualizarCompartirTanda: function() {
@@ -212,17 +374,19 @@
         else if(aviso.textContent==="Espera a que se detenga la vuelta actual.") aviso.textContent=modal.mxAvisoLista || "";
       }
     },
+    pintarEvolucionDia: pintarEvolucionDia,
     compartirTandaHistorial: function(ix,grupo) {
       var estado=estadoTandaActual(); if(estado && estado.vueltaActiva){alert("Espera a que se detenga la vuelta actual.");return;}
       var dia=_s.hist[ix], tanda=dia && agruparVueltasDia(dia)[grupo];
       if(!tanda){alert("La tanda ya no está disponible.");return;}
-      var datos=datosTanda(tanda,dia.vtas.slice(tanda.desde,tanda.hasta),dia.fecha);
+      var datos=datosTanda(tanda,dia.vtas.slice(tanda.desde,tanda.hasta),dia.fecha,dia);
       mxCompartirPoster(function(){return mxGenerarTandaCanvas(datos);},"tanda-mx.png","la tanda",function(){var e=estadoTandaActual();return !e || !e.vueltaActiva;});
     },
     compartirTandaActual: function() {
       var t=estadoTandaActual();
       if(!t || t.vueltaActiva){alert("Espera a que se detenga la vuelta actual.");return;}
-      var datos=datosTanda(t,t.vueltas,t.fecha);
+      var hoy=new Date().toLocaleDateString("es-ES"),diaHoy=_s.hist.filter(function(d){return d.fecha===hoy;})[0]||{vtas:[],tandas:[]};
+      var datos=datosTanda(t,t.vueltas,t.fecha,diaHoy);
       if(!datos.metros && _s.cfg.getCircMeta){var meta=_s.cfg.getCircMeta();if(meta && meta.metrosConocidos)datos.metros=meta.metros;}
       mxCompartirPoster(function(){return mxGenerarTandaCanvas(datos);},"tanda-mx.png","la tanda",function(){var e=estadoTandaActual();return !e || !e.vueltaActiva;});
     },

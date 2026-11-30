@@ -102,3 +102,17 @@ test("infografía de tanda calcula estadísticas válidas y crece con las vuelta
   assert.ok(canvas.height>alto+1800);
   assert.throws(()=>ctx.mxEstadisticasTanda([{ms:20000,invalidada:true}]),/No hay vueltas válidas/);
 });
+
+test("infografía de tanda incluye franja, fatiga, evolución y leyenda térmica", async () => {
+  const {ctx,trazos}=entorno();
+  await ctx.mxGenerarTandaCanvas({
+    vueltas:[10000,10100,10200,11000],moto:{fotos:[]},fecha:"30/11/2026",
+    hora_inicio:{hhmm:"10:15",timestamp:1000},hora_fin:{hhmm:"10:28",timestamp:781000},
+    tandaId:"t2",evolucionDia:[
+      {id:"t1",label:"09:00",mejor:11000,media:11500,regularidad:90},
+      {id:"t2",label:"10:15",mejor:10000,media:10325,regularidad:95}
+    ]
+  });
+  for(const texto of ["FRANJA HORARIA","10:15 → 10:28 · 13 min","ÍNDICE DE FATIGA","Ligera caída","EVOLUCIÓN DEL DÍA","RÉCORD","ÓPTIMO <0.30s","MEDIO 0.30–0.80s","FALLO >0.80s"])assert.ok(trazos.some(t=>t.includes(texto)),texto);
+  assert.ok(trazos.some(t=>t.includes("Mejoraste")));
+});

@@ -88,6 +88,29 @@ test("al volver de segundo plano la salida y el fin respetan los tiempos de la v
   assert.equal(dormida.state.sala.monitor.fin, otra.inicio + 300000);
 });
 
+test("al unir a un piloto congela una copia del setup y de la moto en la tanda", async () => {
+  const e=crearFirebase(),{inicio,id,p}=iniciar(e);
+  e.state.sala.monitor.participantes={};
+  const moto={modelo:"Losi SM",dorsal:"81",disc:"SM",colores:[{hex:"#d500f9"}],setup:{ficha:{ganancia:"42"}}};
+  const res=await e.monitor.unirse("/circuito",id,"ana",p,moto);
+  moto.setup.ficha.ganancia="90";
+  const snapshot=res.sala.monitor.participantes.ana;
+  assert.equal(snapshot.setup_snapshot.ficha.ganancia,"42");
+  assert.deepEqual(JSON.parse(JSON.stringify(snapshot.moto_snapshot)),{modelo:"Losi SM",dorsal:"81",disc:"SM",colores:[{hex:"#d500f9"}]});
+});
+
+test("fija el primer snapshot disponible del participante y no lo reemplaza", async () => {
+  const e=crearFirebase(),{id}=iniciar(e);
+  const moto={modelo:"Losi",dorsal:"12",disc:"MX",setup:{ficha:{ganancia:"37"}}};
+  const first=await e.monitor.fijarSetup("/circuito",id,"ana",moto);
+  moto.setup.ficha.ganancia="80";
+  assert.equal(first.cambiado,true);
+  assert.equal(first.sala.monitor.participantes.ana.setup_snapshot.ficha.ganancia,"37");
+  const second=await e.monitor.fijarSetup("/circuito",id,"ana",moto);
+  assert.equal(second.cambiado,false);
+  assert.equal(second.sala.monitor.participantes.ana.setup_snapshot.ficha.ganancia,"37");
+});
+
 test("corrección manual no inventa tiempos y marca aproximada la siguiente vuelta", async () => {
   const e = crearFirebase(), { inicio, id, p } = iniciar(e);
   e.state.ahora = inicio + 6000;

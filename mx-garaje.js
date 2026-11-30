@@ -153,10 +153,6 @@ var mxGar = (function() {
           '</div>' +
           '<button id="compartirTandaActual" class="setup-share-button" style="display:none" onclick="mxGar.compartirTandaActual()">📲 COMPARTIR TANDA EN WHATSAPP</button>' +
           '<section class="tiempos-section">' +
-            '<h3>⏱️ PARCIALES DE SECTORES</h3>' +
-            '<div id="listaParcialesPiloto" class="tiempos-list"></div>' +
-          '</section>' +
-          '<section class="tiempos-section">' +
             '<h3>🏆 CAMPEONATO DEL DÍA</h3>' +
             '<div id="boxCampDia" class="tiempos-list"></div>' +
             '<button onclick="mxGar.podioManga()">📸 COMPARTIR CLASIFICACIÓN / PODIO DE MANGA</button><div id="podioMangaTiempos" role="status"></div>' +
@@ -170,6 +166,16 @@ var mxGar = (function() {
             '<h3>📅 HISTORIAL DE VUELTAS</h3>' +
             '<div id="listaDiasHist" class="tiempos-list"></div>' +
           '</section>' +
+          '<details id="evolucionDiaPanel" class="tiempos-section evolucion-dia" open>' +
+            '<summary>📈 EVOLUCIÓN DEL DÍA Y TELEMETRÍA</summary>' +
+            '<label for="evolucionFecha">Día seleccionado</label><select id="evolucionFecha" onchange="mxGar.pintarEvolucionDia()"></select>' +
+            '<div class="evolucion-leyenda"><span>━━ Mejor vuelta</span><span>━━ Vuelta media</span><span>· Regularidad por tanda</span></div>' +
+            '<canvas id="evolucionDiaCanvas" width="960" height="300" aria-label="Gráfico de mejor vuelta y media por hora del día"></canvas>' +
+            '<div class="evolucion-comparadores"><label>Tanda A<select id="evolucionTandaA" onchange="mxGar.pintarEvolucionDia()"></select></label><label>Tanda B<select id="evolucionTandaB" onchange="mxGar.pintarEvolucionDia()"></select></label></div>' +
+            '<div id="evolucionComparativa" class="tiempos-duelo"></div>' +
+            '<div class="evolucion-telemetria"><div id="evolucionTop3" class="evolucion-indicador"></div><div id="evolucionFatiga" class="evolucion-indicador"></div></div>' +
+            '<div id="evolucionDiagnostico" class="evolucion-diagnostico"></div>' +
+          '</details>' +
         '</div>';
     }
     if (!document.getElementById("modalRecorteFoto")) {

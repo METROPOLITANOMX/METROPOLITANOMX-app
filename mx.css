@@ -351,9 +351,29 @@ body.sol .stat>div:first-child{color:#465361!important}
 .tiempos-section h3{margin:0 0 8px;color:var(--mx-cyan);font-size:12px}
 .tiempos-list,.tiempos-duelo{color:var(--mx-text);font-size:12px}
 .tiempos-duelo{min-height:42px;padding:9px;background:#101820;border:1px solid var(--mx-line-soft);border-radius:9px}
+.evolucion-dia>summary{color:var(--mx-cyan);font-size:13px;font-weight:800;cursor:pointer}
+.evolucion-dia>label,.evolucion-comparadores label{display:block;margin:10px 0 4px;color:var(--mx-muted);font-size:11px}
+.evolucion-dia select{width:100%;margin:3px 0 8px}
+.evolucion-dia canvas{display:block;width:100%;height:auto;margin:8px 0;background:#09121a;border:1px solid #28505d;border-radius:9px}
+.evolucion-leyenda,.evolucion-telemetria,.evolucion-comparadores,.evolucion-diffs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0;color:var(--mx-text);font-size:11px}
+.evolucion-leyenda span{padding:6px;border-radius:7px;background:#111b23}
+.evolucion-leyenda span:first-child{color:#d500f9}.evolucion-leyenda span:nth-child(2){color:#00e5ff}.evolucion-leyenda span:nth-child(3){color:#00e676}
+.evolucion-comparadores label{margin:0}
+.evolucion-diffs span,.evolucion-indicador{padding:8px;border:1px solid var(--mx-line-soft);border-radius:8px;background:#101820}
+.evolucion-diffs b{display:block;margin-top:3px;color:#d4ff00}
+.evolucion-indicador{font-weight:700;color:var(--mx-text)}
+.evolucion-diagnostico{margin-top:8px;padding:10px;border-left:3px solid #d4ff00;border-radius:7px;background:#121b1c;color:var(--mx-text);font-size:12px;line-height:1.5}
+.setup-diff-list{margin-top:8px;line-height:1.6}
+.setup-diff-list>div{padding:4px 0;border-top:1px solid var(--mx-line-soft)}
+.hist-heat-legend{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0;padding:6px;background:#101820;border-radius:7px;font-size:10px}
+.hist-heat-legend span{padding:4px 6px;border-radius:99px;background:#18232c}
+.hist-heat-legend span:first-child{color:#d500f9}.hist-heat-legend span:nth-child(2){color:#00e676}.hist-heat-legend span:nth-child(3){color:#ffd43b}.hist-heat-legend span:nth-child(4){color:#ff4d5e}
+.hist-vuelta.heat-record{border-left:3px solid #d500f9}.hist-vuelta.heat-optimo{border-left:3px solid #00e676}.hist-vuelta.heat-medio{border-left:3px solid #ffd43b}.hist-vuelta.heat-fallo{border-left:3px solid #ff4d5e}
 body.sol .tiempos-section{background:#f1f4f7;border-color:#cbd4dd}
 body.sol .tiempos-value{color:#18212b}
 body.sol .tiempos-duelo{background:#fff;border-color:#cbd4dd;color:#18212b}
+body.sol .evolucion-indicador,body.sol .evolucion-diffs span,body.sol .evolucion-leyenda span,body.sol .hist-heat-legend{background:#fff;color:#18212b}
+body.sol .evolucion-diagnostico{background:#e8f4ef;color:#18212b}
 body.sol button{outline-color:rgba(15,35,50,0.28)}
 
 @media(max-width:480px){

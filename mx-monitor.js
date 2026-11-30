@@ -288,12 +288,30 @@ var mxMonitor = (function() {
     });
   }
 
-  function unirse(base, id, pilotoId, piloto) {
+  function unirse(base, id, pilotoId, piloto, moto) {
     return transaccion(base + "/sala.json", function(s) {
       if (!vigente(s, id) || (s.excluidos && s.excluidos[pilotoId]) || !piloto || !piloto.nombre || !esPilotoActivo(piloto, true) || (limite(s.monitor) && ahoraSrv() >= limite(s.monitor))) return null;
       if (!s.monitor.participantes) s.monitor.participantes = {};
       if (s.monitor.participantes[pilotoId]) return null;
       s.monitor.participantes[pilotoId] = nuevoPiloto(piloto);
+      if (moto) {
+        s.monitor.participantes[pilotoId].setup_snapshot = copiar(moto.setup || {});
+        s.monitor.participantes[pilotoId].moto_snapshot = {
+          modelo:moto.modelo || "", dorsal:moto.dorsal || "", disc:moto.disc || "",
+          colores:Array.isArray(moto.colores) ? copiar(moto.colores) : []
+        };
+      }
+      return true;
+    });
+  }
+
+  function fijarSetup(base,id,pilotoId,moto) {
+    return transaccion(base+"/sala.json",function(s){
+      if(!vigente(s,id)||!moto||!moto.setup)return null;
+      var p=s.monitor.participantes&&s.monitor.participantes[pilotoId];
+      if(!p||p.setup_snapshot)return null;
+      p.setup_snapshot=copiar(moto.setup);
+      p.moto_snapshot={modelo:moto.modelo||"",dorsal:moto.dorsal||"",disc:moto.disc||"",colores:Array.isArray(moto.colores)?copiar(moto.colores):[]};
       return true;
     });
   }
@@ -396,5 +414,5 @@ var mxMonitor = (function() {
     return lista;
   }
 
-  return { crear: crear, registrar: registrar, registrarEvento: registrarEvento, encolarPaso: encolarPaso, pendientes: pendientes, resolverPaso: resolverPaso, invalidarCaducadas: invalidarCaducadas, vigilar: vigilar, vigilarAmistosa: vigilarAmistosa, caducada: caducada, maximoVuelta: maximoVuelta, holeshotManual: holeshotManual, finalizar: finalizar, marcarInicio: marcarInicio, unirse: unirse, ajustar: ajustar, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto };
+  return { crear: crear, registrar: registrar, registrarEvento: registrarEvento, encolarPaso: encolarPaso, pendientes: pendientes, resolverPaso: resolverPaso, invalidarCaducadas: invalidarCaducadas, vigilar: vigilar, vigilarAmistosa: vigilarAmistosa, caducada: caducada, maximoVuelta: maximoVuelta, holeshotManual: holeshotManual, finalizar: finalizar, marcarInicio: marcarInicio, unirse: unirse, fijarSetup:fijarSetup, ajustar: ajustar, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto };
 })();
