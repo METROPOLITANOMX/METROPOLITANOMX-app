@@ -62,6 +62,28 @@ function tandaIngenieroActiva(id,paso) {
   var maximo=mxMonitor.maximoVuelta(sala);
   return id===clave && !!p && !p.vueltaInvalidada && !p.eliminado && (monitor?monitor.estado==="ACTIVO"&&p.situacion==="ACTIVO"&&(!mxMonitor.limite(monitor)||ahoraSrv()<mxMonitor.limite(monitor)):sala.estado==="EN_CURSO") && Number(p.tsUltimoPaso)===paso && (!maximo || ahoraSrv()-paso<=maximo);
 }
+function vozConsultaIngenieroSegura() {
+  var s, p, base, valores, ahora;
+  if(_soloIndividual) {
+    if(_soloIndividual.fase!=="en_curso")return true;
+    s=_soloIndividual; base=Number(s.ultimoPaso)||0; valores=s.tiempos||[]; ahora=performance.now();
+    if(s.vueltaInvalidada || (s.maxLapMs && ahora-base>s.maxLapMs))return false;
+  } else {
+    var amistosa=usarSalaAmistosa();
+    s=amistosa?(amistosaCache.sala||{}):(rootCache.sala||{});
+    var monitor=!amistosa&&s.monitor;
+    if(monitor ? monitor.estado!=="ACTIVO" : s.estado!=="EN_CURSO")return true;
+    p=monitor?(monitor.participantes||{})[uid]:((amistosa?amistosaCache.pilotos:rootCache.pilotos)||{})[uid];
+    if(!p || p.vueltaInvalidada || p.eliminado || (monitor && p.situacion!=="ACTIVO"))return false;
+    base=Number(p.tsUltimoPaso)||0;valores=p.tiempos||[];ahora=ahoraSrv();
+    var max=mxMonitor.maximoVuelta(s);
+    if((max && ahora-base>max) || (monitor && mxMonitor.limite(monitor) && ahora>=mxMonitor.limite(monitor)))return false;
+  }
+  if(!base || ahora<base)return false;
+  var laps=(Array.isArray(valores)?valores:[]).map(function(v){return v&&typeof v==="object"?(v.manual||v.invalidada?NaN:Number(v.ms)):Number(v);}).filter(function(v){return Number.isFinite(v)&&v>0;});
+  var media=laps.length?laps.reduce(function(a,b){return a+b;},0)/laps.length:30000;
+  return ahora-base<=media*.6;
+}
 pintarIngeniero();
 
 function motoActivaSnapshot() {
@@ -1746,8 +1768,10 @@ function tandaActualParaCompartir() {
   }
   return null;
 }
+mxIngeniero.init({nombre:function(){return miNom;},moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},vozSegura:vozConsultaIngenieroSegura});
 mxGar.init({
   uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: false,
+  ingeniero:true,
   onGarageChange: pintarShowroom,
   onGarageSynced: function(g) {
     if (!usarSalaAmistosa() || !(amistosaCache.pilotos || {})[uid]) return;

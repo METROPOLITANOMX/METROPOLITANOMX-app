@@ -60,6 +60,12 @@ test("el interruptor guarda su estado y solo cancela el ingeniero",()=>{
   ctx.toggleIngenieroP();assert.equal(datos.mxp_ingeniero,"off");assert.equal(boton["aria-pressed"],"false");assert.deepEqual(cancelados,["ingeniero"]);
   ctx.toggleIngenieroP();assert.equal(datos.mxp_ingeniero,"on");assert.equal(boton["aria-pressed"],"true");assert.deepEqual(cancelados,["ingeniero"]);
 });
+test("la cola avisa al dictado antes de mensajes prioritarios",()=>{
+  const c=cola();let cortes=0;c.ctx.mxIngeniero={interrumpirEscucha:()=>cortes++};
+  c.ctx.hablarEnCola("consejo",3);assert.equal(cortes,0);
+  c.ctx.hablarEnCola("vuelta",2);assert.equal(cortes,1);
+  c.ctx.hablarEnCola("dirección",1);assert.equal(cortes,2);
+});
 function inteligencia() {
   const ctx={Number,Array,Object,Math,JSON};vm.createContext(ctx);
   const f=leer("mx-ficha.js");vm.runInContext(f.slice(f.indexOf("function mxEstadisticasTanda("),f.indexOf("function mxGenerarTandaCanvas(")),ctx);return ctx;

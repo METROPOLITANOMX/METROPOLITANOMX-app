@@ -498,6 +498,7 @@ function hablarEnCola(texto, prioridad, opciones) {
   opciones = opciones || {};
   var item = {texto:String(texto), prioridad:prioridad === 3 ? 3 : prioridad === 2 ? 2 : 1,
     lang:opciones.lang || "es-ES", valido:opciones.valido, listoDesde:Date.now() + (prioridad === 3 ? 5000 : 0)};
+  if(item.prioridad<3 && typeof mxIngeniero!=="undefined" && mxIngeniero.interrumpirEscucha) mxIngeniero.interrumpirEscucha();
   if (_mxSpeechTimer) { clearTimeout(_mxSpeechTimer); _mxSpeechTimer = null; }
   if (_mxSpeechActive && item.prioridad < _mxSpeechActive.prioridad) {
     var interrumpido = _mxSpeechActive;

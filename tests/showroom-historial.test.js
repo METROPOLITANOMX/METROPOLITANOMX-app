@@ -122,7 +122,7 @@ test("la tanda activa se bloquea y se habilita al caducar o finalizar", () => {
   const monitor={estado:"ACTIVO",modo:"ENTRENAMIENTO",inicio:1000,inicioCrono:1000,participantes:{ana:{situacion:"ACTIVO",tsUltimoPaso:2000,tiempos:[{ms:700}]}}};
   const ctx={console,claveResultadoIndividual:()=>"individual",horaLocalTanda:ts=>ts?{hhmm:"10:00",timestamp:ts}:null,_soloIndividual:null,usarSalaAmistosa:()=>false,rootCache:{sala:{monitor},pilotos:{}},uid:"ana",circNom:"Circuito",circId:"c",
     ahoraSrv:()=>5000,mxMonitor:{maximoVuelta:()=>4000,limite:()=>0},performance:{now:()=>6000},localStorage:{getItem:()=>null},mxGar:{_s:{hist:[]}}};
-  vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,codigo.indexOf("mxGar.init({",inicio)),ctx);
+  vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,codigo.indexOf("mxIngeniero.init(",inicio)),ctx);
   assert.equal(ctx.tandaActualParaCompartir().vueltaActiva,true);
   ctx.ahoraSrv=()=>6001;assert.equal(ctx.tandaActualParaCompartir().vueltaActiva,false);
   ctx.ahoraSrv=()=>5000;monitor.participantes.ana.vueltaInvalidada=true;assert.equal(ctx.tandaActualParaCompartir().vueltaActiva,false);

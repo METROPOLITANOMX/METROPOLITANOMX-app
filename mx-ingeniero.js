@@ -1,0 +1,227 @@
+var mxIngeniero = (function() {
+  var catalogo = {
+    blanda:{titulo:"Tierra blanda / suelta", principal:"Pro-Line Dunlop Geomax MX33 delantero y trasero (CR4, inserto de célula cerrada).", alternativa:"Pro-Line Hole Shot M3 para tierra compactada o regada; comprueba la llanta.", campos:{terreno:"Tierra Blanda / Suelta",neumaticoDel:"Pro-Line Dunlop Geomax MX33 CR4",neumaticoTras:"Pro-Line Dunlop Geomax MX33 CR4",insertoDel:"Célula cerrada",insertoTras:"Célula cerrada"}},
+    media:{titulo:"Tierra media / compacta", principal:"Losi Dunlop Geomax MX53 delantero y trasero.", alternativa:"Pro-Line Hole Shot M3; Blockade o Positron: compatibilidad Promoto sin confirmar.", campos:{terreno:"Tierra Media / Compacta",neumaticoDel:"Losi Dunlop Geomax MX53",neumaticoTras:"Losi Dunlop Geomax MX53"}},
+    dura:{titulo:"Tierra dura / seca", principal:"Losi Dunlop Geomax MX53 delantero y trasero.", alternativa:"Pro-Line Hole Shot M3 para tierra dura; Blockade o Positron: compatibilidad Promoto sin confirmar.", campos:{terreno:"Tierra Dura / Seca",neumaticoDel:"Losi Dunlop Geomax MX53",neumaticoTras:"Losi Dunlop Geomax MX53"}},
+    arena:{titulo:"Arena / barro", principal:"Pro-Line Dunlop Geomax MX14 trasero con MX33 delantero; inserto de célula cerrada.", alternativa:"Pro-Line Roost MX trasero de palas para arena. El MX14 desmontado requiere llanta Pro-Line V2 Bead; no encaja en la llanta Losi de serie.", campos:{terreno:"Arena",neumaticoDel:"Pro-Line Dunlop Geomax MX33 CR4",neumaticoTras:"Pro-Line Dunlop Geomax MX14 CR4",insertoDel:"Célula cerrada",insertoTras:"Célula cerrada"}},
+    asfalto:{titulo:"Asfalto / Supermoto", principal:"Pro-Line Supermoto 2.0 S3 semi-slick para Promoto-MX/SM.", alternativa:"Pro-Line Hot Lap MX M3 o S3, con llantas Supermoto compatibles.", campos:{terreno:"Asfalto Liso",neumaticoDel:"Pro-Line Supermoto S3",neumaticoTras:"Pro-Line Supermoto 2.0 S3",insertoDel:"Célula cerrada",insertoTras:"Célula cerrada"}}
+  };
+  var perfiles = {
+    tecnica:{texto:"Técnica: barras +2 a +4 mm, Lean Bars altas y MS6X 30–40 %.",campos:{barras:"+2 mm",alturaLean:"Alta (Máxima inclinación)",ganancia:"35"}},
+    saltos:{texto:"Saltos: horquilla 300–400 cSt, amortiguador 650–800 cSt, muelle duro y precarga 9–10 mm.",campos:{aceiteDel:"300 cSt",aceiteTras:"650 cSt",muelleTras:"Duro",precargaTras:"9 mm"}},
+    rectas:{texto:"Rectas largas: piñón 21T o 22T y Punch 4 o 5; vigila temperaturas.",campos:{pinon:"21T",escPunch:"Nivel 4 (Serie)"}},
+    deslizante:{texto:"Poco agarre: Punch 2–3, MS6X 60–75 %, horquilla 150–200 cSt y amortiguador 450–500 cSt; en tierra, modo Dirt.",campos:{escPunch:"Nivel 2",ganancia:"65",aceiteDel:"150 cSt",aceiteTras:"450 cSt"}},
+    direccion:{texto:"Revisa holguras y varillaje; considera un salvaservos Treal de aluminio con muelle medio o duro, compatible con tu servo.",campos:{salvaservos:"Treal Aluminio",muelleSalva:"Treal Medio (Negro)"}}
+  };
+  var cfg = null, reconocimiento = null, temporizador = null, secuencia = 0, ultima = null;
+  var fuentes = [
+    ["MX33","https://www.losi.com/product/pro-line-racing-1-4-dunlop-geomax-mx33-cr4-front-tire-mtd-black-promoto-mx/PRO1022910.html"],
+    ["MX53","https://www.losi.com/product/losi-dunlop-mx53-front-tire-with-foam-60-shore-promoto-mx/LOS46008.html"],
+    ["MX14","https://www.losi.com/product/pro-line-racing-1-4-dunlop-geomax-mx14-v2-bead-cr4-rear-tire-promoto-mx/PRO1024700.html"],
+    ["Hole Shot","https://www.losi.com/product/pro-line-racing-1-4-hole-shot-2.0-v2-bead-m3-motocross-rear-tire-promoto-mx/PRO1025202.html"],
+    ["Supermoto","https://www.losi.com/product/pro-line-racing-1-4-supermoto-2.0-s3-motorcycle-rear-tire-promoto-mx-sm/PRO10245203.html"],
+    ["Hot Lap","https://www.losi.com/product/pro-line-racing-1-4-hot-lap-mx-m3-front-tire-promoto-mx-sm/PRO1024402.html"]
+  ];
+  function normalizar(s) { return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[,]/g," "); }
+  function terrenoTexto(t) {
+    if(/\b(arena|barro|lodo)\b/.test(t))return "arena";
+    if(/\b(asfalto|supermoto|karting|pavimento)\b/.test(t))return "asfalto";
+    if(/\b(blanda|blando|suelta|suelto|humeda|humedo)\b/.test(t))return "blanda";
+    if(/\b(dura|duro|seca|seco|pulida|polvo|polvorienta)\b/.test(t))return "dura";
+    if(/\b(media|medio|compacta|compacto|mixta|mixto)\b/.test(t))return "media";
+    return "";
+  }
+  function numero(s) {
+    s=s.replace(/\bpor\s+ciento\b/g,"").replace(/\b(?:ms|m\s+s)\s*(?:6|seis)\s*(?:x|equis)\b/g,"");
+    var match=s.match(/\b\d+(?=t\b|cst\b|\b)/);
+    if(match)return Number(match[0]);
+    var numeros={cero:0,uno:1,un:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,veintiuno:21,veintidos:22,veintitres:23,veinticuatro:24,veinticinco:25,veintiseis:26,veintisiete:27,veintiocho:28,veintinueve:29,treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90,cien:100,ciento:100,doscientos:200,trescientos:300,cuatrocientos:400,quinientos:500,seiscientos:600,setecientos:700,ochocientos:800,novecientos:900,mil:1000};
+    var palabras=s.match(/[a-z]+/g)||[];
+    for(var i=0;i<palabras.length;i++) {
+      if(!Object.prototype.hasOwnProperty.call(numeros,palabras[i]))continue;
+      var n=numeros[palabras[i]], j=i+1;
+      if(n>=100 && n<1000 && Object.prototype.hasOwnProperty.call(numeros,palabras[j]) && numeros[palabras[j]]<100)n+=numeros[palabras[j++]];
+      if(n>=20 && n%10===0 && palabras[j]==="y" && Object.prototype.hasOwnProperty.call(numeros,palabras[j+1]) && numeros[palabras[j+1]]<10)n+=numeros[palabras[j+1]];
+      return n;
+    }
+    return null;
+  }
+  function recomendacion(terreno, perfil) {
+    var t=catalogo[terreno], p=perfiles[perfil];
+    if(!t || (perfil && !p))throw new Error("Selecciona terreno y característica de pista.");
+    var campos=Object.assign({},t.campos,p?p.campos:{});
+    if(perfil==="deslizante" && terreno!=="asfalto")campos.modo="Off-Road / Dirt (Serie - 1 parpadeo)";
+    return {terreno:terreno,perfil:perfil,campos:campos, texto:t.titulo+". Primera opción: "+t.principal+" Alternativa: "+t.alternativa+(p?" "+p.texto:"")};
+  }
+  function formulario() {
+    return '<details class="ingeniero-setup" id="asistenteSetup"><summary>💡 Asistente Visual Setup (Losi &amp; Pro-Line)</summary>'+
+      '<button type="button" class="ingeniero-hablar" onclick="mxIngeniero.abrir(true)">🎙️ Hablar con Ingeniero MX</button>'+
+      '<label for="ingenieroTerreno">Terreno</label><select id="ingenieroTerreno" onchange="mxIngeniero.previsualizar(true)">'+
+      '<option value="blanda">Tierra Blanda</option><option value="media">Tierra Media</option><option value="dura">Tierra Dura</option><option value="arena">Arena / Barro</option><option value="asfalto">Asfalto Supermoto</option></select>'+
+      '<label for="ingenieroPerfil">Característica de pista</label><select id="ingenieroPerfil" onchange="mxIngeniero.previsualizar(true)">'+
+      '<option value="tecnica">Técnica / Revirada</option><option value="saltos">Saltos Grandes</option><option value="rectas">Rectas Largas</option><option value="deslizante">Deslizante</option></select>'+
+      '<div id="ingenieroVista" class="ingeniero-vista" role="status"></div><button type="button" onclick="mxIngeniero.aplicarVisual()">✅ Aplicar recomendación a esta moto</button>'+
+      '<p>Son sugerencias orientativas, no mediciones ni ajustes de fábrica. Comprueba compatibilidad, temperatura y recorrido. Se modifica la hoja, no la moto: revisa y pulsa GUARDAR MOTO.</p>'+
+      '<details><summary>Fuentes de catálogo y compatibilidad</summary>'+fuentes.map(function(f){return '<a href="'+f[1]+'" target="_blank" rel="noopener noreferrer">'+f[0]+'</a> ';}).join("")+'</details></details>';
+  }
+  function previsualizar(recordar) {
+    var t=document.getElementById("ingenieroTerreno"), p=document.getElementById("ingenieroPerfil"), vista=document.getElementById("ingenieroVista");
+    if(!t || !p || !vista)return null;
+    var r=recomendacion(t.value,p.value);
+    if(cfg && cfg.enGaraje() && (recordar || !ultima || ultima.moto!==cfg.moto()))ultima={moto:cfg.moto(),recomendacion:r};
+    var resumen=[["Horquilla","aceiteDel"],["Amortiguador","aceiteTras"],["Piñón","pinon"],["Punch","escPunch"],["MS6X","ganancia"],["Barras","barras"]].map(function(par){
+      var c=null;MX_FICHA_GRUPOS.forEach(function(g){g.campos.forEach(function(campo){if(campo.key===par[1])c=campo;});});
+      var el=c&&document.getElementById(c.id||"setup_"+c.key), propuesto=Object.prototype.hasOwnProperty.call(r.campos,par[1]);
+      var valor=propuesto?r.campos[par[1]]:el&&el.value||"sin especificar";
+      return par[0]+": "+valor+(par[1]==="ganancia"&&valor!=="sin especificar"?" %":"")+(propuesto?" (propuesto)":" (actual)");
+    });
+    vista.textContent=r.texto+" "+resumen.join(" · ")+". Los demás ajustes conservan su valor actual.";
+    return r;
+  }
+  function aplicarCampos(campos) {
+    if(!cfg.enGaraje())throw new Error("Abre el Garaje para modificar la hoja de setup.");
+    var cambios=[];
+    Object.keys(campos).forEach(function(k){
+      var campo=null;MX_FICHA_GRUPOS.forEach(function(g){g.campos.forEach(function(c){if(c.key===k)campo=c;});});
+      if(!campo || k==="disc")throw new Error("Campo de setup no disponible: "+k);
+      var el=document.getElementById(campo.id||"setup_"+k), valor=String(campos[k]);
+      if(!el)throw new Error("No se encuentra el campo "+campo.label+".");
+      if(campo.opciones && !Array.prototype.some.call(el.options,function(o){return o.value===valor;}))throw new Error("Valor no disponible para "+campo.label+".");
+      if(campo.tipo==="porcentaje" && (!/^\d+$/.test(valor)||Number(valor)>100))throw new Error("El porcentaje debe estar entre 0 y 100.");
+      cambios.push({campo:campo,el:el,valor:valor});
+    });
+    cambios.forEach(function(c){
+      c.el.value=c.valor;
+      var slider=document.getElementById((c.campo.id||"setup_"+c.campo.key)+"_slider");
+      if(slider)slider.value=c.valor;
+    });
+    var estado=document.getElementById("gEstadoSetup");
+    if(estado)estado.textContent="Hoja actualizada sin guardar. Revisa los cambios y pulsa GUARDAR MOTO.";
+  }
+  function aplicarVisual() {
+    try {
+      var r=previsualizar();if(!r)throw new Error("Abre el asistente de setup.");
+      aplicarCampos(r.campos);ultima={moto:cfg.moto(),recomendacion:r};
+      previsualizar();
+      document.getElementById("ingenieroVista").textContent+=" Hoja actualizada sin guardar; pulsa GUARDAR MOTO.";
+    } catch(e){document.getElementById("ingenieroVista").textContent=e.message;}
+  }
+  function analizar(texto) {
+    var t=normalizar(texto), orden=/\b(pon|poner|aplica|aplicar|sube|baja|ajusta|cambia|configura|establece|horquilla a)\b/.test(t);
+    if(orden && /\b(aplica|aplicar)\b.*\brecomendacion\b/.test(t))return {tipo:"aplicar"};
+    if(orden && /\b(mx\s*33|mx\s*53|mx\s*14)\b/.test(t)) {
+      var clave=/mx\s*14/.test(t)?"arena":/mx\s*53/.test(t)?"media":"blanda", neum=catalogo[clave].campos;
+      return {tipo:"campos",campos:{neumaticoDel:neum.neumaticoDel,neumaticoTras:neum.neumaticoTras}, aviso:clave==="arena"?" El MX14 trasero desmontado necesita llanta V2 Bead.":""};
+    }
+    if(orden && /\b(ms\s*(?:6|seis)\s*(?:x|equis)|m\s+s\s*(?:6|seis)\s*(?:x|equis)|ganancia|giroscopio)\b/.test(t)) {
+      var gain=numero(t);return gain===null||gain>100?{tipo:"error",texto:"Indica un MS6X entre 0 y 100 por ciento."}:{tipo:"campos",campos:{ganancia:String(gain)}};
+    }
+    if(orden && /\bpinon\b/.test(t)) {
+      var pinon=numero(t);return [18,19,20,21,22].indexOf(pinon)<0?{tipo:"error",texto:"Indica un piñón disponible entre 18 y 22 dientes."}:{tipo:"campos",campos:{pinon:pinon===20?"20T (Serie)":pinon+"T"}};
+    }
+    if(orden && /\bhorquilla\b/.test(t)) {
+      var aceite=numero(t), opcion=aceite===200?"200 cSt (Serie - 20wt)":aceite+" cSt";
+      return [100,150,200,250,300,350,400,450,500,600,700,800,1000].indexOf(aceite)<0?{tipo:"error",texto:"Indica una densidad de horquilla disponible en la ficha."}:{tipo:"campos",campos:{aceiteDel:opcion}};
+    }
+    var terreno=terrenoTexto(t), perfil="";
+    if(/\b(direccion|salvaservos|servo)\b/.test(t) && /\b(rebota|rebote|imprecision|salvaservos|servo)\b/.test(t))return {tipo:"perfil",perfil:"direccion"};
+    if(/\b(rebota|rebote|tope|saltos|salto|recepcion)\b/.test(t))perfil="saltos";
+    else if(/\b(no gira|gira mal|revirado|revirada|tecnico|tecnica|agilidad|curva)\b/.test(t))perfil="tecnica";
+    else if(/\b(patina|deslizante|agarre|traccion)\b/.test(t))perfil="deslizante";
+    else if(/\b(velocidad|punta|recta|rectas)\b/.test(t))perfil="rectas";
+    else if(/\b(direccion|salvaservos|servo)\b/.test(t))return {tipo:"perfil",perfil:"direccion"};
+    if(terreno)return {tipo:"recomendacion",terreno:terreno,perfil:perfil};
+    if(perfil && perfil!=="deslizante")return {tipo:"perfil",perfil:perfil};
+    if(perfil)return {tipo:"aclarar",texto:"Para tierra blanda prueba Geomax MX33; para tierra media o dura, MX53. Indica el terreno para afinar; en asfalto usa Supermoto. "+perfiles.deslizante.texto};
+    return {tipo:"aclarar",texto:"Indica terreno o problema: neumáticos, saltos, dirección, agarre o rectas. En Garaje también puedes dictar cambios concretos."};
+  }
+  function estado(texto) {
+    var el=document.getElementById("ingenieroRespuesta");if(el)el.textContent=texto;
+  }
+  function responder(texto) {
+    estado(texto);
+    if(!("speechSynthesis" in window)){estado(texto+" La voz no está disponible en este navegador.");return;}
+    if(!cfg.vozSegura()){estado(texto+" Voz omitida por seguridad cerca de meta; la respuesta permanece en pantalla.");return;}
+    hablarEnCola(texto,3,{valido:function(){
+      var seguro=cfg.vozSegura();
+      if(!seguro)estado(texto+" Voz omitida por seguridad cerca de meta; la respuesta permanece en pantalla.");
+      return seguro;
+    }});
+  }
+  function procesar(texto, motoInicial, tabInicial) {
+    var a=analizar(texto), respuesta="", nombre=cfg.nombre()||"piloto";
+    try {
+      if(a.tipo==="campos" || a.tipo==="aplicar") {
+        if(!cfg.enGaraje() || !tabInicial || cfg.moto()!==motoInicial)throw new Error("Abre el Garaje y selecciona la moto antes de dictar cambios.");
+        if(a.tipo==="aplicar") {
+          if(!ultima || ultima.moto!==cfg.moto())throw new Error("Primero consulta o previsualiza una recomendación para esta moto.");
+          aplicarCampos(ultima.recomendacion.campos);
+        } else aplicarCampos(a.campos);
+        respuesta="Hecho "+nombre+", actualizado en tu hoja de setup. Revisa y guarda la moto."+(a.aviso||"");
+      } else if(a.tipo==="recomendacion") {
+        var r=recomendacion(a.terreno,a.perfil);ultima={moto:cfg.moto(),recomendacion:r};
+        respuesta=nombre+", "+r.texto;
+      } else if(a.tipo==="perfil") {
+        ultima={moto:cfg.moto(),recomendacion:{campos:Object.assign({},perfiles[a.perfil].campos)}};
+        respuesta=nombre+", "+perfiles[a.perfil].texto;
+      }
+      else {ultima=null;respuesta=nombre+", "+a.texto;}
+    } catch(e){respuesta=e.message;}
+    responder(respuesta);
+  }
+  function cerrar() {
+    secuencia++;
+    if(temporizador){clearTimeout(temporizador);temporizador=null;}
+    if(reconocimiento){try{reconocimiento.abort();}catch(e){console.warn("No se pudo detener el micrófono:",e);}reconocimiento=null;}
+    document.getElementById("ingenieroModal").style.display="none";
+  }
+  function interrumpirEscucha() {
+    if(!reconocimiento)return;
+    secuencia++;
+    if(temporizador){clearTimeout(temporizador);temporizador=null;}
+    try {reconocimiento.abort();}catch(e){console.warn("No se pudo detener el micrófono:",e);}
+    reconocimiento=null;
+    estado("Escucha interrumpida por un aviso de pista. Vuelve a tocar el micrófono cuando termine.");
+  }
+  function escuchar() {
+    var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!SR){estado("El navegador no admite reconocimiento de voz. Escribe tu consulta abajo.");return;}
+    if(reconocimiento){estado("Ya estoy escuchando.");return;}
+    mxCancelarIngeniero();
+    if(_mxSpeechActive){estado("Espera a que termine el aviso de pista y vuelve a tocar el micrófono.");return;}
+    var rec;
+    try {rec=new SR();}catch(e){estado("No se pudo abrir el micrófono: "+e.message+". Escribe tu consulta.");return;}
+    var turno=++secuencia, moto=cfg.moto(), enGaraje=cfg.enGaraje(), resultado="", fallo="";
+    reconocimiento=rec;rec.lang="es-ES";rec.interimResults=false;rec.continuous=false;rec.maxAlternatives=1;
+    rec.onresult=function(ev){if(turno===secuencia && ev.results && ev.results[0] && ev.results[0][0])resultado=ev.results[0][0].transcript;};
+    rec.onerror=function(e){if(turno===secuencia)fallo="Micrófono: "+(e.error||"error")+". Comprueba permisos o escribe la consulta.";};
+    rec.onend=function(){
+      if(turno!==secuencia)return;
+      if(temporizador){clearTimeout(temporizador);temporizador=null;}reconocimiento=null;
+      if(fallo)estado(fallo);else if(resultado)procesar(resultado,moto,enGaraje);else estado("No se entendió la consulta. Inténtalo de nuevo o escríbela.");
+    };
+    try {
+      rec.start();
+      estado("Escuchando hasta 12 segundos. El reconocimiento puede enviar voz al servicio de tu navegador.");
+      temporizador=setTimeout(function(){if(reconocimiento===rec)try{rec.stop();}catch(e){estado("No se pudo detener el micrófono: "+e.message);}},12000);
+    } catch(e) {reconocimiento=null;estado("No se pudo iniciar el micrófono: "+e.message+". Escribe tu consulta.");}
+  }
+  function abrir(conMicro) {
+    document.getElementById("ingenieroModal").style.display="flex";
+    estado("Consulta neumáticos o reglajes. El reconocimiento de voz depende del navegador y puede usar un servicio externo.");
+    desbloquearAudioCore();
+    if(conMicro)escuchar();
+  }
+  function consultarTexto() {
+    var el=document.getElementById("ingenieroTexto"), texto=el.value.trim();
+    if(!texto){estado("Escribe una consulta o usa el micrófono.");return;}
+    if(reconocimiento){estado("Espera a que termine el micrófono antes de enviar texto.");return;}
+    procesar(texto,cfg.moto(),cfg.enGaraje());
+  }
+  return {init:function(opciones){
+      cfg=opciones;
+      document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible" && reconocimiento)cerrar();});
+      window.addEventListener("pagehide",function(){if(reconocimiento)cerrar();});
+    },formulario:formulario,previsualizar:previsualizar,aplicarVisual:aplicarVisual,
+    abrir:abrir,cerrar:cerrar,escuchar:escuchar,interrumpirEscucha:interrumpirEscucha,consultarTexto:consultarTexto,analizar:analizar,recomendacion:recomendacion,catalogo:catalogo};
+})();

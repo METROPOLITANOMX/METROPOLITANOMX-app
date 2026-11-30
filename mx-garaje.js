@@ -126,6 +126,7 @@ var mxGar = (function() {
           '</div>' +
           '<b style="color:#0dcaf0;font-size:11px">🔧 FICHA TÉCNICA DE REGLAJES</b>' +
           '<p class="setup-notice">Los valores iniciales son una plantilla de referencia: comprueba tu moto y ESC. La app no los mide ni programa. Al guardar, reglajes y notas son visibles en el circuito. Guarda antes de compartir o publicar.</p>' +
+          (_s.cfg.ingeniero ? mxIngeniero.formulario() : '') +
           mxFichaFormulario() +
           '<details id="setupAnterior" class="setup-group"><summary>Reglajes anteriores conservados</summary><div class="grid2 setup-fields">' +
             '<input id="gTerr" placeholder="Terreno (Seco / Agarre)"><input id="gHorq" placeholder="Horquilla (ej. 50wt)">' +
@@ -252,6 +253,7 @@ var mxGar = (function() {
       if (!Array.isArray(m.fotos)) m.fotos = ["", "", "", ""];
       var gn = document.getElementById("gNomPil"); if (gn) gn.value = _s.cfg.getNom();
       mxFichaPintar(m);
+      if (_s.cfg.ingeniero) mxIngeniero.previsualizar();
       document.getElementById("gMod").value = m.modelo || "";
       document.getElementById("gDor").value = m.dorsal || "";
       var bd = document.getElementById("badgeDor"); if (bd) { bd.textContent = "#" + (m.dorsal || "--"); bd.className = "mx-plate" + (m.disc === "SM" ? " sm" : ""); }

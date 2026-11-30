@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Piloto Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202611301000">
+<link rel="stylesheet" href="mx.css?v=202611301100">
 </head>
 <body>
   <div id="modalSetupP" class="modal" onclick="if(event.target===this)this.style.display='none'">
@@ -71,6 +71,7 @@
     <div id="showroomHud"></div>
     <div id="showroomEscena"></div>
     <div class="showroom-actions">
+      <button class="ingeniero-hablar" onclick="vibrar();mxIngeniero.abrir(true)">🎙️ Hablar con Ingeniero MX</button>
       <button onclick="vibrar();verTab('garaje')">🔧 GARAJE / CAMBIAR MOTO</button>
       <button onclick="vibrar();abrirAccesoGaraje('gGyro')">⚙️ REGLAJES MS6X</button>
       <button onclick="vibrar();abrirAccesoGaraje('lblFirmaGar')">🎨 FIRMA DE COLOR</button>
@@ -82,6 +83,7 @@
   <div id="sec_sala" style="display:none">
     <button id="btnUnlockAudioP" onclick="vibrar();desbloquearAudioP(true)" class="btn-shine" style="width:100%;max-width:560px;margin:0 auto 8px;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;display:block;padding:12px;font-size:12px;box-shadow:0 4px 0 #8a5600">🔊 TOCA AQUI PARA ACTIVAR AUDIO Y VOZ EN PISTA</button>
     <button id="btnIngenieroP" class="ingeniero-toggle" onclick="vibrar();toggleIngenieroP()" aria-pressed="true">🎙️ Ingeniero: ON</button>
+    <button class="ingeniero-hablar" onclick="vibrar();mxIngeniero.abrir(true)">🎙️ Hablar con Ingeniero MX</button>
 
     <div id="cardSalaOficial" class="card" style="border-color:#0dcaf0;text-align:center">
       <div style="display:flex;justify-content:space-between;align-items:center">
@@ -206,13 +208,26 @@
   <div id="sec_garaje" style="display:none"><div id="slotGaraje"></div></div>
   <div id="sec_tiempos" style="display:none"><div id="slotTiempos"></div></div>
 
-<script src="mx-core.js?v=202611301000"></script>
+  <div id="ingenieroModal" class="ingeniero-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="ingenieroTitulo">
+    <div class="ingeniero-dialogo">
+      <div class="ingeniero-dialogo-cabecera"><h2 id="ingenieroTitulo">🎙️ Ingeniero MX</h2><button type="button" onclick="mxIngeniero.cerrar()" aria-label="Cerrar consulta">✕</button></div>
+      <p>Consulta desde casa o pista. El reconocimiento puede enviar la voz al servicio de tu navegador.</p>
+      <div id="ingenieroRespuesta" class="ingeniero-vista" role="status" aria-live="polite"></div>
+      <button type="button" class="ingeniero-hablar" onclick="mxIngeniero.escuchar()">🎙️ Escuchar consulta</button>
+      <label for="ingenieroTexto">O escribe tu consulta</label>
+      <input id="ingenieroTexto" type="text" maxlength="240" placeholder="Ej. neumáticos para tierra blanda">
+      <button type="button" onclick="mxIngeniero.consultarTexto()">Consultar</button>
+    </div>
+  </div>
+
+<script src="mx-core.js?v=202611301100"></script>
 <script src="mx-ficha.js?v=202611301000"></script>
+<script src="mx-ingeniero.js?v=202611301100"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
 <script src="mx-monitor.js?v=202611300900"></script>
-<script src="mx-garaje.js?v=202611301000"></script>
+<script src="mx-garaje.js?v=202611301100"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
 <script src="mx-tiempos.js?v=202611301000"></script>
-<script src="mx-piloto.js?v=202611301000"></script>
+<script src="mx-piloto.js?v=202611301100"></script>
 </body>
 </html>

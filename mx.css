@@ -682,3 +682,16 @@ body.sol .setup-tools label{color:#152f3a}
 .ingeniero-informe { margin:10px 0; padding:12px; border:1px solid #167c79; border-radius:8px; background:#0f1923; color:#e4f9f8; line-height:1.5; }
 .ingeniero-informe b { color:#00e5ff; }
 .ingeniero-informe p { margin:8px 0 0; }
+.ingeniero-hablar { display:block; width:100%; min-height:48px; margin:8px auto; padding:10px; background:#0b453d; color:#d5fff3; border:1px solid #20c997; font-size:14px; font-weight:700; }
+.ingeniero-setup { margin:10px 0; padding:12px; border:1px solid #20c997; border-radius:8px; background:#0f1923; }
+.ingeniero-setup summary { color:#d4ff00; font-weight:700; cursor:pointer; }
+.ingeniero-setup label,.ingeniero-dialogo label { display:block; margin-top:10px; color:#a8edf4; }
+.ingeniero-setup select { width:100%; }
+.ingeniero-setup p,.ingeniero-dialogo p { font-size:12px; line-height:1.5; color:#c2d5da; }
+.ingeniero-setup a { display:inline-block; margin:4px; color:#00e5ff; }
+.ingeniero-vista { padding:12px; margin:10px 0; border-radius:6px; background:#142935; color:#e4f9f8; line-height:1.5; }
+.ingeniero-modal { position:fixed; inset:0; z-index:9999; align-items:center; justify-content:center; padding:14px; background:rgba(0,0,0,.85); }
+.ingeniero-dialogo { width:100%; max-width:560px; max-height:90vh; overflow:auto; padding:16px; border:1px solid #20c997; border-radius:12px; background:#101a23; }
+.ingeniero-dialogo-cabecera { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.ingeniero-dialogo-cabecera h2 { margin:0; color:#00e5ff; font-size:20px; }
+.ingeniero-dialogo input { width:100%; }
