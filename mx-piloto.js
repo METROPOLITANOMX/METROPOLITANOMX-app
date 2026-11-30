@@ -193,6 +193,8 @@ function pintarNombreIngenieroP() {
   if (input) input.value = nombreIngenieroP;
   if (titulo) titulo.textContent = "🎙️ " + nombreIngenieroP;
   document.querySelectorAll(".ingeniero-nombre").forEach(function(b){ b.textContent = "🎙️ Hablar con " + nombreIngenieroP; });
+  var consulta=document.getElementById("btnConsultarIngenieroP");
+  if(consulta)consulta.setAttribute("aria-label","Consultar a "+nombreIngenieroP);
   var subtitulo=nombreIngenieroP, apodo=String(localStorage.getItem("apodoIngeniero") || "").trim();
   if(apodo)subtitulo+=" · "+apodo;
   document.querySelectorAll(".config-ingeniero-subtitulo").forEach(function(el){el.textContent=subtitulo;});
@@ -207,11 +209,17 @@ function cargarConfigIngenieroP() {
   pintarVocesIngenieroP();
 }
 function abrirConfigIngenieroP() {
-  verTab("showroom");
-  if(_tabAct!=="showroom")return;
-  var panel=document.getElementById("configIngenieroP");
-  if(panel.open)cargarConfigIngenieroP();else panel.open=true;
-  panel.scrollIntoView({block:"start"});
+  var modal=document.getElementById("modalConfigIngenieroP");
+  _configIngenieroFocoP=document.activeElement;
+  cargarConfigIngenieroP();
+  modal.style.display="flex";
+  document.getElementById("nombreIngenieroP").focus();
+}
+var _configIngenieroFocoP = null;
+function cerrarConfigIngenieroP() {
+  document.getElementById("modalConfigIngenieroP").style.display="none";
+  if(_configIngenieroFocoP && typeof _configIngenieroFocoP.focus==="function")_configIngenieroFocoP.focus();
+  _configIngenieroFocoP=null;
 }
 function guardarNombreIngenieroP() {
   var input = document.getElementById("nombreIngenieroP"), estado = document.getElementById("estadoNombreIngenieroP");
@@ -237,14 +245,18 @@ function guardarNombreIngenieroP() {
   vozIngenieroBorradorP=null;
   estado.textContent = "";
   pintarNombreIngenieroP();
-  document.getElementById("configIngenieroP").open=false;
+  cerrarConfigIngenieroP();
 }
 
 function prepararConfigIngenieroP() {
   var panel=document.getElementById("configIngenieroP"), resumen=panel.querySelector("summary");
+  var botonShowroom=document.createElement("button");
+  botonShowroom.type="button";botonShowroom.textContent="🎙️ Configurar Ingeniero";
+  botonShowroom.addEventListener("click",abrirConfigIngenieroP);
+  panel.parentNode.insertBefore(botonShowroom,panel);
   var subtitulo=document.createElement("span");
   subtitulo.className="config-ingeniero-subtitulo";subtitulo.style.cssText="display:block;font-size:10px;font-weight:normal;margin-top:3px";
-  resumen.appendChild(subtitulo);
+  botonShowroom.appendChild(subtitulo);
   document.querySelectorAll('[onclick="abrirConfigIngenieroP()"]').forEach(function(b){
     var detalle=document.createElement("span");
     detalle.className="config-ingeniero-subtitulo";detalle.style.cssText="display:block;font-size:10px;font-weight:normal;margin-top:3px";b.appendChild(detalle);
@@ -254,7 +266,53 @@ function prepararConfigIngenieroP() {
   voz.removeAttribute("onchange");
   voz.addEventListener("change",function(){vozIngenieroBorradorP=voz.value;});
   var guardar=panel.querySelector('[onclick="guardarNombreIngenieroP()"]');
-  guardar.textContent="💾 Guardar y Cerrar";
+  guardar.textContent="💾 Guardar Cambios";
+
+  var modal=document.createElement("div");
+  modal.id="modalConfigIngenieroP";
+  modal.style.cssText="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.8);align-items:center;justify-content:center;padding:12px";
+  modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");modal.setAttribute("aria-labelledby","tituloConfigIngenieroP");
+  panel.removeAttribute("ontoggle");panel.open=true;
+  panel.style.cssText="width:100%;max-width:480px;max-height:90vh;overflow:auto;box-sizing:border-box;margin:0;padding:16px;background:#1a1a1a;color:#fff";
+  resumen.style.display="none";
+  var cabecera=document.createElement("div");
+  cabecera.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px";
+  var titulo=document.createElement("h2");titulo.id="tituloConfigIngenieroP";titulo.textContent="🎙️ Configurar Ingeniero";titulo.style.cssText="margin:0;font-size:17px";
+  var cerrar=document.createElement("button");cerrar.type="button";cerrar.textContent="✕";cerrar.setAttribute("aria-label","Cerrar configuración");
+  cerrar.style.cssText="width:auto;margin:0;padding:8px 12px";cerrar.addEventListener("click",cerrarConfigIngenieroP);
+  cabecera.appendChild(titulo);cabecera.appendChild(cerrar);panel.insertBefore(cabecera,resumen.nextSibling);
+  panel.querySelector('label[for="nombreIngenieroP"]').textContent="Nombre de tu Ingeniero";
+  panel.querySelector('label[for="apodoIngenieroP"]').textContent="¿Cómo quieres que te llame? (Apodo)";
+  panel.querySelector('label[for="vozIngenieroP"]').textContent="Voz y Perfil Vocal";
+  modal.appendChild(panel);document.body.appendChild(modal);
+  modal.addEventListener("click",function(ev){if(ev.target===modal)cerrarConfigIngenieroP();});
+  modal.addEventListener("keydown",function(ev){
+    if(ev.key==="Escape"){ev.preventDefault();cerrarConfigIngenieroP();return;}
+    if(ev.key!=="Tab")return;
+    var controles=panel.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled])');
+    if(!controles.length)return;
+    if(ev.shiftKey && document.activeElement===controles[0]){ev.preventDefault();controles[controles.length-1].focus();}
+    else if(!ev.shiftKey && document.activeElement===controles[controles.length-1]){ev.preventDefault();controles[0].focus();}
+  });
+
+  var sala=document.getElementById("sec_sala"), ingeniero=document.getElementById("btnIngenieroP");
+  var micro=document.getElementById("btnMicroRadioP"), consulta=sala.querySelector(".ingeniero-nombre");
+  var barra=document.createElement("div");
+  barra.id="barraRadioIngenieroP";barra.setAttribute("role","group");barra.setAttribute("aria-label","Radio del Ingeniero");
+  barra.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-width:560px;margin:0 auto 8px;padding:8px;background:#202428;border:1px solid #444;border-radius:10px";
+  sala.insertBefore(barra,ingeniero);
+  consulta.id="btnConsultarIngenieroP";consulta.classList.remove("ingeniero-nombre");consulta.textContent="🗣️ Consultar";
+  var ajustes=document.createElement("button");ajustes.type="button";ajustes.textContent="⚙️ Configurar";ajustes.addEventListener("click",abrirConfigIngenieroP);
+  [ingeniero,micro,consulta,ajustes].forEach(function(b){
+    b.style.cssText="width:100%;min-width:0;max-width:none;min-height:44px;margin:0;padding:7px 5px;font-size:11px;line-height:1.2;overflow-wrap:anywhere";
+    barra.appendChild(b);
+  });
+  function pintarMicroCompacto() {
+    var texto="🎤 Micrófono: "+(micro.getAttribute("aria-pressed")==="true"?"ON":"OFF");
+    if(micro.textContent!==texto)micro.textContent=texto;
+  }
+  new MutationObserver(pintarMicroCompacto).observe(micro,{attributes:true,attributeFilter:["aria-pressed"],childList:true});
+  pintarMicroCompacto();
 }
 
 function pintarIngeniero() {
