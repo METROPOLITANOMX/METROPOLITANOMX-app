@@ -97,6 +97,30 @@ test("estadísticas filtran vueltas inválidas sin eliminar incidentes",()=>{
   assert.deepEqual(Array.from(stats.vueltas),[10000,11000]);assert.equal(stats.total,21000);
   assert.throws(()=>ctx.mxEstadisticasTanda([{ms:20000,invalidada:true}]),/No hay vueltas válidas/);
 });
+test("una tanda detenida sin vueltas válidas se puede exportar sin inventar estadísticas",async()=>{
+  const {ctx}=entorno();
+  const paginas=await ctx.mxGenerarTandaCanvas({vueltas:[{ms:7000,manual:true}],moto:{}});
+  comprobarPaginas(paginas);assert.equal(paginas.length,1);
+  assert.ok(textos(paginas).includes("Sin vueltas válidas"));
+  assert.ok(!textos(paginas).includes("100.0 %"));
+});
+test("comparativa incluye líder, rival cercano y diferencias precisas en la exportación",async()=>{
+  const {ctx}=entorno();
+  ctx.ordenarPilotos=pilotos=>Object.values(pilotos);
+  const pilotos={
+    lider:{id:"lider",nombre:"Luis",dorsal:"1",vueltas:3,tsUltimoPaso:10000,tiempos:[10000,10100,10200]},
+    ana:{id:"ana",nombre:"Ana",dorsal:"42",vueltas:3,tsUltimoPaso:10400,tiempos:[10340,10400,10500,{ms:9000,manual:true}]},
+    otro:{id:"otro",nombre:"Rosa",dorsal:"7",vueltas:3,tsUltimoPaso:10500,tiempos:[10600,10700,10800]}
+  };
+  const cmp=ctx.mxComparativaSala(pilotos,{modoJuego:"NORMAL"},"ana");
+  assert.equal(cmp.filas[1].nombre,"Luis");assert.equal(cmp.filas[2].nombre,"Rosa");
+  assert.equal(cmp.filas[0].mejor,10340);assert.equal(cmp.filas[0].vueltas,3);assert.equal(cmp.filas[0].record,1);
+  assert.equal(ctx.mxDiferenciaPoster(cmp.filas[0].mejor,cmp.filas[1].mejor),"+00:00.340");
+  const paginas=await ctx.mxGenerarTandaCanvas({vueltas:[10340,10400],moto:{},comparativa:cmp});
+  comprobarPaginas(paginas);
+  const salida=textos(paginas).join(" ");
+  for(const texto of ["COMPARATIVA FRENTE A RIVALES","Rival cercano","DIF. LÍDER: +00:00.340","REGULARIDAD","VUELTAS: 3","RÉCORD: V1",cmp.resumen])assert.ok(salida.includes(texto),texto);
+});
 test("informe largo y evolución diaria conservan todos los datos en hojas adicionales",async()=>{
   const {ctx}=entorno();
   const cambios=Array.from({length:5},(_,i)=>({campo:"Campo"+i,antes:"antes"+i+" ".repeat(1)+"texto ".repeat(16),despues:"despues"+i+" "+"dato ".repeat(16)}));

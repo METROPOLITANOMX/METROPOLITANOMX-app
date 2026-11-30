@@ -20,6 +20,14 @@ test("los canales solo se activan al principio y los prefijos reservados no son 
   assert.equal(analizar("Jarvis,"),null);
   assert.deepEqual(analizar("Pique ¡vamos!", "Jarvis"),{tipo:"pique",texto:"vamos"});
 });
+test("el ingeniero admite nombre normalizado y las alternativas ingeniero y boxes",()=>{
+  assert.equal(analizar("oye JÁRVIS modo ataque","járvis").tipo,"ataque");
+  assert.equal(analizar("INGENIERO diferencias","Pepe").tipo,"gaps");
+  assert.equal(analizar("boxes para la manga","Pepe").tipo,"finalizar_tanda");
+  assert.equal(analizar("Pepe stop","Pepe").tipo,"finalizar_tanda");
+  assert.equal(analizar("Ingeniero finalizar tanda","Pepe").tipo,"finalizar_tanda");
+  assert.equal(analizar("Pepe no parar","Pepe").tipo,"consulta");
+});
 
 test("el micrófono ignora resultados tardíos y espera a que termine el audio antes de reiniciar",async()=>{
   const instancias=[], temporizadores=[], estados=[], comandos=[];

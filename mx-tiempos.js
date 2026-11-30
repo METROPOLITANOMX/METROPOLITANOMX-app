@@ -1,13 +1,14 @@
 (function() {
   var _s = mxGar._s;
+  var _histPendienteGuardado = false;
 
   function agruparVueltasDia(d) {
     var vueltas = Array.isArray(d.vtas) ? d.vtas : [], cursor = 0, grupos = [];
-    var tandas = Array.isArray(d.tandas) ? d.tandas.slice().sort(function(a,b){ return Number(a && a.desde) - Number(b && b.desde); }) : [];
+    var tandas = Array.isArray(d.tandas) ? d.tandas.slice().sort(function(a,b){ return Number(a && a.desde) - Number(b && b.desde) || Number(a && a.hasta) - Number(b && b.hasta); }) : [];
     tandas.forEach(function(t) {
       if (!t || typeof t !== "object") return;
       var desde = Number(t && t.desde), hasta = Number(t && t.hasta);
-      if (!Number.isInteger(desde) || !Number.isInteger(hasta) || desde < cursor || hasta <= desde || hasta > vueltas.length) return;
+      if (!Number.isInteger(desde) || !Number.isInteger(hasta) || desde < cursor || hasta < desde || hasta > vueltas.length || (hasta === desde && !t.fin)) return;
       if (desde > cursor) grupos.push({ desde:cursor, hasta:desde });
       grupos.push(Object.assign({},t,{ desde:desde, hasta:hasta }));
       cursor = hasta;
@@ -62,7 +63,8 @@
     if(!Array.isArray(dia.tandas))dia.tandas=[];
     var t=dia.tandas.filter(function(x){return x&&x.id===id&&x.circId===_s.cfg.circId;})[0];
     if(!t){t={id:id,circId:_s.cfg.circId,circuito:meta.circuito||_s.cfg.circNom,desde:dia.vtas.length,hasta:dia.vtas.length,metros:Number(meta.metros)||null,moto:meta.moto||null};dia.tandas.push(t);}
-    var antesInicio=Number(t.inicio)||0,antesFin=Number(t.fin)||0,antesSetup=JSON.stringify(t.setup_snapshot||null),antesMoto=JSON.stringify(t.moto||null),antesMetros=Number(t.metros)||0,antesIncidentes=JSON.stringify(t.incidentes||[]);
+    var antesInicio=Number(t.inicio)||0,antesFin=Number(t.fin)||0,antesSetup=JSON.stringify(t.setup_snapshot||null),antesMoto=JSON.stringify(t.moto||null),antesMetros=Number(t.metros)||0,antesIncidentes=JSON.stringify(t.incidentes||[]),antesComparativa=JSON.stringify(t.comparativa||null);
+    if(meta.comparativa && !t.fin)t.comparativa=JSON.parse(JSON.stringify(meta.comparativa));
     t.inicio=inicio;t.hora_inicio=marcaHora(inicio);
     if(meta.fin){var fin=Number(meta.fin);t.fin=fin;t.hora_fin=marcaHora(fin);}
     if(meta.setup_snapshot&&!t.setup_snapshot)t.setup_snapshot=JSON.parse(JSON.stringify(meta.setup_snapshot));
@@ -82,10 +84,12 @@
       });
     }
     t.vueltasRegistradas=Array.isArray(valores)?valores.length:laps.length;
-    var metadataCambiada=antesInicio!==inicio||antesFin!==(Number(meta.fin)||0)||antesSetup!==JSON.stringify(t.setup_snapshot||null)||antesMoto!==JSON.stringify(t.moto||null)||antesMetros!==(Number(t.metros)||0)||antesIncidentes!==JSON.stringify(t.incidentes||[]);
-    if(iguales&&!metadataCambiada)return t;
+    var metadataCambiada=antesInicio!==inicio||antesFin!==(Number(meta.fin)||0)||antesSetup!==JSON.stringify(t.setup_snapshot||null)||antesMoto!==JSON.stringify(t.moto||null)||antesMetros!==(Number(t.metros)||0)||antesIncidentes!==JSON.stringify(t.incidentes||[])||antesComparativa!==JSON.stringify(t.comparativa||null);
+    if(iguales&&!metadataCambiada&&!_histPendienteGuardado)return t;
     ordenarHistorialPorFecha();
+    _histPendienteGuardado=true;
     localStorage.setItem("mxp_hist_"+_s.cfg.uid,JSON.stringify(_s.hist));
+    _histPendienteGuardado=false;
     return t;
   }
   function diferenciasSetup(a,b) {
@@ -183,6 +187,7 @@
       }
       html += '<details class="hist-tanda" data-hist="tanda-' + indice + '-' + n + '"><summary>' + titulo + ' · ' + tiempos.length + ' vueltas · Mejor ' + fmt(best) + '</summary>';
       if ((!t.inicio || t.fin) && numeros.length) html += '<div class="ingeniero-informe"><b>🎙️ Informe del ingeniero</b>'+mxInformeIngeniero(marcarIncidentesHistorial(tiempos,t),t.setup_snapshot,informeAnterior(t,d)).map(function(texto){return '<p>'+esc(texto)+'</p>';}).join("")+'</div>';
+      if (!numeros.length) html += '<div class="hist-nota">Sin vueltas válidas.</div>';
       html += '<div class="hist-heat-legend"><span>🟣 Récord</span><span>🟢 Óptimo &lt;0,3 s</span><span>🟡 Medio 0,3–0,8 s</span><span>🔴 Fallo &gt;0,8 s</span></div>';
       html += '<div class="hist-columnas"><span>VUELTA</span><span>TIEMPO</span><span>DIF. MEJOR</span><span>MEDIA</span></div>';
       html += tiempos.map(function(ms, ix) {
@@ -223,7 +228,7 @@
       disc:moto.disc==="SM" ? "Supermoto" : moto.disc==="MIXTO" ? "Mixto" : moto.disc==="MX" ? "MX Tierra" : "",
       avisoMoto:guardada ? (moto.fotos ? "FOTO ACTUAL DE LA MOTO" : "FOTO DE LA TANDA NO DISPONIBLE") : "MOTO ACTUAL · NO REGISTRADA EN LA TANDA",
       hora_inicio:t.hora_inicio||marcaHora(t.inicio),hora_fin:t.hora_fin||marcaHora(t.fin),
-      evolucionDia:evolucionDelDia(dia),tandaId:t.id,setup_snapshot:t.setup_snapshot,radar:t.radar,informeAnterior:informeAnterior(t,dia) };
+      evolucionDia:evolucionDelDia(dia),tandaId:t.id,setup_snapshot:t.setup_snapshot,radar:t.radar,informeAnterior:informeAnterior(t,dia),comparativa:t.comparativa||null };
   }
 
   Object.assign(mxGar, {
@@ -335,7 +340,7 @@
         (d.tandas||[]).forEach(function(t){
           if(t&&t.id===id&&t.circId===_s.cfg.circId){
             var ts=Number(fin)||ahoraSrv();
-            if(Number(t.fin)!==ts){t.fin=ts;t.hora_fin=marcaHora(ts);actualizado=true;}
+            if(!Number(t.fin)){t.fin=ts;t.hora_fin=marcaHora(ts);actualizado=true;}
           }
         });
       });
@@ -369,7 +374,7 @@
 
       var pAll = root.pilotos || {}, sRiv = document.getElementById("selRivalDuelo");
       var seccionDuelo = sRiv.closest(".tiempos-section");
-      if (seccionDuelo) seccionDuelo.style.display = root.sala && root.sala.monitor && root.sala.monitor.modo === "ENTRENAMIENTO" ? "none" : "";
+      if (seccionDuelo) seccionDuelo.style.display = !_s.cfg.getComparativa && root.sala && root.sala.monitor && root.sala.monitor.modo === "ENTRENAMIENTO" ? "none" : "";
       var rivs = Object.keys(pAll).filter(function(k){ return k !== _s.cfg.uid && pAll[k] && pAll[k].nombre; });
       var prevR = sRiv.value;
       sRiv.innerHTML = rivs.length ? rivs.map(function(k){ return '<option value="' + esc(k) + '">' + esc(pAll[k].nombre) + ' (#' + esc(pAll[k].dorsal || '--') + ')</option>'; }).join("") : '<option value="">Sin rivales en sala hoy</option>';
@@ -394,7 +399,7 @@
     },
     actualizarCompartirTanda: function() {
       var estado=estadoTandaActual(), boton=document.getElementById("compartirTandaActual");
-      if(boton) boton.style.display=estado && !estado.vueltaActiva && (estado.vueltas || []).some(function(v){var n=typeof v==="object" && v ? (!v.manual && !v.invalidada ? Number(v.ms) : NaN) : Number(v);return Number.isFinite(n) && n>0;}) ? "" : "none";
+      if(boton) boton.style.display=estado && !estado.vueltaActiva && (estado.fin || (estado.vueltas || []).some(function(v){var n=typeof v==="object" && v ? (!v.manual && !v.invalidada ? Number(v.ms) : NaN) : Number(v);return Number.isFinite(n) && n>0;})) ? "" : "none";
       var lista=document.getElementById("listaDiasHist");
       if(lista && lista.querySelectorAll) Array.prototype.forEach.call(lista.querySelectorAll(".compartir-tanda-hist"),function(b){b.disabled=!!(estado && estado.vueltaActiva);});
       var modal=document.getElementById("mxFichaShare");
@@ -424,14 +429,21 @@
     pintarDuelo: function() {
       var root = _s.cfg.getRoot(), pAll = root.pilotos || {}, gAll = root.garaje || {};
       var rk = document.getElementById("selRivalDuelo").value, bx = document.getElementById("boxDuelo");
-      if (root.sala && root.sala.monitor && root.sala.monitor.modo === "ENTRENAMIENTO") { bx.textContent = ""; return; }
-      if (!rk || !pAll[rk]) { bx.textContent = "Entra en Sala Pista con amigos para comparar tiempos y setups."; return; }
+      var cmp=_s.cfg.getComparativa&&_s.cfg.getComparativa();
+      var tabla="";
+      if(cmp){
+        var lider=cmp.filas[1]||{};
+        tabla="<b>Comparativa frente a rivales de sala</b><div>"+esc(cmp.criterio)+"</div><div style='overflow-x:auto'><table style='width:100%;border-collapse:collapse;font-size:12px'><thead><tr><th>Piloto</th><th>Pos. / dorsal</th><th>Mejor</th><th>Dif. líder</th><th>Media</th><th>Dif. ritmo líder</th><th>Regularidad</th><th>Vueltas válidas</th><th>Récord</th></tr></thead><tbody>"+
+          cmp.filas.map(function(r){return "<tr><td>"+esc(r.rol+": "+r.nombre)+"</td><td>"+esc(r.posicion?r.posicion+"º / #"+r.dorsal:"—")+"</td><td>"+(r.mejor!=null?mxTiempoPoster(r.mejor):"—")+"</td><td>"+mxDiferenciaPoster(r.mejor,lider.mejor)+"</td><td>"+(r.media!=null?mxTiempoPoster(r.media):"—")+"</td><td>"+mxDiferenciaPoster(r.media,lider.media)+"</td><td>"+(r.regularidad!=null?r.regularidad.toFixed(1)+" %":"—")+"</td><td>"+(r.vueltas!=null?r.vueltas:"—")+"</td><td>"+(r.record!=null?"V"+r.record:"—")+"</td></tr>";}).join("")+
+          "</tbody></table></div><p>"+esc(cmp.resumen)+"</p>";
+      }
+      if (!rk || !pAll[rk]) { bx.innerHTML=tabla || "Entra en Sala Pista con amigos para comparar tiempos y setups."; return; }
       var rv = pAll[rk], gR = gAll[rk] || {}, yo = pAll[_s.cfg.uid] || {}, difHtml = "";
       if (yo.mejorMs && rv.mejorMs) {
         var df = (yo.mejorMs - rv.mejorMs) / 1000;
         difHtml = df <= 0 ? "<span class='tv-rp'> (" + df.toFixed(2) + "s por delante)</span>" : "<span style='color:#ff4d5e'> (+" + df.toFixed(2) + "s detras)</span>";
       }
-      bx.innerHTML = "<div style='background:#101218;padding:9px;border-radius:8px;margin-top:6px'><b>" + esc(_s.cfg.getNom()) + ":</b> " + fmt(yo.mejorMs) + " vs <b>" + esc(rv.nombre) + ":</b> " + fmt(rv.mejorMs) + difHtml +
+      bx.innerHTML = tabla + "<div style='background:#101218;padding:9px;border-radius:8px;margin-top:6px'><b>" + esc(_s.cfg.getNom()) + ":</b> " + fmt(yo.mejorMs) + " vs <b>" + esc(rv.nombre) + ":</b> " + fmt(rv.mejorMs) + difHtml +
         "<br><span style='color:#0dcaf0;font-size:11px'>Moto rival (" + esc(gR.disc || "MX") + "): " + esc(gR.modelo || "Losi Promoto-MX") + "<br>Setup: " + esc(gR.setupTxt || "Serie") + "</span></div>";
     },
     podioPng: function() {

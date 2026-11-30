@@ -11,10 +11,14 @@ var mxRadio = (function() {
       { canal:"pique", prefijo:"pique" }
     ];
     if (nombre && !/^(director|pilotos|boxes|pique)(?:\s|$)/.test(nombre)) palabras.push({ canal:"ingeniero", prefijo:nombre });
+    if (nombre !== "ingeniero") palabras.push({ canal:"ingeniero", prefijo:"ingeniero" });
     for (var i = 0; i < palabras.length; i++) {
       var p = palabras[i];
-      if (t.indexOf(p.prefijo + " ") === 0 || t.indexOf(p.prefijo + ",") === 0) {
-        var resto = t.slice(p.prefijo.length).replace(/^[,\s]+/, "").trim();
+      var indice=p.canal==="ingeniero" ? t.indexOf(p.prefijo) : 0;
+      if (indice>=0 && (!indice || /[\s,]/.test(t.charAt(indice-1))) &&
+          t.slice(indice,indice+p.prefijo.length)===p.prefijo &&
+          /[\s,]/.test(t.charAt(indice+p.prefijo.length))) {
+        var resto = t.slice(indice+p.prefijo.length).replace(/^[,\s]+/, "").trim();
         if (resto) return { canal:p.canal, texto:resto };
       }
     }
@@ -34,7 +38,8 @@ var mxRadio = (function() {
     } else if (comando.canal === "pilotos") return { tipo:"aviso", texto:t.slice(0, 160) };
     else if (comando.canal === "pique") return { tipo:"pique", texto:t.slice(0, 120) };
     else if (comando.canal === "boxes" && /\b(entro|cambio de bateria)\b/.test(t)) return /\bcambio de bateria\b/.test(t) ? { tipo:"boxes", bateria:true } : { tipo:"boxes" };
-    else if (comando.canal === "ingeniero") {
+    else if (comando.canal === "ingeniero" || comando.canal === "boxes") {
+      if (/\b(stop|para|parar|finalizar|detener)\b/.test(t) && !/\b(no pares|no parar|no para)\b/.test(t)) return { tipo:"finalizar_tanda" };
       if (/\b(caida|me he caido|suelo|golpe)\b/.test(t)) return { tipo:"incidente", incidente:"caida" };
       if (/\b(trafico|tapado|molestado|doblado)\b/.test(t)) return { tipo:"incidente", incidente:"trafico" };
       if (/\b(patina|desliza|no agarra)\b/.test(t)) {

@@ -72,7 +72,7 @@
     <div class="showroom-kicker">MXPRO · TU HANGAR</div>
     <div id="showroomHud"></div>
     <div id="showroomEscena"></div>
-    <details class="box-sub">
+    <details id="configIngenieroP" class="box-sub" ontoggle="if(this.open)cargarConfigIngenieroP()">
       <summary>🎙️ Configurar Ingeniero</summary>
       <label for="nombreIngenieroP">Nombre de tu Ingeniero Virtual</label>
       <input id="nombreIngenieroP" type="text" maxlength="30" autocomplete="off">
@@ -104,6 +104,7 @@
     <button id="btnIngenieroP" class="ingeniero-toggle" onclick="vibrar();toggleIngenieroP()" aria-pressed="true">🎙️ Ingeniero: ON</button>
     <button id="btnMicroRadioP" class="ingeniero-toggle" onclick="vibrar();toggleMicroRadioP()" aria-pressed="false">🎤 Micrófono Boxes: OFF</button>
     <button class="ingeniero-hablar ingeniero-nombre" onclick="vibrar();mxIngeniero.abrir(true)">🎙️ Hablar con Ingeniero MX</button>
+    <button id="btnFinalizarTandaP" class="mx-stop-action" type="button" onclick="finalizarTandaPiloto()" style="display:none;width:100%;max-width:560px;margin:6px auto;background:#c92a2a;color:#fff;padding:12px">⏹️ Finalizar Tanda</button>
 
     <div id="cardSalaOficial" class="card" style="border-color:#0dcaf0;text-align:center">
       <div style="display:flex;justify-content:space-between;align-items:center">
@@ -213,8 +214,9 @@
         <div id="vallaIndividual" class="gate-box" style="display:none"><div id="barraVallaIndividual" class="gate-bar"></div></div>
         <div id="visorIndividual"></div>
         <div id="tiemposIndividual" style="margin:8px 0;color:#0dcaf0">Vueltas: 0 · Última: -- · Mejor: --</div>
+        <button type="button" onclick="sumarVueltaManual()" style="width:100%;margin-bottom:6px">+1 VUELTA</button>
         <div id="avisoGuardadoIndividual" style="color:#ffb4a2;font-size:11px"></div>
-        <button class="mx-stop-action" onclick="vibrar();detenerSalidaIndividual('Sesión individual detenida.')" style="width:100%;background:linear-gradient(180deg,#ff6b6b,#e03131);color:#fff;padding:12px">🛑 PARAR SESIÓN INDIVIDUAL</button>
+        <button class="mx-stop-action" onclick="vibrar();finalizarTandaPiloto()" style="width:100%;background:linear-gradient(180deg,#ff6b6b,#e03131);color:#fff;padding:12px">⏹️ FINALIZAR TANDA</button>
       </div>
       </div>
     </div>
@@ -225,7 +227,7 @@
     </div>
   </div>
 
-  <div id="sec_garaje" style="display:none"><div id="slotGaraje"></div></div>
+  <div id="sec_garaje" style="display:none"><button type="button" onclick="abrirConfigIngenieroP()">🎙️ Configurar Ingeniero</button><div id="slotGaraje"></div></div>
   <div id="sec_tiempos" style="display:none"><div id="slotTiempos"></div></div>
 
   <div id="ingenieroModal" class="ingeniero-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="ingenieroTitulo">
@@ -241,15 +243,15 @@
   </div>
 
 <script src="mx-core.js?v=202611301800"></script>
-<script src="mx-ficha.js?v=202611301500"></script>
+<script src="mx-ficha.js?v=202611301900"></script>
 <script src="mx-ingeniero.js?v=202611301800"></script>
-<script src="mx-radio.js?v=202611301600"></script>
+<script src="mx-radio.js?v=202611301900"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
-<script src="mx-monitor.js?v=202611301400"></script>
+<script src="mx-monitor.js?v=202611301900"></script>
 <script src="mx-garaje.js?v=202611301100"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
-<script src="mx-tiempos.js?v=202611301500"></script>
-<script src="mx-piloto.js?v=202611301800"></script>
-<script src="mx-radio-piloto.js?v=202611301700"></script>
+<script src="mx-tiempos.js?v=202611301900"></script>
+<script src="mx-piloto.js?v=202611301900"></script>
+<script src="mx-radio-piloto.js?v=202611301900"></script>
 </body>
 </html>

@@ -176,6 +176,7 @@ function radioCaidaDirectorP(c,ctx) {
 }
 function radioComandoP(c) {
   var ctx=radioContextoP();
+  if(c.tipo==="finalizar_tanda"){return finalizarTandaPiloto();}
   if(c.tipo==="resumen"||c.tipo==="gaps"){radioResponderP(radioResumenP(ctx,c.tipo==="gaps"));return;}
   if(c.tipo==="azul"){radioResponderP("No puedo determinar la posición real de las motos. Bandera azul automática no disponible.");return;}
   if(c.tipo==="bateria"){

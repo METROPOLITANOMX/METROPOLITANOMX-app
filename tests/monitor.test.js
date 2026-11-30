@@ -68,6 +68,36 @@ test("incidentes quedan asociados a la base de vuelta y rechazan pasos concurren
   e.state.pilotos.ana.tsUltimoPaso=inicio+6000;
   await assert.rejects(e.monitor.marcarIncidenteAmistoso("/amistosa","ana",inicio,"caida"),/vuelta ha cambiado/);
 });
+test("detener entrenamiento congela solo al piloto y rechaza pasos posteriores",async()=>{
+  const e=crearFirebase(),{inicio,id,p}=iniciar(e);
+  const otro={nombre:"Luis",dorsal:"9",tsActivo:inicio,enPista:true};
+  await e.monitor.unirse("/circuito",id,"luis",otro);
+  e.state.ahora=inicio+6000;
+  await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,4000);
+  e.state.ahora=inicio+7000;
+  const moto={modelo:"Losi",dorsal:"42",disc:"MX",colores:[],setup:{ficha:{ganancia:"37"}}};
+  const cierre=await e.monitor.detenerEntrenamiento("/circuito",id,"ana",moto);
+  assert.equal(cierre.sala.monitor.participantes.ana.detencionTs,inicio+7000);
+  assert.equal(cierre.sala.monitor.participantes.ana.setup_snapshot.ficha.ganancia,"37");
+  e.state.ahora=inicio+12000;
+  assert.equal((await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,4000)).cambiado,false);
+  assert.equal((await e.monitor.registrar("/circuito",id,"luis",otro,e.state.ahora,4000)).cambiado,true);
+  e.state.ahora=inicio+18000;
+  const paso=await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:e.state.ahora},"luis",otro,4000,false);
+  assert.equal(paso.cambiado,true);assert.equal(paso.resultado.pilotoId,"luis");
+  assert.equal(e.state.sala.monitor.estado,"ACTIVO");
+  assert.equal(e.state.sala.monitor.participantes.ana.vueltas,1);
+  assert.equal(e.state.sala.monitor.participantes.luis.vueltas,2);
+  const carrera=crearFirebase(),c=iniciar(carrera,"NORMAL");carrera.state.ahora=c.inicio+1000;
+  await assert.rejects(carrera.monitor.detenerEntrenamiento("/circuito",c.id,"ana",moto),/entrenamiento activa/);
+});
+test("el paso manual usa el mínimo configurado sin alterar la sesión oficial",async()=>{
+  const e=crearFirebase(),{inicio,id,p}=iniciar(e);
+  e.state.sala.minLapSec=7;e.state.ahora=inicio+6999;
+  assert.equal((await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,900,true)).cambiado,false);
+  e.state.ahora=inicio+7000;
+  assert.equal((await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,900,true)).cambiado,true);
+});
 
 test("valla, escritura simultánea y fin congelado con corte exacto", async () => {
   const e = crearFirebase(), { inicio, id, p } = iniciar(e);

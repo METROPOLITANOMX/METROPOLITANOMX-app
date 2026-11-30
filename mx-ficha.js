@@ -170,6 +170,43 @@ function mxEstadisticasTanda(valores) {
   var top=laps.slice().sort(function(a,b){return a-b;}).slice(0,3);
   return {vueltas:laps,total:total,media:media,mejor:mejor,mejorIndice:laps.indexOf(mejor),top:top.reduce(function(a,b){return a+b;},0)/top.length,topCantidad:top.length,regularidad:Math.max(0,100-desviacion/media*100)};
 }
+function mxComparativaSala(pilotos,sala,uid) {
+  sala=sala||{};pilotos=pilotos||{};
+  var lista=ordenarPilotos(pilotos,sala,false).slice(), entrenamiento=(sala.monitor&&sala.monitor.modo==="ENTRENAMIENTO") || sala.modoJuego==="ENTRENAMIENTO";
+  if(entrenamiento)lista.sort(function(a,b){return (Number(a.mejorMs)||Infinity)-(Number(b.mejorMs)||Infinity);});
+  var indice=lista.findIndex(function(p){return p.id===uid;});
+  if(indice<0)return null;
+  var yo=lista[indice],frente=lista[indice-1],detras=lista[indice+1];
+  function distancia(a,b){
+    if(!a || !b || Number(a.vueltas)!==Number(b.vueltas))return Infinity;
+    var ta=Number(a.tsClasificacion||a.tsUltimoPaso),tb=Number(b.tsClasificacion||b.tsUltimoPaso);
+    return ta&&tb?Math.abs(ta-tb):Infinity;
+  }
+  var rival=frente&&detras?(distancia(yo,detras)<distancia(yo,frente)?detras:frente):(frente||detras);
+  function datos(p,rol){
+    if(!p)return {rol:rol,nombre:"No disponible"};
+    var originales=Array.isArray(p.tiempos)?p.tiempos:[], validas=[];
+    originales.forEach(function(v,i){
+      var n=v&&typeof v==="object"?(v.manual||v.invalidada?NaN:Number(v.ms)):Number(v);
+      if(Number.isFinite(n)&&n>0)validas.push({ms:n,vuelta:i+1});
+    });
+    var estadistica=validas.length?mxEstadisticasTanda(validas.map(function(v){return v.ms;})):null;
+    return {rol:rol,nombre:p.nombre||"Piloto",dorsal:p.dorsal||"—",posicion:lista.indexOf(p)+1,
+      mejor:estadistica?estadistica.mejor:(Number(p.mejorMs)>0?Number(p.mejorMs):null),
+      media:estadistica?estadistica.media:null,regularidad:estadistica?estadistica.regularidad:null,
+      vueltas:estadistica?estadistica.vueltas.length:null,record:estadistica?validas[estadistica.mejorIndice].vuelta:null};
+  }
+  var filas=[datos(yo,"Piloto"),datos(lista[0],"Líder"),datos(rival,"Rival cercano")];
+  var a=filas[0],r=filas[2],d=a.media!=null&&r.media!=null?a.media-r.media:null;
+  var resumen=d===null?"No hay suficientes vueltas válidas para comparar el ritmo.":
+    d===0?"El ritmo medio por vuelta es igual al del rival.":(d<0?"Ganas ":"Pierdes ")+mxTiempoPoster(Math.abs(d))+" por vuelta de media frente al rival.";
+  return {filas:filas,resumen:resumen,criterio:entrenamiento?"Posición por mejor vuelta en entrenamiento":"Posición de la clasificación de sala"};
+}
+function mxDiferenciaPoster(valor,referencia) {
+  if(valor==null || referencia==null)return "—";
+  var d=Math.round(valor-referencia);
+  return (d<0?"-":"+")+mxTiempoPoster(Math.abs(d));
+}
 function mxFatigaTanda(stats) {
   var primeras=stats.vueltas.slice(0,3),ultimas=stats.vueltas.slice(-3);
   var media=function(xs){return xs.reduce(function(a,b){return a+b;},0)/xs.length;};
@@ -212,7 +249,9 @@ function mxInformeIngeniero(valores, setup, anterior) {
   return mensajes;
 }
 function mxGenerarTandaCanvas(datos) {
-  var stats=mxEstadisticasTanda(datos.vueltas), moto=datos.moto || {}, foto=mxFotosFicha(moto).principal;
+  var validas=(Array.isArray(datos.vueltas)?datos.vueltas:[]).filter(function(v){var n=v&&typeof v==="object"?(v.manual||v.invalidada?NaN:Number(v.ms)):Number(v);return Number.isFinite(n)&&n>0;});
+  var stats=validas.length?mxEstadisticasTanda(validas):{vueltas:[],total:0,media:0,mejor:0,mejorIndice:-1,top:0,topCantidad:0,regularidad:0};
+  var moto=datos.moto || {}, foto=mxFotosFicha(moto).principal;
   return Promise.all([mxImagenFicha("logo.png"),mxImagenFicha(foto || "logo.png")]).then(function(imgs) {
     var p=mxPosterNuevo(), paginas=[p];
     p.imagen(imgs[0],40,25,100,75);
@@ -224,25 +263,26 @@ function mxGenerarTandaCanvas(datos) {
     var top=Math.max(150,115+lineasCabecera.length*34);
     p.panel(40,top,1000,180);p.imagen(imgs[1],50,top+5,980,170);top+=195;
     var tarjetas=[
-      ["MEJOR VUELTA",mxTiempoPoster(stats.mejor)+" · V"+(stats.mejorIndice+1),"#d500f9"],
-      ["VUELTA MEDIA",mxTiempoPoster(stats.media),"#00e5ff"],
-      ["TOP "+stats.topCantidad+" ABSOLUTAS",mxTiempoPoster(stats.top),"#d4ff00"],
-      ["REGULARIDAD",stats.regularidad.toFixed(1)+" %","#00e676"],
+      ["MEJOR VUELTA",validas.length?mxTiempoPoster(stats.mejor)+" · V"+(stats.mejorIndice+1):"—","#d500f9"],
+      ["VUELTA MEDIA",validas.length?mxTiempoPoster(stats.media):"—","#00e5ff"],
+      ["TOP "+stats.topCantidad+" ABSOLUTAS",validas.length?mxTiempoPoster(stats.top):"—","#d4ff00"],
+      ["REGULARIDAD",validas.length?stats.regularidad.toFixed(1)+" %":"—","#00e676"],
       ["TIEMPO ACUMULADO",mxTiempoPoster(stats.total),"#fff"],
       ["VUELTAS VÁLIDAS",String(stats.vueltas.length)+(Number(datos.radar)>0 ? " · "+Number(datos.radar).toFixed(1)+" km/h" : ""),"#fff"]
     ];
     tarjetas.forEach(function(t,i){var x=40+(i%2)*510,y=top+Math.floor(i/2)*87;p.panel(x,y,490,80);p.texto(t[0],x+15,y+30,26,"#a8edf4",true);p.texto(t[1],x+15,y+65,30,t[2],true);});
     top+=275;
-    var diagnostico=stats.regularidad>=95?"Tanda muy regular.":stats.regularidad>=85?"Ritmo con variación moderada.":"Conviene revisar tráfico, agarre o reglajes.";
+    var diagnostico=!validas.length?"Sin vueltas válidas para analizar.":stats.regularidad>=95?"Tanda muy regular.":stats.regularidad>=85?"Ritmo con variación moderada.":"Conviene revisar tráfico, agarre o reglajes.";
     var evolucion=Array.isArray(datos.evolucionDia)?datos.evolucionDia:[];
     if(evolucion.length>1){
       var indiceActual=evolucion.findIndex(function(x){return x.id&&x.id===datos.tandaId;}),anterior=indiceActual>0?evolucion[indiceActual-1]:null;
-      if(anterior)diagnostico+=" "+(anterior.mejor>=stats.mejor?"Mejoraste ":"La mejor vuelta fue más lenta por ")+(Math.abs(anterior.mejor-stats.mejor)/1000).toFixed(3)+" s frente a otra tanda del día.";
+      if(anterior && validas.length)diagnostico+=" "+(anterior.mejor>=stats.mejor?"Mejoraste ":"La mejor vuelta fue más lenta por ")+(Math.abs(anterior.mejor-stats.mejor)/1000).toFixed(3)+" s frente a otra tanda del día.";
     }
     p.texto("EVOLUCIÓN DE TIEMPOS · LÍNEA = MEDIA",40,top+30,28,"#00e5ff",true);
     top+=42;p.panel(40,top,1000,180);var graficoTop=top;
     p.ops.push(function(){
       var cx=p.ctx, laps=stats.vueltas, min=Math.min.apply(null,laps), max=Math.max.apply(null,laps), rango=max-min || 1;
+      if(!laps.length){cx.fillStyle="#edf8fa";cx.font="28px Arial";cx.fillText("Sin vueltas válidas",60,graficoTop+95);return;}
       function px(i){return 60+(laps.length===1 ? 480 : i*960/(laps.length-1));}
       function py(v){return graficoTop+155-(v-min)*130/rango;}
       cx.strokeStyle="#d4ff00";cx.lineWidth=2;cx.setLineDash([12,10]);cx.beginPath();cx.moveTo(60,py(stats.media));cx.lineTo(1020,py(stats.media));cx.stroke();cx.setLineDash([]);
@@ -251,7 +291,7 @@ function mxGenerarTandaCanvas(datos) {
     });
     top+=195;p.texto("DIAGNÓSTICO · INFORME DEL INGENIERO",40,top+30,28,"#00e5ff",true);top+=43;
     var fatiga=mxFatigaTanda(stats);
-    var informe=[diagnostico,"Fatiga: "+fatiga.texto+" ("+(fatiga.cambio>0?"+":"")+fatiga.cambio.toFixed(1)+" %)."].concat(datos.avisoMoto?[datos.avisoMoto]:[],mxInformeIngeniero(datos.vueltas,datos.setup_snapshot,datos.informeAnterior));
+    var informe=[diagnostico].concat(validas.length?["Fatiga: "+fatiga.texto+" ("+(fatiga.cambio>0?"+":"")+fatiga.cambio.toFixed(1)+" %)."]:[],datos.avisoMoto?[datos.avisoMoto]:[],mxInformeIngeniero(datos.vueltas,datos.setup_snapshot,datos.informeAnterior));
     var lineas=[];informe.forEach(function(s){lineas=lineas.concat(p.lineas(s,960,28,false));});
     var cantidad=Math.max(0,Math.floor((1280-top)/36)), primeras=lineas.splice(0,cantidad);
     primeras.forEach(function(l,i){p.texto(l,60,top+30+i*36,28,"#edf8fa");});
@@ -277,6 +317,24 @@ function mxGenerarTandaCanvas(datos) {
         hoja.texto(mxTiempoPoster(acumulado),800,row+32,26,"#fff",true,true);
       });
       hoja.setY(1260);
+    }
+    if(datos.comparativa && Array.isArray(datos.comparativa.filas)){
+      var cmp=datos.comparativa,cp=mxPosterNuevo(),lider=cmp.filas[1]||{};paginas.push(cp);
+      cp.texto("COMPARATIVA FRENTE A RIVALES",40,65,30,"#00e5ff",true);
+      cp.lineas(cmp.criterio||"",1000,26,false).forEach(function(l,i){cp.texto(l,40,105+i*32,26,"#b8d7e0");});
+      cmp.filas.slice(0,3).forEach(function(r,i){
+        var y=145+i*285;cp.panel(40,y,1000,270);
+        cp.lineas(r.rol+" · "+(r.posicion?r.posicion+"º · #"+r.dorsal+" · ":"")+r.nombre,950,28,true).forEach(function(l,j){cp.texto(l,60,y+35+j*33,28,"#d4ff00",true);});
+        cp.texto("MEJOR: "+(r.mejor!=null?mxTiempoPoster(r.mejor):"—"),60,y+115,28,"#fff",true);
+        cp.texto("DIF. LÍDER: "+mxDiferenciaPoster(r.mejor,lider.mejor),500,y+115,28,"#fff");
+        cp.texto("MEDIA: "+(r.media!=null?mxTiempoPoster(r.media):"—"),60,y+160,28,"#fff");
+        cp.texto("DIF. RITMO: "+mxDiferenciaPoster(r.media,lider.media),500,y+160,28,"#fff");
+        cp.texto("REGULARIDAD: "+(r.regularidad!=null?r.regularidad.toFixed(1)+" %":"—"),60,y+205,28,"#fff");
+        cp.texto("VUELTAS: "+(r.vueltas!=null?r.vueltas:"—")+" · RÉCORD: "+(r.record!=null?"V"+r.record:"—"),500,y+205,28,"#fff");
+      });
+      cp.texto("RESUMEN FRENTE AL RIVAL",40,1050,28,"#00e5ff",true);
+      cp.lineas(cmp.resumen||"",960,28,false).forEach(function(l,i){cp.texto(l,40,1090+i*38,28,"#fff");});
+      cp.setY(1240);
     }
     if(evolucion.length>1){
       var dia=mxPosterNuevo();paginas.push(dia);
