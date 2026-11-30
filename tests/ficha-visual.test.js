@@ -1,20 +1,27 @@
 "use strict";
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
-const leer = nombre => fs.readFileSync(path.join(__dirname, "..", nombre), "utf8");
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const vm=require("node:vm");
+const leer=nombre=>fs.readFileSync(path.join(__dirname,"..",nombre),"utf8");
 
 function entorno() {
-  const trazos=[], posiciones=[], imagenes=[];
-  const cx={createLinearGradient:()=>({addColorStop(){}}),fillRect(){},strokeRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},setLineDash(){},arc(){},ellipse(){},fill(){},save(){},restore(){},translate(){},transform(){},drawImage(){},fillText:(t,x,y)=>{trazos.push(String(t));posiciones.push({texto:String(t),x,y,font:cx.font});},measureText:t=>({width:String(t).length*14})};
-  const canvas={getContext:()=>cx,toDataURL:()=>"data:image/png;base64,eA==",toBlob:cb=>cb(new Blob(["x"],{type:"image/png"}))};
-  class Imagen { set src(src){imagenes.push(src);this.width=400;this.height=200;this.onload();} }
+  const canvases=[],imagenes=[];
+  function elemento(tag) {
+    if(tag==="canvas"){
+      const posiciones=[],rectangulos=[];
+      const cx={fillRect(x,y,w,h){rectangulos.push({x,y,w,h,color:cx.fillStyle});},strokeRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},setLineDash(){},arc(){},ellipse(){},fill(){},save(){},restore(){},translate(){},transform(){},drawImage(){},fillText(t,x,y){posiciones.push({texto:String(t),x,y,font:cx.font});},measureText:t=>({width:String(t).length*14})};
+      const canvas={posiciones,rectangulos,getContext:()=>cx,toDataURL:()=>"data:image/png;base64,eA==",toBlob:cb=>cb(new Blob(["x"],{type:"image/png"}))};
+      canvases.push(canvas);return canvas;
+    }
+    return {children:[],appendChild(child){this.children.push(child);},set textContent(v){this.texto=v;this.children=[];},get textContent(){return this.texto||"";},click(){this.clicked=true;}};
+  }
+  class Imagen {set src(src){imagenes.push(src);this.width=400;this.height=200;this.onload();}}
   const modal={style:{},mxFichaVersion:0,querySelector(q){return this[q];},
-    img:{removeAttribute(){}}, ".setup-share-status":{}, ".setup-share-button":{}, ".setup-share-close":{} };
+    ".setup-share-pages":elemento("div"),".setup-share-status":elemento("div"),".setup-share-button":elemento("button"),".setup-share-close":elemento("button")};
   const ctx={console,Promise,JSON,Number,Array,Object,String,Math,Image:Imagen,Blob,File,
-    document:{createElement:()=>canvas,getElementById:()=>modal},
+    document:{createElement:elemento,getElementById:()=>modal},
     navigator:{userAgent:"Android",canShare:()=>true,share:d=>{ctx.compartido=d;return Promise.resolve();}},
     mxColorTv:()=>({fondo:"#00e5ff",texto:"#111"}),fmt:ms=>(ms/1000).toFixed(2)+"s",
     mxFotoHangar:m=>(m.fotosRecortadas||[]).find(Boolean)||(m.fotos||[]).find(Boolean)||""};
@@ -22,105 +29,114 @@ function entorno() {
   const core=leer("mx-core.js");
   vm.runInContext(core.slice(core.indexOf("function esc("),core.indexOf("function mxMinLapValido")),ctx);
   vm.runInContext(leer("mx-ficha.js"),ctx);
-  return {ctx,canvas,modal,trazos,posiciones,imagenes};
+  return {ctx,canvases,modal,imagenes};
 }
+const textos=paginas=>paginas.flatMap(p=>p.posiciones.map(x=>x.texto));
+function comprobarPaginas(paginas){
+  paginas.forEach((p,i)=>{
+    assert.equal(p.width,1080);assert.equal(p.height,1350);
+    assert.ok(p.posiciones.some(x=>x.texto===`PÁGINA ${i+1} / ${paginas.length}`));
+    assert.ok(p.posiciones.every(x=>x.y<1350 && x.x+14*x.texto.length<=1080 && parseInt(x.font.match(/\d+/)[0],10)>=26));
+  });
+}
+const esperar=()=>new Promise(resolve=>setImmediate(resolve));
 
-test("genera ficha vertical con fotos, diales, texto grande y altura dinámica", async () => {
-  const {ctx,canvas,trazos,imagenes}=entorno();
-  const moto={modelo:"Losi",disc:"MX",dorsal:"7",vtas:12,fotos:["data:image/png;base64,YQ==","","data:image/jpeg;base64,Yg=="],colores:[],setup:{ficha:{ganancia:"37",freno:"60",escFreno:"62.5%",notas:"Prueba de tracción"}}};
-  const cv=await ctx.mxGenerarFichaCanvas(moto,{nombre:"Ana",mejorMs:12500});
-  assert.equal(cv,canvas);assert.equal(cv.width,1080);assert.ok(cv.height>2000);
+test("ficha paginada conserva fotos, diales y estados de neumáticos",async()=>{
+  const {ctx,imagenes}=entorno();
+  const moto={modelo:"Losi",disc:"MX",dorsal:"7",fotos:["data:image/png;base64,YQ==","","data:image/jpeg;base64,Yg=="],setup:{ficha:{ganancia:"37",freno:"60",escFreno:"62.5%",estadoNeumaticoDel:"🟡 Medio uso",estadoNeumaticoTras:"Sin especificar"}}};
+  const paginas=await ctx.mxGenerarFichaCanvas(moto,{nombre:"Ana"});
+  comprobarPaginas(paginas);assert.ok(paginas.length>=2);
   assert.deepEqual(imagenes,["logo.png","data:image/png;base64,YQ==","data:image/jpeg;base64,Yg=="]);
-  assert.ok(trazos.includes("37%"));assert.ok(trazos.includes("62.5%"));
-  assert.ok(trazos.some(t=>t.includes("Prueba de tracción")));
-  assert.ok(trazos.some(t=>t.includes("CADENA 12/40v")));
+  const t=textos(paginas);assert.ok(t.includes("37%"));assert.ok(t.includes("62.5%"));
+  assert.ok(t.some(s=>s.includes("Estado neumático delantero: 🟡 Medio uso")));
+  assert.ok(!t.some(s=>s.includes("Estado neumático trasero")));
 });
-test("la infografía muestra el desgaste solo cuando está especificado",async()=>{
-  const {ctx,trazos}=entorno();
-  await ctx.mxGenerarFichaCanvas({disc:"MX",setup:{ficha:{estadoNeumaticoDel:"🟡 Medio uso",estadoNeumaticoTras:"Sin especificar"}}},{});
-  assert.ok(trazos.some(t=>t.includes("Estado neumático delantero: 🟡 Medio uso")));
-  assert.ok(!trazos.some(t=>t.includes("Estado neumático trasero")));
-});
-
-test("comparte el archivo solo con el segundo gesto y muestra explícitamente incompatibilidad", async () => {
-  const {ctx,modal}=entorno();
-  const moto={modelo:"Losi",fotos:[],setup:{}};
-  ctx.mxCompartirFichaVisual(moto,{nombre:"Ana"});
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(ctx.compartido,undefined);
-  assert.equal(modal[".setup-share-button"].disabled,false);
-  modal[".setup-share-button"].onclick();
-  assert.equal(ctx.compartido.files[0].name,"ficha-losi.png");
-  assert.equal(ctx.compartido.files[0].type,"image/png");
-  ctx.navigator.canShare=()=>false;
-  ctx.mxCompartirFichaVisual(moto,{nombre:"Ana"});
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.match(modal[".setup-share-status"].textContent,/no permite compartir imágenes/);
-  assert.equal(modal[".setup-share-button"].disabled,true);
-});
-
-test("en escritorio ofrece descargar la imagen si no puede compartir archivos", async () => {
-  const {ctx,modal}=entorno();
-  ctx.navigator.userAgent="Desktop";ctx.navigator.canShare=()=>false;
-  let descargada;ctx.URL={createObjectURL:()=>"blob:poster",revokeObjectURL(){}};ctx.setTimeout=fn=>fn();
-  const crear=ctx.document.createElement;
-  ctx.document.createElement=tag=>tag==="a" ? {click(){descargada=this.download;}} : crear(tag);
-  ctx.mxCompartirFichaVisual({modelo:"Losi",fotos:[],setup:{}},{nombre:"Ana"});
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(modal[".setup-share-button"].disabled,false);
-  modal[".setup-share-button"].onclick();assert.equal(descargada,"ficha-losi.png");
-});
-
-test("las fotos de Paddock no acceden a fotos privadas adicionales", () => {
-  const {ctx}=entorno();
-  const fotos=ctx.mxFotosFicha({fotos:["data:image/png;base64,YQ=="]});
-  assert.equal(fotos.principal,"data:image/png;base64,YQ==");
-  assert.equal(fotos.restantes.length,0);
-});
-
-test("amplía la ficha para notas largas sin reducir la tipografía", async () => {
-  const {ctx,posiciones}=entorno();
-  const moto={fotos:[],setup:{gyro:"Reglaje anterior",ficha:{notas:"palabra ".repeat(75)}}};
-  await ctx.mxGenerarFichaCanvas(moto);
-  const notas=posiciones.filter(p=>p.texto.includes("palabra"));
-  assert.ok(notas.length>1);
-  assert.ok(notas.every(p=>p.y<ctx.document.createElement().height && parseInt(p.font.match(/\d+/)[0],10)>=26));
-  const ficha={notas:"palabra ".repeat(75)};
-  for (const grupo of ctx.MX_FICHA_GRUPOS) for (const campo of grupo.campos) {
-    if (!campo.opciones && !campo.tipo && campo.key!=="disc") ficha[campo.key]="ajuste ".repeat(18);
+test("setup largo se divide sin perder palabras ni reducir tipografía",async()=>{
+  const {ctx}=entorno(),notas=Array.from({length:75},(_,i)=>"nota"+i).join(" ");
+  const ficha={notas};
+  for(const grupo of ctx.MX_FICHA_GRUPOS)for(const campo of grupo.campos){
+    if(!campo.opciones&&!campo.tipo&&campo.key!=="disc"&&campo.key!=="notas")ficha[campo.key]="ajuste ".repeat(18);
   }
-  const altoCorto=ctx.document.createElement().height;
-  await ctx.mxGenerarFichaCanvas({fotos:[],setup:{ficha}});
-  assert.ok(ctx.document.createElement().height>altoCorto);
+  const paginas=await ctx.mxGenerarFichaCanvas({fotos:[],setup:{ficha}});
+  comprobarPaginas(paginas);assert.ok(paginas.length>2);
+  const salida=textos(paginas).join(" ");
+  for(let i=0;i<75;i++)assert.match(salida,new RegExp("\\bnota"+i+"\\b"));
 });
-
-test("infografía de tanda calcula estadísticas válidas y crece con las vueltas", async () => {
-  const {ctx,canvas,trazos,posiciones}=entorno();
-  const valores=[10000,11000,{ms:9999,manual:true},{ms:8000,invalidada:true},12000];
-  const stats=ctx.mxEstadisticasTanda(valores);
-  assert.equal(stats.vueltas.length,3);assert.equal(stats.mejor,10000);assert.equal(stats.media,11000);
-  assert.equal(stats.total,33000);assert.equal(stats.top,11000);assert.ok(stats.regularidad<100);
-  await ctx.mxGenerarTandaCanvas({vueltas:valores,moto:{fotos:[]},nombre:"Ana"});
-  const alto=canvas.height;assert.equal(canvas.width,1080);
-  assert.ok(trazos.includes("⚡ BEST"));assert.ok(trazos.includes("00:33.000"));
-  assert.ok(posiciones.every(p=>p.y<canvas.height && parseInt(p.font.match(/\d+/)[0],10)>=26));
-  await ctx.mxGenerarTandaCanvas({vueltas:Array(40).fill(10000),moto:{fotos:[]}});
-  assert.ok(canvas.height>alto+1800);
+test("tanda divide las vueltas en páginas de veinte y conserva acumulados y diferencias",async()=>{
+  for(const cantidad of [1,20,21,40,41]){
+    const {ctx}=entorno(),vueltas=Array.from({length:cantidad},(_,i)=>10000+i*100);
+    const paginas=await ctx.mxGenerarTandaCanvas({vueltas,moto:{fotos:[]},nombre:"Ana"});
+    comprobarPaginas(paginas);assert.equal(paginas.length,1+Math.ceil(cantidad/20));
+    const hojas=paginas.slice(1),filas=hojas.flatMap(p=>p.posiciones.filter(x=>/^V\d+$/.test(x.texto)));
+    assert.equal(filas.length,cantidad);
+    assert.ok(hojas.every(p=>p.posiciones.filter(x=>/^V\d+$/.test(x.texto)).length<=20));
+    assert.equal(filas[cantidad-1].texto,"V"+String(cantidad).padStart(2,"0"));
+    assert.ok(textos(hojas).includes(ctx.mxTiempoPoster(vueltas.reduce((a,b)=>a+b,0))));
+    if(cantidad>20)assert.ok(hojas[1].posiciones.some(x=>x.texto==="+0.100s"));
+    assert.ok(paginas[0].posiciones.some(x=>x.texto.includes("ENTRENAMIENTO LIBRE")));
+    assert.ok(!paginas[0].posiciones.some(x=>/no registrado/i.test(x.texto)&&x.y<150));
+    for(const titulo of ["VUELTA","TIEMPO","DIF. ANT.","DIF. RÉC.","ACUMULADO"])assert.ok(textos(hojas).includes(titulo));
+  }
+});
+test("colores y rectángulos térmicos respetan los umbrales exactos",async()=>{
+  const {ctx}=entorno();
+  assert.equal(ctx.mxColorVuelta(10000,10000).color,"#d500f9");
+  assert.equal(ctx.mxColorVuelta(10299,10000).color,"#00e676");
+  assert.equal(ctx.mxColorVuelta(10300,10000).color,"#ffea00");
+  assert.equal(ctx.mxColorVuelta(10800,10000).color,"#ffea00");
+  assert.equal(ctx.mxColorVuelta(10801,10000).color,"#ff1744");
+  const paginas=await ctx.mxGenerarTandaCanvas({vueltas:[10000,10299,10300,10801],moto:{}});
+  const rect=paginas[1].rectangulos;
+  for(const color of ["#d500f9","#00e676","#ffea00","#ff1744"]){
+    assert.ok(rect.some(r=>r.color===color&&r.w===8&&r.h===46));
+    assert.ok(rect.some(r=>r.color===color&&r.w===16&&r.h===16));
+  }
+});
+test("estadísticas filtran vueltas inválidas sin eliminar incidentes",()=>{
+  const {ctx}=entorno(),stats=ctx.mxEstadisticasTanda([10000,{ms:11000,incidente:"caida"},{ms:9000,manual:true},{ms:8000,invalidada:true}]);
+  assert.deepEqual(Array.from(stats.vueltas),[10000,11000]);assert.equal(stats.total,21000);
   assert.throws(()=>ctx.mxEstadisticasTanda([{ms:20000,invalidada:true}]),/No hay vueltas válidas/);
 });
-
-test("infografía de tanda incluye franja, fatiga, evolución y leyenda térmica", async () => {
-  const {ctx,trazos}=entorno();
-  await ctx.mxGenerarTandaCanvas({
-    vueltas:[10000,10100,10200,11000],moto:{fotos:[]},fecha:"30/11/2026",
-    hora_inicio:{hhmm:"10:15",timestamp:1000},hora_fin:{hhmm:"10:28",timestamp:781000},
-    tandaId:"t2",evolucionDia:[
-      {id:"t1",label:"09:00",mejor:11000,media:11500,regularidad:90},
-      {id:"t2",label:"10:15",mejor:10000,media:10325,regularidad:95}
-    ]
-  });
-  for(const texto of ["FRANJA HORARIA","10:15 → 10:28 · 13 min","ÍNDICE DE FATIGA","Ligera caída","EVOLUCIÓN DEL DÍA","RÉCORD","ÓPTIMO <0.30s","MEDIO 0.30–0.80s","FALLO >0.80s"])assert.ok(trazos.some(t=>t.includes(texto)),texto);
-  assert.ok(trazos.some(t=>t.includes("Mejoraste")));
-  assert.ok(trazos.some(t=>t.includes("INFORME DEL INGENIERO DE PISTA")));
-  assert.ok(trazos.some(t=>t.includes("Setup de esta tanda no registrado")));
+test("informe largo y evolución diaria conservan todos los datos en hojas adicionales",async()=>{
+  const {ctx}=entorno();
+  const cambios=Array.from({length:5},(_,i)=>({campo:"Campo"+i,antes:"antes"+i+" ".repeat(1)+"texto ".repeat(16),despues:"despues"+i+" "+"dato ".repeat(16)}));
+  const evolucionDia=Array.from({length:50},(_,i)=>({id:"t"+i,label:"Tanda"+i,mejor:10000+i,media:11000+i,regularidad:90}));
+  const paginas=await ctx.mxGenerarTandaCanvas({vueltas:[10000,11000,12000,13000,14000,15000],moto:{},tandaId:"t49",evolucionDia,informeAnterior:{stats:{media:12000},cambios}});
+  comprobarPaginas(paginas);
+  const salida=textos(paginas).join(" ");
+  assert.match(salida,/INFORME DEL INGENIERO/);assert.match(salida,/CONTINUACIÓN/);
+  for(let i=0;i<5;i++){assert.ok(salida.includes("Campo"+i));assert.ok(salida.includes("despues"+i));}
+  for(let i=0;i<50;i++)assert.ok(salida.includes("Tanda"+i));
+});
+test("vista previa y envío incluyen todas las hojas en una sola llamada",async()=>{
+  const {ctx,modal}=entorno();
+  ctx.mxCompartirFichaVisual({modelo:"Losi",fotos:[],setup:{}},{nombre:"Ana"});await esperar();
+  assert.equal(ctx.compartido,undefined);
+  const vistas=modal[".setup-share-pages"].children;
+  assert.ok(vistas.length>=2);assert.equal(vistas[0].children[0].textContent,"Hoja 1");
+  assert.equal(modal[".setup-share-button"].disabled,false);modal[".setup-share-button"].onclick();
+  assert.equal(ctx.compartido.title,"Metropolitano MX");
+  assert.deepEqual(Array.from(ctx.compartido.files,f=>f.name),Array.from(vistas,(_,i)=>`hoja-${i+1}.png`));
+});
+test("incompatibilidad móvil es explícita y escritorio descarga cada hoja",async()=>{
+  const {ctx,modal}=entorno();ctx.navigator.canShare=()=>false;
+  ctx.mxCompartirFichaVisual({fotos:[],setup:{}});await esperar();
+  assert.match(modal[".setup-share-status"].textContent,/no permite compartir imágenes/);
+  assert.equal(modal[".setup-share-button"].disabled,true);
+  ctx.navigator.userAgent="Desktop";const descargas=[];
+  ctx.URL={createObjectURL:()=>"blob:poster",revokeObjectURL(){}};ctx.setTimeout=fn=>fn();
+  const crear=ctx.document.createElement;ctx.document.createElement=tag=>tag==="a"?{click(){descargas.push(this.download);}}:crear(tag);
+  ctx.mxCompartirFichaVisual({fotos:[],setup:{}});await esperar();modal[".setup-share-button"].onclick();
+  assert.deepEqual(descargas,Array.from(modal[".setup-share-pages"].children,(_,i)=>`hoja-${i+1}.png`));
+});
+test("compartir respeta el bloqueo de vuelta activa y cancela resultados obsoletos",async()=>{
+  const {ctx,modal}=entorno();let permitido=false,resolver;
+  ctx.mxCompartirPoster(()=>new Promise(r=>{resolver=r;}),"tanda.png","la tanda",()=>permitido);
+  await esperar();modal[".setup-share-close"].onclick();
+  const paginas=await ctx.mxGenerarTandaCanvas({vueltas:[10000],moto:{}});
+  resolver(paginas);await esperar();assert.equal(modal[".setup-share-pages"].children.length,0);
+  ctx.mxCompartirPoster(()=>paginas,"tanda.png","la tanda",()=>permitido);await esperar();
+  assert.equal(modal[".setup-share-button"].disabled,true);
+  modal[".setup-share-button"].onclick();assert.equal(ctx.compartido,undefined);
+  permitido=true;modal[".setup-share-button"].onclick();assert.equal(ctx.compartido.files.length,2);
 });

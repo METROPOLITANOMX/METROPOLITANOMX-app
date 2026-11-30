@@ -365,10 +365,9 @@ body.sol .stat>div:first-child{color:#465361!important}
 .evolucion-diagnostico{margin-top:8px;padding:10px;border-left:3px solid #d4ff00;border-radius:7px;background:#121b1c;color:var(--mx-text);font-size:12px;line-height:1.5}
 .setup-diff-list{margin-top:8px;line-height:1.6}
 .setup-diff-list>div{padding:4px 0;border-top:1px solid var(--mx-line-soft)}
-.hist-heat-legend{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0;padding:6px;background:#101820;border-radius:7px;font-size:10px}
+.hist-heat-legend{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;padding:8px;background:#101820;border-radius:7px;font-size:13px;font-weight:700}
 .hist-heat-legend span{padding:4px 6px;border-radius:99px;background:#18232c}
-.hist-heat-legend span:first-child{color:#d500f9}.hist-heat-legend span:nth-child(2){color:#00e676}.hist-heat-legend span:nth-child(3){color:#ffd43b}.hist-heat-legend span:nth-child(4){color:#ff4d5e}
-.hist-vuelta.heat-record{border-left:3px solid #d500f9}.hist-vuelta.heat-optimo{border-left:3px solid #00e676}.hist-vuelta.heat-medio{border-left:3px solid #ffd43b}.hist-vuelta.heat-fallo{border-left:3px solid #ff4d5e}
+.hist-heat-legend span:first-child{color:#d500f9}.hist-heat-legend span:nth-child(2){color:#00e676}.hist-heat-legend span:nth-child(3){color:#ffea00}.hist-heat-legend span:nth-child(4){color:#ff1744}
 body.sol .tiempos-section{background:#f1f4f7;border-color:#cbd4dd}
 body.sol .tiempos-value{color:#18212b}
 body.sol .tiempos-duelo{background:#fff;border-color:#cbd4dd;color:#18212b}
@@ -635,6 +634,9 @@ body.sol .foto-editor p{color:#17232b}
 .hist-tanda>summary{color:#c6eff4}
 .hist-columnas,.hist-vuelta{display:grid;grid-template-columns:.7fr 1fr 1.15fr 1.1fr;gap:4px;padding:7px 5px;text-align:right;font-size:10px;font-variant-numeric:tabular-nums}
 .hist-columnas{color:#83d9e3;font-weight:bold}.hist-vuelta{background:#12313d;color:#eef8fa}.hist-vuelta:nth-child(even){background:#173e4b}
+.hist-vuelta.heat-record,.hist-vuelta.heat-optimo,.hist-vuelta.heat-medio,.hist-vuelta.heat-fallo{border-left:8px solid var(--heat);background:linear-gradient(var(--heat-bg),var(--heat-bg)),#12313d}
+.hist-vuelta.heat-record{--heat:#d500f9;--heat-bg:rgba(213,0,249,.12)}.hist-vuelta.heat-optimo{--heat:#00e676;--heat-bg:rgba(0,230,118,.12)}.hist-vuelta.heat-medio{--heat:#ffea00;--heat-bg:rgba(255,234,0,.12)}.hist-vuelta.heat-fallo{--heat:#ff1744;--heat-bg:rgba(255,23,68,.12)}
+.hist-heat-badge{display:inline-block;width:16px;height:16px;margin-right:5px;vertical-align:middle;border-radius:50%;background:var(--heat);box-shadow:0 0 9px var(--heat)}
 .hist-columnas span:first-child,.hist-vuelta span:first-child{text-align:left}
 .hist-nota{padding:7px;color:#b8c5cc;font-size:10px}
 body.sol .hist-dia>details{background:#fff;border-color:#789}body.sol .hist-dia>details>summary span{color:#075b34}
@@ -674,6 +676,9 @@ body.sol .setup-modal #mSetBody{color:#111!important}
 .setup-share-button{width:100%;margin:6px 0}
 .setup-share-modal{max-height:calc(100vh - 28px);overflow-y:auto}
 .setup-share-modal img{display:block;width:100%;height:auto;max-height:none;object-fit:contain;margin:8px 0}
+.setup-share-pages{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory}
+.setup-share-pages figure{flex:0 0 100%;min-width:0;margin:0;scroll-snap-align:start}
+.setup-share-pages figcaption{font-weight:700;color:var(--mx-text)}
 .setup-share-status{color:#ffd86b;font-size:12px;overflow-wrap:anywhere}
 .setup-share-close{width:100%;background:#29343c;color:#fff}
 body.sol .setup-tools label{color:#152f3a}

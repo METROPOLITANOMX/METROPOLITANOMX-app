@@ -103,6 +103,7 @@ test("el historial muestra las vueltas antiguas sin inventar distancia y calcula
   const codigo=leer("mx-tiempos.js"), ctx={Number,Array,Math,Date,esc:String,fmt:n=>(n/1000).toFixed(2)+" s"};
   vm.createContext(ctx);
   const ficha=leer("mx-ficha.js");
+  vm.runInContext(ficha.slice(ficha.indexOf("function mxColorVuelta("),ficha.indexOf("function mxPosterCabecera(")),ctx);
   vm.runInContext(ficha.slice(ficha.indexOf("function mxEstadisticasTanda("),ficha.indexOf("function mxGenerarTandaCanvas(")),ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("  function agruparVueltasDia"),codigo.indexOf("  Object.assign(mxGar,")),ctx);
   const dia={fecha:"30/11/2026",vtas:[12000,10000,11000,20000],tandas:[
@@ -113,6 +114,7 @@ test("el historial muestra las vueltas antiguas sin inventar distancia y calcula
   assert.match(html,/tanda no registrada/); assert.match(html,/distancia del circuito no registrada/);
   assert.match(html,/Circuito A/); assert.match(html,/MEJOR/); assert.match(html,/\+1\.00 s/);
   assert.match(html,/10:15 → 10:28 · 13 min/);assert.match(html,/heat-record/);assert.match(html,/hist-heat-legend/);
+  assert.match(html,/hist-heat-badge/);assert.match(html,/V01/);assert.match(html,/Fallo &gt;0,8 s/);
   assert.match(html,/72\.0 km\/h/); assert.match(html,/65\.5 km\/h/); assert.match(html,/18\.0 km\/h/);
   assert.equal((html.match(/compartirTandaHistorial/g)||[]).length,3);
 });

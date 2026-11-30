@@ -63,8 +63,9 @@ function mxPosterNuevo() {
     filas.forEach(function(l){ texto(l,60,pos,28,"#edf8fa"); pos+=48; });
     y+=alto+18;
   }
-  function terminar() {
-    var h=Math.ceil(y+55);
+  function terminar(altoFijo) {
+    var h=altoFijo || Math.ceil(y+55);
+    if(altoFijo && y>altoFijo-50)throw new Error("El contenido no cabe en la página de la infografía.");
     if (h>32767 || h*1080>268000000) throw new Error("La infografía supera el tamaño máximo del navegador.");
     cv.height=h;
     cx.fillStyle="#090c10"; cx.fillRect(0,0,1080,h);
@@ -76,6 +77,19 @@ function mxPosterNuevo() {
   }
   return {canvas:cv,ctx:cx,ops:operaciones,texto:texto,lineas:lineas,panel:panel,imagen:imagen,parrafo:parrafo,tarjeta:tarjeta,
     getY:function(){return y;},setY:function(v){y=v;},terminar:terminar};
+}
+function mxFinalizarPaginas(paginas) {
+  return paginas.map(function(p,i){
+    p.texto("PÁGINA "+(i+1)+" / "+paginas.length,770,1320,26,"#a8edf4",true);
+    return p.terminar(1350);
+  });
+}
+function mxColorVuelta(v, mejor) {
+  var delta=Number(v)-Number(mejor);
+  if(delta===0)return {clase:"heat-record",color:"#d500f9",fondo:"rgba(213,0,249,0.12)"};
+  if(delta<300)return {clase:"heat-optimo",color:"#00e676",fondo:"rgba(0,230,118,0.12)"};
+  if(delta<=800)return {clase:"heat-medio",color:"#ffea00",fondo:"rgba(255,234,0,0.12)"};
+  return {clase:"heat-fallo",color:"#ff1744",fondo:"rgba(255,23,68,0.12)"};
 }
 function mxPosterCabecera(p,logo,titulo,nombre,moto,detalle) {
   p.imagen(logo,40,p.getY(),120,90);
@@ -99,16 +113,13 @@ function mxGenerarFichaCanvas(moto, opciones) {
   moto=migrarReglajesLosi(JSON.parse(JSON.stringify(moto))); opciones=opciones || {};
   var fotos=mxFotosFicha(moto), fuentes=[fotos.principal || "logo.png"].concat(fotos.restantes);
   return Promise.all([mxImagenFicha("logo.png")].concat(fuentes.map(mxImagenFicha))).then(function(imagenes) {
-    var p=mxPosterNuevo(), f=moto.setup.ficha, color=mxColorTv(moto);
-    mxPosterCabecera(p,imagenes[0],"OFFICIAL SETUP SHEET · LOSI PROMOTO",opciones.nombre || moto.piloto,moto,
-      (moto.disc || "MX")+" · MEJOR DEL PILOTO: "+(Number(opciones.mejorMs || moto.mejorMs)>0 ? mxTiempoPoster(Number(opciones.mejorMs || moto.mejorMs)) : "No registrada"));
-    p.parrafo("VALORES DE REFERENCIA · COMPRUEBA TU MOTO Y ESC",28,"#d4ff00",true);
-    var top=p.getY(); p.panel(40,top,1000,480); var escenaTop=top;
-    p.ops.push(function(){ var cx=p.ctx; cx.strokeStyle=color.fondo; cx.lineWidth=5; cx.beginPath(); cx.ellipse(540,escenaTop+418,390,36,0,0,Math.PI*2); cx.stroke(); cx.beginPath(); cx.ellipse(540,escenaTop+418,350,25,0,0,Math.PI*2); cx.stroke(); });
-    p.imagen(imagenes[1],50,top+10,980,460);
+    var p=mxPosterNuevo(), paginas=[p], f=moto.setup.ficha, color=mxColorTv(moto);
+    mxPosterCabecera(p,imagenes[0],"FICHA SETUP · LOSI PROMOTO",opciones.nombre || moto.piloto,moto,moto.disc || "MX");
+    var top=p.getY(), escenaTop=top;
+    p.panel(40,top,1000,400); p.imagen(imagenes[1],50,top+10,980,380);
     (Array.isArray(moto.colores) ? moto.colores.slice(0,6) : []).forEach(function(c,i){ p.ops.push(function(){ var cx=p.ctx; cx.fillStyle=mxColorTv({colores:[c]}).fondo; cx.beginPath(); cx.arc(1000,escenaTop+45+i*42,15,0,Math.PI*2); cx.fill(); }); });
-    p.setY(top+500);
-    if(imagenes.length>2){ top=p.getY(); imagenes.slice(2).forEach(function(img,i){ p.panel(40+i*250,top,230,150); p.imagen(img,45+i*250,top+5,220,140); }); p.setY(top+168); }
+    p.setY(top+415);
+    if(imagenes.length>2){ top=p.getY(); imagenes.slice(2).forEach(function(img,i){ p.panel(40+i*250,top,230,130); p.imagen(img,45+i*250,top+5,220,120); }); p.setY(top+145); }
     top=p.getY(); p.panel(40,top,1000,260);
     var dialesTop=top;
     p.texto("TELEMETRÍA ELECTRÓNICA",60,top+42,32,"#00e5ff",true);
@@ -121,13 +132,30 @@ function mxGenerarFichaCanvas(moto, opciones) {
     var nivel=/[1-5]/.exec(String(f.escPunch || "")); p.texto("PUNCH",835,top+100,28,"#d4ff00",true);
     p.ops.push(function(){ var cx=p.ctx; for(var i=0;i<5;i++){cx.fillStyle=nivel && i<Number(nivel[0]) ? "#00e676" : "#29414b";cx.fillRect(810+i*36,dialesTop+125,28,30);} });
     p.setY(top+278);
+    var hoja;
+    function nuevaHoja() {
+      hoja=mxPosterNuevo();paginas.push(hoja);
+      hoja.texto("REGLAJES · "+String(opciones.nombre || moto.piloto || "PILOTO").slice(0,40),40,70,30,"#00e5ff",true);
+      hoja.setY(100);
+    }
+    nuevaHoja();
     mxFichaBloques(moto).forEach(function(g) {
-      var campos=g.campos.filter(function(c){return c.valor && c.valor!=="Sin especificar" && c.valor!=="No especificado";}).map(function(c){return c.label+": "+c.valor;});
-      if(campos.length) p.tarjeta(g.titulo,campos);
+      var campos=g.campos.filter(function(c){return c.valor && c.valor!=="Sin especificar" && c.valor!=="No especificado";});
+      if(!campos.length)return;
+      var titulo=g.titulo.toUpperCase(), lineas=[];
+      campos.forEach(function(c){lineas=lineas.concat(hoja.lineas(c.label+": "+c.valor,960,28,false));});
+      while(lineas.length) {
+        if(hoja.getY()+92>1290)nuevaHoja();
+        var inicio=hoja.getY(), disponibles=Math.floor((1290-inicio-60)/38);
+        var trozo=lineas.splice(0,disponibles);
+        hoja.panel(40,inicio,1000,50+trozo.length*38);
+        hoja.texto(titulo,60,inicio+34,28,"#00e5ff",true);
+        trozo.forEach(function(l,i){hoja.texto(l,60,inicio+70+i*38,28,"#edf8fa");});
+        hoja.setY(inicio+60+trozo.length*38);
+        if(lineas.length)nuevaHoja();
+      }
     });
-    p.tarjeta("Uso orientativo",[moto.vtas == null ? "Sin datos de vueltas" : "CADENA "+moto.vtas+"/40v · MS6X "+moto.vtas+"/100v"]);
-    mxPosterPie(p,"METROPOLITANO MX · RED OFICIAL MXPRO");
-    return p.terminar();
+    return mxFinalizarPaginas(paginas);
   });
 }
 function mxTiempoPoster(ms) {
@@ -186,15 +214,15 @@ function mxInformeIngeniero(valores, setup, anterior) {
 function mxGenerarTandaCanvas(datos) {
   var stats=mxEstadisticasTanda(datos.vueltas), moto=datos.moto || {}, foto=mxFotosFicha(moto).principal;
   return Promise.all([mxImagenFicha("logo.png"),mxImagenFicha(foto || "logo.png")]).then(function(imgs) {
-    var p=mxPosterNuevo(), fecha=datos.fecha || "Fecha no registrada";
-    mxPosterCabecera(p,imgs[0],"LAP TIMES TELEMETRY · METROPOLITANO MX",datos.nombre,moto,
-      (datos.disc || "Superficie no registrada")+" · "+(Number(datos.metros)>0 ? datos.metros+" m" : "Longitud no registrada"));
-    var hi=datos.hora_inicio, hf=datos.hora_fin, duracion=hi&&hf?Math.max(0,Number(hf.timestamp)-Number(hi.timestamp)):0;
-    var franja=fecha+" · "+(hi&&hi.hhmm||"Inicio no registrado")+" → "+(hf&&hf.hhmm||"Fin no registrado")+(duracion?" · "+Math.floor(duracion/60000)+" min":"");
-    p.tarjeta("FRANJA HORARIA · "+(datos.circuito||"Circuito no registrado"),[franja]);
-    if(datos.avisoMoto) p.parrafo(datos.avisoMoto,28,"#d4ff00",true);
-    var top=p.getY(); p.panel(40,top,1000,340); p.imagen(imgs[1],50,top+10,980,320); p.setY(top+358);
-    p.parrafo("ESTADÍSTICAS DE LA TANDA",34,"#00e5ff",true);
+    var p=mxPosterNuevo(), paginas=[p];
+    p.imagen(imgs[0],40,25,100,75);
+    p.texto("TELEMETRÍA · METROPOLITANO MX",160,62,34,"#fff",true);
+    var hi=datos.hora_inicio,hf=datos.hora_fin,duracion=hi&&hf?Math.max(0,Number(hf.timestamp)-Number(hi.timestamp)):0;
+    var cabecera=[datos.nombre || "PILOTO",moto.modelo,datos.disc || moto.disc,datos.circuito || "ENTRENAMIENTO LIBRE",Number(datos.metros)>0?datos.metros+" m":"",datos.fecha || "",hi&&hi.hhmm || "",hf&&hf.hhmm || "",duracion?Math.floor(duracion/60000)+" min":""].filter(Boolean).join(" · ");
+    var lineasCabecera=p.lineas(cabecera,850,28,true);
+    lineasCabecera.forEach(function(l,i){p.texto(l,160,103+i*34,28,"#d4ff00",true);});
+    var top=Math.max(150,115+lineasCabecera.length*34);
+    p.panel(40,top,1000,180);p.imagen(imgs[1],50,top+5,980,170);top+=195;
     var tarjetas=[
       ["MEJOR VUELTA",mxTiempoPoster(stats.mejor)+" · V"+(stats.mejorIndice+1),"#d500f9"],
       ["VUELTA MEDIA",mxTiempoPoster(stats.media),"#00e5ff"],
@@ -203,125 +231,131 @@ function mxGenerarTandaCanvas(datos) {
       ["TIEMPO ACUMULADO",mxTiempoPoster(stats.total),"#fff"],
       ["VUELTAS VÁLIDAS",String(stats.vueltas.length)+(Number(datos.radar)>0 ? " · "+Number(datos.radar).toFixed(1)+" km/h" : ""),"#fff"]
     ];
-    top=p.getY();
-    for (var fila=0;fila<3;fila++) {
-      var preparadas=tarjetas.slice(fila*2,fila*2+2).map(function(t,i){var tam=fila===0 && i===0 ? 42 : 32;return {t:t,tam:tam,lineas:p.lineas(t[1],450,tam,true)};});
-      var alto=Math.max.apply(null,preparadas.map(function(v){return 85+v.lineas.length*52;}));
-      preparadas.forEach(function(v,i){var x=40+i*510;p.panel(x,top,490,alto);p.texto(v.t[0],x+18,top+40,28,"#a8edf4",true);v.lineas.forEach(function(l,n){p.texto(l,x+18,top+96+n*52,v.tam,v.t[2],true);});});
-      top+=alto+16;
-    }
-    p.setY(top);
-    var fatiga=mxFatigaTanda(stats),diagnostico=stats.regularidad>=95?"Tanda muy regular.":stats.regularidad>=85?"Ritmo con variación moderada.":"Conviene revisar tráfico, agarre o reglajes.";
+    tarjetas.forEach(function(t,i){var x=40+(i%2)*510,y=top+Math.floor(i/2)*87;p.panel(x,y,490,80);p.texto(t[0],x+15,y+30,26,"#a8edf4",true);p.texto(t[1],x+15,y+65,30,t[2],true);});
+    top+=275;
+    var diagnostico=stats.regularidad>=95?"Tanda muy regular.":stats.regularidad>=85?"Ritmo con variación moderada.":"Conviene revisar tráfico, agarre o reglajes.";
     var evolucion=Array.isArray(datos.evolucionDia)?datos.evolucionDia:[];
     if(evolucion.length>1){
       var indiceActual=evolucion.findIndex(function(x){return x.id&&x.id===datos.tandaId;}),anterior=indiceActual>0?evolucion[indiceActual-1]:null;
       if(anterior)diagnostico+=" "+(anterior.mejor>=stats.mejor?"Mejoraste ":"La mejor vuelta fue más lenta por ")+(Math.abs(anterior.mejor-stats.mejor)/1000).toFixed(3)+" s frente a otra tanda del día.";
     }
-    p.parrafo("TELEMETRÍA AVANZADA · BOXES",34,"#00e5ff",true);
-    top=p.getY();p.panel(40,top,1000,88);var fatigaTop=top;
-    p.ops.push(function(){var cx=p.ctx;cx.fillStyle=fatiga.color;cx.beginPath();cx.arc(82,fatigaTop+44,16,0,Math.PI*2);cx.fill();});
-    p.texto("ÍNDICE DE FATIGA · "+fatiga.texto+" · "+(fatiga.cambio>0?"+":"")+fatiga.cambio.toFixed(1)+"%",115,top+54,30,fatiga.color,true);
-    p.setY(top+104);
-    p.tarjeta("DIAGNÓSTICO RÁPIDO DE BOXES",[
-      "Ritmo potencial Top 3: "+mxTiempoPoster(stats.top)+" · "+Math.max(0,(stats.top-stats.mejor)/1000).toFixed(3)+" s sobre el récord",
-      diagnostico
-    ]);
-    p.tarjeta("INFORME DEL INGENIERO DE PISTA",mxInformeIngeniero(datos.vueltas,datos.setup_snapshot,datos.informeAnterior));
+    p.texto("EVOLUCIÓN DE TIEMPOS · LÍNEA = MEDIA",40,top+30,28,"#00e5ff",true);
+    top+=42;p.panel(40,top,1000,180);var graficoTop=top;
+    p.ops.push(function(){
+      var cx=p.ctx, laps=stats.vueltas, min=Math.min.apply(null,laps), max=Math.max.apply(null,laps), rango=max-min || 1;
+      function px(i){return 60+(laps.length===1 ? 480 : i*960/(laps.length-1));}
+      function py(v){return graficoTop+155-(v-min)*130/rango;}
+      cx.strokeStyle="#d4ff00";cx.lineWidth=2;cx.setLineDash([12,10]);cx.beginPath();cx.moveTo(60,py(stats.media));cx.lineTo(1020,py(stats.media));cx.stroke();cx.setLineDash([]);
+      cx.strokeStyle="#00e5ff";cx.lineWidth=4;cx.beginPath();laps.forEach(function(v,i){if(i)cx.lineTo(px(i),py(v));else cx.moveTo(px(i),py(v));});cx.stroke();
+      laps.forEach(function(v,i){cx.beginPath();cx.fillStyle=i===stats.mejorIndice?"#d500f9":"#00e5ff";cx.arc(px(i),py(v),i===stats.mejorIndice?9:5,0,Math.PI*2);cx.fill();});
+    });
+    top+=195;p.texto("DIAGNÓSTICO · INFORME DEL INGENIERO",40,top+30,28,"#00e5ff",true);top+=43;
+    var fatiga=mxFatigaTanda(stats);
+    var informe=[diagnostico,"Fatiga: "+fatiga.texto+" ("+(fatiga.cambio>0?"+":"")+fatiga.cambio.toFixed(1)+" %)."].concat(datos.avisoMoto?[datos.avisoMoto]:[],mxInformeIngeniero(datos.vueltas,datos.setup_snapshot,datos.informeAnterior));
+    var lineas=[];informe.forEach(function(s){lineas=lineas.concat(p.lineas(s,960,28,false));});
+    var cantidad=Math.max(0,Math.floor((1280-top)/36)), primeras=lineas.splice(0,cantidad);
+    primeras.forEach(function(l,i){p.texto(l,60,top+30+i*36,28,"#edf8fa");});
+    p.setY(top+primeras.length*36);
+    var acumulado=0;
+    for(var inicio=0;inicio<stats.vueltas.length;inicio+=20){
+      let hoja=mxPosterNuevo();paginas.push(hoja);
+      hoja.lineas("HOJA DE VUELTAS · "+String(datos.nombre || "PILOTO"),1000,30,true).forEach(function(l,i){hoja.texto(l,40,52+i*33,30,"#fff",true);});
+      hoja.texto("MAPA DE CALOR",40,108,28,"#00e5ff",true);
+      [["RÉCORD","#d500f9"],["ÓPTIMO <0.3s","#00e676"],["MEDIO 0.3–0.8s","#ffea00"],["FALLO >0.8s","#ff1744"]].forEach(function(item,i){
+        var x=50+(i%2)*500,y=145+Math.floor(i/2)*38;
+        hoja.ops.push(function(){hoja.ctx.fillStyle=item[1];hoja.ctx.fillRect(x,y-16,16,16);});
+        hoja.texto(item[0],x+26,y,28,item[1],true);
+      });
+      [["VUELTA",52],["TIEMPO",190],["DIF. ANT.",395],["DIF. RÉC.",600],["ACUMULADO",800]].forEach(function(t){hoja.texto(t[0],t[1],232,26,"#d4ff00",true);});
+      stats.vueltas.slice(inicio,inicio+20).forEach(function(v,n){
+        var i=inicio+n,row=250+n*50,dif=i?v-stats.vueltas[i-1]:null,record=v-stats.mejor,heat=mxColorVuelta(v,stats.mejor);acumulado+=v;
+        hoja.ops.push(function(){var cx=hoja.ctx;cx.fillStyle="#102531";cx.fillRect(40,row,1000,46);cx.fillStyle=heat.fondo;cx.fillRect(40,row,1000,46);cx.fillStyle=heat.color;cx.fillRect(40,row,8,46);cx.save();cx.shadowColor=heat.color;cx.shadowBlur=12;cx.fillRect(60,row+15,16,16);cx.restore();});
+        hoja.texto("V"+String(i+1).padStart(2,"0"),84,row+32,27,"#fff",true,true);
+        hoja.texto(mxTiempoPoster(v),190,row+32,27,heat.color,true,true);
+        hoja.texto(dif===null?"—":(dif<0?"-":"+")+(Math.abs(dif)/1000).toFixed(3)+"s",395,row+32,26,"#fff",true,true);
+        hoja.texto("+"+(record/1000).toFixed(3)+"s",600,row+32,26,"#fff",true,true);
+        hoja.texto(mxTiempoPoster(acumulado),800,row+32,26,"#fff",true,true);
+      });
+      hoja.setY(1260);
+    }
     if(evolucion.length>1){
-      p.parrafo("EVOLUCIÓN DEL DÍA · MEJOR VUELTA Y MEDIA",32,"#00e5ff",true);
-      p.parrafo("MORADO: MEJOR · CIAN: MEDIA · LIMA: TANDA ACTUAL",26,"#d4ff00",true);
-      top=p.getY();p.panel(40,top,1000,300);var evolTop=top;
-      p.ops.push(function(){
-        var cx=p.ctx,min=Infinity,max=-Infinity;
+      var dia=mxPosterNuevo();paginas.push(dia);
+      dia.texto("EVOLUCIÓN DEL DÍA · MEJOR Y MEDIA",40,70,30,"#00e5ff",true);
+      dia.texto("MORADO: MEJOR · CIAN: MEDIA · LIMA: TANDA ACTUAL",40,110,26,"#d4ff00",true);
+      dia.panel(40,130,1000,250);var grafDia=dia;
+      dia.ops.push(function(){
+        var cx=grafDia.ctx,min=Infinity,max=-Infinity;
         evolucion.forEach(function(r){min=Math.min(min,Number(r.mejor),Number(r.media));max=Math.max(max,Number(r.mejor),Number(r.media));});
         var rango=max-min||1000;
-        function px(i){return evolucion.length===1?540:70+i*940/(evolucion.length-1);}
-        function py(n){return evolTop+45+(max-n)*190/rango;}
+        function px(i){return 70+i*940/(evolucion.length-1);}
+        function py(n){return 350-(n-min)*190/rango;}
         [["mejor","#d500f9"],["media","#00e5ff"]].forEach(function(prop){
           cx.beginPath();cx.strokeStyle=prop[1];cx.lineWidth=4;
           evolucion.forEach(function(r,i){var v=Number(r[prop[0]]);if(i)cx.lineTo(px(i),py(v));else cx.moveTo(px(i),py(v));});cx.stroke();
           evolucion.forEach(function(r,i){cx.beginPath();cx.fillStyle=r.id===datos.tandaId?"#d4ff00":prop[1];cx.arc(px(i),py(Number(r[prop[0]])),r.id===datos.tandaId?10:6,0,Math.PI*2);cx.fill();});
         });
-        cx.font="bold 26px Arial";cx.fillStyle="#edf8fa";
-        evolucion.forEach(function(r,i){var label=(r.label||"—")+" · "+Number(r.regularidad||0).toFixed(0)+"%",x=Math.max(50,px(i)-55);x=Math.min(x,1060-cx.measureText(label).width);cx.fillText(label,x,evolTop+276);});
       });
-      p.setY(top+320);
-      p.tarjeta("TANDAS DEL DÍA · MEJOR / MEDIA / REGULARIDAD",evolucion.map(function(r){
-        return (r.label||"Hora no registrada")+" · "+mxTiempoPoster(r.mejor)+" / "+mxTiempoPoster(r.media)+" · "+Number(r.regularidad||0).toFixed(1)+"%";
-      }));
+      var detalleDia=[];
+      evolucion.forEach(function(r){detalleDia=detalleDia.concat(dia.lineas((r.label || "—")+" · Mejor "+mxTiempoPoster(r.mejor)+" · Media "+mxTiempoPoster(r.media)+" · Regularidad "+Number(r.regularidad||0).toFixed(1)+" %",960,28,false));});
+      var espacio=22,yDia=420;
+      while(detalleDia.length){
+        var parte=detalleDia.splice(0,espacio);
+        parte.forEach(function(l,i){dia.texto(l,40,yDia+i*38,28,"#edf8fa");});
+        dia.setY(yDia+parte.length*38);
+        if(detalleDia.length){dia=mxPosterNuevo();paginas.push(dia);dia.texto("EVOLUCIÓN DEL DÍA · CONTINUACIÓN",40,70,30,"#00e5ff",true);yDia=120;espacio=30;}
+      }
     }
-    p.parrafo("EVOLUCIÓN DE TIEMPOS · LÍNEA = MEDIA",32,"#00e5ff",true);
-    top=p.getY(); p.panel(40,top,1000,260);
-    var graficoTop=top;
-    p.ops.push(function(){
-      var cx=p.ctx, laps=stats.vueltas, min=Math.min.apply(null,laps), max=Math.max.apply(null,laps), rango=max-min || 1;
-      function px(i){return 60+(laps.length===1 ? 480 : i*960/(laps.length-1));}
-      function py(v){return graficoTop+220-(v-min)*180/rango;}
-      cx.strokeStyle="#d4ff00";cx.lineWidth=2;cx.setLineDash([12,10]);cx.beginPath();cx.moveTo(60,py(stats.media));cx.lineTo(1020,py(stats.media));cx.stroke();cx.setLineDash([]);
-      cx.strokeStyle="#00e5ff";cx.lineWidth=4;cx.beginPath();laps.forEach(function(v,i){if(i)cx.lineTo(px(i),py(v));else cx.moveTo(px(i),py(v));});cx.stroke();
-      laps.forEach(function(v,i){cx.beginPath();cx.fillStyle=i===stats.mejorIndice?"#d500f9":"#00e5ff";cx.arc(px(i),py(v),i===stats.mejorIndice?9:5,0,Math.PI*2);cx.fill();});
-    });
-    p.setY(top+280); p.parrafo("MAPA DE CALOR · CONSISTENCIA",34,"#00e5ff",true);
-    top=p.getY();p.panel(40,top,1000,66);var leyendaTop=top;
-    var leyenda=[["RÉCORD","#d500f9"],["ÓPTIMO <0.30s","#00e676"],["MEDIO 0.30–0.80s","#ffd43b"],["FALLO >0.80s","#ff4d5e"]];
-    leyenda.forEach(function(item,i){var x=54+i*245;p.ops.push(function(){p.ctx.fillStyle=item[1];p.ctx.beginPath();p.ctx.arc(x+8,leyendaTop+33,9,0,Math.PI*2);p.ctx.fill();});p.texto(item[0],x+25,leyendaTop+42,26,item[1],true);});
-    p.setY(leyendaTop+78);p.parrafo("VUELTA POR VUELTA · SOLO PASOS POR META",34,"#00e5ff",true);
-    top=p.getY(); p.panel(40,top,1000,58);
-    [["VUELTA",52],["TIEMPO",175],["DIF. ANT.",380],["DIF. RÉC.",585],["ACUMULADO",790]].forEach(function(t){p.texto(t[0],t[1],top+39,26,"#d4ff00",true);});
-    p.setY(top+64); var acumulado=0;
-    stats.vueltas.forEach(function(v,i){
-      var row=p.getY(), dif=i ? v-stats.vueltas[i-1] : null, record=v-stats.mejor; acumulado+=v;
-      var alto=i===stats.mejorIndice ? 96 : 58;
-      var delta=(v-stats.mejor)/1000,heat=i===stats.mejorIndice?"#d500f9":delta<.3?"#00e676":delta<=.8?"#ffd43b":"#ff4d5e";
-      p.ops.push(function(){p.ctx.fillStyle=i%2?"#12313d":"#102531";p.ctx.fillRect(40,row,1000,alto);});
-      p.texto("V"+String(i+1).padStart(2,"0"),52,row+39,27,"#fff",true,true);
-      p.ops.push(function(){p.ctx.fillStyle=heat;p.ctx.beginPath();p.ctx.arc(145,row+31,8,0,Math.PI*2);p.ctx.fill();});
-      p.texto(mxTiempoPoster(v),175,row+39,27,i===stats.mejorIndice?"#d500f9":"#fff",true,true);
-      p.texto(dif===null?"—":(dif<0?"-":"+")+(Math.abs(dif)/1000).toFixed(3)+"s",380,row+39,26,dif<0?"#00e676":"#ffba61",true,true);
-      p.texto("+"+(record/1000).toFixed(3)+"s",585,row+39,26,i===stats.mejorIndice?"#d500f9":"#fff",true,true);
-      p.texto(mxTiempoPoster(acumulado),790,row+39,26,"#fff",true,true);
-      if(i===stats.mejorIndice) p.texto("⚡ BEST",175,row+78,26,"#d500f9",true);
-      p.setY(row+alto);
-    });
-    p.setY(p.getY()+22);
-    mxPosterPie(p,"METROPOLITANO MX · CRONOMETRAJE Y TELEMETRÍA RC · RED MXPRO");
-    return p.terminar();
+    while(lineas.length){
+      var extra=mxPosterNuevo();paginas.push(extra);
+      extra.texto("INFORME DEL INGENIERO · CONTINUACIÓN",40,70,30,"#00e5ff",true);
+      var bloque=lineas.splice(0,32);bloque.forEach(function(l,i){extra.texto(l,40,120+i*36,28,"#edf8fa");});
+      extra.setY(120+bloque.length*36);
+    }
+    return mxFinalizarPaginas(paginas);
   });
 }
 function mxCompartirPoster(generacion,nombre,etiqueta,permitir) {
   var modal=document.getElementById("mxFichaShare");
   if(!modal) {
     modal=document.createElement("div");modal.id="mxFichaShare";modal.className="modal";
-    modal.innerHTML='<div class="modal-box setup-share-modal"><b>📲 INFOGRAFÍA MXPRO</b><div class="setup-notice">Elige WhatsApp en el menú de compartir.</div><img alt="Vista previa de la infografía"><div class="setup-share-status" role="status"></div><button type="button" class="setup-share-button">📲 ENVIAR IMAGEN POR WHATSAPP</button><button type="button" class="setup-share-close">CERRAR</button></div>';
+    modal.innerHTML='<div class="modal-box setup-share-modal"><b>📲 INFOGRAFÍA MXPRO</b><div class="setup-notice">Desliza para revisar todas las hojas. Elige WhatsApp al compartir.</div><div class="setup-share-pages" tabindex="0" aria-label="Hojas de la infografía"></div><div class="setup-share-status" role="status"></div><button type="button" class="setup-share-button">📲 ENVIAR POR WHATSAPP</button><button type="button" class="setup-share-close">CERRAR</button></div>';
     document.body.appendChild(modal);
   }
-  var img=modal.querySelector("img"),estado=modal.querySelector(".setup-share-status"),enviar=modal.querySelector(".setup-share-button"),cerrar=modal.querySelector(".setup-share-close");
+  var vistas=modal.querySelector(".setup-share-pages"),estado=modal.querySelector(".setup-share-status"),enviar=modal.querySelector(".setup-share-button"),cerrar=modal.querySelector(".setup-share-close");
   var version=modal.mxFichaVersion=(modal.mxFichaVersion || 0)+1;
   modal.mxPermitir=permitir || null; modal.mxPreparada=false;
-  modal.style.display="flex";img.removeAttribute("src");estado.textContent="Preparando "+etiqueta+"…";enviar.disabled=true;
+  modal.style.display="flex";vistas.textContent="";estado.textContent="Preparando "+etiqueta+"…";enviar.disabled=true;
   cerrar.onclick=function(){modal.mxFichaVersion++;modal.style.display="none";};
-  Promise.resolve().then(generacion).then(function(canvas){
+  Promise.resolve().then(generacion).then(function(canvases){
     if(modal.mxFichaVersion!==version)return null;
-    var vista=canvas.toDataURL("image/png");
-    if (!/^data:image\/png;base64,/i.test(vista)) throw new Error("El navegador no pudo exportar la infografía; la imagen puede ser demasiado alta.");
-    img.src=vista;
-    return new Promise(function(resolve,reject){canvas.toBlob(function(blob){if(blob)resolve(blob);else reject(new Error("No se pudo crear el archivo PNG."));},"image/png");});
-  }).then(function(blob){
-    if(!blob || modal.mxFichaVersion!==version)return;
-    var archivo=typeof File==="undefined" ? null : new File([blob],nombre,{type:"image/png"});
-    var compartir=!!(archivo && navigator.share && (!navigator.canShare || navigator.canShare({files:[archivo]})));
+    if(!Array.isArray(canvases) || !canvases.length)throw new Error("No se generaron hojas para compartir.");
+    return Promise.all(canvases.map(function(canvas,i){
+      var vista=canvas.toDataURL("image/png");
+      if (!/^data:image\/png;base64,/i.test(vista)) throw new Error("El navegador no pudo exportar la hoja "+(i+1)+".");
+      var hoja=document.createElement("figure"),titulo=document.createElement("figcaption"),img=document.createElement("img");
+      titulo.textContent="Hoja "+(i+1);img.alt="Vista previa de la hoja "+(i+1);img.src=vista;
+      hoja.appendChild(titulo);hoja.appendChild(img);vistas.appendChild(hoja);
+      return new Promise(function(resolve,reject){canvas.toBlob(function(blob){if(blob)resolve(blob);else reject(new Error("No se pudo crear el PNG de la hoja "+(i+1)+"."));},"image/png");});
+    }));
+  }).then(function(blobs){
+    if(!blobs || modal.mxFichaVersion!==version)return;
+    var archivos=typeof File==="undefined" ? [] : blobs.map(function(blob,i){return new File([blob],"hoja-"+(i+1)+".png",{type:"image/png"});});
+    var compartir=!!(archivos.length && navigator.share && navigator.canShare && navigator.canShare({files:archivos}));
     var movil=navigator.userAgentData ? navigator.userAgentData.mobile : /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
     if(!compartir && movil) throw new Error("Este navegador no permite compartir imágenes como archivo. Usa un navegador móvil compatible mediante HTTPS.");
-    estado.textContent=compartir ? "" : "Este navegador no comparte archivos: pulsa para descargar la imagen.";
+    estado.textContent=compartir ? "" : "Este navegador no comparte archivos: pulsa para descargar todas las hojas. Permite varias descargas si el navegador lo solicita.";
     modal.mxAvisoLista=estado.textContent;
-    enviar.textContent=compartir ? "📲 ENVIAR IMAGEN POR WHATSAPP" : "⬇️ DESCARGAR IMAGEN";
+    enviar.textContent=compartir ? "📲 ENVIAR POR WHATSAPP" : "⬇️ DESCARGAR HOJAS";
     modal.mxPreparada=true;
     enviar.disabled=!!(modal.mxPermitir && !modal.mxPermitir());
     if(enviar.disabled) estado.textContent="Espera a que se detenga la vuelta actual.";
+    function descargar() {
+      blobs.forEach(function(blob,i){var url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="hoja-"+(i+1)+".png";a.click();setTimeout(function(){URL.revokeObjectURL(url);},1000);});
+    }
     enviar.onclick=function(){
       if(modal.mxPermitir && !modal.mxPermitir()){estado.textContent="Espera a que se detenga la vuelta actual.";return;}
-      if(compartir) navigator.share({files:[archivo],title:"Metropolitano MX"}).catch(function(err){if(err.name!=="AbortError"){console.error("No se pudo compartir:",err);estado.textContent="No se pudo compartir: "+err.message;}});
-      else {var url=URL.createObjectURL(blob), a=document.createElement("a");a.href=url;a.download=nombre;a.click();setTimeout(function(){URL.revokeObjectURL(url);},1000);}
+      if(compartir) navigator.share({files:archivos,title:"Metropolitano MX"}).catch(function(err){if(err.name!=="AbortError"){console.error("No se pudo compartir:",err);estado.textContent="No se pudo compartir: "+err.message+(movil?"":" Se intentará descargar las hojas.");if(!movil)descargar();}});
+      else descargar();
     };
   }).catch(function(err){console.error("No se pudo preparar la infografía:",err);if(modal.mxFichaVersion===version)estado.textContent=err.message;});
 }
