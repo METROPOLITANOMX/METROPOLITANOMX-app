@@ -3,7 +3,7 @@ var mxRadio = (function() {
     return String(texto || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
       .replace(/[¡!¿?;:]/g, " ").replace(/\s+/g, " ").trim();
   }
-  function separar(texto, ingeniero) {
+  function separar(texto, ingeniero, alias) {
     var t = normalizar(texto), nombre = normalizar(ingeniero), palabras = [
       { canal:"director", prefijo:"director" },
       { canal:"pilotos", prefijo:"pilotos" },
@@ -11,21 +11,27 @@ var mxRadio = (function() {
       { canal:"pique", prefijo:"pique" }
     ];
     if (nombre && !/^(director|pilotos|boxes|pique)(?:\s|$)/.test(nombre)) palabras.push({ canal:"ingeniero", prefijo:nombre });
+    (Array.isArray(alias) ? alias : []).map(normalizar).filter(function(a){
+      return a && !/^(director|pilotos|boxes|pique)(?:\s|$)/.test(a) && a!==nombre && a!=="ingeniero";
+    }).sort(function(a,b){return b.length-a.length;}).forEach(function(a){palabras.push({canal:"ingeniero",prefijo:a});});
     if (nombre !== "ingeniero") palabras.push({ canal:"ingeniero", prefijo:"ingeniero" });
     for (var i = 0; i < palabras.length; i++) {
       var p = palabras[i];
       var indice=p.canal==="ingeniero" ? t.indexOf(p.prefijo) : 0;
-      if (indice>=0 && (!indice || /[\s,]/.test(t.charAt(indice-1))) &&
-          t.slice(indice,indice+p.prefijo.length)===p.prefijo &&
-          /[\s,]/.test(t.charAt(indice+p.prefijo.length))) {
-        var resto = t.slice(indice+p.prefijo.length).replace(/^[,\s]+/, "").trim();
-        if (resto) return { canal:p.canal, texto:resto };
+      while(indice>=0) {
+        if ((!indice || /[\s,]/.test(t.charAt(indice-1))) &&
+            t.slice(indice,indice+p.prefijo.length)===p.prefijo &&
+            /[\s,]/.test(t.charAt(indice+p.prefijo.length))) {
+          var resto = t.slice(indice+p.prefijo.length).replace(/^[,\s]+/, "").trim();
+          if (resto) return { canal:p.canal, texto:resto };
+        }
+        indice=p.canal==="ingeniero" ? t.indexOf(p.prefijo,indice+1) : -1;
       }
     }
     return null;
   }
-  function analizar(texto, ingeniero) {
-    var comando = separar(texto, ingeniero);
+  function analizar(texto, ingeniero, alias) {
+    var comando = separar(texto, ingeniero, alias);
     if (!comando) return null;
     var t = comando.texto, m;
     if (comando.canal === "director") {
@@ -37,8 +43,19 @@ var mxRadio = (function() {
       }
     } else if (comando.canal === "pilotos") return { tipo:"aviso", texto:t.slice(0, 160) };
     else if (comando.canal === "pique") return { tipo:"pique", texto:t.slice(0, 120) };
-    else if (comando.canal === "boxes" && /\b(entro|cambio de bateria)\b/.test(t)) return /\bcambio de bateria\b/.test(t) ? { tipo:"boxes", bateria:true } : { tipo:"boxes" };
+    else if (comando.canal === "boxes" && !/^(?:nota|anota|apunta|recuerda|lee|que anote|notas de hoy)(?:[\s,]|$)/.test(t) && /\b(entro|cambio de bateria)\b/.test(t)) return /\bcambio de bateria\b/.test(t) ? { tipo:"boxes", bateria:true } : { tipo:"boxes" };
     else if (comando.canal === "ingeniero" || comando.canal === "boxes") {
+      if (/^(?:lee(?:me)? mis notas|que anote|notas de hoy)(?:\s|$)/.test(t)) return {tipo:"leer_notas"};
+      if (/^(?:nota|anota|apunta|recuerda)(?:[\s,]|$)/.test(t)) {
+        var original=String(texto || ""), patron=/\b(?:nota|anota|apunta|recuerda)\b/gi, coincidencia, comentario="";
+        while((coincidencia=patron.exec(original))) {
+          if(normalizar(original.slice(coincidencia.index))===t) {
+            comentario=original.slice(coincidencia.index+coincidencia[0].length).replace(/^[\s,:;.!?¡¿-]+/,"").trim();
+            break;
+          }
+        }
+        return comentario ? {tipo:"guardar_nota_voz",texto:comentario} : {tipo:"invalido",texto:"Indica el contenido de la nota."};
+      }
       if (/\b(cambio de bateria|bateria nueva|bateria cargada)\b/.test(t)) return {tipo:"reiniciar_bateria"};
       if (/\b(stop|para|parar|finalizar|detener)\b/.test(t) && !/\b(no pares|no parar|no para)\b/.test(t)) return { tipo:"finalizar_tanda" };
       if (/\b(caida|me he caido|suelo|golpe)\b/.test(t)) return { tipo:"incidente", incidente:"caida" };
@@ -89,7 +106,7 @@ var mxRadio = (function() {
           var resultado = ev.results[i];
           if (!resultado || !resultado.isFinal || !resultado[0] || procesados[i]) continue;
           procesados[i] = true;
-          var comando = analizar(resultado[0].transcript, cfg.nombre());
+          var comando = analizar(resultado[0].transcript, cfg.nombre(), cfg.alias ? cfg.alias() : []);
           if (comando) {
             Promise.resolve().then(function(c){ return function(){ return cfg.procesar(c); }; }(comando))
               .catch(function(e){ console.error("Error procesando radio:", e); estado("No se pudo procesar el comando: " + e.message); });

@@ -126,6 +126,11 @@ test("el historial muestra las vueltas antiguas sin inventar distancia y calcula
   const htmlVacia=ctx.renderHistorialDia(vacia,0);
   assert.match(htmlVacia,/Circuito B/);assert.match(htmlVacia,/Sin vueltas válidas/);
   assert.equal((htmlVacia.match(/compartirTandaHistorial/g)||[]).length,2);
+  const notaDia={fecha:"30/11/2026",vtas:[],tandas:[{id:"nota",desde:0,hasta:0,circuito:"Circuito A",notasVoz:[{hora:"12:31",vuelta:1,texto:"Revisar <freno>"}]}]};
+  ctx.esc=s=>String(s).replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const htmlNotas=ctx.renderHistorialDia(notaDia,0);
+  assert.match(htmlNotas,/12:31 · V1 · Revisar &lt;freno&gt;/);
+  assert.match(htmlNotas,/Sin vueltas válidas/);
 });
 test("ranking mundial muestra vuelta y tiempo teórico con milésimas",async()=>{
   const codigo=leer("mx-index.js"),core=leer("mx-core.js"),elementos={filSupMun:{value:"TODOS"},ordMun:{value:"TEO"},listaMundial:{}};
@@ -277,6 +282,76 @@ test("el historial conserva las vueltas con incidentes y guarda sus marcas por s
   assert.deepEqual(Array.from(hist[0].tandas[0].incidentes),["caida",""]);
   ctx.mxGar.sincronizarTandaLocal(meta,[{ms:10000,incidente:"trafico"},{ms:11000}]);
   assert.deepEqual(Array.from(stored.at(-1)[0].tandas[0].incidentes),["trafico",""]);
+});
+test("las notas se asocian a la tanda sin alterar vueltas y no se duplican al sincronizar",()=>{
+  const hist=[],almacen={};
+  const ctx={console,Date,Number,Array,Object,String,Math,JSON,localStorage:{setItem:(k,v)=>almacen[k]=v},
+    ahoraSrv:()=>Date.now(),esc:String,fmt:String,FB_ROOT:"/firebase",mxGar:{_s:{hist,cfg:{uid:"ana",circId:"c1",circNom:"Circuito"},motos:[],idx:0}}};
+  vm.createContext(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);
+  const meta={id:"monitor:x",inicio:Date.now()},nota={id:"n1",texto:"Revisar freno",hora:"12:30",fecha:"30/11/2026",vuelta:2};
+  ctx.mxGar.agregarNotaTanda(meta,nota);ctx.mxGar.agregarNotaTanda(meta,nota);
+  ctx.mxGar.sincronizarTandaLocal(meta,[10000,11000]);
+  assert.deepEqual(Array.from(hist[0].vtas),[10000,11000]);
+  assert.equal(hist[0].tandas[0].notasVoz.length,1);
+  assert.equal(JSON.parse(almacen.mxp_hist_ana)[0].tandas[0].notasVoz[0].texto,"Revisar freno");
+});
+test("una tanda vacía con notas no se desplaza al añadir vueltas a otra tanda posterior",()=>{
+  const hist=[],ctx={console,Date,Number,Array,Object,String,Math,JSON,localStorage:{setItem(){}},
+    ahoraSrv:()=>Date.now(),esc:String,fmt:String,FB_ROOT:"/firebase",mxGar:{_s:{hist,cfg:{uid:"ana",circId:"c1",circNom:"Circuito"},motos:[],idx:0}}};
+  vm.createContext(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);
+  const inicio=Date.now(),primera={id:"primera",inicio},segunda={id:"segunda",inicio:inicio+1000};
+  ctx.mxGar.agregarNotaTanda(primera,{id:"n1",texto:"Primera"});
+  ctx.mxGar.agregarNotaTanda(segunda,{id:"n2",texto:"Segunda"});
+  ctx.mxGar.sincronizarTandaLocal(segunda,[10000]);
+  assert.equal(hist[0].tandas[0].desde,0);assert.equal(hist[0].tandas[0].hasta,0);
+  assert.equal(hist[0].tandas[1].desde,0);assert.equal(hist[0].tandas[1].hasta,1);
+});
+function entornoNotasVoz(){
+  const datos={},asociadas=[],p={fase:"en_curso",hora_inicio:Date.now(),vueltas:2,sessionId:"individual:1"},estado={solo:true,id:p.sessionId,piloto:p,sala:{}};
+  let fallaGlobal=false,fallaHistorial=false;
+  const c={console,Date,Number,Math,JSON,String,Array,uid:"ana",circId:"c1",circNom:"Circuito",circMeta:{metrosConocidos:false},
+    _tabAct:"garaje",_lipoBoxesP:null,nombreIngenieroP:"Yiyi",
+    radioContextoP:()=>estado,ingenieroEnPistaP:()=>true,cargarAliasIngenieroP:()=>[],
+    localStorage:{getItem:k=>datos[k]||null,setItem:(k,v)=>{if(fallaGlobal)throw Error("sin espacio");datos[k]=v;}},
+    mxGar:{agregarNotaTanda:(m,n)=>{if(fallaHistorial)throw Error("historial lleno");asociadas.push({m,n});}}};
+  vm.createContext(c);vm.runInContext(leer("mx-radio.js"),c);
+  const codigo=leer("mx-piloto.js");vm.runInContext(codigo.slice(codigo.indexOf("function cargarNotasVozP()"),codigo.indexOf("function sincronizarHistorialIndividual(")),c);
+  return {c,datos,asociadas,estado,p,setFallaGlobal:v=>fallaGlobal=v,setFallaHistorial:v=>fallaHistorial=v};
+}
+test("bloc de voz guarda fecha, hora y vuelta y lee solo notas del piloto de hoy",()=>{
+  const e=entornoNotasVoz();
+  assert.equal(e.c.guardarNotaVozP("Revisar freno delantero"),"Nota guardada.");
+  const notas=JSON.parse(e.datos.notasVozPiloto),n=notas[0];
+  assert.equal(n.texto,"Revisar freno delantero");assert.equal(n.vuelta,3);assert.equal(n.tanda.id,"individual:1");
+  assert.match(n.hora,/^\d{2}:\d{2}$/);assert.equal(e.asociadas.length,1);
+  notas.push({...n,uid:"otra",texto:"Nota ajena"},{...n,fecha:"01/01/2000",texto:"Nota antigua"});
+  e.datos.notasVozPiloto=JSON.stringify(notas);
+  assert.match(e.c.leerNotasVozP(),/Revisar freno delantero/);assert.doesNotMatch(e.c.leerNotasVozP(),/Nota ajena|Nota antigua/);
+  e.c._tabAct="sala";assert.match(e.c.leerNotasVozP(),/entra en boxes/);
+  e.c._lipoBoxesP={id:"individual:1",vueltas:2};assert.match(e.c.leerNotasVozP(),/Revisar freno delantero/);
+  e.p.vueltas=3;assert.match(e.c.leerNotasVozP(),/entra en boxes/);
+});
+test("bloc conserva la nota y reintenta si falla la asociación al historial",()=>{
+  const e=entornoNotasVoz();e.setFallaHistorial(true);
+  assert.throws(()=>e.c.guardarNotaVozP("Revisar cadena"),/guardó en el bloc.*reintentará/);
+  assert.equal(JSON.parse(e.datos.notasVozPiloto)[0].texto,"Revisar cadena");
+  e.setFallaHistorial(false);e.c.reconciliarNotasVozP();assert.equal(e.asociadas.length,1);
+  e.setFallaGlobal(true);assert.throws(()=>e.c.guardarNotaVozP("Freno"),/No se pudo guardar/);
+  assert.equal(e.asociadas.length,1);
+});
+test("una nota fuera de tanda queda en el bloc sin asociarse a otra sesión",()=>{
+  const e=entornoNotasVoz();e.p.fase="finalizada";
+  e.c.guardarNotaVozP("Revisar moto");
+  const n=JSON.parse(e.datos.notasVozPiloto)[0];
+  assert.equal(n.vuelta,null);assert.equal(n.tanda,null);
+  e.c.reconciliarNotasVozP();assert.equal(e.asociadas.length,0);
+});
+test("el ingeniero admite notas habladas con y sin palabra de activación",()=>{
+  const e=entornoNotasVoz();
+  assert.equal(e.c.procesarNotaIngenieroP("Yiyi anota revisar batería").texto,"Nota guardada.");
+  assert.equal(e.c.procesarNotaIngenieroP("apunta fijar tornillo").texto,"Nota guardada.");
+  assert.match(e.c.procesarNotaIngenieroP("lee mis notas").texto,/revisar batería.*fijar tornillo/);
+  assert.equal(e.c.procesarNotaIngenieroP("recomienda neumáticos"),null);
 });
 
 test("mantenimiento cuenta vueltas una vez por sesión y reinicia piezas independientemente",()=>{

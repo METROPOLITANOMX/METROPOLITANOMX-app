@@ -151,6 +151,95 @@ function vozIngenieroSeleccionadaP(elegida) {
   return {voice:mejor,rate:perfil.rate,pitch:perfil.pitch};
 }
 var vozIngenieroBorradorP = null;
+function normalizarAliasIngenieroP(texto) {
+  return String(texto || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .replace(/[¡!¿?;:]/g," ").replace(/\s+/g," ").replace(/^[\s,.]+|[\s,.]+$/g,"");
+}
+function cargarAliasIngenieroP() {
+  try {
+    if(localStorage.getItem("aliasFonéticosIngenieroNombre")!==normalizarAliasIngenieroP(nombreIngenieroP))return [];
+    var valor=JSON.parse(localStorage.getItem("aliasFonéticosIngeniero") || "[]");
+    if(!Array.isArray(valor) || valor.some(function(a){return typeof a!=="string";}))throw new Error("Formato de alias inválido");
+    return valor;
+  } catch(err) {
+    console.error("No se pudieron leer los alias del ingeniero:",err);
+    document.getElementById("estadoNombreIngenieroP").textContent="No se pudieron leer los nombres entrenados.";
+    return [];
+  }
+}
+var _entrenamientoIngenieroP = null;
+function detenerEntrenamientoIngenieroP() {
+  var sesion=_entrenamientoIngenieroP;
+  if(!sesion)return;
+  sesion.cancelada=true;
+  if(sesion.timer)clearTimeout(sesion.timer);
+  if(sesion.rec) {
+    try { sesion.rec.abort(); }
+    catch(err) { console.error("No se pudo detener el entrenamiento:",err); sesion.finalizar(); }
+  }
+}
+function entrenarNombreIngenieroP() {
+  if(_entrenamientoIngenieroP)return;
+  var estado=document.getElementById("estadoNombreIngenieroP"), boton=document.getElementById("btnEntrenarIngenieroP");
+  var SR=window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){estado.textContent="Este navegador no admite reconocimiento de voz.";return;}
+  var sesion={rec:null,timer:null,cancelada:false,terminada:false};
+  _entrenamientoIngenieroP=sesion;boton.disabled=true;estado.textContent="Preparando el micrófono...";
+  sesion.finalizar=function(){
+    if(sesion.terminada)return;
+    sesion.terminada=true;
+    if(sesion.timer)clearTimeout(sesion.timer);
+    if(_entrenamientoIngenieroP===sesion)_entrenamientoIngenieroP=null;
+    boton.disabled=false;
+    if(typeof window.mxRadioTallerCambio==="function")window.mxRadioTallerCambio(false);
+  };
+  Promise.resolve().then(function(){
+    return typeof window.mxRadioTallerCambio==="function" ? window.mxRadioTallerCambio(true) : undefined;
+  }).then(function(){
+    if(sesion.cancelada){sesion.finalizar();return;}
+    var rec=new SR();sesion.rec=rec;
+    rec.lang="es-ES";rec.continuous=false;rec.interimResults=false;rec.maxAlternatives=10;
+    rec.onresult=function(ev){
+      if(sesion.cancelada || sesion.terminada)return;
+      var resultado=ev.results && ev.results[0], principal=resultado && resultado[0] && String(resultado[0].transcript || "").trim().replace(/^[¡!¿?;:.,\s]+|[¡!¿?;:.,\s]+$/g,"");
+      if(!principal || principal.length>30 || !/^[a-zA-ZÁÉÍÓÚÜÑáéíóúüñ0-9 ]+$/.test(principal) || /^(director|pilotos|pique)(?:\s|$)|^boxes\s/i.test(principal)){
+        estado.textContent="No se reconoció un nombre válido. Inténtalo de nuevo.";return;
+      }
+      var alias=[];
+      for(var i=0;i<resultado.length;i++){
+        var variante=normalizarAliasIngenieroP(resultado[i] && resultado[i].transcript);
+        if(variante && alias.indexOf(variante)<0)alias.push(variante);
+      }
+      try {
+        localStorage.setItem("aliasFonéticosIngenieroNombre","");
+        localStorage.setItem("aliasFonéticosIngeniero",JSON.stringify(alias));
+        localStorage.setItem("aliasFonéticosIngenieroNombre",normalizarAliasIngenieroP(principal));
+        document.getElementById("nombreIngenieroP").value=principal;
+        estado.textContent="Nombre entrenado. Guarda los cambios para activarlo.";
+      } catch(err) {
+        console.error("No se pudo guardar el entrenamiento:",err);
+        estado.textContent="No se pudo guardar el entrenamiento en este dispositivo.";
+      }
+    };
+    rec.onerror=function(ev){
+      var motivo=ev.error==="not-allowed" || ev.error==="service-not-allowed" ? "permiso de micrófono denegado" : (ev.error || "error de micrófono");
+      if(!sesion.cancelada)estado.textContent="No se pudo entrenar el nombre: "+motivo+".";
+    };
+    rec.onend=function(){
+      if(!sesion.cancelada && estado.textContent.indexOf("Di ahora")===0)estado.textContent="No se detectó ningún nombre. Inténtalo de nuevo.";
+      sesion.finalizar();
+    };
+    estado.textContent="Di ahora el nombre de tu Ingeniero (ej. Yiyi, Jarvis...)";
+    rec.start();
+    if(!sesion.terminada)sesion.timer=setTimeout(function(){
+      if(sesion.rec && !sesion.terminada)try{sesion.rec.stop();}catch(err){console.error("No se pudo finalizar el entrenamiento:",err);estado.textContent="No se pudo finalizar el reconocimiento.";sesion.finalizar();}
+    },3000);
+  }).catch(function(err){
+    console.error("No se pudo iniciar el entrenamiento:",err);
+    if(!sesion.cancelada)estado.textContent="No se pudo iniciar el entrenamiento: "+err.message;
+    sesion.finalizar();
+  });
+}
 function pintarVocesIngenieroP() {
   var sel = document.getElementById("vozIngenieroP"), estado = document.getElementById("estadoVozIngenieroP");
   if (!sel) return;
@@ -217,6 +306,7 @@ function abrirConfigIngenieroP() {
 }
 var _configIngenieroFocoP = null;
 function cerrarConfigIngenieroP() {
+  detenerEntrenamientoIngenieroP();
   document.getElementById("modalConfigIngenieroP").style.display="none";
   if(_configIngenieroFocoP && typeof _configIngenieroFocoP.focus==="function")_configIngenieroFocoP.focus();
   _configIngenieroFocoP=null;
@@ -282,6 +372,11 @@ function prepararConfigIngenieroP() {
   cerrar.style.cssText="width:auto;margin:0;padding:8px 12px";cerrar.addEventListener("click",cerrarConfigIngenieroP);
   cabecera.appendChild(titulo);cabecera.appendChild(cerrar);panel.insertBefore(cabecera,resumen.nextSibling);
   panel.querySelector('label[for="nombreIngenieroP"]').textContent="Nombre de tu Ingeniero";
+  var nombreInput=document.getElementById("nombreIngenieroP"), entrenar=document.createElement("button");
+  entrenar.id="btnEntrenarIngenieroP";entrenar.type="button";entrenar.textContent="🎤 Decir nombre con mi voz";
+  entrenar.style.cssText="width:auto;max-width:100%;margin:4px 0 8px;padding:7px 10px;font-size:11px";
+  entrenar.addEventListener("click",entrenarNombreIngenieroP);
+  nombreInput.parentNode.insertBefore(entrenar,nombreInput.nextSibling);
   panel.querySelector('label[for="apodoIngenieroP"]').textContent="¿Cómo quieres que te llame? (Apodo)";
   panel.querySelector('label[for="vozIngenieroP"]').textContent="Voz y Perfil Vocal";
   modal.appendChild(panel);document.body.appendChild(modal);
@@ -314,6 +409,8 @@ function prepararConfigIngenieroP() {
   new MutationObserver(pintarMicroCompacto).observe(micro,{attributes:true,attributeFilter:["aria-pressed"],childList:true});
   pintarMicroCompacto();
 }
+document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible")detenerEntrenamientoIngenieroP();});
+window.addEventListener("pagehide",detenerEntrenamientoIngenieroP);
 
 function pintarIngeniero() {
   var b=document.getElementById("btnIngenieroP");
@@ -412,6 +509,7 @@ function tandaIngenieroActiva(id,paso) {
 }
 function vozConsultaIngenieroSegura() {
   var s, p, base, valores, ahora;
+  if(pilotoEnBoxesLocalP())return true;
   if(!ingenieroEnPistaP())return true;
   if(_soloIndividual) {
     if(_soloIndividual.fase!=="en_curso")return true;
@@ -459,6 +557,70 @@ function comparativaGuardadaP(id) {
     var tandas=hist[i].tandas||[];
     for(var j=tandas.length-1;j>=0;j--)if(tandas[j].id===id && tandas[j].circId===circId)return tandas[j].comparativa||null;
   }
+  return null;
+}
+function cargarNotasVozP() {
+  var datos=JSON.parse(localStorage.getItem("notasVozPiloto") || "[]");
+  if(!Array.isArray(datos))throw new Error("El bloc de notas guardado tiene un formato inválido.");
+  return datos;
+}
+function tandaParaNotaVozP() {
+  var ctx=radioContextoP(), p=ctx.piloto, sala=ctx.sala || {}, monitor=sala.monitor;
+  var activa=ctx.solo ? p && p.fase==="en_curso" :
+    p && !p.eliminado && !p.detencionTs && (monitor ? monitor.estado==="ACTIVO" && p.situacion==="ACTIVO" : sala.estado==="EN_CURSO");
+  if(!activa)return null;
+  var inicio=ctx.solo ? Number(p.hora_inicio) : monitor ? Number(monitor.inicioCrono||monitor.inicio) : Number(sala.inicioCrono||sala.tsInicio);
+  if(!ctx.id || !inicio)throw new Error("No se pudo identificar la tanda activa para guardar la nota.");
+  return {id:ctx.id,inicio:inicio,circId:circId,circuito:circNom,
+    metros:circMeta.metrosConocidos?circMeta.metros:null,moto:p.moto_snapshot || null,setup_snapshot:p.setup_snapshot || null,
+    vuelta:Math.max(1,(Number(p.vueltas)||0)+1)};
+}
+function reconciliarNotasVozP(notas) {
+  (notas || cargarNotasVozP()).forEach(function(n){
+    if(n && n.uid===uid && n.tanda && n.tanda.circId===circId)mxGar.agregarNotaTanda(n.tanda,n);
+  });
+}
+function guardarNotaVozP(texto) {
+  texto=String(texto || "").trim();
+  if(!texto)throw new Error("Indica el contenido de la nota.");
+  var notas=cargarNotasVozP(), fecha=new Date(), tanda=tandaParaNotaVozP();
+  var nota={id:uid+":"+fecha.getTime()+":"+Math.random().toString(36).slice(2),uid:uid,texto:texto,
+    fecha:fecha.toLocaleDateString("es-ES"),hora:fecha.toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}),
+    vuelta:tanda?tanda.vuelta:null,tanda:tanda};
+  notas.push(nota);
+  try { localStorage.setItem("notasVozPiloto",JSON.stringify(notas)); }
+  catch(err) { console.error("No se pudo guardar la nota:",err);throw new Error("No se pudo guardar la nota en este dispositivo."); }
+  if(tanda) {
+    try { mxGar.agregarNotaTanda(tanda,nota); }
+    catch(err) {
+      console.error("No se pudo asociar la nota a la tanda:",err);
+      throw new Error("La nota se guardó en el bloc, pero no se pudo asociar al historial; se reintentará al abrir Tiempos.");
+    }
+  }
+  return "Nota guardada.";
+}
+function pilotoEnBoxesLocalP() {
+  if(!_lipoBoxesP)return false;
+  var ctx=radioContextoP();
+  return !!(ctx.piloto && ctx.id===_lipoBoxesP.id && (Number(ctx.piloto.vueltas)||0)<=_lipoBoxesP.vueltas);
+}
+function lecturaNotasPermitidaP() {
+  return _tabAct==="garaje" || !ingenieroEnPistaP() || pilotoEnBoxesLocalP();
+}
+function leerNotasVozP() {
+  if(!lecturaNotasPermitidaP())return "Para escuchar tus notas, entra en boxes o abre el Garaje.";
+  var hoy=new Date().toLocaleDateString("es-ES"), notas=cargarNotasVozP().filter(function(n){return n && n.uid===uid && n.fecha===hoy;});
+  if(!notas.length)return "No tienes notas guardadas hoy.";
+  return "Notas de hoy: "+notas.map(function(n){return n.hora+(Number.isInteger(n.vuelta)?", vuelta "+n.vuelta:"")+": "+n.texto;}).join(". ");
+}
+function procesarNotaIngenieroP(texto) {
+  var comando=mxRadio.analizar(texto,nombreIngenieroP,cargarAliasIngenieroP());
+  if(!comando || (comando.tipo!=="guardar_nota_voz" && comando.tipo!=="leer_notas" && comando.tipo!=="invalido"))
+    comando=mxRadio.analizar("Ingeniero "+texto,nombreIngenieroP,cargarAliasIngenieroP());
+  if(!comando)return null;
+  if(comando.tipo==="guardar_nota_voz")return {texto:guardarNotaVozP(comando.texto),lectura:false};
+  if(comando.tipo==="leer_notas")return {texto:leerNotasVozP(),lectura:true,valido:lecturaNotasPermitidaP()?lecturaNotasPermitidaP:null};
+  if(comando.tipo==="invalido" && /^Indica el contenido de la nota/.test(comando.texto))return {texto:comando.texto,lectura:false};
   return null;
 }
 function sincronizarHistorialIndividual(s, fin) {
@@ -585,7 +747,11 @@ function verTab(t) {
   document.getElementById("tGar").className = "tab" + (t === "garaje" ? " act" : "");
   document.getElementById("tTmp").className = "tab" + (t === "tiempos" ? " act" : "");
   if (t === "garaje") mxGar.pintarGaraje();
-  if (t === "tiempos") mxGar.pintarTiempos();
+  if (t === "tiempos") {
+    try { reconciliarNotasVozP(); }
+    catch(err) { console.error("No se pudieron asociar las notas al historial:",err); document.getElementById("notaRadioP").textContent="No se pudieron actualizar las notas en el historial: "+err.message; }
+    mxGar.pintarTiempos();
+  }
   if (t === "showroom") pintarShowroom();
   if (entradaSala && vozP) hablarEnCola("Pista abierta, " + getTratoPiloto() + ", radio operativa.", 2,{trato:"siempre"});
 }
@@ -2283,7 +2449,7 @@ function ingenieroEnPistaP() {
   return !(typeof mxRadio!=="undefined" && typeof _radioDatosP!=="undefined" &&
     mxRadio.enBoxes(_radioDatosP,uid,p.tsUltimoPaso,ctx.salaId));
 }
-mxIngeniero.init({nombre:getTratoPiloto,moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},enPista:ingenieroEnPistaP,vozSegura:vozConsultaIngenieroSegura});
+mxIngeniero.init({nombre:getTratoPiloto,moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},enPista:ingenieroEnPistaP,vozSegura:vozConsultaIngenieroSegura,procesarNotaVoz:procesarNotaIngenieroP});
 mxGar.init({
   uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: false,
   ingeniero:true,

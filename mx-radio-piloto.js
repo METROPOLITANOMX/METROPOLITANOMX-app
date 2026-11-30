@@ -11,6 +11,7 @@ var _radioFeedP = mxRadio.crearFeed(FB_ROOT + "/radio/" + encodeURIComponent(cir
 });
 var _radioMicroP = mxRadio.crearMicrofono({
   nombre:function(){ return nombreIngenieroP; },
+  alias:function(){ return cargarAliasIngenieroP(); },
   procesar:radioComandoP,
   estado:function(texto, activo) {
     var b = document.getElementById("btnMicroRadioP");
@@ -42,10 +43,10 @@ function radioActualizarP(sala, amistosa) {
   }
   _radioFeedP.conectar(sesion);
 }
-function radioResponderP(texto, prioridad, textoVoz, trato) {
+function radioResponderP(texto, prioridad, textoVoz, trato, valido) {
   document.getElementById("estadoMicroRadioP").textContent = texto;
   if (vozP && prioridad===1) hablarEnCola(textoVoz||texto,1,{trato:trato});
-  else if (vozP && vozConsultaIngenieroSegura()) hablarEnCola(textoVoz||texto,3,{valido:vozConsultaIngenieroSegura,trato:trato});
+  else if (vozP && vozConsultaIngenieroSegura()) hablarEnCola(textoVoz||texto,3,{valido:function(){return vozConsultaIngenieroSegura() && (!valido || valido());},trato:trato});
 }
 function radioObjetivoTextoP(texto, lap) {
   if (!_radioObjetivoP || _radioObjetivoP.sesion !== radioContextoP().id || !(Number(lap) > 0)) return texto;
@@ -175,6 +176,8 @@ function radioCaidaDirectorP(c,ctx) {
 }
 function radioComandoP(c) {
   var ctx=radioContextoP();
+  if(c.tipo==="guardar_nota_voz") { radioResponderP(guardarNotaVozP(c.texto),1); return; }
+  if(c.tipo==="leer_notas") { radioResponderP(leerNotasVozP(),undefined,undefined,"siempre",lecturaNotasPermitidaP()?lecturaNotasPermitidaP:null); return; }
   if(c.tipo==="reiniciar_bateria") { reiniciarLipoP(); return; }
   if(c.tipo==="boxes" && c.bateria) {
     if(!reiniciarLipoP()) return;

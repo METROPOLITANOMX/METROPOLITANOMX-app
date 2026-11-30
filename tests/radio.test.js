@@ -7,7 +7,7 @@ const vm=require("node:vm");
 const ctx={};
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),ctx);
-const analizar=(texto,nombre="Jarvis")=>JSON.parse(JSON.stringify(ctx.mxRadio.analizar(texto,nombre)));
+const analizar=(texto,nombre="Jarvis",alias)=>JSON.parse(JSON.stringify(ctx.mxRadio.analizar(texto,nombre,alias)));
 
 test("los canales solo se activan al principio y los prefijos reservados no son el ingeniero",()=>{
   assert.equal(analizar("la pista está mal, director caída"),null);
@@ -30,6 +30,40 @@ test("el ingeniero admite nombre normalizado y las alternativas ingeniero y boxe
   assert.equal(analizar("Járvis batería nueva").tipo,"reiniciar_bateria");
   assert.equal(analizar("ingeniero batería cargada").tipo,"reiniciar_bateria");
   assert.deepEqual(analizar("Boxes cambio de batería"),{tipo:"boxes",bateria:true});
+});
+test("alias fonéticos activan el ingeniero sin apropiarse de canales reservados",()=>{
+  const analizarAlias=(t,a)=>ctx.mxRadio.analizar(t,"Yiyi",a);
+  assert.equal(analizarAlias("oye JÁRVIS modo ataque",["járvis"]).tipo,"ataque");
+  assert.equal(analizarAlias("jaryis stop",["jaryis"]).tipo,"finalizar_tanda");
+  assert.equal(analizarAlias("jarvises stop",["jarvis"]),null);
+  assert.equal(analizarAlias("jarvises oye jarvis stop",["jarvis"]).tipo,"finalizar_tanda");
+  assert.equal(analizarAlias("director caída",["director"]).tipo,"amarilla");
+  assert.equal(analizarAlias("boxes entro",["boxes"]).tipo,"boxes");
+  assert.equal(analizarAlias("pilotos pista limpia",["pilotos"]).tipo,"aviso");
+});
+test("las notas conservan texto y tienen prioridad sobre comandos dentro del comentario",()=>{
+  assert.deepEqual(analizar("Yiyi anota revisar holgura del freno delantero","Yiyi"),{tipo:"guardar_nota_voz",texto:"revisar holgura del freno delantero"});
+  assert.deepEqual(analizar("Yiyi apunta: revisar Dirección y batería","Yiyi"),{tipo:"guardar_nota_voz",texto:"revisar Dirección y batería"});
+  assert.deepEqual(analizar("Boxes recuerda cambio de batería","Yiyi"),{tipo:"guardar_nota_voz",texto:"cambio de batería"});
+  assert.deepEqual(analizar("Yiyi nota caída en curva","Yiyi"),{tipo:"guardar_nota_voz",texto:"caída en curva"});
+  assert.equal(analizar("Yiyi qué anoté","Yiyi").tipo,"leer_notas");
+  assert.equal(analizar("Yiyi lee mis notas","Yiyi").tipo,"leer_notas");
+  assert.equal(analizar("Yiyi notas de hoy","Yiyi").tipo,"leer_notas");
+  assert.equal(analizar("Yiyi anota","Yiyi").tipo,"invalido");
+  assert.deepEqual(analizar("Yilli apunta revisar Batería","Yiyi",["yilli"]),{tipo:"guardar_nota_voz",texto:"revisar Batería"});
+  assert.equal(analizar("Pilotos anota caída","Yiyi").tipo,"aviso");
+  assert.equal(analizar("Director anota caída","Yiyi").tipo,"amarilla");
+});
+test("el micrófono en pista consulta los alias actuales",async()=>{
+  let rec,alias=["yi yi"];const comandos=[];
+  class SR {constructor(){rec=this;} start(){} abort(){}}
+  const c={window:{SpeechRecognition:SR,addEventListener(){}},document:{visibilityState:"visible",addEventListener(){}},console,setTimeout,clearTimeout,Promise};
+  vm.createContext(c);vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),c);
+  const micro=c.mxRadio.crearMicrofono({nombre:()=>"Yiyi",alias:()=>alias,estado(){},procesar:x=>comandos.push(x)});
+  micro.alternar();rec.onresult({resultIndex:0,results:[{0:{transcript:"Yi yi modo ataque"},isFinal:true}]});
+  await Promise.resolve();assert.equal(comandos[0].tipo,"ataque");
+  alias=["yigi"];rec.onresult({resultIndex:1,results:[null,{0:{transcript:"Yigi stop"},isFinal:true}]});
+  await Promise.resolve();assert.equal(comandos[1].tipo,"finalizar_tanda");micro.apagar();
 });
 
 test("el micrófono ignora resultados tardíos y espera a que termine el audio antes de reiniciar",async()=>{
@@ -216,6 +250,18 @@ test("las consultas directas de radio solicitan el trato sin aplicarlo a confirm
   c.mxIngeniero.analizar=()=>({tipo:"mantenimiento"});
   c.mxIngeniero.procesarRadio=()=>assert.equal(c.window.mxRespuestaDirectaRadioP,false);
   c.radioComandoP({tipo:"consulta",texto:"cadena nueva"});
+});
+test("la radio guarda notas y comprueba la seguridad antes de reproducir su lectura",()=>{
+  const {contexto:c}=entornoPiloto(),voces=[];let permitido=true,guardada="";
+  c.hablarEnCola=(t,p,o)=>voces.push({t,p,o});
+  c.guardarNotaVozP=t=>{guardada=t;return "Nota guardada.";};
+  c.leerNotasVozP=()=>"Notas de hoy: revisar freno.";
+  c.lecturaNotasPermitidaP=()=>permitido;
+  c.radioComandoP(c.mxRadio.analizar("Jarvis anota revisar freno","Jarvis"));
+  assert.equal(guardada,"revisar freno");assert.equal(voces[0].p,1);
+  c.radioComandoP(c.mxRadio.analizar("Jarvis lee mis notas","Jarvis"));
+  assert.equal(voces[1].o.trato,"siempre");assert.equal(voces[1].o.valido(),true);
+  permitido=false;assert.equal(voces[1].o.valido(),false);
 });
 test("el piloto envía bandera y avisos solo con radio habilitada y no permite pique oficial",async()=>{
   const {contexto,peticiones,voces,elementos,fuentes}=entornoPiloto();

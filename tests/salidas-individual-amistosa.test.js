@@ -18,7 +18,8 @@ test("salida individual espera primer paso y descarta vueltas que superan el lí
     document:{ getElementById:id => elementos[id] ||= {} }
   };
   vm.createContext(ctx);
-  vm.runInContext(codigo.slice(codigo.indexOf('window.addEventListener("message", function(ev)'), codigo.indexOf('document.addEventListener("visibilitychange"')), ctx);
+  const inicioMensaje=codigo.indexOf('window.addEventListener("message", function(ev)');
+  vm.runInContext(codigo.slice(inicioMensaje, codigo.indexOf('document.addEventListener("visibilitychange"',inicioMensaje)), ctx);
   function paso(n) { mensaje({ origin:"https://local", source:iframe.contentWindow, data:{tipo:"mx-solo-antena", paso:n} }); }
   paso(1);
   assert.equal(sesion.vueltas, 0); assert.equal(sesion.ultimoPaso, 1000);

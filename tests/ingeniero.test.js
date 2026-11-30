@@ -84,9 +84,9 @@ test("el interruptor guarda su estado y solo cancela el ingeniero",()=>{
 test("la configuración admite Boxes y reserva los demás prefijos de radio",()=>{
   const datos={}, input={value:""}, estado={textContent:""}, titulo={}, toggle={setAttribute(){}}, botones=[{}];
   const els={nombreIngenieroP:input,estadoNombreIngenieroP:estado,ingenieroTitulo:titulo,btnIngenieroP:toggle,
-    apodoIngenieroP:{value:"Jefe"},vozIngenieroP:{value:"perfil_natural"},configIngenieroP:{open:true}};
-  const ctx={console,uid:"ana",ingenieroOn:true,nombreIngenieroP:"Ingeniero MX",
-    document:{getElementById:id=>els[id],querySelectorAll:q=>q===".ingeniero-nombre"?botones:[]},
+    apodoIngenieroP:{value:"Jefe"},vozIngenieroP:{value:"perfil_natural"},configIngenieroP:{open:true},modalConfigIngenieroP:{style:{}}};
+  const ctx={console,uid:"ana",ingenieroOn:true,nombreIngenieroP:"Ingeniero MX",detenerEntrenamientoIngenieroP(){},
+    window:{addEventListener(){}},document:{getElementById:id=>els[id],querySelectorAll:q=>q===".ingeniero-nombre"?botones:[],addEventListener(){}},
     localStorage:{setItem:(k,v)=>datos[k]=v,getItem:k=>datos[k]||null}};
   vm.createContext(ctx);const codigo=leer("mx-piloto.js");
   vm.runInContext(codigo.slice(codigo.indexOf("function pintarNombreIngenieroP()"),codigo.indexOf("function toggleIngenieroP()")),ctx);
@@ -96,6 +96,50 @@ test("la configuración admite Boxes y reserva los demás prefijos de radio",()=
   input.value="Boxes";ctx.guardarNombreIngenieroP();assert.equal(datos.mxp_nombre_ingeniero_ana,"Boxes");
   input.value="Director equipo";ctx.guardarNombreIngenieroP();assert.match(estado.textContent,/reservados/);
   input.value="";ctx.guardarNombreIngenieroP();assert.match(estado.textContent,/letras o números/);
+});
+function entrenamiento() {
+  const datos={},elementos={estadoNombreIngenieroP:{textContent:""},btnEntrenarIngenieroP:{disabled:false},nombreIngenieroP:{value:""}},pausas=[],timers=[];
+  let rec,falla=false;
+  class SR {constructor(){rec=this;} start(){this.iniciado=true;} stop(){this.detenido=true;this.onend();} abort(){this.abortado=true;this.onend();}}
+  const c={console,Promise,Array,JSON,String,window:{SpeechRecognition:SR,mxRadioTallerCambio:p=>{pausas.push(p);return Promise.resolve();}},
+    document:{getElementById:id=>elementos[id]},nombreIngenieroP:"Yiyi",
+    localStorage:{getItem:k=>datos[k]||null,setItem:(k,v)=>{if(falla)throw Error("sin espacio");datos[k]=v;}},
+    setTimeout:(f,ms)=>{timers.push({f,ms});return timers.length;},clearTimeout(){}};
+  vm.createContext(c);const codigo=leer("mx-piloto.js");
+  vm.runInContext(codigo.slice(codigo.indexOf("function normalizarAliasIngenieroP("),codigo.indexOf("function pintarVocesIngenieroP()")),c);
+  return {c,datos,elementos,pausas,timers,get rec(){return rec;},fallar:()=>falla=true};
+}
+test("entrenamiento guarda alternativas normalizadas y las vincula al nombre",async()=>{
+  const e=entrenamiento();e.c.entrenarNombreIngenieroP();await new Promise(setImmediate);
+  assert.equal(e.rec.lang,"es-ES");assert.equal(e.rec.maxAlternatives,10);assert.equal(e.timers[0].ms,3000);
+  e.rec.onresult({results:[[{transcript:"Yíyi."},{transcript:"Yi Yi"},{transcript:"YIYI"},{transcript:"Director"}]]});
+  assert.equal(e.elementos.nombreIngenieroP.value,"Yíyi");
+  assert.deepEqual(JSON.parse(e.datos["aliasFonéticosIngeniero"]),["yiyi","yi yi","director"]);
+  assert.deepEqual(Array.from(e.c.cargarAliasIngenieroP()),["yiyi","yi yi","director"]);
+  e.c.nombreIngenieroP="Jarvis";assert.deepEqual(Array.from(e.c.cargarAliasIngenieroP()),[]);
+  e.timers[0].f();assert.equal(e.rec.detenido,true);assert.deepEqual(e.pausas,[true,false]);assert.equal(e.elementos.btnEntrenarIngenieroP.disabled,false);
+});
+test("entrenamiento cancela resultados tardíos y muestra fallos de almacenamiento",async()=>{
+  const e=entrenamiento();e.c.entrenarNombreIngenieroP();await new Promise(setImmediate);
+  e.c.detenerEntrenamientoIngenieroP();
+  e.rec.onresult({results:[[{transcript:"Jarvis"}]]});
+  assert.equal(e.datos["aliasFonéticosIngeniero"],undefined);assert.deepEqual(e.pausas,[true,false]);
+  e.c.entrenarNombreIngenieroP();await new Promise(setImmediate);e.fallar();
+  e.rec.onresult({results:[[{transcript:"Yiyi"}]]});
+  assert.match(e.elementos.estadoNombreIngenieroP.textContent,/No se pudo guardar/);e.rec.onend();
+});
+test("cancelar mientras la radio libera el micrófono no inicia el entrenamiento",async()=>{
+  const e=entrenamiento();let resolver;
+  e.c.window.mxRadioTallerCambio=p=>{e.pausas.push(p);return p?new Promise(r=>resolver=r):Promise.resolve();};
+  e.c.entrenarNombreIngenieroP();await Promise.resolve();e.c.detenerEntrenamientoIngenieroP();
+  resolver();await new Promise(setImmediate);
+  assert.equal(e.rec,undefined);assert.deepEqual(e.pausas,[true,false]);assert.equal(e.elementos.btnEntrenarIngenieroP.disabled,false);
+});
+test("los permisos denegados se muestran y la radio se libera",async()=>{
+  const e=entrenamiento();e.c.entrenarNombreIngenieroP();await new Promise(setImmediate);
+  e.rec.onerror({error:"not-allowed"});e.rec.onend();
+  assert.match(e.elementos.estadoNombreIngenieroP.textContent,/permiso de micrófono denegado/);
+  assert.deepEqual(e.pausas,[true,false]);assert.equal(e.elementos.btnEntrenarIngenieroP.disabled,false);
 });
 test("la cola avisa al dictado antes de mensajes prioritarios",()=>{
   const c=cola();let cortes=0;c.ctx.mxIngeniero={interrumpirEscucha:()=>cortes++};

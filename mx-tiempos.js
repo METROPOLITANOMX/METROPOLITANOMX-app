@@ -8,7 +8,7 @@
     tandas.forEach(function(t) {
       if (!t || typeof t !== "object") return;
       var desde = Number(t && t.desde), hasta = Number(t && t.hasta);
-      if (!Number.isInteger(desde) || !Number.isInteger(hasta) || desde < cursor || hasta < desde || hasta > vueltas.length || (hasta === desde && !t.fin)) return;
+      if (!Number.isInteger(desde) || !Number.isInteger(hasta) || desde < cursor || hasta < desde || hasta > vueltas.length || (hasta === desde && !t.fin && !(t.notasVoz && t.notasVoz.length))) return;
       if (desde > cursor) grupos.push({ desde:cursor, hasta:desde });
       grupos.push(Object.assign({},t,{ desde:desde, hasta:hasta }));
       cursor = hasta;
@@ -79,8 +79,12 @@
       var finAnterior=t.hasta,delta=laps.length-(finAnterior-t.desde);
       Array.prototype.splice.apply(dia.vtas,[t.desde,finAnterior-t.desde].concat(laps));
       t.hasta=t.desde+laps.length;
-      dia.tandas.forEach(function(otra){
-        if(otra!==t&&Number(otra.desde)>=finAnterior){otra.desde+=delta;otra.hasta+=delta;}
+      var indiceTanda=dia.tandas.indexOf(t);
+      dia.tandas.forEach(function(otra, indice){
+        if(otra!==t&&Number(otra.desde)>=finAnterior &&
+          !(finAnterior===t.desde && Number(otra.desde)===finAnterior && Number(otra.hasta)===finAnterior && indice<indiceTanda)){
+          otra.desde+=delta;otra.hasta+=delta;
+        }
       });
     }
     t.vueltasRegistradas=Array.isArray(valores)?valores.length:laps.length;
@@ -186,6 +190,11 @@
           if(horaFin&&duracion>=0)titulo+=" · "+formatearMinutosSegundos(duracion);
       }
       html += '<details class="hist-tanda" data-hist="tanda-' + indice + '-' + n + '"><summary>' + titulo + ' · ' + tiempos.length + ' vueltas · Mejor ' + fmt(best) + '</summary>';
+      if(Array.isArray(t.notasVoz) && t.notasVoz.length) {
+        html+='<div class="hist-nota"><b>🎙️ Notas de voz</b>'+t.notasVoz.map(function(n){
+          return '<div>🎙️ '+esc(n.hora||"")+(Number.isInteger(n.vuelta)?' · V'+n.vuelta:'')+' · '+esc(n.texto||"")+'</div>';
+        }).join("")+'</div>';
+      }
       if ((!t.inicio || t.fin) && numeros.length) html += '<div class="ingeniero-informe"><b>🎙️ Informe del ingeniero</b>'+mxInformeIngeniero(marcarIncidentesHistorial(tiempos,t),t.setup_snapshot,informeAnterior(t,d)).map(function(texto){return '<p>'+esc(texto)+'</p>';}).join("")+'</div>';
       if (!numeros.length) html += '<div class="hist-nota">Sin vueltas válidas.</div>';
       html += '<div class="hist-heat-legend"><span>🟣 Récord</span><span>🟢 Óptimo &lt;00:00.300</span><span>🟡 Medio 00:00.300–00:00.800</span><span>🔴 Fallo &gt;00:00.800</span></div>';
@@ -327,6 +336,17 @@
     },
     sincronizarTandaLocal: function(meta, valores) {
       return instalarTandaLocal(meta,valores);
+    },
+    agregarNotaTanda: function(meta, nota) {
+      if(!meta || !meta.id || !nota || !nota.id)throw new Error("Faltan datos para asociar la nota a la tanda.");
+      var t=null;
+      _s.hist.forEach(function(d){(d.tandas||[]).forEach(function(x){if(x.id===meta.id && x.circId===_s.cfg.circId)t=x;});});
+      if(!t)t=instalarTandaLocal(meta,[]);
+      if(!Array.isArray(t.notasVoz))t.notasVoz=[];
+      if(t.notasVoz.some(function(n){return n.id===nota.id;}))return;
+      t.notasVoz.push({id:nota.id,texto:nota.texto,fecha:nota.fecha,hora:nota.hora,vuelta:nota.vuelta});
+      try { localStorage.setItem("mxp_hist_"+_s.cfg.uid,JSON.stringify(_s.hist)); }
+      catch(err) { t.notasVoz.pop(); throw err; }
     },
     finalizarTandaLocal: function(id, fin) {
       var actualizado=false;

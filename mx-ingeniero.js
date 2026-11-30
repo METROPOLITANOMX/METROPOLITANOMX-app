@@ -290,18 +290,24 @@ var mxIngeniero = (function() {
       .replace(/Si endureces demasiado/,"Ten en cuenta que si endureces demasiado")
       .replace(/\s+/g," ").trim();
   }
-  function responder(texto, vozPermitida, requiereParado) {
+  function responder(texto, vozPermitida, requiereParado, trato, valido) {
     estado(texto);
     if(vozPermitida===false)return;
     if(!("speechSynthesis" in window)){estado(texto+" La voz no está disponible en este navegador.");return;}
     if(!cfg.vozSegura()){estado(texto+" Voz omitida por seguridad cerca de meta; la respuesta permanece en pantalla.");return;}
-    hablarEnCola(requiereParado?textoVozMecanica(texto):texto,3,{natural:!!requiereParado,valido:function(){
-      var seguro=cfg.vozSegura() && !(requiereParado && cfg.enPista && cfg.enPista());
+    hablarEnCola(requiereParado?textoVozMecanica(texto):texto,3,{natural:!!requiereParado,trato:trato,valido:function(){
+      var seguro=cfg.vozSegura() && (!valido || valido()) && !(requiereParado && cfg.enPista && cfg.enPista());
       if(!seguro)estado(texto+" Voz omitida por seguridad en pista; la respuesta permanece en pantalla.");
       return seguro;
     }});
   }
   function procesar(texto, motoInicial, tabInicial, vozPermitida) {
+    if(cfg.procesarNotaVoz) {
+      try {
+        var nota=cfg.procesarNotaVoz(texto);
+        if(nota) { responder(nota.texto,vozPermitida,false,nota.lectura?"siempre":"auto",nota.valido); return; }
+      } catch(err) { responder(err.message,vozPermitida,false); return; }
+    }
     var a=analizar(texto), respuesta="", nombre=cfg.nombre()||"piloto", requiereParado=false;
     try {
       if(a.tipo==="reiniciar_bateria") {

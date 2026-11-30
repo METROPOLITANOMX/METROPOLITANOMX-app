@@ -6,7 +6,7 @@ const path=require("node:path");
 const vm=require("node:vm");
 const leer=n=>fs.readFileSync(path.join(__dirname,"..",n),"utf8");
 
-function entorno() {
+function entorno(procesarNotaVoz) {
   const elementos={}, voces=[], listeners={}, ventana={}, moto={id:1,disc:"MX",setup:{ficha:{precargaTras:"7 mm"}}};
   let actual=moto, garaje=true, seguro=true, pista=false, rec;
   const document={visibilityState:"visible",getElementById:id=>elementos[id]||null,addEventListener:(k,f)=>listeners[k]=f};
@@ -26,10 +26,21 @@ function entorno() {
   for(const id of ["ingenieroVista","ingenieroRespuesta","gEstadoSetup","ingenieroTexto"])elementos[id]={textContent:"",value:""};
   elementos.ingenieroTerreno={value:"blanda"};elementos.ingenieroPerfil={value:"tecnica"};elementos.ingenieroModal={style:{}};
   vm.runInContext(leer("mx-ingeniero.js"),ctx);
-  ctx.mxIngeniero.init({nombre:()=>"Ana",moto:()=>actual,enGaraje:()=>garaje,enPista:()=>pista,vozSegura:()=>seguro});
+  ctx.mxIngeniero.init({nombre:()=>"Ana",moto:()=>actual,enGaraje:()=>garaje,enPista:()=>pista,vozSegura:()=>seguro,procesarNotaVoz});
   return {ctx,el:elementos,voces,listeners,get rec(){return rec;},setMoto:m=>actual=m,setGaraje:v=>garaje=v,setSeguro:v=>seguro=v,setPista:v=>pista=v,
     texto(t){elementos.ingenieroTexto.value=t;ctx.mxIngeniero.consultarTexto();}};
 }
+test("las notas del taller se confirman y la lectura en boxes se cancela si cambia el contexto",()=>{
+  let permitido=true;
+  const e=entorno(texto=>texto==="apunta freno" ? {texto:"Nota guardada.",lectura:false} :
+    {texto:"Notas de hoy: revisar freno.",lectura:true,valido:()=>permitido});
+  e.setPista(true);e.texto("apunta freno");
+  assert.equal(e.el.ingenieroRespuesta.textContent,"Nota guardada.");
+  assert.equal(e.voces[0].o.trato,"auto");
+  e.texto("lee mis notas");
+  assert.equal(e.voces[1].o.trato,"siempre");assert.equal(e.voces[1].o.valido(),true);
+  permitido=false;assert.equal(e.voces[1].o.valido(),false);
+});
 test("catálogo recomienda un solo modelo según terreno y advierte incompatibilidades",()=>{
   const e=entorno(),i=e.ctx.mxIngeniero;
   const esperados={blanda:"MX33",media:"MX53",dura:"Positron",arena:"MX14",asfalto:"Street Fighter"};
