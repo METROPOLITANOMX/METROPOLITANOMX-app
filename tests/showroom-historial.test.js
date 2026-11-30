@@ -174,7 +174,7 @@ test("el botón manual respeta el mínimo en entrenamiento y rodar solo",()=>{
   const ctx={Number,Math,Promise,uid:"ana",rootCache:{sala,pilotos:{ana:piloto}},_soloIndividual:null,
     usarSalaAmistosa:()=>false,ahoraSrv:()=>ahora,performance:{now:()=>ahora},document:{getElementById:id=>elementos[id]},
     desbloquearAudioP(){},registrarVuelta(){pasos++;},guardarResultadoIndividual(){guardados++;},sincronizarHistorialIndividual(){},
-    textoTiemposIndividual:()=>"tiempos"};
+    textoTiemposIndividual:()=>"tiempos",registrarUsoMantenimientoP(){}};
   vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
   ctx.sumarVueltaManual();assert.equal(pasos,0);assert.match(elementos.lblDeltaVivo.textContent,/tiempo mínimo/);
   ahora=14000;ctx.sumarVueltaManual();assert.equal(pasos,1);
@@ -277,4 +277,57 @@ test("el historial conserva las vueltas con incidentes y guarda sus marcas por s
   assert.deepEqual(Array.from(hist[0].tandas[0].incidentes),["caida",""]);
   ctx.mxGar.sincronizarTandaLocal(meta,[{ms:10000,incidente:"trafico"},{ms:11000}]);
   assert.deepEqual(Array.from(stored.at(-1)[0].tandas[0].incidentes),["trafico",""]);
+});
+
+test("mantenimiento cuenta vueltas una vez por sesión y reinicia piezas independientemente",()=>{
+  const elementos={infoDesgasteGar:{},notaMantenimiento_cadena:{value:"Cadena nueva"}}, datos={};
+  const ctx={console,JSON,Number,Array,Object,String,Math,Date,Promise,esc:String,alert(){},
+    document:{getElementById:id=>elementos[id]||null},localStorage:{setItem:(k,v)=>datos[k]=v}};
+  vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+  const moto={vtas:12};ctx.mxGar._s.motos=[moto];ctx.mxGar._s.cfg={uid:"ana"};
+  ctx.mxGar.registrarUsoMantenimiento("tanda",0);
+  ctx.mxGar.registrarUsoMantenimiento("tanda",3);
+  ctx.mxGar.registrarUsoMantenimiento("tanda",3);
+  assert.equal(moto.mantenimiento.total,15);
+  ctx.mxGar.revisarMantenimiento("cadena");
+  assert.equal(moto.mantenimiento.componentes.cadena.desde,15);
+  assert.equal(moto.mantenimiento.componentes.cadena.nota,"Cadena nueva");
+  assert.match(elementos.infoDesgasteGar.innerHTML,/Cadena nueva/);
+  ctx.mxGar.registrarUsoMantenimiento("tanda",5);
+  ctx.mxGar.revisarMantenimiento("freno","Pastillas");
+  assert.equal(moto.mantenimiento.total,17);
+  assert.equal(moto.mantenimiento.componentes.cadena.desde,15);
+  assert.equal(moto.mantenimiento.componentes.freno.desde,17);
+  ctx.mxGar.revisarMantenimiento("todos","");
+  assert.ok(Object.values(moto.mantenimiento.componentes).every(c=>c.desde===17 && c.fecha>0));
+  assert.equal(moto.mantenimiento.componentes.cadena.nota,"Cadena nueva");
+  assert.equal(moto.mantenimiento.componentes.freno.nota,"Pastillas");
+  assert.equal(JSON.parse(datos.mxp_gar_ana)[0].mantenimiento.total,17);
+  const otra={vtas:4};ctx.mxGar._s.motos.push(otra);ctx.mxGar._s.idx=1;
+  ctx.mxGar.registrarUsoMantenimiento("tanda",5);
+  ctx.mxGar.registrarUsoMantenimiento("tanda",6);
+  assert.equal(otra.mantenimiento.total,5);
+  assert.equal(moto.mantenimiento.total,17);
+});
+
+test("LiPo cuenta solo pista visible, pausa en boxes y persiste el reset",()=>{
+  const codigo=leer("mx-piloto.js"), almacen={},dichos=[],elementos={estadoLipoP:{},barLipoP:{style:{}},lblLipoP:{}};
+  let ahora=0,rodando=true,falla=false;
+  const piloto={vueltas:0},ctx={console,Number,Math,JSON,uid:"ana",miNom:"Ana",vozP:true,document:{visibilityState:"visible",getElementById:id=>elementos[id]},
+    performance:{now:()=>ahora},localStorage:{getItem:k=>almacen[k]||null,setItem:(k,v)=>{if(falla)throw Error("sin espacio");almacen[k]=v;}},
+    _tabAct:"showroom",_lipoActivoP:false,_lipoMarcaP:0,_lipoUltimaSesionP:"",_lipoUltimasVueltasP:0,_lipoUltimoGuardadoP:0,_lipoBoxesP:null,_pilotoCerrandoP:false,
+    _lipoP:{ms:0,vueltas:0,avisada:false},avisoLipoP:false,radioContextoP:()=>({id:"tanda",piloto}),ingenieroEnPistaP:()=>rodando,
+    mxHablar:t=>dichos.push(t),radioResponderP:t=>dichos.push(t),formatearMinutosSegundos:String};
+  vm.createContext(ctx);vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("window.mxPrepararVozPiloto =")),ctx);
+  ctx.actualizarLipoP();ahora=800000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,0);assert.equal(dichos.length,0);
+  ctx._tabAct="sala";ctx.actualizarLipoP();ahora+=600000;piloto.vueltas=2;ctx.actualizarLipoP();
+  assert.equal(ctx._lipoP.ms,600000);assert.equal(ctx._lipoP.vueltas,2);
+  ctx.marcarBoxesLipoP({id:"tanda",piloto});ahora+=500000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,600000);
+  piloto.vueltas=3;ctx.actualizarLipoP();ahora+=120000;ctx.actualizarLipoP();
+  assert.equal(ctx._lipoP.ms,720000);assert.equal(dichos.filter(t=>/12 minutos/.test(t)).length,1);
+  ctx.document.visibilityState="hidden";ctx.actualizarLipoP();ahora+=500000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,720000);
+  falla=true;assert.equal(ctx.reiniciarLipoP(),false);assert.equal(ctx._lipoP.ms,720000);
+  assert.match(elementos.estadoLipoP.textContent,/No se pudo guardar/);falla=false;
+  assert.equal(ctx.reiniciarLipoP(),true);assert.equal(ctx._lipoP.ms,0);assert.equal(ctx._lipoP.vueltas,0);
+  assert.equal(JSON.parse(almacen.mxp_lipo_ana).avisada,false);assert.match(dichos.at(-1),/Batería reiniciada a cero/);
 });

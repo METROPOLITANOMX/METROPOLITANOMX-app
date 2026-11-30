@@ -27,6 +27,9 @@ test("el ingeniero admite nombre normalizado y las alternativas ingeniero y boxe
   assert.equal(analizar("Pepe stop","Pepe").tipo,"finalizar_tanda");
   assert.equal(analizar("Ingeniero finalizar tanda","Pepe").tipo,"finalizar_tanda");
   assert.equal(analizar("Pepe no parar","Pepe").tipo,"consulta");
+  assert.equal(analizar("Járvis batería nueva").tipo,"reiniciar_bateria");
+  assert.equal(analizar("ingeniero batería cargada").tipo,"reiniciar_bateria");
+  assert.deepEqual(analizar("Boxes cambio de batería"),{tipo:"boxes",bateria:true});
 });
 
 test("el micrófono ignora resultados tardíos y espera a que termine el audio antes de reiniciar",async()=>{

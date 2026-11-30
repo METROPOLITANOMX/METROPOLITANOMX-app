@@ -1,4 +1,4 @@
-var _radioDatosP = {}, _radioSesionP = "", _radioObjetivoP = null, _radioAtaqueP = null, _radioGestionP = null, _radioBateriaP = null, _radioAvisoTimerP = null;
+var _radioDatosP = {}, _radioSesionP = "", _radioObjetivoP = null, _radioAtaqueP = null, _radioGestionP = null, _radioAvisoTimerP = null;
 var _radioCaidasP = {}, _radioBanderasPropiasP = {};
 var _radioFeedP = mxRadio.crearFeed(FB_ROOT + "/radio/" + encodeURIComponent(circId) + "/eventos", function(datos, nuevos) {
   _radioDatosP = datos;
@@ -92,8 +92,7 @@ function radioEnviarEventoP(c,ctx) {
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(ev)
   }).then(function(r) {
     if(!r.ok)throw new Error("Firebase HTTP "+r.status+". Comprueba las reglas y el control de radio.");
-    if(c.tipo==="boxes"&&c.bateria)_radioBateriaP={sesion:ctx.id,desde:ev.ts};
-    radioResponderP(c.tipo==="revision"?"Incidencia anotada para revisión de Dirección.":c.tipo==="boxes"?"Marcado en boxes.":"Mensaje enviado.");
+    if(!c.bateria)radioResponderP(c.tipo==="revision"?"Incidencia anotada para revisión de Dirección.":c.tipo==="boxes"?"Marcado en boxes.":"Mensaje enviado.");
     if(c.tipo==="boxes" && typeof cerrarTandaIngeniero==="function") {
       var tanda=tandaActualParaCompartir();
       if(tanda)cerrarTandaIngeniero(tanda.id,tanda.vueltas,"boxes:"+ev.vuelta);
@@ -176,12 +175,32 @@ function radioCaidaDirectorP(c,ctx) {
 }
 function radioComandoP(c) {
   var ctx=radioContextoP();
+  if(c.tipo==="reiniciar_bateria") { reiniciarLipoP(); return; }
+  if(c.tipo==="boxes" && c.bateria) {
+    if(!reiniciarLipoP()) return;
+    marcarBoxesLipoP(ctx);
+    if(ctx.solo || !ctx.piloto) return;
+    if(!rootCache.radioControl || rootCache.radioControl.permitir!==true) {
+      document.getElementById("estadoMicroRadioP").textContent="Batería reiniciada; no se notificó a la sala porque la radio está bloqueada.";
+      return;
+    }
+    return radioEnviarEventoP(c,ctx);
+  }
+  if(c.tipo==="boxes") {
+    marcarBoxesLipoP(ctx);
+    if(ctx.solo || !ctx.piloto) { radioResponderP("En boxes, contador de batería pausado."); return; }
+    if(!rootCache.radioControl || rootCache.radioControl.permitir!==true) {
+      radioResponderP("Contador de batería pausado; no se notificó a la sala porque la radio está bloqueada.");
+      return;
+    }
+  }
   if(c.tipo==="finalizar_tanda"){return finalizarTandaPiloto();}
   if(c.tipo==="resumen"||c.tipo==="gaps"){radioResponderP(radioResumenP(ctx,c.tipo==="gaps"));return;}
   if(c.tipo==="azul"){radioResponderP("No puedo determinar la posición real de las motos. Bandera azul automática no disponible.");return;}
   if(c.tipo==="bateria"){
     var m=ctx.sala.monitor, inicio=m?mxMonitor.inicioCrono(m):Number(ctx.sala.inicioCrono||ctx.sala.tsInicio), duracion=Number(m?m.duracionMin:ctx.sala.duracionMin);
-    var bateria=_radioBateriaP&&_radioBateriaP.sesion===ctx.id ? "Llevas "+Math.floor(Math.max(0,ahoraSrv()-_radioBateriaP.desde)/60000)+" minutos con esta batería." : "No conozco el tiempo de esta batería.";
+    actualizarLipoP();
+    var bateria="Tiempo registrado de batería: "+(fmtVoz(_lipoP.ms)||"cero minutos y cero segundos")+"; "+_lipoP.vueltas+" vueltas.";
     radioResponderP((inicio&&duracion?"Quedan "+Math.ceil(Math.max(0,inicio+duracion*60000-ahoraSrv())/60000)+" minutos de manga. ":"")+bateria);return;
   }
   if(c.tipo==="objetivo"){_radioObjetivoP={sesion:ctx.id,ms:c.ms};radioResponderP("Objetivo fijado en "+formatearMinutosSegundos(c.ms)+".",3,"Objetivo fijado en "+fmtVoz(c.ms)+".");return;}

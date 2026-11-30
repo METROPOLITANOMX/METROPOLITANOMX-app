@@ -25,9 +25,80 @@ var _ultimaBanderaPiloto = "";
 var ingenieroOn = localStorage.getItem("mxp_ingeniero") !== "off", _ingenieroSesion = "", _ingenieroPaso = 0, _ingenieroUltimoConsejo = -3;
 var _resumenIngenieroSesion = null, _cierresIngeniero = {};
 var _deteniendoTandaP = false;
+var _intervalosPiloto = [], _lipoActivoP = false, _lipoMarcaP = 0, _lipoUltimaSesionP = "", _lipoUltimasVueltasP = 0, _lipoUltimoGuardadoP = 0, _lipoBoxesP = null;
+var _mantenimientoReintentoP = 0;
+var _lipoP = {ms:0,vueltas:0,avisada:false}, _pilotoCerrandoP = false;
 var nombreIngenieroP = localStorage.getItem("nombreIngeniero") || localStorage.getItem("mxp_nombre_ingeniero_" + uid) || "Ingeniero MX";
 function getTratoPiloto() {
   return String(localStorage.getItem("apodoIngeniero") || "").trim() || String(miNom || "Piloto").trim() || "Piloto";
+}
+function cargarLipoP() {
+  try {
+    var valor=localStorage.getItem("mxp_lipo_"+uid);
+    if (!valor) return;
+    var guardado=JSON.parse(valor);
+    if (!guardado || !Number.isFinite(guardado.ms) || guardado.ms<0 || !Number.isInteger(guardado.vueltas) || guardado.vueltas<0) throw new Error("Datos de batería inválidos");
+    _lipoP={ms:guardado.ms,vueltas:guardado.vueltas,avisada:guardado.avisada===true};
+  } catch(err) {
+    console.error("No se pudo leer el contador LiPo:",err);
+    document.getElementById("estadoLipoP").textContent="No se pudo leer el contador de batería. Comprueba el almacenamiento.";
+  }
+}
+function guardarLipoP() {
+  _lipoUltimoGuardadoP=performance.now();
+  try {
+    localStorage.setItem("mxp_lipo_"+uid,JSON.stringify(_lipoP));
+    return true;
+  } catch(err) {
+    console.error("No se pudo guardar el contador LiPo:",err);
+    document.getElementById("estadoLipoP").textContent="No se pudo guardar el contador de batería en este móvil.";
+    return false;
+  }
+}
+function actualizarLipoP() {
+  var ahora=performance.now(), anterior=_lipoActivoP;
+  if (anterior) _lipoP.ms+=Math.max(0,ahora-_lipoMarcaP);
+  var ctx=typeof radioContextoP==="function"?radioContextoP():null;
+  var id=ctx&&ctx.id||"", vueltas=Number(ctx&&ctx.piloto&&ctx.piloto.vueltas)||0;
+  if (_lipoBoxesP && (_lipoBoxesP.id!==id || vueltas>_lipoBoxesP.vueltas)) _lipoBoxesP=null;
+  var activo=!_pilotoCerrandoP && document.visibilityState==="visible" && _tabAct==="sala" && !_lipoBoxesP && typeof ingenieroEnPistaP==="function" && ingenieroEnPistaP();
+  if (id && id===_lipoUltimaSesionP && anterior && activo && vueltas>_lipoUltimasVueltasP) _lipoP.vueltas+=vueltas-_lipoUltimasVueltasP;
+  _lipoUltimaSesionP=id;_lipoUltimasVueltasP=vueltas;_lipoActivoP=!!activo;_lipoMarcaP=ahora;
+  if (!_lipoP.avisada && _lipoP.ms>=720000) {
+    _lipoP.avisada=true;mxHablar("Llevas 12 minutos rodando, revisa bateria LiPo",vozP);
+  }
+  var barra=document.getElementById("barLipoP"), etiqueta=document.getElementById("lblLipoP"), minutos=_lipoP.ms/60000;
+  if (barra) {barra.style.width=Math.min(100,minutos/12*100)+"%";barra.style.background=minutos>=11?"#ff4d5e":minutos>=8.5?"#ffa94d":"#20c997";}
+  if (etiqueta) etiqueta.textContent=formatearMinutosSegundos(_lipoP.ms)+" / 12:00.000 · "+_lipoP.vueltas+" vueltas";
+  if ((anterior && !activo) || (_lipoP.ms>0 && ahora-_lipoUltimoGuardadoP>=5000)) guardarLipoP();
+}
+function marcarBoxesLipoP(ctx) {
+  actualizarLipoP();
+  _lipoBoxesP={id:ctx.id,vueltas:Number(ctx.piloto&&ctx.piloto.vueltas)||0};
+  actualizarLipoP();
+}
+function reiniciarLipoP(sinAviso) {
+  actualizarLipoP();
+  var anterior=_lipoP;
+  _lipoP={ms:0,vueltas:0,avisada:false};
+  if (!guardarLipoP()) { _lipoP=anterior;actualizarLipoP();return false; }
+  avisoLipoP=false;
+  document.getElementById("estadoLipoP").textContent="Batería reiniciada a cero.";
+  actualizarLipoP();
+  var mensaje="Batería reiniciada a cero, "+getTratoPiloto()+", listo para salir con pack nuevo.";
+  if (!sinAviso && typeof radioResponderP==="function") radioResponderP(mensaje,1);
+  else if (!sinAviso && vozP) hablarEnCola(mensaje,1);
+  return true;
+}
+function registrarUsoMantenimientoP(id, vueltas) {
+  if (!mxGar.registrarUsoMantenimiento) return;
+  if (performance.now()<_mantenimientoReintentoP) return;
+  try { mxGar.registrarUsoMantenimiento(id,vueltas); }
+  catch(err) {
+    _mantenimientoReintentoP=performance.now()+5000;
+    console.error("No se pudo registrar el uso de mantenimiento:",err);
+    document.getElementById("estadoLipoP").textContent="No se pudo guardar el uso de mantenimiento: "+err.message;
+  }
 }
 window.mxPrepararVozPiloto = function(texto) {
   var nombre = typeof getTratoPiloto === "function" ? getTratoPiloto() : (String(miNom || "Piloto").trim() || "Piloto");
@@ -335,6 +406,13 @@ window.addEventListener("beforeunload", function(e) {
   }
 });
 window.addEventListener("pagehide", function() {
+  actualizarLipoP(); _pilotoCerrandoP=true; _lipoActivoP=false; guardarLipoP();
+  _intervalosPiloto.forEach(clearInterval); _intervalosPiloto=[];
+  if (_tCal10) { clearInterval(_tCal10); _tCal10=null; }
+  if (typeof _radioMicroP!=="undefined") _radioMicroP.apagar("Micrófono desactivado al salir.");
+  if (typeof _radioAvisoTimerP!=="undefined" && _radioAvisoTimerP) clearTimeout(_radioAvisoTimerP);
+  if (typeof mxIngeniero!=="undefined") mxIngeniero.interrumpirEscucha();
+  mxCancelarVoz();
   if (_esRoot) try { _esRoot.close(); } catch (e) {}
   if (_esAmistosa) try { _esAmistosa.close(); } catch (e) {}
   if (amistosaId && amistosaCache.pilotos && amistosaCache.pilotos[uid]) {
@@ -370,7 +448,13 @@ function ayudaTab() {
 function verTab(t) {
   if (_soloIndividual && t !== "sala") { alert("Detén la sesión individual antes de cambiar de pestaña."); return; }
   var entradaSala = t === "sala" && _tabAct !== "sala";
+  if (_tabAct === "sala" && t !== "sala") {
+    actualizarLipoP();
+    if (typeof _radioMicroP!=="undefined") _radioMicroP.apagar("Micrófono detenido al salir de pista.");
+    mxCancelarVoz();
+  }
   _tabAct = t; if (t !== "garaje") mxGar.cerrarCamaras();
+  actualizarLipoP();
   ["showroom", "sala", "garaje", "tiempos"].forEach(function(x){ document.getElementById("sec_" + x).style.display = (x === t) ? "block" : "none"; });
   document.getElementById("tShow").className = "tab" + (t === "showroom" ? " act" : "");
   document.getElementById("tSala").className = "tab" + (t === "sala" ? " act" : "");
@@ -1401,6 +1485,7 @@ function actualizarSalidaIndividual() {
     if (ahora >= s.limite) {
       if (!camaraIndividualLista(s, ahora) || !s.calibrada) { detenerSalidaIndividual("Cámara no disponible. Salida cancelada."); return; }
       s.fase = "en_curso"; s.inicio = 0; s.ultimoPaso = 0; s.hora_inicio=ahoraSrv();
+      registrarUsoMantenimientoP(s.sessionId,0);
       document.getElementById("barraVallaIndividual").classList.add("drop");
       s.iframe.contentWindow.postMessage({ tipo: "mx-solo-piloto", accion: "iniciar" }, location.origin);
       guardarResultadoIndividual(s);
@@ -1421,6 +1506,7 @@ function actualizarSalidaIndividual() {
 function detenerSalidaIndividual(motivo, solicitada) {
   var s = _soloIndividual;
   if (!s) return;
+  actualizarLipoP();
   clearInterval(s.timer);
   mxCancelarVoz();
   if(s.hora_inicio || solicitada){s.hora_inicio=s.hora_inicio||s.fecha;s.hora_fin=ahoraSrv();}
@@ -1434,6 +1520,7 @@ function detenerSalidaIndividual(motivo, solicitada) {
   }
   s.iframe.remove();
   _soloIndividual = null;
+  actualizarLipoP();
   document.getElementById("panelIndividual").style.display = "none";
   document.getElementById("cardSalaOficial").style.display = "block";
   document.getElementById("cardClasificacionOficial").style.display = "block";
@@ -1501,6 +1588,7 @@ window.addEventListener("message", function(ev) {
     }
     if (lap < 5000) return;
     s.ultimoPaso = ahora; s.vueltas++; s.ultima = lap;
+    registrarUsoMantenimientoP(s.sessionId,s.vueltas);
     if(s.baseManual){s.tiempos.push({ms:lap,manual:true});s.baseManual=false;}
     else {s.mejor = s.mejor ? Math.min(s.mejor, lap) : lap;s.tiempos.push(lap);}
     document.getElementById("tiemposIndividual").textContent = textoTiemposIndividual(s);
@@ -1511,6 +1599,7 @@ window.addEventListener("message", function(ev) {
   }
 });
 document.addEventListener("visibilitychange", function() {
+  actualizarLipoP();
   if (_soloIndividual && document.visibilityState !== "visible") detenerSalidaIndividual("Sesión detenida: la aplicación dejó de estar visible.");
   if (document.visibilityState === "visible" && window._mxPilotoOculto) {
     window._mxPilotoOculto = false;
@@ -1652,6 +1741,7 @@ function sumarVueltaManual() {
     }
     var lap=Math.round(transcurrido);
     p.ultimoPaso=performance.now();p.vueltas++;p.ultima=lap;p.tiempos.push({ms:lap,manual:true});p.baseManual=true;
+    registrarUsoMantenimientoP(p.sessionId,p.vueltas);
     document.getElementById("tiemposIndividual").textContent=textoTiemposIndividual(p);
     guardarResultadoIndividual(p);sincronizarHistorialIndividual(p);
     document.getElementById("estadoIndividual").textContent="Vuelta manual anotada; tiempo aproximado.";
@@ -1849,6 +1939,8 @@ function pintarSalaUI() {
   if (_soloIndividual) return;
   var usaAmistosa = usarSalaAmistosa();
   var s = usaAmistosa ? (amistosaCache.sala || {}) : (rootCache.sala || {});
+  var usoPiloto=usaAmistosa?(amistosaCache.pilotos||{})[uid]:s.monitor?(s.monitor.participantes||{})[uid]:(rootCache.pilotos||{})[uid];
+  if (s.estado==="EN_CURSO" && usoPiloto) registrarUsoMantenimientoP(mxRadio.sesion(s,usaAmistosa?amistosaId:"oficial"),Number(usoPiloto.vueltas)||0);
   var miMonitor=!usaAmistosa && s.monitor && (s.monitor.participantes||{})[uid];
   var btnFinalizar=document.getElementById("btnFinalizarTandaP");
   btnFinalizar.style.display=miMonitor && s.monitor.modo==="ENTRENAMIENTO" && s.monitor.estado==="ACTIVO" && !miMonitor.detencionTs ? "block" : "none";
@@ -2103,16 +2195,20 @@ inscribirPilotoAuto();
 conectarSseUnico();
 recuperarSalaAmistosa();
 mostrarResultadoIndividual();
+cargarLipoP();
+actualizarLipoP();
 
-setInterval(function(){
+function iniciarIntervalosPiloto() {
+if (_intervalosPiloto.length) return;
+_intervalosPiloto.push(setInterval(function(){
   if (_soloIndividual) return;
   fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).then(function(r) {
     if (!r.ok) throw new Error("HTTP " + r.status);
     document.getElementById("presenciaPiloto").style.display = "none";
   }).catch(function(err){ console.error("No se pudo actualizar la conexión del piloto:", err); var aviso = document.getElementById("presenciaPiloto"); aviso.firstChild.textContent = "❌ No se pudo sincronizar la conexión: " + err.message; aviso.style.display = "block"; });
   if (usarSalaAmistosa()) fetch(rutaSalaAmistosa() + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).catch(function(){});
-}, 7000);
-setInterval(function() {
+}, 7000));
+_intervalosPiloto.push(setInterval(function() {
   if (!_esRoot || _esRoot.readyState !== 1) {
     fbJson(FB + ".json?t=" + Date.now()).then(function(r) {
       if (!r) return;
@@ -2127,9 +2223,10 @@ setInterval(function() {
       if (room) { amistosaCache = room; mxRegistrarAntenas(_amistosaAntenasObservadas, amistosaCache.antenas); renderSalaAmistosa(); pintarSalaUI(); }
     }).catch(mostrarErrorCargaSalasAmistosas);
   }
-}, 4500);
+}, 4500));
 
-setInterval(function() {
+_intervalosPiloto.push(setInterval(function() {
+  actualizarLipoP();
   if (_tabAct === "tiempos") mxGar.actualizarCompartirTanda();
   if (_soloIndividual) return;
   actualizarSemaforoP();
@@ -2156,13 +2253,8 @@ setInterval(function() {
   }
   var tIni = Number(s.tsInicio || 0), tPaso = Number(pilotoMonitor ? pilotoMonitor.tsUltimoPaso : yo.tsUltimoPaso) || 0;
   var b = (tPaso && (!tIni || tPaso >= tIni)) ? tPaso : ((!usaAmistosa && s.monitor && s.monitor.esperarPrimerPaso) || (usaAmistosa && s.esperarPrimerPaso) ? 0 : tIni);
-  var el = document.getElementById("vivoReloj"), rb = document.getElementById("relBol"), barL = document.getElementById("barLipoP"), lblL = document.getElementById("lblLipoP");
+  var el = document.getElementById("vivoReloj"), rb = document.getElementById("relBol");
   if(_deteniendoTandaP || pilotoMonitor && pilotoMonitor.detencionTs){el.textContent="00:00.000";if(rb)rb.textContent="TANDA DETENIDA";return;}
-  if (s.tsInicio && s.estado === "EN_CURSO" && barL && lblL) {
-    var minL = Math.max(0, (ahoraSrv() - Number(s.tsInicio)) / 60000), pctL = Math.min(100, Math.round((minL / 12) * 100));
-    barL.style.width = pctL + "%"; barL.style.background = minL >= 11 ? "#ff4d5e" : (minL >= 8.5 ? "#ffa94d" : "#20c997");
-    lblL.textContent = minL.toFixed(1) + "m / 12m";
-  } else if (barL && lblL) { barL.style.width = "0%"; lblL.textContent = "0m / 12m"; }
   if (s.estado === "WARMUP" && tIni > 0) return;
   if (s.estado !== "EN_CURSO" || !b || ahoraSrv() < b) { el.textContent = "00:00.000"; if (rb) rb.textContent = "EN ESPERA"; return; }
   var anuladaAmistosa = usaAmistosa && tPaso && (yo.vueltaInvalidada || (mxMonitor.maximoVuelta(s) && ahoraSrv() - tPaso > mxMonitor.maximoVuelta(s)));
@@ -2180,5 +2272,12 @@ setInterval(function() {
   } else if (mj === "ELIM" && s.estado === "EN_CURSO") {
     el.textContent = "💀 " + fmtCrono(60 - ((ahoraSrv() - Number((!usaAmistosa && s.monitor && mxMonitor.inicioCrono(s.monitor)) || s.tsInicio || b)) / 1000) % 60); if (rb) rb.textContent = el.textContent;
   } else { var txtC = fmtCrono(d); el.textContent = txtC; if (rb) rb.textContent = txtC; }
-  if (s.tsInicio && (ahoraSrv() - Number(s.tsInicio)) >= 720000 && !avisoLipoP) { avisoLipoP = true; mxHablar("Llevas 12 minutos rodando, revisa bateria LiPo", vozP); }
-}, 120);
+}, 120));
+}
+iniciarIntervalosPiloto();
+window.addEventListener("pageshow",function(ev){
+  if (!ev.persisted) return;
+  _pilotoCerrandoP=false;
+  iniciarIntervalosPiloto();conectarSseUnico();conectarSseAmistosa();
+  if (typeof radioActualizarP==="function") radioActualizarP(usarSalaAmistosa()?amistosaCache.sala:rootCache.sala,usarSalaAmistosa());
+});

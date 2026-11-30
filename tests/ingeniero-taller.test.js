@@ -58,6 +58,11 @@ test("consultas y comandos reconocen las frases y números, con errores explíci
   assert.equal(i.analizar("horquilla a trescientos veinticinco").tipo,"error");
   assert.equal(i.analizar("sube MS6X al 110%").tipo,"error");
   assert.equal(i.analizar("pon piñón 40").tipo,"error");
+  assert.equal(i.analizar("cadena nueva").componente,"cadena");
+  assert.equal(i.analizar("freno revisado").componente,"freno");
+  assert.equal(i.analizar("aceites cambiados").componente,"aceites");
+  assert.equal(i.analizar("mantenimiento completo").componente,"todos");
+  assert.equal(i.analizar("batería cargada").tipo,"reiniciar_bateria");
 });
 test("aplicar modifica solo la hoja activa, sin guardar ni pisar otros campos",()=>{
   const e=entorno(),i=e.ctx.mxIngeniero;
@@ -73,6 +78,16 @@ test("aplicar modifica solo la hoja activa, sin guardar ni pisar otros campos",(
   assert.equal(e.el.setup_notas.value,"No borrar");
   e.setGaraje(false);e.texto("pon piñón 21");assert.match(e.el.ingenieroRespuesta.textContent,/Abre el Garaje/);
   assert.equal(e.el.setup_pinon.value,"");
+});
+test("mantenimiento por voz exige Garaje y tanda parada",()=>{
+  const e=entorno(),revisiones=[];
+  e.ctx.mxGar={revisarMantenimiento:(c)=>revisiones.push(c)};
+  e.texto("cadena nueva");assert.deepEqual(revisiones,["cadena"]);
+  assert.match(e.el.ingenieroRespuesta.textContent,/contador de mantenimiento reiniciado/);
+  e.setPista(true);e.texto("freno revisado");
+  assert.deepEqual(revisiones,["cadena"]);assert.match(e.el.ingenieroRespuesta.textContent,/Detén la tanda/);
+  e.setPista(false);e.setGaraje(false);e.texto("mantenimiento completo");
+  assert.deepEqual(revisiones,["cadena"]);
 });
 test("una recomendación consultada fuera del garaje puede aplicarse a la misma moto",()=>{
   const e=entorno();e.setGaraje(false);e.texto("neumáticos para arena");

@@ -225,6 +225,12 @@ var mxIngeniero = (function() {
   }
   function analizar(texto) {
     var t=normalizar(texto), orden=/\b(pon|poner|aplica|aplicar|sube|baja|ajusta|cambia|configura|establece|horquilla a)\b/.test(t);
+    if (/\b(cambio de bateria|bateria nueva|bateria cargada)\b/.test(t)) return {tipo:"reiniciar_bateria"};
+    if (/\b(mantenimiento|revision)\s+(completo|completa|general)\b/.test(t)) return {tipo:"mantenimiento",componente:"todos"};
+    if (/\b(cadena|pinon|corona)\b/.test(t) && /\b(nueva|nuevo|cambiada|cambiado|revisada|revisado)\b/.test(t)) return {tipo:"mantenimiento",componente:"cadena"};
+    if (/\b(flywheel|volante|rodamientos)\b/.test(t) && /\b(nueva|nuevo|cambiada|cambiado|revisada|revisado|revisados)\b/.test(t)) return {tipo:"mantenimiento",componente:"flywheel"};
+    if (/\b(freno|pinza|cable)\b/.test(t) && /\b(nueva|nuevo|cambiada|cambiado|revisada|revisado)\b/.test(t)) return {tipo:"mantenimiento",componente:"freno"};
+    if (/\b(aceite|aceites)\b/.test(t) && /\b(nuevo|nuevos|cambiado|cambiados|revisado|revisados)\b/.test(t)) return {tipo:"mantenimiento",componente:"aceites"};
     if(orden && /\b(aplica|aplicar)\b.*\b(recomendacion|(?:estos|esos|los) cambios)\b/.test(t))return {tipo:"aplicar"};
     if(orden && /\b(mx\s*33|mx\s*53|mx\s*14)\b/.test(t)) {
       var clave=/mx\s*14/.test(t)?"arena":/mx\s*53/.test(t)?"media":"blanda", neum=catalogo[clave].campos;
@@ -298,7 +304,15 @@ var mxIngeniero = (function() {
   function procesar(texto, motoInicial, tabInicial, vozPermitida) {
     var a=analizar(texto), respuesta="", nombre=cfg.nombre()||"piloto", requiereParado=false;
     try {
-      if(a.tipo==="campos" || a.tipo==="aplicar") {
+      if(a.tipo==="reiniciar_bateria") {
+        if(!cfg.enGaraje() || !tabInicial || cfg.moto()!==motoInicial)throw new Error("Abre el Garaje para registrar el cambio de batería.");
+        if(!reiniciarLipoP(true))throw new Error("No se pudo reiniciar la batería.");
+        respuesta="Batería reiniciada a cero, "+nombre+", listo para salir con pack nuevo.";
+      } else if(a.tipo==="mantenimiento") {
+        if(!cfg.enGaraje() || !tabInicial || cfg.moto()!==motoInicial || (cfg.enPista && cfg.enPista()))throw new Error("Detén la tanda y abre el Garaje para registrar mantenimiento.");
+        mxGar.revisarMantenimiento(a.componente,"");
+        respuesta="Anotado "+nombre+", contador de mantenimiento reiniciado al cien por cien.";
+      } else if(a.tipo==="campos" || a.tipo==="aplicar") {
         if(!cfg.enGaraje() || !tabInicial || cfg.moto()!==motoInicial)throw new Error("Abre el Garaje y selecciona la moto antes de dictar cambios.");
         if(a.tipo==="aplicar") {
           if(!ultima || ultima.moto!==cfg.moto())throw new Error("Primero consulta o previsualiza una recomendación para esta moto.");

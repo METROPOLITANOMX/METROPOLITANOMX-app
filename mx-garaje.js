@@ -71,6 +71,35 @@ var mxGar = (function() {
     try { localStorage.setItem("mxp_gar_" + _s.cfg.uid, JSON.stringify(_s.motos)); return true; }
     catch (e) { alert("Memoria del movil llena. Borra alguna foto para poder guardar."); return false; }
   }
+  var componentesMantenimiento = {
+    cadena:{nombre:"Cadena y piñón / corona",limite:150},
+    flywheel:{nombre:"Volante MS6X / rodamientos Flywheel",limite:300},
+    freno:{nombre:"Cable y pinza de freno delantero",limite:200},
+    aceites:{nombre:"Aceites de horquilla y amortiguador",limite:250}
+  };
+  function mantenimientoMoto(m) {
+    if (!m.mantenimiento) m.mantenimiento={total:Number(m.vtas)||0,componentes:{},sesiones:{}};
+    var datos=m.mantenimiento;
+    if (!datos.componentes) datos.componentes={};
+    if (!datos.sesiones) datos.sesiones={};
+    return datos;
+  }
+  function pintarMantenimiento(m) {
+    var destino=document.getElementById("infoDesgasteGar");
+    if (!destino) return;
+    var datos=mantenimientoMoto(m), total=Number(datos.total)||0;
+    destino.innerHTML='<b>🛠️ MANTENIMIENTO ORIENTATIVO</b><div>Uso registrado: '+total+' vueltas. No sustituye una inspección real.</div>'+
+      Object.keys(componentesMantenimiento).map(function(id){
+        var c=componentesMantenimiento[id], revision=datos.componentes[id]||{}, vueltas=Math.max(0,total-(Number(revision.desde)||0));
+        var vida=Math.max(0,100-Math.round(vueltas/c.limite*100)), color=vida>40?"#20c997":vida>0?"#ffc107":"#ff4d5e";
+        var fecha=revision.fecha?new Date(revision.fecha).toLocaleDateString("es-ES"):"Sin revisión registrada";
+        return '<div style="margin-top:10px"><b>'+esc(c.nombre)+'</b> · '+vueltas+'/'+c.limite+' vueltas · '+vida+' %'+
+          '<div style="height:7px;background:#333;border-radius:4px"><div style="height:100%;width:'+vida+'%;background:'+color+'"></div></div>'+
+          '<div>Último cambio: '+esc(fecha)+(revision.nota?' · '+esc(revision.nota):'')+'</div>'+
+          '<input id="notaMantenimiento_'+id+'" maxlength="120" placeholder="Nota opcional de revisión">'+
+          '<button type="button" onclick="mxGar.revisarMantenimiento(\''+id+'\')" style="font-size:10px">✅ Cambiado / Revisado</button></div>';
+      }).join("")+'<button type="button" onclick="mxGar.revisarMantenimiento(\'todos\')" style="margin-top:10px">🛠️ Revisión General Completa</button>';
+  }
   function saveHist() {
     try { localStorage.setItem("mxp_hist_" + _s.cfg.uid, JSON.stringify(_s.hist)); } catch (e) {}
   }
@@ -267,8 +296,31 @@ var mxGar = (function() {
       document.getElementById("gEstadoSetup").textContent = _estadoSetup;
       _s.cols = Array.isArray(m.colores) ? m.colores.slice() : [];
       pintarFotos(); pintarMuestras();
-      var vt = m.vtas || 0;
-      document.getElementById("infoDesgasteGar").innerHTML = "Uso acumulado: <b>" + vt + " vueltas</b> (~" + (vt * 0.45 / 60).toFixed(1) + "h) • Cadena: " + vt + "/40v • MS6X: " + vt + "/100v";
+      pintarMantenimiento(m);
+    },
+    registrarUsoMantenimiento: function(id, vueltas) {
+      var m=_s.motos[_s.idx], cuenta=Number(vueltas);
+      if (!m || !id || !Number.isInteger(cuenta) || cuenta<0) return;
+      var copia=JSON.stringify(m.mantenimiento || null), datos=mantenimientoMoto(m), anterior=datos.sesiones[id];
+      if (anterior === undefined) datos.sesiones[id]=cuenta;
+      else if (cuenta>anterior) { datos.total=(Number(datos.total)||0)+cuenta-anterior;datos.sesiones[id]=cuenta; }
+      else return;
+      if (!saveMotos()) { m.mantenimiento=JSON.parse(copia); throw new Error("No se pudo guardar el uso de mantenimiento."); }
+    },
+    revisarMantenimiento: function(id, nota) {
+      var m=_s.motos[_s.idx];
+      if (!m || (id!=="todos" && !componentesMantenimiento[id])) throw new Error("Componente de mantenimiento no disponible.");
+      var copia=JSON.stringify(m.mantenimiento || null), datos=mantenimientoMoto(m), ahora=Date.now();
+      var ids=id==="todos"?Object.keys(componentesMantenimiento):[id];
+      ids.forEach(function(clave){
+        var input=document.getElementById("notaMantenimiento_"+clave);
+        var texto=String(nota!==undefined?nota:(input?input.value:"")).trim().slice(0,120);
+        if (id==="todos" && !texto && datos.componentes[clave]) texto=datos.componentes[clave].nota || "";
+        datos.componentes[clave]={desde:Number(datos.total)||0,fecha:ahora,nota:texto};
+      });
+      if (!saveMotos()) { m.mantenimiento=JSON.parse(copia); throw new Error("No se pudo guardar la revisión."); }
+      pintarMantenimiento(m);
+      return true;
     },
     cambiarMoto: function(ix) { _s.idx = Number(ix) || 0; this.pintarGaraje(); this.subirNube(); },
     nuevaMoto: function() {

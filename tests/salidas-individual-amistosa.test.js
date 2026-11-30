@@ -14,7 +14,7 @@ test("salida individual espera primer paso y descarta vueltas que superan el lí
   const ctx = {
     _soloIndividual:sesion, performance:{ now:() => ahora }, window:{ addEventListener:(nombre, fn) => { if (nombre === "message") mensaje = fn; } },
     location:{ origin:"https://local" }, camaraIndividualLista:() => true, mxHablar:t => voces.push(t), hablarVueltaP:t=>voces.push(t), mxCancelarIngeniero(){}, evaluarIngeniero(){}, vozP:true,
-    ahoraSrv:() => 123456789, sincronizarHistorialIndividual(){}, guardarResultadoIndividual(){}, mxBeep(){}, textoTiemposIndividual:() => "", fmtVoz:String,
+    ahoraSrv:() => 123456789, sincronizarHistorialIndividual(){}, guardarResultadoIndividual(){}, registrarUsoMantenimientoP(){}, mxBeep(){}, textoTiemposIndividual:() => "", fmtVoz:String,
     document:{ getElementById:id => elementos[id] ||= {} }
   };
   vm.createContext(ctx);

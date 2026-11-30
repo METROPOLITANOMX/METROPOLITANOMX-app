@@ -105,6 +105,13 @@
     <button id="btnMicroRadioP" class="ingeniero-toggle" onclick="vibrar();toggleMicroRadioP()" aria-pressed="false">🎤 Micrófono Boxes: OFF</button>
     <button class="ingeniero-hablar ingeniero-nombre" onclick="vibrar();mxIngeniero.abrir(true)">🎙️ Hablar con Ingeniero MX</button>
     <button id="btnFinalizarTandaP" class="mx-stop-action" type="button" onclick="finalizarTandaPiloto()" style="display:none;width:100%;max-width:560px;margin:6px auto;background:#c92a2a;color:#fff;padding:12px">⏹️ Finalizar Tanda</button>
+    <div class="card" style="max-width:560px;margin:0 auto 8px;padding:8px">
+      <div style="font-size:10px;color:#888;display:flex;justify-content:space-between"><span>🔋 BATERÍA LIPO:</span><b id="lblLipoP">00:00.000 / 12:00.000 · 0 vueltas</b></div>
+      <div class="lipo-wrap"><div id="barLipoP" class="lipo-fill"></div></div>
+      <div style="font-size:10px;color:#aaa">Tiempo activo estimado; no detecta paradas de la moto en pista.</div>
+      <button type="button" onclick="vibrar();reiniciarLipoP()" style="font-size:10px;margin-top:5px">🔋 Nueva Batería (Reset)</button>
+      <div id="estadoLipoP" role="status" aria-live="polite"></div>
+    </div>
 
     <div id="cardSalaOficial" class="card" style="border-color:#0dcaf0;text-align:center">
       <div style="display:flex;justify-content:space-between;align-items:center">
@@ -118,8 +125,6 @@
         <div class="stat"><div id="titPosPiloto" style="font-size:10px;color:#888">POSICION / SALA</div><div id="vivoPos" style="font-size:19px;font-weight:bold;color:#ffc107">--</div></div>
         <div class="stat"><div style="font-size:10px;color:#888">VUELTA EN CURSO</div><div id="vivoReloj" style="font-size:19px;font-weight:bold;color:#20c997">00:00.000</div></div>
       </div>
-      <div style="font-size:10px;color:#888;margin-top:6px;display:flex;justify-content:space-between"><span>🔋 BATERIA LIPO:</span><b id="lblLipoP">0m / 12m</b></div>
-      <div class="lipo-wrap"><div id="barLipoP" class="lipo-fill"></div></div>
       <div id="lblDeltaVivo" style="font-size:12px;font-weight:bold;color:#aaa;margin-top:6px">Ultima: --</div>
       <div class="grid3" style="margin-top:8px">
         <button onclick="vibrar();abrirBolsillo()" style="background:linear-gradient(180deg,#2a2e38,#191c22);color:#ffc107;font-size:10px;padding:11px 4px">🔒 BOLSILLO</button>
@@ -244,14 +249,14 @@
 
 <script src="mx-core.js?v=202611302000"></script>
 <script src="mx-ficha.js?v=202611302000"></script>
-<script src="mx-ingeniero.js?v=202611301800"></script>
-<script src="mx-radio.js?v=202611301900"></script>
+<script src="mx-ingeniero.js?v=202611302100"></script>
+<script src="mx-radio.js?v=202611302100"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
 <script src="mx-monitor.js?v=202611301900"></script>
-<script src="mx-garaje.js?v=202611301100"></script>
+<script src="mx-garaje.js?v=202611302100"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
 <script src="mx-tiempos.js?v=202611302000"></script>
-<script src="mx-piloto.js?v=202611302000"></script>
-<script src="mx-radio-piloto.js?v=202611302000"></script>
+<script src="mx-piloto.js?v=202611302100"></script>
+<script src="mx-radio-piloto.js?v=202611302100"></script>
 </body>
 </html>
