@@ -498,9 +498,9 @@ function mxHablar(t, activo, lang) {
 function hablarEnCola(texto, prioridad, opciones) {
   if (!texto || !("speechSynthesis" in window)) return;
   opciones = opciones || {};
-  if (typeof window.mxPrepararVozPiloto === "function") texto = window.mxPrepararVozPiloto(String(texto));
   var item = {texto:String(texto), prioridad:prioridad === 3 ? 3 : prioridad === 2 ? 2 : 1,
     lang:opciones.lang || "es-ES", valido:opciones.valido, natural:!!opciones.natural,
+    trato:opciones.trato || (window.mxRespuestaDirectaRadioP ? "siempre" : "auto"),
     listoDesde:Date.now() + (prioridad === 3 ? 5000 : 0)};
   if(item.prioridad<3 && typeof mxIngeniero!=="undefined" && mxIngeniero.interrumpirEscucha) mxIngeniero.interrumpirEscucha();
   if (_mxSpeechTimer && (!_mxSpeechActive || item.prioridad < _mxSpeechActive.prioridad)) { clearTimeout(_mxSpeechTimer); _mxSpeechTimer = null; }
@@ -559,7 +559,8 @@ function reproducirSiguienteMx() {
     reproducirSiguienteMx();
     if (!_mxSpeechActive && typeof window.mxRadioPausarVoz === "function") window.mxRadioPausarVoz(false);
   };
-  var frases=item.natural ? (item.texto.match(/[^.!?;]+(?:[.!?;]+|$)/g) || [item.texto]).map(function(t){return t.trim();}).filter(Boolean) : [item.texto];
+  var textoVoz=typeof window.mxPrepararVozPiloto === "function" ? window.mxPrepararVozPiloto(item.texto,item.trato) : item.texto;
+  var frases=item.natural ? (textoVoz.match(/[^.!?;]+(?:[.!?;]+|$)/g) || [textoVoz]).map(function(t){return t.trim();}).filter(Boolean) : [textoVoz];
   var indiceFrase=0;
   function iniciar() {
     if (generacion !== _mxSpeechGeneration) return;
@@ -567,6 +568,7 @@ function reproducirSiguienteMx() {
     try {
       var u = new SpeechSynthesisUtterance(frases[indiceFrase]);
       u.lang = item.lang; u.rate = item.natural ? 1.03 : 1.06;
+      u.onstart = function(){if(generacion===_mxSpeechGeneration && typeof window.mxRegistrarTratoPiloto==="function")window.mxRegistrarTratoPiloto(u.text);};
       if(item.natural)u.pitch=1.02;
       u.onend = function() {
         if(generacion!==_mxSpeechGeneration)return;

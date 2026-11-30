@@ -186,7 +186,7 @@ function entornoPiloto(){
     hablarEnCola:(t,p)=>voces.push([t,p]),mxCancelarIngeniero(){},desbloquearAudioP(){},
     tandaActualParaCompartir:()=>({vueltaActiva:true}),
     guardarResultadoIndividual:()=>true,rutaSalaAmistosa:()=>"/amistosa",
-    mxIngeniero:{procesarRadio(){}},ordenarPilotos:()=>[],mxMonitor:{
+    mxIngeniero:{procesarRadio(){},analizar:()=>({tipo:"recomendacion"})},ordenarPilotos:()=>[],mxMonitor:{
       marcarIncidente(base,id,piloto,paso,tipo){
         const p=contexto.rootCache.sala.monitor.participantes[piloto];
         (p.incidentesRadio||(p.incidentesRadio={}))[paso]=tipo;return Promise.resolve();
@@ -203,6 +203,20 @@ function entornoPiloto(){
   vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8"),contexto);
   return {contexto,peticiones,voces,elementos,fuentes};
 }
+test("las consultas directas de radio solicitan el trato sin aplicarlo a confirmaciones",()=>{
+  const {contexto:c}=entornoPiloto(),opciones=[];
+  c.hablarEnCola=(texto,prioridad,op)=>opciones.push(op);
+  c.radioComandoP({tipo:"resumen"});
+  assert.equal(opciones[0].trato,"siempre");
+  c.radioComandoP({tipo:"ataque"});
+  assert.equal(opciones[1].trato,undefined);
+  c.mxIngeniero.procesarRadio=()=>assert.equal(c.window.mxRespuestaDirectaRadioP,true);
+  c.radioComandoP({tipo:"consulta",texto:"qué reglaje uso"});
+  assert.equal(c.window.mxRespuestaDirectaRadioP,false);
+  c.mxIngeniero.analizar=()=>({tipo:"mantenimiento"});
+  c.mxIngeniero.procesarRadio=()=>assert.equal(c.window.mxRespuestaDirectaRadioP,false);
+  c.radioComandoP({tipo:"consulta",texto:"cadena nueva"});
+});
 test("el piloto envía bandera y avisos solo con radio habilitada y no permite pique oficial",async()=>{
   const {contexto,peticiones,voces,elementos,fuentes}=entornoPiloto();
   await contexto.radioComandoP(contexto.mxRadio.analizar("Director caída en curva 5","Jarvis"));

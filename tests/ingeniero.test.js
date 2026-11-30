@@ -9,7 +9,7 @@ const leer=n=>fs.readFileSync(path.join(__dirname,"..",n),"utf8");
 function cola() {
   let ahora=100000, siguiente=0, actual=null, cancelaciones=0;
   const timers=new Map(), dichos=[], locuciones=[];
-  const speech={speak(u){actual=u;dichos.push(u.text);locuciones.push(u);},cancel(){cancelaciones++;const viejo=actual;actual=null;if(viejo&&viejo.onerror)viejo.onerror({error:"interrupted"});}};
+  const speech={speak(u){actual=u;dichos.push(u.text);locuciones.push(u);if(u.onstart)u.onstart();},cancel(){cancelaciones++;const viejo=actual;actual=null;if(viejo&&viejo.onerror)viejo.onerror({error:"interrupted"});}};
   const ctx={console,window:{speechSynthesis:speech},speechSynthesis:speech,Date:{now:()=>ahora},
     setTimeout(fn,ms){const id=++siguiente;timers.set(id,{fn,at:ahora+ms});return id;},clearTimeout:id=>timers.delete(id),
     SpeechSynthesisUtterance:function(t){this.text=t;}};
@@ -81,18 +81,19 @@ test("el interruptor guarda su estado y solo cancela el ingeniero",()=>{
   ctx.toggleIngenieroP();assert.equal(datos.mxp_ingeniero,"off");assert.equal(boton["aria-pressed"],"false");assert.deepEqual(cancelados,["ingeniero"]);
   ctx.toggleIngenieroP();assert.equal(datos.mxp_ingeniero,"on");assert.equal(boton["aria-pressed"],"true");assert.deepEqual(cancelados,["ingeniero"]);
 });
-test("el nombre del ingeniero se guarda por piloto y reserva los prefijos de radio",()=>{
+test("la configuración admite Boxes y reserva los demás prefijos de radio",()=>{
   const datos={}, input={value:""}, estado={textContent:""}, titulo={}, toggle={setAttribute(){}}, botones=[{}];
-  const els={nombreIngenieroP:input,estadoNombreIngenieroP:estado,ingenieroTitulo:titulo,btnIngenieroP:toggle};
+  const els={nombreIngenieroP:input,estadoNombreIngenieroP:estado,ingenieroTitulo:titulo,btnIngenieroP:toggle,
+    apodoIngenieroP:{value:"Jefe"},vozIngenieroP:{value:"perfil_natural"},configIngenieroP:{open:true}};
   const ctx={console,uid:"ana",ingenieroOn:true,nombreIngenieroP:"Ingeniero MX",
-    document:{getElementById:id=>els[id],querySelectorAll:()=>botones},
-    localStorage:{setItem:(k,v)=>datos[k]=v}};
+    document:{getElementById:id=>els[id],querySelectorAll:q=>q===".ingeniero-nombre"?botones:[]},
+    localStorage:{setItem:(k,v)=>datos[k]=v,getItem:k=>datos[k]||null}};
   vm.createContext(ctx);const codigo=leer("mx-piloto.js");
   vm.runInContext(codigo.slice(codigo.indexOf("function pintarNombreIngenieroP()"),codigo.indexOf("function toggleIngenieroP()")),ctx);
   input.value="  Jarvis  ";ctx.guardarNombreIngenieroP();
   assert.equal(datos.mxp_nombre_ingeniero_ana,"Jarvis");assert.equal(botones[0].textContent,"🎙️ Hablar con Jarvis");
   assert.equal(toggle.textContent,"🎙️ Jarvis: ON");assert.equal(titulo.textContent,"🎙️ Jarvis");
-  input.value="Boxes";ctx.guardarNombreIngenieroP();assert.match(estado.textContent,/reservados/);assert.equal(datos.mxp_nombre_ingeniero_ana,"Jarvis");
+  input.value="Boxes";ctx.guardarNombreIngenieroP();assert.equal(datos.mxp_nombre_ingeniero_ana,"Boxes");
   input.value="Director equipo";ctx.guardarNombreIngenieroP();assert.match(estado.textContent,/reservados/);
   input.value="";ctx.guardarNombreIngenieroP();assert.match(estado.textContent,/letras o números/);
 });
@@ -102,12 +103,43 @@ test("la cola avisa al dictado antes de mensajes prioritarios",()=>{
   c.ctx.hablarEnCola("vuelta",2);assert.equal(cortes,1);
   c.ctx.hablarEnCola("dirección",1);assert.equal(cortes,2);
 });
-test("en piloto todos los mensajes pasan por el tratamiento de voz sin duplicar el nombre",()=>{
+test("el trato respeta la pausa de 45 segundos y las excepciones",()=>{
   const c=cola(),codigo=leer("mx-piloto.js");
-  c.ctx.miNom="Ana";
-  vm.runInContext(codigo.slice(codigo.indexOf("window.mxPrepararVozPiloto ="),codigo.indexOf("function pintarNombreIngenieroP()")),c.ctx);
-  c.ctx.hablarEnCola("Bandera amarilla",1);assert.deepEqual(c.dichos,["Ana, Bandera amarilla"]);c.fin();
-  c.ctx.hablarEnCola("Ana, treinta segundos",2);assert.equal(c.dichos[1],"Ana, treinta segundos");
+  c.ctx.miNom="Ana";c.ctx.getTratoPiloto=()=>"Jefa";
+  vm.runInContext(codigo.slice(codigo.indexOf("var ultimoUsoNombreMs"),codigo.indexOf("function guardarApodoIngenieroP()")),c.ctx);
+  const q=c.ctx;
+  q.hablarEnCola("Pista abierta, Jefa, radio operativa.",1,{trato:"siempre"});
+  assert.equal(c.dichos[0],"Pista abierta, Jefa, radio operativa.");c.fin();
+  q.hablarEnCola("Bandera amarilla",1);assert.equal(c.dichos[1],"Bandera amarilla");c.fin();
+  q.hablarEnCola("Vuelta 2, treinta segundos",2,{trato:"nunca"});assert.equal(c.dichos[2],"Vuelta 2, treinta segundos");c.fin();
+  q.hablarEnCola("Tanda detenida, Jefa, mejor vuelta.",1,{trato:"siempre"});assert.match(c.dichos[3],/Jefa/);c.fin();
+  c.tick(45000);q.hablarEnCola("Jefa, precaución",1);assert.equal(c.dichos[4],"precaución");c.fin();
+  c.tick(1);q.hablarEnCola("Ritmo constante",1);assert.equal(c.dichos[5],"Jefa, Ritmo constante");c.fin();
+  q.hablarEnCola("Vas en cabeza",1,{trato:"siempre"});assert.equal(c.dichos[6],"Jefa, Vas en cabeza");c.fin();
+  q.hablarEnCola("Batería reiniciada, Jefa, listo.",1);assert.equal(c.dichos[7],"Batería reiniciada, listo.");
+});
+test("un consejo cancelado no consume el intervalo del trato",()=>{
+  const c=cola(),codigo=leer("mx-piloto.js");c.ctx.miNom="Ana";c.ctx.getTratoPiloto=()=>"Ana";
+  vm.runInContext(codigo.slice(codigo.indexOf("var ultimoUsoNombreMs"),codigo.indexOf("function guardarApodoIngenieroP()")),c.ctx);
+  c.ctx.hablarEnCola("Consejo",3,{valido:()=>false});c.tick(5200);
+  assert.equal(c.ctx.ultimoUsoNombreMs,0);
+  c.ctx.hablarEnCola("Aviso",1);assert.equal(c.dichos[0],"Ana, Aviso");
+});
+test("el intervalo comienza al iniciar la voz, no al encolarla",()=>{
+  const c=cola(),codigo=leer("mx-piloto.js");c.ctx.miNom="Ana";c.ctx.getTratoPiloto=()=>"Ana";
+  vm.runInContext(codigo.slice(codigo.indexOf("var ultimoUsoNombreMs"),codigo.indexOf("function guardarApodoIngenieroP()")),c.ctx);
+  let locucion;c.ctx.speechSynthesis.speak=u=>{locucion=u;};
+  c.ctx.hablarEnCola("Aviso",1);
+  assert.equal(c.ctx.ultimoUsoNombreMs,0);
+  c.tick(4000);locucion.onstart();assert.equal(c.ctx.ultimoUsoNombreMs,104000);
+});
+test("el récord de tanda exige mejorar una vuelta válida anterior",()=>{
+  const codigo=leer("mx-piloto.js"),ctx={Number,Array,Math};vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function esRecordTandaP("),codigo.indexOf("function cantarVueltaAmistosa(")),ctx);
+  assert.equal(ctx.esRecordTandaP([30000,29000],29000),true);
+  assert.equal(ctx.esRecordTandaP([29000,29000],29000),false);
+  assert.equal(ctx.esRecordTandaP([{ms:30000,manual:true},29000],29000),false);
+  assert.equal(ctx.esRecordTandaP([30000,{ms:29000,incidente:"caida"}],29000),false);
 });
 test("la megafonía de Dirección identifica los cantos de vuelta destinados a un piloto",async()=>{
   const codigo=leer("mx-director-carrera.js"), envios=[], voces=[];

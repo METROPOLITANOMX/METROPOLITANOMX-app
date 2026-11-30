@@ -42,10 +42,10 @@ function radioActualizarP(sala, amistosa) {
   }
   _radioFeedP.conectar(sesion);
 }
-function radioResponderP(texto, prioridad, textoVoz) {
+function radioResponderP(texto, prioridad, textoVoz, trato) {
   document.getElementById("estadoMicroRadioP").textContent = texto;
-  if (vozP && prioridad===1) hablarEnCola(textoVoz||texto,1);
-  else if (vozP && vozConsultaIngenieroSegura()) hablarEnCola(textoVoz||texto,3,{valido:vozConsultaIngenieroSegura});
+  if (vozP && prioridad===1) hablarEnCola(textoVoz||texto,1,{trato:trato});
+  else if (vozP && vozConsultaIngenieroSegura()) hablarEnCola(textoVoz||texto,3,{valido:vozConsultaIngenieroSegura,trato:trato});
 }
 function radioObjetivoTextoP(texto, lap) {
   if (!_radioObjetivoP || _radioObjetivoP.sesion !== radioContextoP().id || !(Number(lap) > 0)) return texto;
@@ -195,20 +195,23 @@ function radioComandoP(c) {
     }
   }
   if(c.tipo==="finalizar_tanda"){return finalizarTandaPiloto();}
-  if(c.tipo==="resumen"||c.tipo==="gaps"){radioResponderP(radioResumenP(ctx,c.tipo==="gaps"));return;}
+  if(c.tipo==="resumen"||c.tipo==="gaps"){radioResponderP(radioResumenP(ctx,c.tipo==="gaps"),undefined,undefined,"siempre");return;}
   if(c.tipo==="azul"){radioResponderP("No puedo determinar la posición real de las motos. Bandera azul automática no disponible.");return;}
   if(c.tipo==="bateria"){
     var m=ctx.sala.monitor, inicio=m?mxMonitor.inicioCrono(m):Number(ctx.sala.inicioCrono||ctx.sala.tsInicio), duracion=Number(m?m.duracionMin:ctx.sala.duracionMin);
     actualizarLipoP();
     var bateria="Tiempo registrado de batería: "+(fmtVoz(_lipoP.ms)||"cero minutos y cero segundos")+"; "+_lipoP.vueltas+" vueltas.";
-    radioResponderP((inicio&&duracion?"Quedan "+Math.ceil(Math.max(0,inicio+duracion*60000-ahoraSrv())/60000)+" minutos de manga. ":"")+bateria);return;
+    radioResponderP((inicio&&duracion?"Quedan "+Math.ceil(Math.max(0,inicio+duracion*60000-ahoraSrv())/60000)+" minutos de manga. ":"")+bateria,undefined,undefined,"siempre");return;
   }
   if(c.tipo==="objetivo"){_radioObjetivoP={sesion:ctx.id,ms:c.ms};radioResponderP("Objetivo fijado en "+formatearMinutosSegundos(c.ms)+".",3,"Objetivo fijado en "+fmtVoz(c.ms)+".");return;}
   if(c.tipo==="ataque"){_radioAtaqueP={sesion:ctx.id,restantes:2};_radioGestionP=null;radioResponderP("Modo ataque activado durante dos vueltas.");return;}
   if(c.tipo==="gestionar"){_radioGestionP={sesion:ctx.id,anterior:null};_radioAtaqueP=null;radioResponderP("Modo gestión activado; mantén un ritmo seguro.");return;}
   if(c.tipo==="invalido"){radioResponderP(c.texto);return;}
   if(c.tipo==="consulta"){
-    mxIngeniero.procesarRadio(c.texto,vozP);
+    var accionIngeniero=mxIngeniero.analizar(c.texto).tipo;
+    window.mxRespuestaDirectaRadioP=["campos","aplicar","mantenimiento","reiniciar_bateria"].indexOf(accionIngeniero)<0;
+    try { mxIngeniero.procesarRadio(c.texto,vozP); }
+    finally { window.mxRespuestaDirectaRadioP=false; }
     document.getElementById("estadoMicroRadioP").textContent=document.getElementById("ingenieroRespuesta").textContent;
     return;
   }

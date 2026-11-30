@@ -318,7 +318,7 @@ test("LiPo cuenta solo pista visible, pausa en boxes y persiste el reset",()=>{
     _tabAct:"showroom",_lipoActivoP:false,_lipoMarcaP:0,_lipoUltimaSesionP:"",_lipoUltimasVueltasP:0,_lipoUltimoGuardadoP:0,_lipoBoxesP:null,_pilotoCerrandoP:false,
     _lipoP:{ms:0,vueltas:0,avisada:false},avisoLipoP:false,radioContextoP:()=>({id:"tanda",piloto}),ingenieroEnPistaP:()=>rodando,
     mxHablar:t=>dichos.push(t),radioResponderP:t=>dichos.push(t),formatearMinutosSegundos:String};
-  vm.createContext(ctx);vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("window.mxPrepararVozPiloto =")),ctx);
+  vm.createContext(ctx);vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("var ultimoUsoNombreMs")),ctx);
   ctx.actualizarLipoP();ahora=800000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,0);assert.equal(dichos.length,0);
   ctx._tabAct="sala";ctx.actualizarLipoP();ahora+=600000;piloto.vueltas=2;ctx.actualizarLipoP();
   assert.equal(ctx._lipoP.ms,600000);assert.equal(ctx._lipoP.vueltas,2);

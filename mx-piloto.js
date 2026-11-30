@@ -100,15 +100,26 @@ function registrarUsoMantenimientoP(id, vueltas) {
     document.getElementById("estadoLipoP").textContent="No se pudo guardar el uso de mantenimiento: "+err.message;
   }
 }
-window.mxPrepararVozPiloto = function(texto) {
+var ultimoUsoNombreMs = 0;
+function puedeUsarTratoPiloto() {
+  return Date.now() - ultimoUsoNombreMs > 45000;
+}
+window.mxRegistrarTratoPiloto = function(texto) {
+  var nombre=getTratoPiloto().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if(new RegExp("(^|[\\s,¡¿])"+nombre+"(?=$|[\\s,.:;!?¡¿])","i").test(texto)) ultimoUsoNombreMs=Date.now();
+};
+window.mxPrepararVozPiloto = function(texto, modo) {
   var nombre = typeof getTratoPiloto === "function" ? getTratoPiloto() : (String(miNom || "Piloto").trim() || "Piloto");
   var t = String(texto).trim();
   var oficial = String(miNom || "Piloto").trim();
   if (oficial && t.slice(0, oficial.length).toLocaleLowerCase("es") === oficial.toLocaleLowerCase("es") &&
       (t.length === oficial.length || /^[\s,.:;!?¡¿]/.test(t.slice(oficial.length)))) t = nombre + t.slice(oficial.length);
   var seguro = nombre.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  if (new RegExp("(^|[\\s,¡¿])" + seguro + "(?=$|[\\s,.:;!?¡¿])", "i").test(t)) return t;
-  return nombre + ", " + t;
+  var presente=new RegExp("(^|[\\s,¡¿])" + seguro + "(?=$|[\\s,.:;!?¡¿])", "i");
+  if(modo==="siempre" || (modo!=="nunca" && puedeUsarTratoPiloto())) return presente.test(t) ? t : nombre + ", " + t;
+  return t.replace(new RegExp("^"+seguro+"\\s*[,.:;!?¡¿]+\\s*","i"),"")
+    .replace(new RegExp(",\\s*"+seguro+"\\s*,","gi"),",")
+    .replace(new RegExp(",\\s*"+seguro+"(?=[.!?;]|$)","gi"),"").trim();
 };
 
 function guardarApodoIngenieroP() {
@@ -168,6 +179,7 @@ function probarRadioP() {
     var u=new SpeechSynthesisUtterance("Hola " + trato + ", soy " + nombre + ", tu ingeniero de pista. Radio comprobada y lista para salir a rodar.");
     var seleccion=vozIngenieroSeleccionadaP(document.getElementById("vozIngenieroP").value);
     u.lang="es-ES";if(seleccion.voice)u.voice=seleccion.voice;u.pitch=seleccion.pitch;u.rate=seleccion.rate;
+    u.onstart=function(){window.mxRegistrarTratoPiloto(u.text);};
     u.onerror=function(){document.getElementById("estadoVozIngenieroP").textContent="No se pudo reproducir la prueba de radio.";};
     speechSynthesis.speak(u);
   } catch(err) {
@@ -256,8 +268,16 @@ function toggleIngenieroP() {
   if(!ingenieroOn)mxCancelarIngeniero();
   pintarIngeniero();
 }
-function hablarVueltaP(texto, lap) {
-  if(vozP)hablarEnCola(typeof radioObjetivoTextoP==="function" ? radioObjetivoTextoP(texto,lap) : texto,2);
+function hablarVueltaP(texto, lap, record) {
+  if(vozP)hablarEnCola(record && typeof radioObjetivoTextoP==="function" ? radioObjetivoTextoP(texto,lap) : texto,2,{trato:record?"auto":"nunca"});
+}
+function esRecordTandaP(tiempos, lap) {
+  var ultima=Array.isArray(tiempos) && tiempos.length ? tiempos[tiempos.length-1] : null;
+  if(ultima && typeof ultima==="object" && (ultima.manual || ultima.invalidada || ultima.incidente))return false;
+  var anteriores=(Array.isArray(tiempos)?tiempos:[]).slice(0,-1).map(function(v){
+    return v && typeof v==="object" ? (v.manual || v.invalidada || v.incidente ? NaN : Number(v.ms)) : Number(v);
+  }).filter(function(v){return Number.isFinite(v) && v>0;});
+  return anteriores.length>0 && Number(lap)>0 && Number(lap)<Math.min.apply(null,anteriores);
 }
 function cantarVueltaAmistosa(s, piloto, salaId) {
   var sesion = salaId + ":" + (s.heatId || s.tsInicio || "");
@@ -268,7 +288,7 @@ function cantarVueltaAmistosa(s, piloto, salaId) {
     _vozAmistosaVueltas = vueltas; _vozAmistosaPaso = paso;
     if (s.estado === "EN_CURSO" && ahoraSrv() >= paso && ahoraSrv() - paso < 10000 && Number(piloto.ultimaMs) > 0) {
       var tiempos = Array.isArray(piloto.tiempos) ? piloto.tiempos : [], ultima = tiempos[tiempos.length - 1] || {};
-      hablarVueltaP("Vuelta " + vueltas + ", " + fmtVoz(piloto.ultimaMs) + (ultima.manual ? ", tiempo manual aproximado" : ""),piloto.ultimaMs);
+      hablarVueltaP("Vuelta " + vueltas + ", " + fmtVoz(piloto.ultimaMs) + (ultima.manual ? ", tiempo manual aproximado" : ""),piloto.ultimaMs,!ultima.manual && esRecordTandaP(tiempos,piloto.ultimaMs));
     }
   }
 }
@@ -322,7 +342,7 @@ function cerrarTandaIngeniero(id, valores, motivo) {
   if(!id || (motivo!=="detenida" && laps.length<2) || _cierresIngeniero[clave] || !vozP)return;
   _cierresIngeniero[clave]=true;
   if(motivo==="detenida")_cierresIngeniero[id+":fin"]=true;
-  hablarEnCola((motivo==="detenida"?"Tanda detenida, ":"Tanda completada, ")+getTratoPiloto()+(laps.length?", mejor vuelta en "+fmtVoz(Math.min.apply(null,laps))+".":", sin vueltas válidas."),2);
+  hablarEnCola((motivo==="detenida"?"Tanda detenida, ":"Tanda completada, ")+getTratoPiloto()+(laps.length?", mejor vuelta en "+fmtVoz(Math.min.apply(null,laps))+".":", sin vueltas válidas."),2,{trato:motivo==="fin"||motivo==="detenida"?"siempre":"auto"});
 }
 function tandaIngenieroActiva(id,paso) {
   if(_soloIndividual)return id===_soloIndividual.sessionId && _soloIndividual.fase==="en_curso" && !_soloIndividual.vueltaInvalidada && _soloIndividual.ultimoPaso===paso && (!_soloIndividual.maxLapMs || performance.now()-paso<=_soloIndividual.maxLapMs);
@@ -509,7 +529,7 @@ function verTab(t) {
   if (t === "garaje") mxGar.pintarGaraje();
   if (t === "tiempos") mxGar.pintarTiempos();
   if (t === "showroom") pintarShowroom();
-  if (entradaSala && vozP) hablarEnCola("Pista abierta, " + getTratoPiloto() + ", radio operativa.", 2);
+  if (entradaSala && vozP) hablarEnCola("Pista abierta, " + getTratoPiloto() + ", radio operativa.", 2,{trato:"siempre"});
 }
 
 function abrirAccesoGaraje(id) {
@@ -1482,7 +1502,7 @@ function prepararSalidaIndividual() {
   iframe.src = "antena.html?soloPiloto=1";
   iframe.onerror = function(){ detenerSalidaIndividual("No se pudo abrir la cámara de meta."); };
   document.getElementById("visorIndividual").appendChild(iframe);
-  if(vozP)hablarEnCola("Pista abierta, "+getTratoPiloto()+", radio operativa.",1);
+  if(vozP)hablarEnCola("Pista abierta, "+getTratoPiloto()+", radio operativa.",1,{trato:"siempre"});
   mxHablar("Tienes treinta segundos para colocar este movil fijo en la linea de meta. Enfoca el paso, dejalo encendido y no lo toques. Despeja la pista para calibrar.", vozP);
   _soloIndividual.timer = setInterval(actualizarSalidaIndividual, 200);
   actualizarSalidaIndividual();
@@ -1635,12 +1655,13 @@ window.addEventListener("message", function(ev) {
     if (lap < 5000) return;
     s.ultimoPaso = ahora; s.vueltas++; s.ultima = lap;
     registrarUsoMantenimientoP(s.sessionId,s.vueltas);
+    var record=!s.baseManual && s.mejor>0 && lap<s.mejor;
     if(s.baseManual){s.tiempos.push({ms:lap,manual:true});s.baseManual=false;}
     else {s.mejor = s.mejor ? Math.min(s.mejor, lap) : lap;s.tiempos.push(lap);}
     document.getElementById("tiemposIndividual").textContent = textoTiemposIndividual(s);
     guardarResultadoIndividual(s);
     mxBeep(940, 110);
-    hablarVueltaP("Vuelta " + s.vueltas + ", " + fmtVoz(lap),lap);
+    hablarVueltaP("Vuelta " + s.vueltas + ", " + fmtVoz(lap),lap,record);
     evaluarIngeniero(s.sessionId,typeof mxRadio!=="undefined"?mxRadio.vueltasConIncidentes(s.tiempos,s.incidentesRadio,true):s.tiempos,s.ultimoPaso,true,function(){return performance.now();},false);
   }
 });
@@ -2223,7 +2244,11 @@ mxGar.init({
   getCircMeta: function(){ return circMeta; }, onSpeak: function(t, prioridad){
     if(vozP) {
       var p=rootCache.sala&&rootCache.sala.monitor&&(rootCache.sala.monitor.participantes||{})[uid]||(rootCache.pilotos||{})[uid];
-      hablarEnCola(prioridad===2&&typeof radioObjetivoTextoP==="function"?radioObjetivoTextoP(t,p&&p.ultimaMs):t,prioridad||1);
+      var record=prioridad===2 && p && !p.ultimaManual && esRecordTandaP(p.tiempos,p.ultimaMs);
+      if(prioridad===2 && !record && p && Number(p.ultimaMs)>0 && /^Vuelta\s/i.test(t))
+        t="Vuelta "+p.vueltas+", "+fmtVoz(p.ultimaMs)+(p.ultimaManual?", tiempo manual aproximado":"");
+      hablarEnCola(record && typeof radioObjetivoTextoP==="function"?radioObjetivoTextoP(t,p.ultimaMs):t,prioridad||1,
+        {trato:prioridad===2 ? (record ? "auto" : "nunca") : "auto"});
     }
   }
 });
