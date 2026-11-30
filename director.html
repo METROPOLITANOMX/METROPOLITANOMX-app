@@ -140,6 +140,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
       </div>
     </div>
 
+    <div id="estadoDirPiloto" role="status" aria-live="polite" style="color:#ffc107;font-size:11px"></div>
     <div id="tabsDirPiloto" class="tabs">
       <button id="tdControl" class="tab act" onclick="vibrar();verTabDir('control')">👑 DIRECCION</button>
       <button id="tdPista" class="tab" onclick="vibrar();verTabDir('pista')">🏍️ EN PISTA</button>
@@ -360,6 +361,9 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
 
     </div>
     <div id="secDir_pista" style="display:none">
+      <iframe id="pilotoIntegradoDir" title="Sala Pista del piloto" allow="camera; microphone; fullscreen" style="display:block;width:100%;height:calc(100vh - 150px);min-height:500px;border:0"></iframe>
+      <details class="card">
+      <summary>Controles anteriores de pista</summary>
       <div class="card" style="border-color:#ffc107;text-align:center">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <span id="lblAntVivoP" style="font-size:11px;font-weight:bold;color:#ff4d5e">📡 ANTENAS: BUSCANDO...</span>
@@ -382,27 +386,28 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
         </div>
       </div>
       <div class="card"><b id="titListaDirPiloto" style="color:#ffc107;font-size:12px">CLASIFICACION EN VIVO</b><div id="listaSalaPiloto" style="margin-top:6px"></div><div id="resumenSectoresDir" style="margin-top:8px"></div></div>
+      </details>
     </div>
 
     <div id="secDir_garaje" style="display:none"><div id="slotGaraje"></div></div>
     <div id="secDir_tiempos" style="display:none"><div id="slotTiempos"></div></div>
   </div>
 
-<script src="mx-core.js?v=202611302000"></script>
+<script src="mx-core.js?v=202611302200"></script>
 <script src="mx-radio.js?v=202611301900"></script>
 <script src="mx-auth.js?v=202611301300"></script>
 <script src="mx-ficha.js?v=202611302000"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
 <script src="mx-monitor.js?v=202611301900"></script>
-<script src="mx-garaje.js?v=202611301100"></script>
+<script src="mx-garaje.js?v=202611302200"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
 <script src="mx-tiempos.js?v=202611302000"></script>
 <script src="mx-director-cam.js?v=202611300100"></script>
-<script src="mx-director-carrera.js?v=202611302000"></script>
+<script src="mx-director-carrera.js?v=202611302200"></script>
 <script src="mx-director-admin.js?v=202611292100"></script>
 <script src="mx-director-radio.js?v=202611301300"></script>
-<script src="mx-director-monitor.js?v=202611302000"></script>
-<script src="mx-director-main.js?v=202611302000"></script>
+<script src="mx-director-monitor.js?v=202611302200"></script>
+<script src="mx-director-main.js?v=202611302200"></script>
 <script src="mx-radio-vistas.js?v=202611301400"></script>
 </body>
 </html>

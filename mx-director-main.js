@@ -9,7 +9,7 @@ var dirSessionId = sessionStorage.getItem("mxp_dir_sess");
 if (!dirSessionId) { dirSessionId = "ds_" + Math.random().toString(36).slice(2, 9); sessionStorage.setItem("mxp_dir_sess", dirSessionId); }
 
 var uid = localStorage.getItem("mxp_uid") || "director";
-var miNom = localStorage.getItem("mxp_nom") || "Director MX";
+var miNom = String(localStorage.getItem("mxp_nom") || "").trim().slice(0, 40) || "Director MX";
 localStorage.setItem("mxp_uid", uid); localStorage.setItem("mxp_nom", miNom);
 document.getElementById("txtCircDir").textContent = "🏁 " + circNom;
 
@@ -103,25 +103,51 @@ function aplicarModoDirPilotoUI(limpiarUid) {
   var b = document.getElementById("btnDirPiloto"), tb = document.getElementById("tabsDirPiloto"), br = document.getElementById("badgeRangoDir");
   if (dirPilotoOn) {
     b.textContent = "🟢 DIR-PILOTO: ON"; b.style.background = "#20c997"; b.style.color = "#000"; tb.style.display = "flex"; br.style.display = "inline-block";
-    inscribirDirPiloto(); mxGar.actualizarRango();
+    mxGar.actualizarRango();
   } else {
     b.textContent = "🏍️ DIR-PILOTO: OFF"; b.style.background = "#2b2b2b"; b.style.color = "#ffc107"; tb.style.display = "none"; br.style.display = "none";
     verTabDir("control");
-    fetch(FB + "/pilotos/director.json", { method: "PATCH", body: JSON.stringify({enPista:false,tsActivo:0}) }).catch(function(err){console.error("No se pudo actualizar la señal de Dirección-Piloto:",err);});
-    if (rootCache.pilotos && rootCache.pilotos.director) Object.assign(rootCache.pilotos.director,{enPista:false,tsActivo:0});
-    if (limpiarUid && uid && uid !== "director") {
-      fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({enPista:false,tsActivo:0}) }).catch(function(err){console.error("No se pudo actualizar la señal de Dirección-Piloto:",err);});
-      if (rootCache.pilotos && rootCache.pilotos[uid]) Object.assign(rootCache.pilotos[uid],{enPista:false,tsActivo:0});
-    }
   }
 }
 function toggleDirPiloto() {
-  dirPilotoOn = !dirPilotoOn;
-  aplicarModoDirPilotoUI(!dirPilotoOn);
-  _lastPilSig = "";
-  pintarDirUI();
+  var boton=document.getElementById("btnDirPiloto"), estado=document.getElementById("estadoDirPiloto");
+  if (boton.disabled) return;
+  var frame=document.getElementById("pilotoIntegradoDir"), piloto=frame.contentWindow;
+  if (dirPilotoOn && frame.getAttribute("src") && piloto._soloIndividual) {
+    alert("Finaliza primero la salida individual en Sala Pista."); return;
+  }
+  boton.disabled=true;
+  if (dirPilotoOn) {
+    dirPilotoOn=false;
+    if (frame.getAttribute("src")) { piloto._mxSalidaIntegrada=true; frame.removeAttribute("src"); }
+    aplicarModoDirPilotoUI(true);
+    estado.textContent="Desactivando piloto...";
+    return fetch(FB + "/pilotos/" + encodeURIComponent(uid) + ".json", {method:"PATCH",body:JSON.stringify({enPista:false,tsActivo:0})})
+      .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status); estado.textContent="Director-Piloto desactivado.";})
+      .catch(function(err){console.error("No se pudo actualizar la señal de Dirección-Piloto:",err);estado.textContent="No se pudo desactivar la señal de piloto: "+err.message;})
+      .finally(function(){boton.disabled=false;_lastPilSig="";pintarDirUI();});
+  }
+  estado.textContent="Inscribiendo piloto...";
+  return inscribirDirPiloto().then(function() {
+    dirPilotoOn=true;
+    aplicarModoDirPilotoUI(false);
+    mxGar.subirNube();
+    estado.textContent=(uid === "director" ? "Perfil genérico compartido: usa una cuenta de piloto propia para evitar coincidencias entre dispositivos. " : "") +
+      (miNom === "Director MX" ? "Nombre predeterminado: Director MX. " : "") +
+      "Piloto inscrito con dorsal " + mxGar.getDorsal() + ". Revisa nombre, dorsal y firma en Garaje.";
+    _lastPilSig="";pintarDirUI();
+  }).catch(function(err){
+    console.error("No se pudo activar Director como piloto:",err);
+    estado.textContent="No se pudo inscribir al piloto: "+err.message;
+  }).finally(function(){boton.disabled=false;});
 }
 function verTabDir(t) {
+  var frame=document.getElementById("pilotoIntegradoDir"), piloto=frame.contentWindow;
+  if (_tabDir === "pista" && t !== "pista" && frame.getAttribute("src") && typeof piloto.verTab === "function") {
+    piloto.verTab("showroom");
+    if (piloto._tabAct === "sala") return;
+    mxGar.recargarLocal(piloto.mxGar._s.idx);
+  }
   _tabDir = t; if (t !== "garaje") mxGar.cerrarCamaras();
   ["control", "pista", "garaje", "tiempos"].forEach(function(x){ document.getElementById("secDir_" + x).style.display = (x === t) ? "block" : "none"; });
   document.getElementById("tdControl").className = "tab" + (t === "control" ? " act" : "");
@@ -129,21 +155,26 @@ function verTabDir(t) {
   document.getElementById("tdGaraje").className = "tab" + (t === "garaje" ? " act" : "");
   document.getElementById("tdTiempos").className = "tab" + (t === "tiempos" ? " act" : "");
   if (t === "garaje") mxGar.pintarGaraje(); if (t === "tiempos") mxGar.pintarTiempos();
+  if (t === "pista") {
+    if (!frame.getAttribute("src")) frame.src="piloto.html?modo=director";
+    else if (typeof piloto.verTab === "function") {
+      piloto.miNom=localStorage.getItem("mxp_nom") || miNom;
+      piloto.document.getElementById("txtNomTop").textContent=piloto.miNom.toUpperCase();
+      piloto.mxGar.recargarLocal(mxGar._s.idx);
+      piloto.verTab("sala");
+    }
+  }
 }
+document.getElementById("pilotoIntegradoDir").addEventListener("load", function() {
+  if (dirPilotoOn && _tabDir === "pista" && this.getAttribute("src") && typeof this.contentWindow.verTab === "function")
+    this.contentWindow.verTab("sala");
+});
 function inscribirDirPiloto() {
-  if (!dirPilotoOn) return; var dor = mxGar.getDorsal(); mxGar.subirNube();
-  fbJson(FB + "/pilotos/" + uid + ".json").then(function(ex) {
-    if (!dirPilotoOn) return;
-    _ultVtasSinc = Number(ex && ex.vueltas || 0);
-    var valor = Object.assign({ vueltas: 0, ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, sensorOk: false, eliminado: false }, ex || {}, { nombre: miNom, dorsal: dor, enPista: true, tsActivo: ahoraSrv() });
-    return fetch(FB + "/pilotos/" + uid + ".json", { method: ex ? "PATCH" : "PUT", body: JSON.stringify(ex ? { nombre: miNom, dorsal: dor, enPista: true, tsActivo: valor.tsActivo } : valor) }).then(function(r) {
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      if (!dirPilotoOn) return;
-      if (!rootCache.pilotos) rootCache.pilotos = {};
-      rootCache.pilotos[uid] = valor;
-      pintarDirUI();
-    });
-  }).catch(function(err){ console.error("No se pudo activar Director como piloto:", err); alert("No se pudo activar Director como piloto: " + err.message); });
+  return mxInscribirPiloto(FB, uid, miNom, mxGar.getDorsal()).then(function(valor) {
+    _ultVtasSinc = Number(valor.vueltas || 0);
+    if (!rootCache.pilotos) rootCache.pilotos = {};
+    rootCache.pilotos[uid] = valor;
+  });
 }
 
 function obtenerChecklistManga() {
@@ -372,7 +403,7 @@ function iniciarDirector() {
   _presenciaDir = mxPresencia.crear({ elemento:"presenciaDir" });
   mxGar.init({
     uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: true,
-    getNom: function(){ return miNom; }, setNom: function(n){ miNom = n; localStorage.setItem("mxp_nom", n); },
+    getNom: function(){ return miNom; }, setNom: function(n){ miNom = n.trim().slice(0, 40); localStorage.setItem("mxp_nom", miNom); },
     getRoot: function(){ return rootCache; }, getCircMeta: function(){ return circMeta; },
     isSoloDir: function(){ return !dirPilotoOn; }, isDirSilent: function(){ return true; }, onSpeak: function(t){ mxHablar(t); }
   });
@@ -451,7 +482,7 @@ function iniciarDirector() {
     } else if (mj === "ELIM" && s.estado === "EN_CURSO") {
       el.textContent = "💀 " + fmtCrono(60 - ((ahoraSrv() - Number((s.monitor && mxMonitor.inicioCrono(s.monitor)) || s.tsInicio || b)) / 1000) % 60); if (rb) rb.textContent = el.textContent;
     } else { var txtC = fmtCrono(d); el.textContent = txtC; if (rb) rb.textContent = txtC; }
-    if (s.tsInicio && (ahoraSrv() - Number(s.tsInicio)) >= 720000 && !avisoLipoP) { avisoLipoP = true; mxHablar("Llevas 12 minutos rodando, revisa bateria LiPo"); }
+    if (!document.getElementById("pilotoIntegradoDir").getAttribute("src") && s.tsInicio && (ahoraSrv() - Number(s.tsInicio)) >= 720000 && !avisoLipoP) { avisoLipoP = true; mxHablar("Llevas 12 minutos rodando, revisa bateria LiPo"); }
   }, 120);
 }
 

@@ -2,7 +2,8 @@ var circId = localStorage.getItem("mxp_circ_id") || "METROPOLITANO";
 var circNom = localStorage.getItem("mxp_circ_nom") || "METROPOLITANO CIRCUIT";
 var FB = FB_ROOT + "/circuitos/" + circId;
 var FB_FF = FB_ROOT + "/foto_finish/" + circId + ".json";
-var uid = localStorage.getItem("mxp_uid"), miNom = localStorage.getItem("mxp_nom") || "Piloto";
+var uid = localStorage.getItem("mxp_uid"), miNom = String(localStorage.getItem("mxp_nom") || "").trim().slice(0, 40) || "Piloto";
+var _pilotoEnDireccion = window.parent !== window && new URLSearchParams(location.search).get("modo") === "director";
 if (!uid) location.href = "index.html";
 
 document.getElementById("txtNomTop").textContent = miNom.toUpperCase();
@@ -705,7 +706,7 @@ window.addEventListener("pagehide", function() {
   if (amistosaId && amistosaCache.pilotos && amistosaCache.pilotos[uid]) {
     fetch(rutaSalaAmistosa() + "/pilotos/" + uid + ".json", { method: "PATCH", keepalive: true, body: JSON.stringify({ enPista: false, tsActivo: 0 }) }).catch(function(){});
   }
-  if (_soloIndividual) return;
+  if (_soloIndividual || (_pilotoEnDireccion && window._mxSalidaIntegrada)) return;
   var yo = (rootCache.pilotos || {})[uid];
   var salaActual = rootCache.sala || {}, inscrito = salaActual.monitor && salaActual.monitor.estado === "ACTIVO" && (salaActual.monitor.participantes || {})[uid];
   if (yo && !(yo.vueltas > 0) && !inscrito && ["WARMUP","SALIDA_30","VALLA_MX","EN_CURSO"].indexOf(salaActual.estado) < 0) fetch(FB + "/pilotos/" + uid + ".json", { method: "DELETE", keepalive: true }).catch(function(){});
@@ -719,6 +720,7 @@ function iniciarUnlockBol(ev) { mxIniciarUnlockBolsillo(ev); }
 function cancelarUnlockBol(ev) { mxCancelarUnlockBolsillo(ev); }
 
 function salirPiloto() {
+  if (_pilotoEnDireccion && typeof window.parent.toggleDirPiloto === "function") { window.parent.toggleDirPiloto(); return; }
   mxGar.cerrarCamaras(); if (_esRoot) try { _esRoot.close(); } catch (e) {}
   var yo = (rootCache.pilotos || {})[uid];
   var sala = rootCache.sala || {}, inscrito = sala.monitor && sala.monitor.estado === "ACTIVO" && (sala.monitor.participantes || {})[uid];
@@ -809,18 +811,16 @@ function asegurarPilotoLocal(ah) {
 }
 
 function inscribirPilotoAuto() {
-  var dor = mxGar.getDorsal(); mxGar.subirNube();
-  fbJson(FB + "/pilotos/" + uid + ".json").then(function(ex) {
+  return mxInscribirPiloto(FB, uid, miNom, mxGar.getDorsal()).then(function(ex) {
     if (_soloIndividual) return;
-    if (!ex) {
-      var nw = { nombre: miNom, dorsal: dor, vueltas: 0, ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, sensorOk: false, eliminado: false, enPista: true, tsActivo: ahoraSrv() };
-      if (!rootCache.pilotos) rootCache.pilotos = {}; rootCache.pilotos[uid] = nw;
-      return fetch(FB + "/pilotos/" + uid + ".json", { method: "PUT", body: JSON.stringify(nw) });
-    }
     _ultVtasSinc = Number(ex.vueltas || 0);
-    if (!rootCache.pilotos) rootCache.pilotos = {}; rootCache.pilotos[uid] = Object.assign({}, ex, { nombre: miNom, dorsal: dor, enPista: true, tsActivo: ahoraSrv() });
-    return fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ nombre: miNom, dorsal: dor, enPista: true, tsActivo: ahoraSrv() }) });
-  }).catch(function(){});
+    if (!rootCache.pilotos) rootCache.pilotos = {};
+    rootCache.pilotos[uid] = ex;
+    mxGar.subirNube();
+  }).catch(function(err){
+    console.error("No se pudo inscribir al piloto:", err);
+    document.getElementById("lblDeltaVivo").textContent = "❌ No se pudo inscribir al piloto: " + err.message;
+  });
 }
 
 function rutaSalaAmistosa() { return FB_ROOT + "/amistosas/" + circId + "/" + amistosaId; }
@@ -2071,6 +2071,7 @@ function sumarVueltaManual() {
 }
 
 function manejarEventoAntena(ev) {
+  if (_pilotoEnDireccion && window.parent._dirIniciado) return;
   if (_soloIndividual) { if (ev && ev.antId && ev.ts) _ultEvP[ev.antId] = ev.ts; return; }
   if (usarSalaAmistosa()) return;
   if (!ev || !ev.ts || !ev.antId || _ultEvP[ev.antId] === ev.ts) return;
@@ -2488,6 +2489,7 @@ function ingenieroEnPistaP() {
 mxIngeniero.init({nombre:getTratoPiloto,moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},enPista:ingenieroEnPistaP,vozSegura:vozConsultaIngenieroSegura,procesarNotaVoz:procesarNotaIngenieroP});
 mxGar.init({
   uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: false,
+  motoInicial:_pilotoEnDireccion ? window.parent.mxGar._s.idx : 0,
   ingeniero:true,
   onGarageChange: pintarShowroom,
   onGarageSynced: function(g) {

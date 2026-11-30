@@ -260,13 +260,20 @@ var mxGar = (function() {
     init: function(cfg) {
       _s.cfg = cfg || {};
       loadLocal();
+      if (Number.isInteger(_s.cfg.motoInicial) && _s.cfg.motoInicial >= 0 && _s.cfg.motoInicial < _s.motos.length) _s.idx = _s.cfg.motoInicial;
       injectUI();
       if (this._initColor) this._initColor();
       if (this._initTiempos) this._initTiempos();
       this.actualizarRango();
       this.pintarGaraje();
     },
-    getDorsal: function() { return (_s.motos[_s.idx] && _s.motos[_s.idx].dorsal) || "1"; },
+    recargarLocal: function(indice) {
+      loadLocal();
+      _s.idx = Number.isInteger(indice) && indice >= 0 && indice < _s.motos.length ? indice : 0;
+      this.actualizarRango();
+      this.pintarGaraje();
+    },
+    getDorsal: function() { return String((_s.motos[_s.idx] && _s.motos[_s.idx].dorsal) || "").trim() || "1"; },
     actualizarRango: function() {
       var tot = _s.hist.reduce(function(s, d){ return s + (d.vtas ? d.vtas.length : 0); }, 0);
       var rng = tot >= 400 ? "LEYENDA MX" : (tot >= 150 ? "PRO RIDER" : (tot >= 50 ? "AMATEUR" : "ROOKIE"));
@@ -366,7 +373,7 @@ var mxGar = (function() {
     },
     subirNube: function() {
       var m = migrarReglajesLosi(_s.motos[_s.idx] || _s.motos[0]), secuencia = ++_syncSetup, estado = document.getElementById("gEstadoSetup");
-      var datos = { modelo: m.modelo, dorsal: m.dorsal || "1", disc: m.disc || "MX", motoId: m.podioMotoId || null, colores: m.colores || [], setupTxt: setupTxt(m).slice(0, 290), setup: mxFichaPublica(m.setup), ts: ahoraSrv() };
+      var datos = { modelo: m.modelo, dorsal: this.getDorsal(), disc: m.disc || "MX", motoId: m.podioMotoId || null, colores: m.colores || [], setupTxt: setupTxt(m).slice(0, 290), setup: mxFichaPublica(m.setup), ts: ahoraSrv() };
       _estadoSetup = "Sincronizando reglajes con el circuito…";
       if (estado) estado.textContent = _estadoSetup;
       _colaNube = _colaNube.then(function() { return fetch(_s.cfg.fbCirc + "/garaje/" + _s.cfg.uid + ".json", {
@@ -382,7 +389,7 @@ var mxGar = (function() {
       });
       if (!_s.cfg.isSoloDir || !_s.cfg.isSoloDir()) {
         fetch(_s.cfg.fbCirc + "/pilotos/" + _s.cfg.uid + ".json", {
-          method: "PATCH", body: JSON.stringify({ nombre: _s.cfg.getNom(), dorsal: m.dorsal || "1" })
+          method: "PATCH", body: JSON.stringify({ nombre: _s.cfg.getNom(), dorsal: datos.dorsal })
         }).catch(function(){});
       }
     },

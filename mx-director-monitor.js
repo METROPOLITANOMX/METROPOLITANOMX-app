@@ -75,10 +75,12 @@ function marcarInicioMonitorDir(id) {
 function vocesMonitorDir(s) {
   var m = s.monitor;
   if (!m || !m.id) return;
+  var pilotoIntegrado = document.getElementById("pilotoIntegradoDir");
+  pilotoIntegrado = !!(pilotoIntegrado && pilotoIntegrado.getAttribute("src"));
   if (_monitorSesionVoz !== m.id) { _monitorSesionVoz = m.id; _monitorUltimasVoces = {}; _monitorFinVoz = ""; }
   Object.keys(m.participantes || {}).forEach(function(id) {
     var p = m.participantes[id], ts = Number(p.ultimaTs) || 0;
-    if (dirPilotoOn && id === uid && p.invalidacionTs) {
+    if (dirPilotoOn && id === uid && p.invalidacionTs && !pilotoIntegrado) {
       var clave = m.id + "_" + p.invalidacionTs;
       if (_monitorAvisoMax !== clave) {
         _monitorAvisoMax = clave;
@@ -110,8 +112,8 @@ function vocesMonitorDir(s) {
       }
     }
     if (m.modo !== "ENTRENAMIENTO") hablarYAntenas(texto, record, true, record, "VUELTA", id);
-    else if (dirPilotoOn && id === uid) mxHablar(texto);
-    if (dirPilotoOn && id === uid && _ultLapSinc !== ts && !p.ultimaManual) {
+    else if (dirPilotoOn && id === uid && !pilotoIntegrado) mxHablar(texto);
+    if (dirPilotoOn && id === uid && _ultLapSinc !== ts && !p.ultimaManual && !pilotoIntegrado) {
       _ultLapSinc = ts; _ultVtasSinc = Number(p.vueltas); _bombaExplotada = false;
       mxGar.procesarMiVuelta(p.ultimaMs, p.mejorMs, ordenarPilotos(rootCache.pilotos, s), "lblDeltaVivoP", "deltaBol");
     }

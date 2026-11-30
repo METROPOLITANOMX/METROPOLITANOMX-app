@@ -390,7 +390,7 @@ function registrarVueltaDir(pUid, evTs, esManual, identificable) {
       }
       var recTxt = (esVr && esRp) ? ", vuelta rapida de la manga y personal" : (esVr ? ", vuelta rapida de la manga" : (esRp ? ", vuelta rapida personal" : ""));
       hablarYAntenas(p.nombre + ", " + fmtVoz(lap) + difTxt + recTxt, esVr || esRp, true, true);
-      if (dirPilotoOn && pUid === uid && _ultLapSinc !== ah) {
+      if (dirPilotoOn && pUid === uid && _ultLapSinc !== ah && !document.getElementById("pilotoIntegradoDir").getAttribute("src")) {
         _ultLapSinc = ah; _ultVtasSinc = v; _bombaExplotada = false;
         mxGar.procesarMiVuelta(lap, mej, pilsOrd, "lblDeltaVivoP", "deltaBol");
       }
