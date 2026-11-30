@@ -6,39 +6,78 @@ const path = require("node:path");
 const vm = require("node:vm");
 const leer = nombre => fs.readFileSync(path.join(__dirname, "..", nombre), "utf8");
 
-test("el recorte automático y la varita conservan la foto original y guardan transparencia local", () => {
-  const width=480, height=320, raw=new Uint8ClampedArray(width*height*4);
-  for (let y=0;y<height;y++) for(let x=0;x<width;x++) {
-    const k=(y*width+x)*4, rojo=x>=100&&x<380&&y>=60&&y<260, hueco=x>=200&&x<240&&y>=120&&y<160;
-    raw[k]=rojo ? (hueco?0:220) : 240; raw[k+1]=rojo ? (hueco?220:0) : 240; raw[k+2]=rojo?0:240; raw[k+3]=255;
-  }
-  let visible, guardado;
-  const ctx2d = {clearRect(){},drawImage(){},getImageData:()=>({data:raw}),createImageData:()=>({data:new Uint8ClampedArray(raw.length)}),putImageData:img=>{visible=img.data;}};
-  const canvas = {width,height,getContext:()=>ctx2d,getBoundingClientRect:()=>({left:0,top:0,width,height}),toDataURL:tipo=>{assert.equal(tipo,"image/png");return "data:image/png;base64,cmVjb3J0ZQ==";}};
-  const elementos = {canvasRecorteFoto:canvas,modalRecorteFoto:{style:{}},estadoRecorteFoto:{},toleranciaFoto:{value:"24"},escenaGaraje:{},gridFotosGar:{}};
-  class Imagen { set src(valor){ this._src=valor; this.onload(); } }
-  const context = {
-    console, Uint8Array, Uint8ClampedArray, Int32Array, Image:Imagen,
-    document:{getElementById:id=>elementos[id]},
-    localStorage:{setItem:(k,v)=>{guardado=JSON.parse(v);}}, alert:msg=>{throw Error(msg);},
-    mxHangarHtml:()=>"", mxFotoHangar:()=>"", vibrar(){}, esc:String
-  };
-  vm.createContext(context); vm.runInContext(leer("mx-garaje.js"),context);
-  const m={fotos:["data:image/jpeg;base64,b3JpZ2luYWw="],colores:[]};
-  context.mxGar._s.motos=[m]; context.mxGar._s.cfg={uid:"ana"};
+test("el acabado limpia halos, añade margen incluso en bordes y limita el ancho", () => {
+  const raw=new Uint8ClampedArray(1200*4);
+  raw[3]=24; raw[4*1+3]=255; raw[4*1199+3]=255;
+  let limpiado, salida;
+  const source={width:1200,height:1,getContext:()=>({getImageData:()=>({data:raw}),putImageData:i=>{limpiado=i.data;}})};
+  const ctx={document:{createElement:()=>salida={width:0,height:0,getContext:()=>({drawImage(){},getImageData:()=>({data:new Uint8ClampedArray(salida.width*salida.height*4)}),putImageData(){}}),toDataURL:()=>"png"}},Uint8ClampedArray,Math,Error};
+  vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+  assert.equal(ctx.mxAcabadoFoto(source,true),"png");
+  assert.equal(limpiado[3],0); assert.equal(limpiado[7],255);
+  assert.equal(salida.width,950); assert.ok(salida.height>1);
+  raw.fill(0); assert.throws(()=>ctx.mxAcabadoFoto(source,true),/No queda imagen visible/);
+});
+
+test("cámara y galería guardan la misma ranura sin perder el original, y el pincel se deshace", () => {
+  let guardado, restauraciones=0, borrados=0;
+  const ctx2d={drawImage(){},getImageData:()=>({data:new Uint8ClampedArray(400*4)}),putImageData(){restauraciones++;},save(){},restore(){},beginPath(){},arc(){},fill(){borrados++;},moveTo(){},lineTo(){},stroke(){}};
+  const canvas={width:20,height:20,getContext:()=>ctx2d,getBoundingClientRect:()=>({left:0,top:0,width:20,height:20}),setPointerCapture(){}};
+  const elementos={canvasRecorteFoto:canvas,modalRecorteFoto:{style:{}},estadoRecorteFoto:{},estadoFotosGar:{},pincelFoto:{value:"5"},escenaGaraje:{},gridFotosGar:{},fotoCamaraNativa:{click(){this.clicked=true;}},fotoGaleria:{click(){this.clicked=true;}}};
+  class Imagen { constructor(){this.naturalWidth=20;this.naturalHeight=20;} set src(v){this.onload();} }
+  class Lector { readAsDataURL(f){this.result=f.data;this.onload();} }
+  const context={console,Image:Imagen,FileReader:Lector,Uint8ClampedArray,Math,
+    document:{getElementById:id=>elementos[id]}, localStorage:{setItem:(k,v)=>{guardado=JSON.parse(v);}},
+    alert:msg=>{throw Error(msg);},mxHangarHtml:()=>"",mxFotoHangar:()=>"",mxFotoDataValida:()=>true,esc:String};
+  vm.createContext(context);vm.runInContext(leer("mx-garaje.js"),context);
+  const m={fotos:[""],colores:[]};context.mxGar._s.motos=[m];context.mxGar._s.cfg={uid:"ana"};
+  const foto="data:image/jpeg;base64,b3JpZ2luYWw=";
+  context.mxGar.abrirCamFoto(0);assert.equal(elementos.fotoCamaraNativa.clicked,true);
+  context.mxGar.recibirFoto({files:[{type:"image/jpeg",data:foto}]});
+  assert.equal(m.fotos[0],foto);assert.equal(guardado[0].fotos[0],foto);
+  context.mxGar.abrirGaleriaFoto(0);assert.equal(elementos.fotoGaleria.clicked,true);
+  context.mxGar.recibirFoto({files:[{type:"image/jpeg",data:foto}]});
   context.mxGar.abrirEditorFoto(0);
-  assert.equal(visible[3],0);
-  assert.equal(visible[(80*width+120)*4+3],255);
-  context.mxGar.varitaFoto({preventDefault(){},clientX:210,clientY:130});
-  assert.equal(visible[(130*width+210)*4+3],0);
-  context.mxGar.deshacerRecorteFoto();
-  assert.equal(visible[(130*width+210)*4+3],255);
-  context.mxGar.varitaFoto({preventDefault(){},clientX:210,clientY:130});
+  const ev={pointerId:1,clientX:10,clientY:10,preventDefault(){}};
+  context.mxGar.iniciarTrazoFoto(ev);context.mxGar.moverTrazoFoto(ev);context.mxGar.terminarTrazoFoto(ev);
+  assert.equal(borrados,1); context.mxGar.deshacerRecorteFoto(); assert.equal(restauraciones,1);
+  context.mxAcabadoFoto=()=>"data:image/png;base64,cmVjb3J0ZQ==";
   context.mxGar.guardarRecorteFoto();
-  assert.equal(m.fotos[0],"data:image/jpeg;base64,b3JpZ2luYWw=");
+  assert.equal(m.fotos[0],foto);assert.equal(m.fotosRecortadas[0],"data:image/png;base64,cmVjb3J0ZQ==");
+  context.mxGar.restaurarFotoOriginal(0);assert.equal(m.fotos[0],foto);assert.equal(m.fotosRecortadas[0],"");
+});
+
+test("IA se carga al solicitarla, conserva el original y descarta resultados obsoletos", async () => {
+  let cargar=0, finalizar, opciones, guardado;
+  const elementos={estadoFotosGar:{},escenaGaraje:{},gridFotosGar:{}};
+  class Imagen {constructor(){this.naturalWidth=20;this.naturalHeight=10;} set src(v){this.onload();}}
+  const ctx={console,Image:Imagen,URL:{createObjectURL:()=>"blob:foto",revokeObjectURL(){}},
+    fetch:()=>Promise.resolve({ok:true,blob:()=>Promise.resolve({})}),
+    document:{getElementById:id=>elementos[id],createElement:()=>({getContext:()=>({drawImage(){}})})},
+    localStorage:{setItem:(k,v)=>{guardado=JSON.parse(v);}},alert:msg=>{throw Error(msg);},
+    mxHangarHtml:()=>"",mxFotoHangar:()=>"",esc:String};
+  vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+  ctx.mxCargarModeloFoto=()=>{cargar++;return Promise.resolve({removeBackground:(blob,opts)=>{opciones=opts;return new Promise(r=>{finalizar=r;});}});};
+  ctx.mxAcabadoFoto=()=>"data:image/png;base64,cmVjb3J0ZQ==";
+  const original="data:image/jpeg;base64,b3JpZ2luYWw=",m={fotos:[original],colores:[]};
+  ctx.mxGar._s.motos=[m];ctx.mxGar._s.cfg={uid:"ana"};
+  assert.equal(cargar,0);ctx.mxGar.quitarFondoIA(0);
+  await new Promise(r=>setImmediate(r));assert.equal(cargar,1);assert.equal(opciones.model,"isnet");assert.equal(opciones.output.format,"image/png");
+  finalizar({});await new Promise(r=>setImmediate(r));
+  assert.equal(m.fotos[0],original);assert.equal(guardado[0].fotosRecortadas[0],"data:image/png;base64,cmVjb3J0ZQ==");
+  ctx.mxGar.quitarFondoIA(0);await new Promise(r=>setImmediate(r));m.fotos[0]="otra foto";
+  finalizar({});await new Promise(r=>setImmediate(r));
+  assert.match(elementos.estadoFotosGar.textContent,/cambió durante el recorte/);
   assert.equal(m.fotosRecortadas[0],"data:image/png;base64,cmVjb3J0ZQ==");
-  assert.equal(guardado[0].fotoShowroomSlot,0);
-  assert.equal(elementos.modalRecorteFoto.style.display,"none");
+});
+
+test("Paddock recibe una copia reducida sin alterar la foto de alta calidad", async () => {
+  let salida, calidad;
+  class Imagen {constructor(){this.naturalWidth=4000;this.naturalHeight=3000;}set src(v){this.onload();}}
+  const ctx={Image:Imagen,Promise,Math,Error,document:{createElement:()=>salida={getContext:()=>({drawImage(){}}),toDataURL:(tipo,q)=>{assert.equal(tipo,"image/jpeg");calidad=q;return "data:image/jpeg;base64,YQ==";}}}};
+  vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+  assert.equal(await ctx.mxFotoPaddock("original"),"data:image/jpeg;base64,YQ==");
+  assert.equal(salida.width,427);assert.equal(salida.height,320);assert.equal(calidad,0.7);
 });
 
 test("el showroom prioriza el último recorte sin modificar fotos originales", () => {
@@ -46,6 +85,7 @@ test("el showroom prioriza el último recorte sin modificar fotos originales", (
   vm.runInContext(core.slice(core.indexOf("function mxFotoHangar"),core.indexOf("function mxHangarHtml")),ctx);
   const moto={fotos:["original-1","original-2"],fotosRecortadas:["recorte-1","recorte-2"],fotoShowroomSlot:1};
   assert.equal(ctx.mxFotoHangar(moto),"recorte-2");
+  moto.fotosRecortadas[1]=""; assert.equal(ctx.mxFotoHangar(moto),"original-2"); moto.fotosRecortadas[1]="recorte-2";
   moto.fotos[1]=""; assert.equal(ctx.mxFotoHangar(moto),"recorte-1");
   moto.fotosRecortadas=[]; assert.equal(ctx.mxFotoHangar(moto),"original-1");
 });

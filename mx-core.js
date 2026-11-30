@@ -72,6 +72,9 @@ function esc(s) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
   });
 }
+function mxFotoDataValida(foto) {
+  return typeof foto === "string" && /^data:image\/(?:jpeg|jpg|png|webp|gif|bmp|avif|heic|heif);base64,[a-z0-9+/=]+$/i.test(foto);
+}
 function escJs(s) {
   return String(s || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "\\\"").replace(/\r?\n/g, " ");
 }
@@ -654,13 +657,13 @@ function mxFotoHangar(moto) {
   var fotos = moto && Array.isArray(moto.fotos) ? moto.fotos : [];
   var recortes = moto && Array.isArray(moto.fotosRecortadas) ? moto.fotosRecortadas : [];
   var preferida = moto && moto.fotoShowroomSlot;
-  if (Number.isInteger(preferida) && fotos[preferida] && recortes[preferida]) return recortes[preferida];
+  if (Number.isInteger(preferida) && fotos[preferida]) return recortes[preferida] || fotos[preferida];
   for (var i = 0; i < fotos.length; i++) if (fotos[i] && recortes[i]) return recortes[i];
   for (var j = 0; j < fotos.length; j++) if (fotos[j]) return fotos[j];
   return "";
 }
 function mxHangarHtml(moto, foto) {
-  var imagen = typeof foto === "string" && /^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(foto) ? foto : "logo.png";
+  var imagen = mxFotoDataValida(foto) ? foto : "logo.png";
   var alternativa = imagen === "logo.png" ? "Logo Metropolitano MX: añade una foto de la moto" : "Foto de la moto";
   return '<div class="mx-hangar" style="--hangar-color:' + mxColorTv(moto || {}).fondo + '"><div class="mx-hangar-platform"></div><img class="mx-hangar-bike' + (imagen === "logo.png" ? " mx-hangar-logo" : "") + '" src="' + esc(imagen) + '" alt="' + alternativa + '"></div>';
 }

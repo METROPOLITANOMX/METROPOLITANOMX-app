@@ -9,7 +9,7 @@ function mxImagenFicha(src) {
 }
 function mxFotosFicha(moto) {
   var fotos = Array.isArray(moto.fotos) ? moto.fotos : [], recortes = Array.isArray(moto.fotosRecortadas) ? moto.fotosRecortadas : [];
-  var validar = function(x){ return typeof x === "string" && /^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(x); };
+  var validar = mxFotoDataValida;
   var principal = mxFotoHangar(moto), lista = fotos.filter(validar);
   if (!validar(principal)) principal = lista[0] || "";
   var indice = fotos.findIndex(function(f,i){ return validar(f) && (f === principal || recortes[i] === principal); });

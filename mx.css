@@ -584,7 +584,7 @@ body:not(.sol) #menu .b-glo{background:linear-gradient(115deg,#183c4c,#0f1923);b
 .mx-hangar::before{content:"";position:absolute;inset:10% 28% 22%;background:url("logo.png") center/contain no-repeat;opacity:.10;z-index:-1}
 .mx-hangar-platform{position:absolute;bottom:9%;left:10%;width:80%;height:24%;border:3px solid var(--hangar-color,#00e5ff);border-radius:50%;box-shadow:0 0 14px var(--hangar-color,#00e5ff),inset 0 0 12px var(--hangar-color,#00e5ff),0 15px 20px #000;background:radial-gradient(ellipse,rgba(0,0,0,.9),#152b34)}
 .mx-hangar-platform::after{content:"";position:absolute;inset:17% 8%;border:1px solid var(--hangar-color,#00e5ff);border-radius:50%}
-.mx-hangar .mx-hangar-bike,.pad-card .mx-hangar .mx-hangar-bike{position:absolute;bottom:17%;left:6%;width:88%;height:76%;object-fit:contain;background:transparent;border:0;margin:0;filter:drop-shadow(0 12px 8px #000)}
+.mx-hangar .mx-hangar-bike,.pad-card .mx-hangar .mx-hangar-bike{position:absolute;bottom:17%;left:6%;width:88%;height:76%;object-fit:contain;object-position:center bottom;background:transparent;border:0;margin:0;filter:drop-shadow(0 12px 8px #000)}
 .mx-hangar .mx-hangar-logo,.pad-card .mx-hangar .mx-hangar-logo{left:29%;width:42%;opacity:.8}
 .showroom-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.showroom-actions button,.showroom-link{min-height:44px;background:linear-gradient(130deg,#203541,#111b23);color:#bceff5;border:1px solid #345b68;border-radius:9px;font-size:10px}
 .showroom-link{display:flex;align-items:center;justify-content:center;text-decoration:none;font-weight:bold;text-align:center;padding:8px}
@@ -592,7 +592,15 @@ body:not(.sol) #menu .b-glo{background:linear-gradient(115deg,#183c4c,#0f1923);b
 body.sol .showroom-info{color:#243b49}body.sol .showroom-kicker{color:#087f8c}body.sol .showroom-pilot>span:last-child:not(.mx-plate){color:#075b34}
 @media(max-width:400px){.tabs{gap:3px!important;padding:5px!important}.tabs .tab{font-size:9px;padding:7px 2px}.lobby-hud img{width:56px;height:56px}.mx-hangar{height:160px}}
 @media(prefers-reduced-motion:reduce){.mx-splash-progress span{animation:none;transform:scaleX(1)}.mx-splash{transition:opacity .2s ease}.mx-splash-out{filter:none;transform:none}}
-.foto-crop{position:absolute;left:2px;bottom:18px;padding:3px 4px;font-size:9px;background:#082733;color:#fff;z-index:1}
+.foto-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.foto-card{min-width:0;padding:7px;border:1px solid #31515e;border-radius:9px;background:#101e29}
+.foto-card>b{display:block;color:#a8edf4;font-size:10px;margin-bottom:5px}
+.foto-card .foto-slot{height:110px;cursor:default}
+.foto-card .foto-slot img{object-fit:contain}
+.foto-actions{display:grid;gap:4px;margin-top:6px}
+.foto-actions button{width:100%;min-height:36px;padding:5px;font-size:10px;overflow-wrap:anywhere}
+#estadoFotosGar{font-size:11px;color:#a8edf4;overflow-wrap:anywhere;margin:6px 0}
+body.sol .foto-card{background:#fff;border-color:#789}body.sol .foto-card>b,body.sol #estadoFotosGar{color:#164654}
 .foto-editor{max-height:calc(100dvh - 28px);overflow-y:auto;text-align:center}
 .foto-editor p{font-size:11px;line-height:1.4;color:#c1d9e1}
 .foto-editor canvas{display:block;width:100%;max-width:480px;height:auto;margin:8px auto;border:2px solid #00e5ff;border-radius:8px;touch-action:none;cursor:crosshair}

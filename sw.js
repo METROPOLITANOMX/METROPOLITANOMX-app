@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202611300500-ficha-pro";
+var CACHE_NAME = "mxp-cache-v202611300600-foto-estudio";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
