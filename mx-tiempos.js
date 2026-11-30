@@ -93,6 +93,20 @@
     recorrer(left,right,"");
     return cambios;
   }
+  function informeAnterior(t,dia) {
+    var grupos=agruparVueltasDia(dia||{}).map(function(g){return resumenTanda(g,dia);}).filter(Boolean);
+    grupos.sort(function(a,b){return a.inicio && b.inicio ? a.inicio-b.inicio : a.tanda.desde-b.tanda.desde;});
+    var indice=grupos.findIndex(function(r){return t.id ? r.tanda.id===t.id : r.tanda.desde===t.desde;});
+    var previo=indice>0?grupos[indice-1]:null;
+    if(indice<0 && Number(t.inicio)>0)previo=grupos.filter(function(r){return r.inicio>0&&r.inicio<Number(t.inicio);}).pop()||null;
+    if(!previo)return null;
+    var cambios=t.setup_snapshot&&Object.keys(t.setup_snapshot).length&&previo.tanda.setup_snapshot&&Object.keys(previo.tanda.setup_snapshot).length ? diferenciasSetup(previo.tanda,t) : null;
+    if(cambios && typeof MX_FICHA_GRUPOS!=="undefined") cambios.forEach(function(c){
+      var clave=c.campo.split(" · ").pop();
+      MX_FICHA_GRUPOS.forEach(function(grupo){grupo.campos.forEach(function(campo){if(campo.key===clave)c.campo=campo.label;});});
+    });
+    return {stats:previo.stats,cambios:cambios};
+  }
   function pintarEvolucionDia() {
     var selector=document.getElementById("evolucionFecha"), panel=document.getElementById("evolucionDiaPanel");
     if(!selector||!panel)return;
@@ -160,6 +174,7 @@
           if(horaFin&&duracion>=0)titulo+=" · "+(duracion<60000?"<1 min":Math.floor(duracion/60000)+" min");
       }
       html += '<details class="hist-tanda" data-hist="tanda-' + indice + '-' + n + '"><summary>' + titulo + ' · ' + tiempos.length + ' vueltas · Mejor ' + fmt(best) + '</summary>';
+      if ((!t.inicio || t.fin) && numeros.length) html += '<div class="ingeniero-informe"><b>🎙️ Informe del ingeniero</b>'+mxInformeIngeniero(tiempos,t.setup_snapshot,informeAnterior(t,d)).map(function(texto){return '<p>'+esc(texto)+'</p>';}).join("")+'</div>';
       html += '<div class="hist-heat-legend"><span>🟣 Récord</span><span>🟢 Óptimo &lt;0,30 s</span><span>🟡 Medio 0,30–0,80 s</span><span>🔴 &gt;0,80 s</span></div>';
       html += '<div class="hist-columnas"><span>VUELTA</span><span>TIEMPO</span><span>DIF. MEJOR</span><span>MEDIA</span></div>';
       html += tiempos.map(function(ms, ix) {
@@ -199,7 +214,7 @@
       disc:moto.disc==="SM" ? "Supermoto" : moto.disc==="MIXTO" ? "Mixto" : moto.disc==="MX" ? "MX Tierra" : "",
       avisoMoto:guardada ? (moto.fotos ? "FOTO ACTUAL DE LA MOTO" : "FOTO DE LA TANDA NO DISPONIBLE") : "MOTO ACTUAL · NO REGISTRADA EN LA TANDA",
       hora_inicio:t.hora_inicio||marcaHora(t.inicio),hora_fin:t.hora_fin||marcaHora(t.fin),
-      evolucionDia:evolucionDelDia(dia),tandaId:t.id,setup_snapshot:t.setup_snapshot,radar:t.radar };
+      evolucionDia:evolucionDelDia(dia),tandaId:t.id,setup_snapshot:t.setup_snapshot,radar:t.radar,informeAnterior:informeAnterior(t,dia) };
   }
 
   Object.assign(mxGar, {
@@ -221,7 +236,7 @@
         var vozEntreno = "Vuelta " + (Number(dato.vueltas) || 1) + ", " + fmtVoz(lap);
         if (manual) vozEntreno += ", tiempo manual aproximado";
         else if (Number(dato.mejorMs) === lap && (dato.tiempos || []).length > 1) vozEntreno += ", mejor vuelta personal de la sesión";
-        if (_s.cfg.onSpeak && (!_s.cfg.isDirSilent || !_s.cfg.isDirSilent())) _s.cfg.onSpeak(vozEntreno);
+        if (_s.cfg.onSpeak && (!_s.cfg.isDirSilent || !_s.cfg.isDirSilent())) _s.cfg.onSpeak(vozEntreno,2);
         return;
       }
       var fmtDeltaVoz = function(ms) {
@@ -254,7 +269,7 @@
       var elD = document.getElementById(lblDeltaId), elB = document.getElementById(deltaBolId);
       if (elD) elD.innerHTML = difH;
       if (elB) elB.textContent = difB;
-      if (_s.cfg.onSpeak && (!_s.cfg.isDirSilent || !_s.cfg.isDirSilent())) _s.cfg.onSpeak(voz);
+      if (_s.cfg.onSpeak && (!_s.cfg.isDirSilent || !_s.cfg.isDirSilent())) _s.cfg.onSpeak(voz,2);
 
       var hoy = new Date().toLocaleDateString("es-ES"), monitorActual=salaActual.monitor, pilotoMonitor=monitorActual&&((monitorActual.participantes||{})[_s.cfg.uid]);
       var pilotoLegacy=(salaActual.pilotos||{})[_s.cfg.uid],snapshotPiloto=pilotoMonitor||pilotoLegacy;
@@ -319,6 +334,8 @@
     },
     pintarTiempos: function() {
       var stM = document.getElementById("stMejor"); if (!stM) return;
+      var monitorActual=(_s.cfg.getRoot().sala||{}).monitor;
+      if(monitorActual&&monitorActual.estado!=="ACTIVO"&&monitorActual.fin)this.finalizarTandaLocal("monitor:"+monitorActual.id,monitorActual.fin);
       var infoR = this.actualizarRango(), todas = [];
       _s.hist.forEach(function(d){ if (Array.isArray(d.vtas)) todas = todas.concat(d.vtas); });
       var mej = todas.length ? Math.min.apply(null, todas) : 0, med = todas.length ? (todas.reduce(function(a, b){ return a + b; }, 0) / todas.length) : 0;
@@ -357,8 +374,12 @@
         Array.prototype.forEach.call(listaHist.querySelectorAll("details[data-hist]"), function(el){ if (abiertos.indexOf(el.getAttribute("data-hist")) >= 0) el.open = true; });
       }
       pintarEvolucionDia();
-      var monitor=root.sala&&root.sala.monitor;
-      if(monitor&&monitor.estado!=="ACTIVO"&&monitor.fin)this.finalizarTandaLocal("monitor:"+monitor.id,monitor.fin);
+      var actual=estadoTandaActual(), informe=document.getElementById("informeIngenieroActual");
+      if(informe) {
+        var diaActual=actual&&_s.hist.filter(function(d){return d.fecha===new Date(Number(actual.inicio)||Date.now()).toLocaleDateString("es-ES");})[0];
+        informe.innerHTML=actual&&actual.fin&&lapsValidas(actual.vueltas).length ? '<b>🎙️ Informe de la última tanda</b>'+mxInformeIngeniero(actual.vueltas,actual.setup_snapshot,informeAnterior(actual,diaActual)).map(function(texto){return '<p>'+esc(texto)+'</p>';}).join("") : "";
+        informe.style.display=informe.innerHTML?"":"none";
+      }
       this.actualizarCompartirTanda();
     },
     actualizarCompartirTanda: function() {

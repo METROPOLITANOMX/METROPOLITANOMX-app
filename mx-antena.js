@@ -95,8 +95,8 @@ window.addEventListener("beforeunload", function() {
   if (_esAmistosaAnt) fetch(FB + "/rolesAntena/" + antId + ".json", { method: "DELETE", keepalive: true }).catch(function(){});
 });
 
-function hablarAnt(texto, urgente) {
-  if (!_esSoloPilotoAnt && vozOn && texto) mxHablar(texto, true);
+function hablarAnt(texto, urgente, prioridad) {
+  if (!_esSoloPilotoAnt && vozOn && texto) hablarEnCola(texto, prioridad || 1);
 }
 function mostrarAvisoAnt(texto) {
   var el = document.getElementById("lblMegaAnt"), id = ++_avisoAntId;
@@ -404,7 +404,7 @@ function emitirPaso(pid, sinFf, frame, lectura) {
 
   if (!puestoAuxiliar && !pid && antNom.indexOf("SOLO") >= 0) {
     if (lapLocal >= 1500) {
-      hablarAnt("Vuelta " + Math.max(1, pasos - 1) + ", " + fmtVoz(lapLocal), false);
+      hablarAnt("Vuelta " + Math.max(1, pasos - 1) + ", " + fmtVoz(lapLocal), false, 2);
       mostrarAvisoAnt("🔊 Vuelta: " + fmt(lapLocal));
     } else hablarAnt("Paso " + pasos + ", crono iniciado", false);
   }
@@ -959,20 +959,20 @@ function procesarSala(s) {
     if (Math.abs(ahoraSrv() - Number(s.megafonia.ts || 0)) < 12000 && s.megafonia.texto) {
       mostrarAvisoAnt("📢 " + s.megafonia.texto);
       if (s.megafonia.beep) mxBeep(940, 110);
-      hablarAnt(s.megafonia.texto, !!(s.megafonia.urgente || s.megafonia.texto.indexOf("SALIDA") >= 0 || s.megafonia.texto.indexOf("Velocidad") >= 0));
+      hablarAnt(s.megafonia.texto, !!(s.megafonia.urgente || s.megafonia.texto.indexOf("SALIDA") >= 0 || s.megafonia.texto.indexOf("Velocidad") >= 0), s.megafonia.tipo === "VUELTA" || /holeshot/i.test(s.megafonia.texto) ? 2 : 1);
     }
     if (s.monitor && s.monitor.participantes) Object.keys(s.monitor.participantes).forEach(function(id) {
       var p = s.monitor.participantes[id], ts = Number(p && p.invalidacionTs);
       var clave = s.monitor.id + "_" + ts;
       if (!ts || _avisosMaxAnt[id] === clave) return;
       _avisosMaxAnt[id] = clave;
-      if (Math.abs(ahoraSrv() - ts) < 12000) hablarAnt("Dorsal " + (p.dorsal || "") + ", vuelta anulada por tiempo máximo, pasa por meta para reiniciar", true);
+      if (Math.abs(ahoraSrv() - ts) < 12000) hablarAnt("Dorsal " + (p.dorsal || "") + ", vuelta anulada por tiempo máximo, pasa por meta para reiniciar", true, 2);
     });
     if (s.avisosMaximos) Object.keys(s.avisosMaximos).forEach(function(id) {
       var aviso = s.avisosMaximos[id], ts = Number(aviso && aviso.ts), clave = "amistosa_" + String(s.heatId || "") + "_" + ts;
       if (!ts || _avisosMaxAnt[id] === clave) return;
       _avisosMaxAnt[id] = clave;
-      if (Math.abs(ahoraSrv() - ts) < 12000) hablarAnt("Dorsal " + (aviso.dorsal || "") + ", vuelta anulada por tiempo máximo, pasa por meta para reiniciar", true);
+      if (Math.abs(ahoraSrv() - ts) < 12000) hablarAnt("Dorsal " + (aviso.dorsal || "") + ", vuelta anulada por tiempo máximo, pasa por meta para reiniciar", true, 2);
     });
   }
   if (s.reaccion && s.reaccion.ts && s.reaccion.ts !== _ultReacTs) {

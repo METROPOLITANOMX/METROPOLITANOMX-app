@@ -437,7 +437,7 @@ document.addEventListener("visibilitychange", function(){
 });
 
 var _mxAudioCtx = null;
-var _mxSpeechQueue = [], _mxSpeechActive = false, _mxSpeechGeneration = 0;
+var _mxSpeechQueue = [], _mxSpeechActive = null, _mxSpeechGeneration = 0, _mxSpeechTimer = null, _mxUltimaVozVuelta = 0, _mxUltimaVozFin = 0;
 var _mxPocketTimer = null, _mxPocketStart = 0, _mxPocketPointerId = null, _mxPocketKey = "";
 function mxAbrirBolsillo(onOpen) {
   if (typeof onOpen === "function") onOpen();
@@ -491,31 +491,80 @@ function mxBeep(freq, ms) {
 }
 function mxHablar(t, activo, lang) {
   if (activo === false || !t || !("speechSynthesis" in window)) return;
-  _mxSpeechQueue.push({ texto: String(t), lang: lang || "es-ES" });
+  hablarEnCola(t, 1, {lang:lang});
+}
+function hablarEnCola(texto, prioridad, opciones) {
+  if (!texto || !("speechSynthesis" in window)) return;
+  opciones = opciones || {};
+  var item = {texto:String(texto), prioridad:prioridad === 3 ? 3 : prioridad === 2 ? 2 : 1,
+    lang:opciones.lang || "es-ES", valido:opciones.valido, listoDesde:Date.now() + (prioridad === 3 ? 5000 : 0)};
+  if (_mxSpeechTimer) { clearTimeout(_mxSpeechTimer); _mxSpeechTimer = null; }
+  if (_mxSpeechActive && item.prioridad < _mxSpeechActive.prioridad) {
+    var interrumpido = _mxSpeechActive;
+    _mxSpeechGeneration++; _mxSpeechActive = null;
+    speechSynthesis.cancel();
+    if (interrumpido.prioridad === 2) _mxSpeechQueue.unshift(interrumpido);
+  }
+  var pos = _mxSpeechQueue.findIndex(function(x){return x.prioridad > item.prioridad;});
+  if (pos < 0) _mxSpeechQueue.push(item); else _mxSpeechQueue.splice(pos, 0, item);
+  reproducirSiguienteMx();
+}
+function mxCancelarIngeniero() {
+  _mxSpeechQueue = _mxSpeechQueue.filter(function(item){return item.prioridad !== 3;});
+  if (_mxSpeechActive && _mxSpeechActive.prioridad === 3) {
+    _mxSpeechGeneration++; _mxSpeechActive = null; speechSynthesis.cancel();
+  }
+  if (_mxSpeechTimer) { clearTimeout(_mxSpeechTimer); _mxSpeechTimer = null; }
   reproducirSiguienteMx();
 }
 function mxCancelarVoz() {
-  _mxSpeechQueue.length = 0; _mxSpeechGeneration++; _mxSpeechActive = false;
+  _mxSpeechQueue.length = 0; _mxSpeechGeneration++; _mxSpeechActive = null;
+  if (_mxSpeechTimer) { clearTimeout(_mxSpeechTimer); _mxSpeechTimer = null; }
   if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+function mxDespertarBluetooth() {
+  if (!_mxAudioCtx || _mxAudioCtx.state !== "running") return;
+  try {
+    var o = _mxAudioCtx.createOscillator(), g = _mxAudioCtx.createGain(), ahora = _mxAudioCtx.currentTime;
+    o.frequency.value = 1000; g.gain.value = 0.00001;
+    o.connect(g); g.connect(_mxAudioCtx.destination);
+    o.onended = function(){ o.disconnect(); g.disconnect(); };
+    o.start(ahora); o.stop(ahora + 0.15);
+  } catch (e) { console.warn("No se pudo despertar el audio Bluetooth:", e); }
 }
 function reproducirSiguienteMx() {
   if (_mxSpeechActive || !_mxSpeechQueue.length || !("speechSynthesis" in window)) return;
-  var item = _mxSpeechQueue.shift(), terminado = false, generacion = _mxSpeechGeneration;
-  _mxSpeechActive = true;
+  var item = _mxSpeechQueue[0], espera = item.prioridad === 3 ? Math.max(item.listoDesde, _mxUltimaVozVuelta + 5000, _mxUltimaVozFin + 5000) - Date.now() : 0;
+  if (espera > 0) {
+    _mxSpeechTimer = setTimeout(function(){ _mxSpeechTimer = null; reproducirSiguienteMx(); }, espera);
+    return;
+  }
+  _mxSpeechQueue.shift();
+  if (item.valido && !item.valido()) { reproducirSiguienteMx(); return; }
+  var terminado = false, generacion = _mxSpeechGeneration;
+  _mxSpeechActive = item;
   var finalizar = function() {
     if (terminado || generacion !== _mxSpeechGeneration) return;
-    terminado = true; _mxSpeechActive = false;
+    terminado = true; _mxSpeechActive = null;
+    _mxUltimaVozFin = Date.now();
+    if (item.prioridad === 2) _mxUltimaVozVuelta = Date.now();
     reproducirSiguienteMx();
   };
-  try {
-    var u = new SpeechSynthesisUtterance(item.texto);
-    u.lang = item.lang; u.rate = 1.06; u.onend = finalizar; u.onerror = finalizar;
-    speechSynthesis.speak(u);
+  function iniciar() {
+    if (generacion !== _mxSpeechGeneration) return;
+    if (item.valido && !item.valido()) { finalizar(); return; }
+    try {
+      var u = new SpeechSynthesisUtterance(item.texto);
+      u.lang = item.lang; u.rate = 1.06; u.onend = finalizar;
+      u.onerror = function(e){ if(generacion===_mxSpeechGeneration) console.warn("No se pudo reproducir el aviso de voz:", e.error || e); finalizar(); };
+      speechSynthesis.speak(u);
+    } catch (e) {
+      console.error("No se pudo reproducir el aviso de voz:", e);
+      finalizar();
+    }
   }
-  catch (e) {
-    console.error("No se pudo reproducir el aviso de voz:", e);
-    finalizar();
-  }
+  if (item.prioridad === 3) { mxDespertarBluetooth(); _mxSpeechTimer = setTimeout(function(){ _mxSpeechTimer = null; iniciar(); }, 150); }
+  else iniciar();
 }
 
 function flashRecord(tipo) {

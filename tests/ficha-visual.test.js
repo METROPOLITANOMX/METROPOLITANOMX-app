@@ -115,4 +115,6 @@ test("infografía de tanda incluye franja, fatiga, evolución y leyenda térmica
   });
   for(const texto of ["FRANJA HORARIA","10:15 → 10:28 · 13 min","ÍNDICE DE FATIGA","Ligera caída","EVOLUCIÓN DEL DÍA","RÉCORD","ÓPTIMO <0.30s","MEDIO 0.30–0.80s","FALLO >0.80s"])assert.ok(trazos.some(t=>t.includes(texto)),texto);
   assert.ok(trazos.some(t=>t.includes("Mejoraste")));
+  assert.ok(trazos.some(t=>t.includes("INFORME DEL INGENIERO DE PISTA")));
+  assert.ok(trazos.some(t=>t.includes("Setup de esta tanda no registrado")));
 });

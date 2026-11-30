@@ -13,7 +13,7 @@ test("salida individual espera primer paso y descarta vueltas que superan el lí
   const sesion = { fase:"en_curso", inicio:0, ultimoPaso:0, pasoRecibido:0, maxLapMs:60000, vueltaInvalidada:false, vueltas:0, tiempos:[], mejor:0, iframe, calibrada:true };
   const ctx = {
     _soloIndividual:sesion, performance:{ now:() => ahora }, window:{ addEventListener:(nombre, fn) => { if (nombre === "message") mensaje = fn; } },
-    location:{ origin:"https://local" }, camaraIndividualLista:() => true, mxHablar:t => voces.push(t), vozP:true,
+    location:{ origin:"https://local" }, camaraIndividualLista:() => true, mxHablar:t => voces.push(t), hablarVueltaP:t=>voces.push(t), mxCancelarIngeniero(){}, evaluarIngeniero(){}, vozP:true,
     ahoraSrv:() => 123456789, sincronizarHistorialIndividual(){}, guardarResultadoIndividual(){}, mxBeep(){}, textoTiemposIndividual:() => "", fmtVoz:String,
     document:{ getElementById:id => elementos[id] ||= {} }
   };

@@ -149,6 +149,40 @@ function mxFatigaTanda(stats) {
   return {cambio:cambio,color:cambio>8?"#ff4d5e":cambio>2.5?"#ffd43b":"#00e676",
     texto:cambio>8?"Caída fuerte al final":cambio>2.5?"Ligera caída de batería o agarre":cambio< -2.5?"Mejora de ritmo al final":"Ritmo constante"};
 }
+function mxConsejoEnPista(valores) {
+  var v=(valores||[]).map(function(x){return x&&typeof x==="object"?(x.manual||x.invalidada?NaN:Number(x.ms)):Number(x);}).filter(function(x){return Number.isFinite(x)&&x>0;});
+  var n=v.length, media=function(a){return a.reduce(function(s,x){return s+x;},0)/a.length;};
+  if(n>=6 && media(v.slice(-3))-media(v.slice(0,3))>450) return "Ritmo cayendo, gestiona gatillo y batería.";
+  if(n>=3 && v[n-2]-v[n-3]>600 && v[n-1]-v[n-3]>600) return "Frena antes, busca mayor regularidad.";
+  if(n>=3 && v[n-3]>v[n-2] && v[n-2]>v[n-1]) return "Buena progresión, mantén trazada limpia.";
+  if(n>=4 && Math.max.apply(null,v.slice(-4))-Math.min.apply(null,v.slice(-4))<180) return "Ritmo muy constante, buen trabajo.";
+  return "";
+}
+function mxInformeIngeniero(valores, setup, anterior) {
+  var stats;
+  try { stats=mxEstadisticasTanda(valores); } catch (e) { return ["Sin vueltas válidas para analizar."]; }
+  var laps=stats.vueltas, f=setup&&setup.ficha||{}, mensajes=[], gain=Number(f.ganancia);
+  if(stats.regularidad<85) {
+    mensajes.push("Regularidad baja: prueba a subir el MS6X Gain hasta 10 puntos porcentuales o suavizar el Punch, de uno en uno.");
+    if(f.ganancia!==undefined && f.ganancia!=="" && Number.isFinite(gain)) mensajes.push("MS6X registrado: "+gain+" %; prueba "+Math.min(100,gain+10)+" %.");
+  }
+  if(stats.regularidad>95 && laps.length>=6 && Math.min.apply(null,laps.slice(0,3))-Math.min.apply(null,laps.slice(-3))<150) {
+    mensajes.push("Ritmo regular con poca mejora: prueba a bajar un punto el MS6X Gain o un piñón +1T en rectas largas.");
+    if(f.ganancia!==undefined && f.ganancia!=="" && Number.isFinite(gain)) mensajes.push("MS6X registrado: "+gain+" %; prueba "+Math.max(0,gain-1)+" %.");
+  }
+  if(laps.length>=6) {
+    var avg=function(a){return a.reduce(function(s,x){return s+x;},0)/a.length;}, caida=avg(laps.slice(-3))-avg(laps.slice(0,3));
+    if(caida>500) mensajes.push("Caída de "+(caida/1000).toFixed(3)+" s al final: revisa temperatura de motor y LiPo; prueba a reducir Brake Force o Punch.");
+  }
+  if(!setup || !Object.keys(setup).length) mensajes.push("Setup de esta tanda no registrado: comprueba los ajustes antes de cambiarlos.");
+  if(anterior && anterior.stats) {
+    var delta=(stats.media-anterior.stats.media)/1000, cambio=anterior.cambios;
+    var contexto=cambio===null?"Sin snapshots completos para comparar los reglajes.":cambio.length?"Reglajes cambiados: "+cambio.slice(0,5).map(function(c){return c.campo+" ("+c.antes+" → "+c.despues+")";}).join(", ")+(cambio.length>5?" y otros.":"."):"No se detectaron cambios de reglaje.";
+    mensajes.push(contexto+" Ritmo medio "+(delta<0?"más rápido":delta>0?"más lento":"igual")+(delta ? " por "+Math.abs(delta).toFixed(3)+" s" : "")+"; también pueden influir pista y batería.");
+  }
+  if(!mensajes.length) mensajes.push("Sin patrón concluyente: mantén el setup y compara otra tanda.");
+  return mensajes;
+}
 function mxGenerarTandaCanvas(datos) {
   var stats=mxEstadisticasTanda(datos.vueltas), moto=datos.moto || {}, foto=mxFotosFicha(moto).principal;
   return Promise.all([mxImagenFicha("logo.png"),mxImagenFicha(foto || "logo.png")]).then(function(imgs) {
@@ -192,6 +226,7 @@ function mxGenerarTandaCanvas(datos) {
       "Ritmo potencial Top 3: "+mxTiempoPoster(stats.top)+" · "+Math.max(0,(stats.top-stats.mejor)/1000).toFixed(3)+" s sobre el récord",
       diagnostico
     ]);
+    p.tarjeta("INFORME DEL INGENIERO DE PISTA",mxInformeIngeniero(datos.vueltas,datos.setup_snapshot,datos.informeAnterior));
     if(evolucion.length>1){
       p.parrafo("EVOLUCIÓN DEL DÍA · MEJOR VUELTA Y MEDIA",32,"#00e5ff",true);
       p.parrafo("MORADO: MEJOR · CIAN: MEDIA · LIMA: TANDA ACTUAL",26,"#d4ff00",true);

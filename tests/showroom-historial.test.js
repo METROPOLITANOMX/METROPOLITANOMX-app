@@ -102,6 +102,8 @@ test("la varita de firma se inicializa y registra el gesto de captura", () => {
 test("el historial muestra las vueltas antiguas sin inventar distancia y calcula las nuevas por tanda", () => {
   const codigo=leer("mx-tiempos.js"), ctx={Number,Array,Math,Date,esc:String,fmt:n=>(n/1000).toFixed(2)+" s"};
   vm.createContext(ctx);
+  const ficha=leer("mx-ficha.js");
+  vm.runInContext(ficha.slice(ficha.indexOf("function mxEstadisticasTanda("),ficha.indexOf("function mxGenerarTandaCanvas(")),ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("  function agruparVueltasDia"),codigo.indexOf("  Object.assign(mxGar,")),ctx);
   const dia={fecha:"30/11/2026",vtas:[12000,10000,11000,20000],tandas:[
     {desde:1,hasta:3,circuito:"Circuito A",metros:200,inicio:1796033700000,hora_inicio:{hhmm:"10:15",timestamp:1796033700000},fin:1796034480000,hora_fin:{hhmm:"10:28",timestamp:1796034480000}},

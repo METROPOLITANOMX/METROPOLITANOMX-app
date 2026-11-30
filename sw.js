@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202611300900-historial";
+var CACHE_NAME = "mxp-cache-v202611301000-ingeniero";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
