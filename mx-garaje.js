@@ -151,6 +151,7 @@ var mxGar = (function() {
             '<div class="stat"><div>VUELTAS</div><b id="stVtas" class="tiempos-value">0</b></div>' +
             '<div class="stat"><div>RANGO</div><b id="stRango" class="tiempos-value">ROOKIE</b></div>' +
           '</div>' +
+          '<button id="compartirTandaActual" class="setup-share-button" style="display:none" onclick="mxGar.compartirTandaActual()">📲 COMPARTIR TANDA EN WHATSAPP</button>' +
           '<section class="tiempos-section">' +
             '<h3>⏱️ PARCIALES DE SECTORES</h3>' +
             '<div id="listaParcialesPiloto" class="tiempos-list"></div>' +

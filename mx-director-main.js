@@ -393,7 +393,7 @@ function iniciarDirector() {
     }).catch(function(err){ mostrarErrorCmdCamDir("Sincronización de Dirección", err); }).finally(function(){ _dirRootPollBusy = false; });
   }, 5000);
 
-  setInterval(function(){ pintarAntenasTel(); pintarChecklist(); pintarControlCarreraDir(); mxMonitor.vigilar(FB, rootCache.sala || {}, errorMonitorDir); }, 1000);
+  setInterval(function(){ pintarAntenasTel(); pintarChecklist(); pintarControlCarreraDir(); mxMonitor.vigilar(FB, rootCache.sala || {}, errorMonitorDir); if (_tabDir === "tiempos") mxGar.actualizarCompartirTanda(); }, 1000);
   setInterval(function() {
     actualizarCronosDir();
     if (!dirPilotoOn) return;

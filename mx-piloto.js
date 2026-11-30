@@ -606,7 +606,7 @@ function guardarConfigSalaAmistosa() {
 function reiniciarDatosMangaAmistosa() {
   var pilots = Object.assign({}, amistosaCache.pilotos || {}), ah = ahoraSrv();
   Object.keys(pilots).forEach(function(id) {
-    pilots[id] = Object.assign({}, pilots[id], { vueltas: 0, ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, vueltaInvalidada:false, invalidacionTs:0, sensorOk: false, eliminado: false, enPista: true, tsActivo: ah });
+    pilots[id] = Object.assign({}, pilots[id], { vueltas: 0, ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, tiempos:[], vueltaInvalidada:false, invalidacionTs:0, sensorOk: false, eliminado: false, enPista: true, tsActivo: ah });
   });
   return escribirSalaAmistosa(rutaSalaAmistosa() + "/pilotos.json", "PUT", pilots).then(function() {
     amistosaCache.pilotos = pilots;
@@ -657,7 +657,7 @@ function salidaVallaAmistosa() {
   }
   var pilots = {};
   Object.keys(amistosaCache.pilotos || {}).forEach(function(id) {
-    pilots[id] = Object.assign({}, amistosaCache.pilotos[id], { tsUltimoPaso: 0, vueltaInvalidada:false, invalidacionTs:0 });
+    pilots[id] = Object.assign({}, amistosaCache.pilotos[id], { tsUltimoPaso: 0, tiempos:[], vueltaInvalidada:false, invalidacionTs:0 });
   });
   Promise.all([
     escribirSalaAmistosa(rutaSalaAmistosa() + "/sala.json", "PATCH", patch),
@@ -837,7 +837,7 @@ function registrarVueltaAmistosa(pUid, evTs, esManual) {
   if (_amLockVta[lockKey]) return;
   _amLockVta[lockKey] = true;
   var pAnterior = Object.assign({}, p), salaAnterior = Object.assign({}, sala);
-  Object.assign(p, { vueltas: vueltas, ultimaMs: lap, mejorMs: mejor, tsUltimoPaso: ah, vueltaInvalidada:false, enPista: true, tsActivo: ahoraSrv(), sensorOk: true });
+  Object.assign(p, { vueltas: vueltas, ultimaMs: lap, mejorMs: mejor, tsUltimoPaso: ah, tiempos:(Array.isArray(p.tiempos) ? p.tiempos : []).concat([{ms:lap,ts:ah,manual:!!esManual}]), vueltaInvalidada:false, enPista: true, tsActivo: ahoraSrv(), sensorOk: true });
   var patchS = { ultPasoTs: ah, ultPasoTxt: (p.nombre || "Piloto") + " #" + (p.dorsal || "1") + " (" + fmt(mejor) + ")" };
   if (!sala.hotlapMs || lap < Number(sala.hotlapMs)) { patchS.hotlapMs = lap; patchS.hotlapTxt = (p.nombre || "Piloto") + " — " + fmt(lap); }
   var difTxt = difVozAmistosa(pUid, sala, ult, ah, vueltas);
@@ -1566,6 +1566,42 @@ function conectarSseUnico() {
   } catch (e) {}
 }
 
+function tandaActualParaCompartir() {
+  if (_soloIndividual) {
+    var individual=_soloIndividual, base=Number(individual.ultimoPaso) || 0;
+    return { vueltaActiva:individual.fase==="en_curso" && !!base && !individual.vueltaInvalidada && !(individual.maxLapMs && performance.now()-base>individual.maxLapMs),
+      vueltas:individual.tiempos || [], inicio:individual.fecha, circuito:circNom };
+  }
+  var amistosa=usarSalaAmistosa(), sala=amistosa ? (amistosaCache.sala || {}) : (rootCache.sala || {});
+  var monitor=!amistosa && sala.monitor, p=monitor ? (monitor.participantes || {})[uid] : ((amistosa ? amistosaCache.pilotos : rootCache.pilotos) || {})[uid];
+  if (!amistosa && sala.estado!=="EN_CURSO" && (!monitor || monitor.estado!=="ACTIVO")) {
+    try {
+      var guardada=JSON.parse(localStorage.getItem(claveResultadoIndividual()) || "null");
+      if(guardada && Array.isArray(guardada.tiempos) && Number(guardada.fecha)>(monitor ? Number(monitor.inicio) || 0 : 0))
+        return {vueltaActiva:false,vueltas:guardada.tiempos,inicio:guardada.fecha,circuito:circNom};
+    } catch(err) { console.error("No se pudo leer la tanda individual guardada:",err); }
+  }
+  if (monitor && p) {
+    var activo=monitor.estado==="ACTIVO" && p.situacion==="ACTIVO", baseMonitor=Number(p.tsUltimoPaso) || (!monitor.esperarPrimerPaso ? Number(monitor.inicioCrono || monitor.inicio) : 0);
+    var max=mxMonitor.maximoVuelta(sala), caducada=baseMonitor && max && ahoraSrv()-baseMonitor>max;
+    var limite=mxMonitor.limite(monitor);
+    return { vueltaActiva:!!(activo && baseMonitor && !p.vueltaInvalidada && !caducada && (!limite || ahoraSrv()<limite)),
+      vueltas:p.tiempos || [], inicio:monitor.inicio, circuito:circNom };
+  }
+  if (amistosa && p) {
+    var inicio=Number(sala.tsInicio) || 0, paso=Number(p.tsUltimoPaso) || (!sala.esperarPrimerPaso ? inicio : 0), maximo=mxMonitor.maximoVuelta(sala);
+    return { vueltaActiva:!!(sala.estado==="EN_CURSO" && paso && !p.eliminado && !p.vueltaInvalidada && (!maximo || ahoraSrv()-paso<=maximo)),
+      vueltas:p.tiempos || [], inicio:inicio, circuito:circNom };
+  }
+  if (!amistosa && !monitor && p && Number(sala.tsInicio)>0) {
+    var baseLegacy=Number(p.tsUltimoPaso) || Number(sala.tsInicio), maxLegacy=mxMonitor.maximoVuelta(sala), inicioLegacy=Number(sala.tsInicio);
+    var lapsLegacy=[];
+    mxGar._s.hist.forEach(function(d){ (d.tandas || []).forEach(function(t){if(t.id==="salida:"+inicioLegacy && t.circId===circId) lapsLegacy=lapsLegacy.concat((d.vtas || []).slice(t.desde,t.hasta));}); });
+    return {vueltaActiva:!!(sala.estado==="EN_CURSO" && !p.eliminado && baseLegacy && (!maxLegacy || ahoraSrv()-baseLegacy<=maxLegacy)),
+      vueltas:lapsLegacy,inicio:inicioLegacy,circuito:circNom};
+  }
+  return null;
+}
 mxGar.init({
   uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: false,
   onGarageChange: pintarShowroom,
@@ -1578,7 +1614,7 @@ mxGar.init({
       throw new Error("Circuito actualizado, pero no la sala amistosa: " + err.message);
     });
   },
-  getNom: function(){ return miNom; }, getRoot: function(){ return rootCache; },
+  getNom: function(){ return miNom; }, getRoot: function(){ return rootCache; }, getTandaActual:tandaActualParaCompartir,
   isDirSilent: function(){ var s = rootCache.sala || {}; return s.modoJuego !== "ENTRENAMIENTO" && !!(s.dirTs && Math.abs(ahoraSrv() - Number(s.dirTs)) < 30000); },
   getCircMeta: function(){ return circMeta; }, onSpeak: function(t){ mxHablar(t, vozP); }
 });
@@ -1614,6 +1650,7 @@ setInterval(function() {
 }, 4500);
 
 setInterval(function() {
+  if (_tabAct === "tiempos") mxGar.actualizarCompartirTanda();
   if (_soloIndividual) return;
   actualizarSemaforoP();
   actualizarCuentaMangaP();

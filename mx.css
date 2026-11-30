@@ -653,7 +653,7 @@ body.sol .setup-modal #mSetBody{color:#111!important}
 .setup-field input[type=range]{margin:4px 0}
 .setup-share-button{width:100%;margin:6px 0}
 .setup-share-modal{max-height:calc(100vh - 28px);overflow-y:auto}
-.setup-share-modal img{display:block;width:100%;max-height:55vh;object-fit:contain;margin:8px 0}
+.setup-share-modal img{display:block;width:100%;height:auto;max-height:none;object-fit:contain;margin:8px 0}
 .setup-share-status{color:#ffd86b;font-size:12px;overflow-wrap:anywhere}
 .setup-share-close{width:100%;background:#29343c;color:#fff}
 body.sol .setup-tools label{color:#152f3a}

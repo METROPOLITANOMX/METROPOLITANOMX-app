@@ -110,6 +110,21 @@ test("el historial muestra las vueltas antiguas sin inventar distancia y calcula
   assert.match(html,/tanda no registrada/); assert.match(html,/distancia del circuito no registrada/);
   assert.match(html,/Circuito A/); assert.match(html,/MEJOR/); assert.match(html,/\+1\.00 s/);
   assert.match(html,/72\.0 km\/h/); assert.match(html,/65\.5 km\/h/); assert.match(html,/18\.0 km\/h/);
+  assert.equal((html.match(/compartirTandaHistorial/g)||[]).length,3);
+});
+
+test("la tanda activa se bloquea y se habilita al caducar o finalizar", () => {
+  const codigo=leer("mx-piloto.js"), inicio=codigo.indexOf("function tandaActualParaCompartir()");
+  const monitor={estado:"ACTIVO",modo:"ENTRENAMIENTO",inicio:1000,inicioCrono:1000,participantes:{ana:{situacion:"ACTIVO",tsUltimoPaso:2000,tiempos:[{ms:700}]}}};
+  const ctx={console,claveResultadoIndividual:()=>"individual",_soloIndividual:null,usarSalaAmistosa:()=>false,rootCache:{sala:{monitor},pilotos:{}},uid:"ana",circNom:"Circuito",circId:"c",
+    ahoraSrv:()=>5000,mxMonitor:{maximoVuelta:()=>4000,limite:()=>0},performance:{now:()=>6000},localStorage:{getItem:()=>null},mxGar:{_s:{hist:[]}}};
+  vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,codigo.indexOf("mxGar.init({",inicio)),ctx);
+  assert.equal(ctx.tandaActualParaCompartir().vueltaActiva,true);
+  ctx.ahoraSrv=()=>6001;assert.equal(ctx.tandaActualParaCompartir().vueltaActiva,false);
+  ctx.ahoraSrv=()=>5000;monitor.participantes.ana.vueltaInvalidada=true;assert.equal(ctx.tandaActualParaCompartir().vueltaActiva,false);
+  monitor.participantes.ana.vueltaInvalidada=false;monitor.estado="FINALIZADO";assert.equal(ctx.tandaActualParaCompartir().vueltaActiva,false);
+  ctx._soloIndividual={fase:"en_curso",ultimoPaso:2000,maxLapMs:3000,tiempos:[10000],fecha:1000};
+  assert.equal(ctx.tandaActualParaCompartir().vueltaActiva,false);
 });
 
 test("las nuevas vueltas mantienen el formato anterior y guardan el rango y distancia de su tanda", () => {

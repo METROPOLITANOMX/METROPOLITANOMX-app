@@ -1,14 +1,6 @@
 (function() {
   var _s = mxGar._s;
 
-  function drawCheckered(cx, y, h) {
-    var sz = 16;
-    for (var x = 0; x < 720; x += sz) {
-      cx.fillStyle = ((x / sz) % 2 === 0) ? "#ffc107" : "#181a20";
-      cx.fillRect(x, y, sz, h);
-    }
-  }
-
   function agruparVueltasDia(d) {
     var vueltas = Array.isArray(d.vtas) ? d.vtas : [], cursor = 0, grupos = [];
     var tandas = Array.isArray(d.tandas) ? d.tandas.slice().sort(function(a,b){ return Number(a && a.desde) - Number(b && b.desde); }) : [];
@@ -17,7 +9,7 @@
       var desde = Number(t && t.desde), hasta = Number(t && t.hasta);
       if (!Number.isInteger(desde) || !Number.isInteger(hasta) || desde < cursor || hasta <= desde || hasta > vueltas.length) return;
       if (desde > cursor) grupos.push({ desde:cursor, hasta:desde });
-      grupos.push({ desde:desde, hasta:hasta, circuito:t.circuito, metros:t.metros, inicio:t.inicio });
+      grupos.push(Object.assign({},t,{ desde:desde, hasta:hasta }));
       cursor = hasta;
     });
     if (cursor < vueltas.length) grupos.push({ desde:cursor, hasta:vueltas.length });
@@ -41,9 +33,27 @@
         return '<div class="hist-vuelta"><span>' + (ix + 1) + '</span><b>' + (valido ? fmt(lap) : '—') + '</b><span' + (dif === 'MEJOR' ? ' class="tv-vr"' : '') + '>' + dif + '</span><span>' + velocidad + '</span></div>';
       }).join("");
       if (!(Number.isFinite(metros) && metros > 0)) html += '<div class="hist-nota">Velocidad no disponible: distancia del circuito no registrada.</div>';
-      html += '</details>';
+      html += '<button class="setup-share-button compartir-tanda-hist" onclick="mxGar.compartirTandaHistorial(' + indice + ',' + n + ')">📲 COMPARTIR TANDA EN WHATSAPP</button></details>';
     });
-    return html + '</details><button onclick="vibrar();mxGar.pngDia(' + indice + ')" style="background:#ffc107;color:#000;padding:5px 8px;font-size:10px">PNG</button></div>';
+    return html + '</details></div>';
+  }
+  function estadoTandaActual() {
+    if (_s.cfg.getTandaActual) return _s.cfg.getTandaActual();
+    var root=_s.cfg.getRoot(), sala=root.sala || {}, monitor=sala.monitor, p=monitor && (monitor.participantes || {})[_s.cfg.uid];
+    if (!monitor || !p) return null;
+    var activo=monitor.estado==="ACTIVO" && p.situacion==="ACTIVO";
+    var base=Number(p.tsUltimoPaso) || (!monitor.esperarPrimerPaso ? Number(monitor.inicioCrono || monitor.inicio) : 0);
+    var caducada=activo && base && mxMonitor.maximoVuelta(sala)>0 && ahoraSrv()-base>mxMonitor.maximoVuelta(sala);
+    var limite=mxMonitor.limite(monitor);
+    return { vueltaActiva:!!(activo && base && !p.vueltaInvalidada && !caducada && (!limite || ahoraSrv()<limite)), vueltas:p.tiempos || [], inicio:monitor.inicio, circuito:_s.cfg.circNom };
+  }
+  function datosTanda(t, vueltas, fecha) {
+    var actual=_s.motos[_s.idx] || _s.motos[0] || {}, guardada=t.moto, moto=guardada ? Object.assign({},guardada) : actual;
+    if (guardada && guardada.modelo===actual.modelo && guardada.dorsal===actual.dorsal) { moto.fotos=actual.fotos; moto.fotosRecortadas=actual.fotosRecortadas; moto.fotoShowroomSlot=actual.fotoShowroomSlot; }
+    return { vueltas:vueltas, fecha:t.inicio ? new Date(Number(t.inicio)).toLocaleString("es-ES") : (fecha || "Fecha no registrada"),
+      circuito:t.circuito || "", metros:t.metros, nombre:_s.cfg.getNom(), moto:moto,
+      disc:moto.disc==="SM" ? "Supermoto" : moto.disc==="MIXTO" ? "Mixto" : moto.disc==="MX" ? "MX Tierra" : "",
+      avisoMoto:guardada ? (moto.fotos ? "FOTO ACTUAL DE LA MOTO" : "FOTO DE LA TANDA NO DISPONIBLE") : "MOTO ACTUAL · NO REGISTRADA EN LA TANDA", radar:t.radar };
   }
 
   Object.assign(mxGar, {
@@ -109,7 +119,9 @@
         if (!Array.isArray(dia.tandas)) dia.tandas = [];
         var ultimaTanda = dia.tandas[dia.tandas.length - 1];
         if (!ultimaTanda || ultimaTanda.id !== idTanda || ultimaTanda.circId !== _s.cfg.circId || ultimaTanda.hasta !== dia.vtas.length) {
-          ultimaTanda = { id:idTanda, circId:_s.cfg.circId, circuito:_s.cfg.circNom, inicio:inicioTanda, desde:dia.vtas.length, hasta:dia.vtas.length, metros:infoCircuito && infoCircuito.metrosConocidos ? Number(infoCircuito.metros) : null };
+          var motoActual=_s.motos[_s.idx] || _s.motos[0] || {};
+          ultimaTanda = { id:idTanda, circId:_s.cfg.circId, circuito:_s.cfg.circNom, inicio:inicioTanda, desde:dia.vtas.length, hasta:dia.vtas.length, metros:infoCircuito && infoCircuito.metrosConocidos ? Number(infoCircuito.metros) : null,
+            moto:{modelo:motoActual.modelo || "",dorsal:motoActual.dorsal || "",disc:motoActual.disc || "",colores:motoActual.colores || []} };
           dia.tandas.push(ultimaTanda);
         }
         if (!ultimaTanda.metros && infoCircuito && infoCircuito.metrosConocidos) ultimaTanda.metros = Number(infoCircuito.metros);
@@ -185,6 +197,34 @@
         listaHist.innerHTML = htmlHist; listaHist._mxHistRender = htmlHist;
         Array.prototype.forEach.call(listaHist.querySelectorAll("details[data-hist]"), function(el){ if (abiertos.indexOf(el.getAttribute("data-hist")) >= 0) el.open = true; });
       }
+      this.actualizarCompartirTanda();
+    },
+    actualizarCompartirTanda: function() {
+      var estado=estadoTandaActual(), boton=document.getElementById("compartirTandaActual");
+      if(boton) boton.style.display=estado && !estado.vueltaActiva && (estado.vueltas || []).some(function(v){var n=typeof v==="object" && v ? (!v.manual && !v.invalidada ? Number(v.ms) : NaN) : Number(v);return Number.isFinite(n) && n>0;}) ? "" : "none";
+      var lista=document.getElementById("listaDiasHist");
+      if(lista && lista.querySelectorAll) Array.prototype.forEach.call(lista.querySelectorAll(".compartir-tanda-hist"),function(b){b.disabled=!!(estado && estado.vueltaActiva);});
+      var modal=document.getElementById("mxFichaShare");
+      if(modal && modal.style.display==="flex" && modal.mxPermitir && modal.mxPreparada) {
+        var enviar=modal.querySelector(".setup-share-button"), aviso=modal.querySelector(".setup-share-status"), bloqueado=!modal.mxPermitir();
+        enviar.disabled=bloqueado;
+        if(bloqueado) aviso.textContent="Espera a que se detenga la vuelta actual.";
+        else if(aviso.textContent==="Espera a que se detenga la vuelta actual.") aviso.textContent=modal.mxAvisoLista || "";
+      }
+    },
+    compartirTandaHistorial: function(ix,grupo) {
+      var estado=estadoTandaActual(); if(estado && estado.vueltaActiva){alert("Espera a que se detenga la vuelta actual.");return;}
+      var dia=_s.hist[ix], tanda=dia && agruparVueltasDia(dia)[grupo];
+      if(!tanda){alert("La tanda ya no está disponible.");return;}
+      var datos=datosTanda(tanda,dia.vtas.slice(tanda.desde,tanda.hasta),dia.fecha);
+      mxCompartirPoster(function(){return mxGenerarTandaCanvas(datos);},"tanda-mx.png","la tanda",function(){var e=estadoTandaActual();return !e || !e.vueltaActiva;});
+    },
+    compartirTandaActual: function() {
+      var t=estadoTandaActual();
+      if(!t || t.vueltaActiva){alert("Espera a que se detenga la vuelta actual.");return;}
+      var datos=datosTanda(t,t.vueltas,t.fecha);
+      if(!datos.metros && _s.cfg.getCircMeta){var meta=_s.cfg.getCircMeta();if(meta && meta.metrosConocidos)datos.metros=meta.metros;}
+      mxCompartirPoster(function(){return mxGenerarTandaCanvas(datos);},"tanda-mx.png","la tanda",function(){var e=estadoTandaActual();return !e || !e.vueltaActiva;});
     },
     pintarDuelo: function() {
       var root = _s.cfg.getRoot(), pAll = root.pilotos || {}, gAll = root.garaje || {};
@@ -204,39 +244,6 @@
     },
     podioManga: function() {
       mostrarPodiosManga(_s.cfg.getRoot(), _s.cfg.circNom, "podioMangaTiempos");
-    },
-    pngDia: function(ix) {
-      var d = _s.hist[ix]; if (!d || !d.vtas.length) return;
-      var m = _s.motos[_s.idx] || _s.motos[0], foto = (Array.isArray(m.fotos) ? m.fotos.find(Boolean) : "") || "";
-      var best = Math.min.apply(null, d.vtas), med = d.vtas.reduce(function(a, b){ return a + b; }, 0) / d.vtas.length;
-      var reg = Math.max(50, Math.min(100, Math.round((best / med) * 100))), rng = this.actualizarRango().rng;
-
-      var render = function(imgObj) {
-        var cv = document.getElementById("cnvPng"), cx = cv.getContext("2d");
-        cx.fillStyle = "#0b0c10"; cx.fillRect(0, 0, 720, 720);
-        drawCheckered(cx, 0, 18); drawCheckered(cx, 702, 18);
-        cx.textAlign = "center";
-        cx.fillStyle = "#ffc107"; cx.font = "bold 30px Arial"; cx.fillText(_s.cfg.circNom.toUpperCase(), 360, 68);
-        cx.fillStyle = "#0dcaf0"; cx.font = "bold 19px Arial"; cx.fillText((m.disc === "SM" ? "SUPERMOTO" : (m.disc === "MIXTO" ? "MIXTO" : "MOTOCROSS 1/4 RC")) + " • " + rng, 360, 100);
-        cx.fillStyle = "#fff"; cx.font = "bold 34px Arial"; cx.fillText(_s.cfg.getNom().toUpperCase() + " (#" + (m.dorsal || "1") + ")", 360, 148);
-
-        if (imgObj) {
-          cx.fillStyle = "#161922"; cx.fillRect(150, 168, 420, 220);
-          cx.strokeStyle = "#ffc107"; cx.lineWidth = 3; cx.strokeRect(150, 168, 420, 220);
-          cx.drawImage(imgObj, 154, 172, 412, 212);
-        }
-        var yBox = imgObj ? 410 : 210;
-        cx.fillStyle = "#151821"; cx.fillRect(60, yBox, 600, 155);
-        cx.strokeStyle = "#20c997"; cx.lineWidth = 3; cx.strokeRect(60, yBox, 600, 155);
-        cx.fillStyle = "#20c997"; cx.font = "bold 50px Arial"; cx.fillText("MEJOR: " + fmt(best), 360, yBox + 72);
-        cx.fillStyle = "#ddd"; cx.font = "bold 22px Arial"; cx.fillText("Vueltas: " + d.vtas.length + "   |   Regularidad: " + reg + "%", 360, yBox + 124);
-        cx.fillStyle = "#aaa"; cx.font = "19px Arial"; cx.fillText("Moto: " + m.modelo + "   •   " + d.fecha, 360, yBox + 195);
-        cx.fillStyle = "#0dcaf0"; cx.font = "17px Arial"; cx.fillText("Setup: " + mxGar._setupTxt(m).slice(0, 56), 360, yBox + 232);
-        cx.fillStyle = "#666"; cx.font = "bold 17px Arial"; cx.fillText("METROPOLITANO MX PRO", 360, 680);
-        var a = document.createElement("a"); a.download = "MetroMX_" + d.fecha.replace(/\//g, "-") + ".png"; a.href = cv.toDataURL("image/png"); a.click();
-      };
-      if (foto) { var im = new Image(); im.onload = function(){ render(im); }; im.onerror = function(){ render(null); }; im.src = foto; }
-      else render(null);
     },
     abrirBackup: function(modo) {
       document.getElementById("modalBackup").style.display = "flex";

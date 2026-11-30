@@ -3,130 +3,240 @@ function mxImagenFicha(src) {
     var img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = function(){ resolve(img); };
-    img.onerror = function(){ reject(new Error("No se pudo cargar una imagen de la ficha.")); };
+    img.onerror = function(){ reject(new Error("No se pudo cargar una imagen de la infografía.")); };
     img.src = src;
   });
 }
 function mxFotosFicha(moto) {
   var fotos = Array.isArray(moto.fotos) ? moto.fotos : [], recortes = Array.isArray(moto.fotosRecortadas) ? moto.fotosRecortadas : [];
-  var validar = mxFotoDataValida;
-  var principal = mxFotoHangar(moto), lista = fotos.filter(validar);
-  if (!validar(principal)) principal = lista[0] || "";
-  var indice = fotos.findIndex(function(f,i){ return validar(f) && (f === principal || recortes[i] === principal); });
-  if (indice < 0) indice = fotos.findIndex(validar);
-  return { principal:principal, restantes:fotos.filter(function(f,i){ return i !== indice && validar(f); }) };
+  var principal = mxFotoHangar(moto), lista = fotos.filter(mxFotoDataValida);
+  if (!mxFotoDataValida(principal)) principal = lista[0] || "";
+  var indice = fotos.findIndex(function(f,i){ return mxFotoDataValida(f) && (f === principal || recortes[i] === principal); });
+  if (indice < 0) indice = fotos.findIndex(mxFotoDataValida);
+  return { principal:principal, restantes:fotos.filter(function(f,i){ return i !== indice && mxFotoDataValida(f); }) };
 }
-function mxGenerarFichaCanvas(moto, opciones) {
-  moto = migrarReglajesLosi(JSON.parse(JSON.stringify(moto)));
-  opciones = opciones || {};
-  var fotos = mxFotosFicha(moto), fuentes = [fotos.principal || "logo.png"].concat(fotos.restantes);
-  return Promise.all([mxImagenFicha("logo.png")].concat(fuentes.map(mxImagenFicha))).then(function(imagenes) {
-    var canvas = document.createElement("canvas"); canvas.width = 1080; canvas.height = 1440;
-    var cx = canvas.getContext("2d"); if (!cx) throw new Error("El navegador no permite dibujar la ficha.");
-    var color = mxColorTv(moto), f = moto.setup.ficha, logo = imagenes[0];
-    function panel(x,y,w,h){ cx.fillStyle="rgba(8,28,39,.94)"; cx.fillRect(x,y,w,h); cx.strokeStyle="#2a6070"; cx.lineWidth=2; cx.strokeRect(x,y,w,h); }
-    function texto(t,x,y,size,tono,max){ cx.fillStyle=tono || "#edf8fa"; cx.font="bold "+size+"px Arial"; cx.fillText(String(t),x,y,max); }
-    function imagen(img,x,y,w,h){ var s=Math.min(w/img.width,h/img.height); cx.drawImage(img,x+(w-img.width*s)/2,y+(h-img.height*s)/2,img.width*s,img.height*s); }
-    function dato(key){ var v=f[key]; return v == null || v === "" || v === "Sin especificar" ? "—" : String(v); }
-    function dial(x,y,label,value) {
-      var n = value === "" || value == null ? NaN : parseFloat(value);
-      cx.lineWidth=11; cx.strokeStyle="#20404d"; cx.beginPath(); cx.arc(x,y,44,0,Math.PI*2); cx.stroke();
-      if (Number.isFinite(n)) { cx.strokeStyle="#00e5ff"; cx.beginPath(); cx.arc(x,y,44,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.max(0,Math.min(100,n))/100); cx.stroke(); }
-      cx.textAlign="center"; texto(Number.isFinite(n) ? n+"%" : "—",x,y+6,21); texto(label,x,y+70,13,"#b7dce3"); cx.textAlign="left";
-    }
-    function muelle(x,y,value) {
-      var v=String(value || "").toLowerCase(); cx.strokeStyle=v.indexOf("duro")>=0?"#ff7584":v.indexOf("medio")>=0?"#d4ff00":"#00e5ff"; cx.lineWidth=3;
-      cx.beginPath(); cx.moveTo(x,y); for(var i=0;i<8;i++) cx.lineTo(x+(i%2?0:16),y+5+i*7); cx.lineTo(x+8,y+62); cx.stroke();
-    }
-    var fondo=cx.createLinearGradient(0,0,1080,1440); fondo.addColorStop(0,"#090c10"); fondo.addColorStop(.5,"#0b2936"); fondo.addColorStop(1,"#070b10"); cx.fillStyle=fondo; cx.fillRect(0,0,1080,1440);
-    cx.strokeStyle="rgba(0,229,255,.07)"; cx.lineWidth=1;
-    for(var x=0;x<1080;x+=36){ cx.beginPath(); cx.moveTo(x,0); cx.lineTo(x,1440); cx.stroke(); }
-    for(var y=0;y<1440;y+=36){ cx.beginPath(); cx.moveTo(0,y); cx.lineTo(1080,y); cx.stroke(); }
-    imagen(logo,30,18,126,82); texto("OFFICIAL SETUP SHEET · LOSI PROMOTO",170,48,30,"#fff",860);
-    texto((opciones.nombre || moto.piloto || "PILOTO") + " · " + (moto.modelo || "Losi Promoto"),170,79,20,"#d4ff00",800);
-    texto((moto.disc || "MX") + "  ·  MEJOR DEL PILOTO: " + (Number(opciones.mejorMs || moto.mejorMs) > 0 ? fmt(Number(opciones.mejorMs || moto.mejorMs)) : "—"),170,106,17,"#b8d7e0",800);
-    cx.save(); cx.translate(925,62); cx.transform(1,0,-.18,1,0,0); cx.fillStyle=color.fondo; cx.fillRect(0,0,110,48); cx.restore(); texto("#"+(moto.dorsal || "--"),930,95,28,color.texto,94);
-    texto("VALORES DE REFERENCIA · COMPRUEBA TU MOTO Y ESC",32,135,14,"#d4ff00",1000);
-    panel(30,150,1020,275);
-    cx.strokeStyle=color.fondo; cx.lineWidth=5; cx.beginPath(); cx.ellipse(510,380,320,30,0,0,Math.PI*2); cx.stroke(); cx.lineWidth=2; cx.beginPath(); cx.ellipse(510,380,280,19,0,0,Math.PI*2); cx.stroke();
-    imagen(imagenes[1],190,157,640,222);
-    (Array.isArray(moto.colores) ? moto.colores.slice(0,6) : []).forEach(function(c,i){ cx.fillStyle=mxColorTv({colores:[c]}).fondo; cx.beginPath(); cx.arc(920,185+i*33,12,0,Math.PI*2); cx.fill(); cx.strokeStyle="#fff"; cx.stroke(); });
-    imagenes.slice(2).forEach(function(img,i){ panel(32+i*170,435,160,91); imagen(img,36+i*170,439,152,83); });
-    if (imagenes.length<=2) texto("SIN MÁS FOTOS DISPONIBLES",44,482,16,"#9ab4be",500);
-    panel(30,538,1020,156); dial(120,600,"MS6X GAIN",f.ganancia); dial(285,600,"FRENO DELANTERO",f.freno); dial(450,600,"FRENO ESC",f.escFreno);
-    var punch=/[1-5]/.exec(dato("escPunch")); texto("PUNCH",560,568,15,"#a8edf4");
-    for(var k=0;k<5;k++){ cx.fillStyle=punch && k<Number(punch[0])?"#00e676":"#29414b"; cx.fillRect(560+k*31,578,24,18); }
-    texto("DRIVE: "+dato("modo"),560,625,17,"#d4ff00",460); texto("BEC: "+dato("escBec"),560,656,17,"#a8edf4",460);
-    panel(30,705,1020,148); texto("SUSPENSIONES",45,727,18,"#d4ff00");
-    texto("HORQUILLA DELANTERA",45,752,16,"#a8edf4"); muelle(54,760,f.muelleDel); muelle(83,760,f.muelleDelInf);
-    texto("Aceite: "+dato("aceiteDel"),120,772,15,"#fff",390); texto("Superior: "+dato("muelleDel"),120,795,15,"#fff",390); texto("Inferior: "+dato("muelleDelInf"),120,818,15,"#fff",390); if (dato("barras") !== "—") texto("Tijas: "+dato("barras"),120,840,15,"#fff",390);
-    texto("AMORTIGUADOR TRASERO",555,752,16,"#a8edf4"); muelle(565,765,f.muelleTras); texto("Aceite: "+dato("aceiteTras"),605,775,15,"#fff",415); texto("Muelle: "+dato("muelleTras"),605,800,15,"#fff",415); texto("Precarga: "+dato("precargaTras"),605,825,15,"#fff",415);
-    var grupos=mxFichaBloques(moto), filas=Math.ceil(grupos.length/2);
-    function lineas(str,ancho) {
-      var resultado=[], linea="";
-      String(str).split(/\s+/).forEach(function(palabra) {
+function mxPosterNuevo() {
+  var cv = document.createElement("canvas"), cx = cv.getContext("2d");
+  if (!cx) throw new Error("El navegador no permite dibujar la infografía.");
+  cv.width = 1080;
+  var operaciones = [], y = 40;
+  function texto(t,x,base,size,color,bold,mono) {
+    operaciones.push(function(){ cx.fillStyle=color || "#edf8fa"; cx.font=(bold ? "bold " : "")+size+"px "+(mono ? "monospace" : "Arial"); cx.fillText(String(t),x,base); });
+  }
+  function lineas(str,ancho,size,bold,mono) {
+    cx.font=(bold ? "bold " : "")+size+"px "+(mono ? "monospace" : "Arial");
+    var res=[];
+    String(str).split(/\r?\n/).forEach(function(parrafo) {
+      var linea="";
+      parrafo.split(/\s+/).forEach(function(palabra) {
         while (palabra && cx.measureText(palabra).width > ancho) {
-          var corte=1; while(corte<palabra.length && cx.measureText(palabra.slice(0,corte+1)).width<=ancho) corte++;
-          if(linea){ resultado.push(linea); linea=""; } resultado.push(palabra.slice(0,corte)); palabra=palabra.slice(corte);
+          var corte=1;
+          while(corte<palabra.length && cx.measureText(palabra.slice(0,corte+1)).width<=ancho) corte++;
+          if(linea){ res.push(linea); linea=""; }
+          res.push(palabra.slice(0,corte)); palabra=palabra.slice(corte);
         }
         if (!palabra) return;
         var proxima=linea ? linea+" "+palabra : palabra;
-        if (cx.measureText(proxima).width>ancho && linea){ resultado.push(linea); linea=palabra; } else linea=proxima;
+        if (cx.measureText(proxima).width>ancho && linea){ res.push(linea); linea=palabra; } else linea=proxima;
       });
-      if(linea) resultado.push(linea); return resultado;
-    }
-    var enGraficos = {ganancia:true,modo:true,freno:true,escPunch:true,escFreno:true,escBec:true,aceiteDel:true,muelleDel:true,muelleDelInf:true,barras:true,aceiteTras:true,muelleTras:true,precargaTras:true};
-    var tam=13, preparados, alturas;
-    do {
-      cx.font=tam+"px Arial";
-      preparados=grupos.map(function(g) {
-        var lns=[];
-        g.campos.filter(function(c){ return !enGraficos[c.key] && c.valor && c.valor !== "No especificado" && c.valor !== "Sin especificar"; })
-          .forEach(function(c){ lns=lns.concat(lineas(c.label+": "+c.valor,480)); });
-        return lns;
-      });
-      alturas=Array.from({length:filas},function(_,i){ return Math.max(53, (Math.max(preparados[i*2].length, preparados[i*2+1] ? preparados[i*2+1].length : 0))*(tam+2)+43); });
-      if (alturas.reduce(function(a,b){ return a+b; },0)<=510) break;
-      tam-=.5;
-    } while(tam>=8);
-    if (tam<8) throw new Error("La ficha contiene demasiado texto para la imagen. Acorta las notas o los campos de texto y vuelve a intentarlo.");
-    var gy=865;
-    for (var fila=0; fila<filas; fila++) {
-      for (var col=0; col<2 && fila*2+col<grupos.length; col++) {
-        var i=fila*2+col, gx=30+col*515, g=grupos[i];
-        panel(gx,gy,500,alturas[fila]-8); texto(g.titulo.toUpperCase(),gx+10,gy+19,13,"#a8edf4",480);
-        cx.font=tam+"px Arial"; cx.fillStyle="#edf8fa";
-        preparados[i].forEach(function(l,n){ cx.fillText(l,gx+10,gy+36+n*(tam+2)); });
-      }
-      gy+=alturas[fila];
-    }
-    var vueltas=Number(moto.vtas);
-    texto(Number.isFinite(vueltas) && moto.vtas != null ? "USO ORIENTATIVO · CADENA "+vueltas+"/40v · MS6X "+vueltas+"/100v" : "USO ORIENTATIVO: NO DISPONIBLE",30,1397,15,"#a8edf4",1020);
-    texto("METROPOLITANO MX · RED OFICIAL MXPRO",30,1425,18,"#d4ff00",1020);
-    return canvas;
+      if(linea) res.push(linea); else if (!parrafo) res.push("");
+    });
+    return res;
+  }
+  function panel(x,top,w,h) {
+    operaciones.push(function(){ cx.fillStyle="#0f1923"; cx.fillRect(x,top,w,h); cx.strokeStyle="#2a6070"; cx.lineWidth=2; cx.strokeRect(x,top,w,h); });
+  }
+  function imagen(img,x,top,w,h) {
+    operaciones.push(function(){ var s=Math.min(w/img.width,h/img.height); cx.drawImage(img,x+(w-img.width*s)/2,top+(h-img.height*s)/2,img.width*s,img.height*s); });
+  }
+  function parrafo(t,size,color,bold) {
+    var ls=lineas(t,1000,size,bold), paso=size+18;
+    ls.forEach(function(l){ texto(l,40,y+size,size,color,bold); y+=paso; });
+  }
+  function tarjeta(titulo,campos) {
+    var titulos=lineas(titulo.toUpperCase(),960,32,true);
+    var filas=[];
+    campos.forEach(function(c){ filas=filas.concat(lineas(c,960,28,false)); });
+    var alto=30+titulos.length*48+filas.length*48+20, top=y;
+    panel(40,top,1000,alto); var pos=top+40;
+    titulos.forEach(function(l){ texto(l,60,pos,32,"#00e5ff",true); pos+=48; });
+    filas.forEach(function(l){ texto(l,60,pos,28,"#edf8fa"); pos+=48; });
+    y+=alto+18;
+  }
+  function terminar() {
+    var h=Math.ceil(y+55);
+    if (h>32767 || h*1080>268000000) throw new Error("La infografía supera el tamaño máximo del navegador.");
+    cv.height=h;
+    cx.fillStyle="#090c10"; cx.fillRect(0,0,1080,h);
+    cx.strokeStyle="rgba(0,229,255,.07)"; cx.lineWidth=1;
+    for(var x=0;x<1080;x+=36){ cx.beginPath(); cx.moveTo(x,0); cx.lineTo(x,h); cx.stroke(); }
+    for(var yy=0;yy<h;yy+=36){ cx.beginPath(); cx.moveTo(0,yy); cx.lineTo(1080,yy); cx.stroke(); }
+    operaciones.forEach(function(op){ op(); });
+    return cv;
+  }
+  return {canvas:cv,ctx:cx,ops:operaciones,texto:texto,lineas:lineas,panel:panel,imagen:imagen,parrafo:parrafo,tarjeta:tarjeta,
+    getY:function(){return y;},setY:function(v){y=v;},terminar:terminar};
+}
+function mxPosterCabecera(p,logo,titulo,nombre,moto,detalle) {
+  p.imagen(logo,40,p.getY(),120,90);
+  var y=p.getY(), ls=p.lineas(titulo,850,42,true);
+  ls.forEach(function(l,i){ p.texto(l,180,y+42+i*58,42,"#fff",true); });
+  p.setY(y+Math.max(100,ls.length*58)+12);
+  p.parrafo(String(nombre || "PILOTO").toUpperCase(),42,"#d4ff00",true);
+  p.parrafo((moto.modelo || "Modelo no registrado")+" · "+detalle,28,"#b8d7e0",true);
+  var color=mxColorTv(moto), top=p.getY(), dorsal=p.lineas("#"+(moto.dorsal || "--"),900,34,true);
+  p.ctx.font="bold 34px Arial";
+  var placaAncho=Math.max(150,Math.ceil(Math.max.apply(null,dorsal.map(function(l){return p.ctx.measureText(l).width;}))+40));
+  var placaAlto=62+(dorsal.length-1)*50;
+  p.ops.push(function(){ var cx=p.ctx; cx.save(); cx.translate(70,top); cx.transform(1,0,-.18,1,0,0); cx.fillStyle=color.fondo; cx.fillRect(0,0,placaAncho,placaAlto); cx.restore(); });
+  dorsal.forEach(function(l,i){p.texto(l,65,top+44+i*50,34,color.texto,true);});
+  p.setY(top+placaAlto+20);
+}
+function mxPosterPie(p, texto) {
+  p.parrafo(texto,28,"#d4ff00",true);
+}
+function mxGenerarFichaCanvas(moto, opciones) {
+  moto=migrarReglajesLosi(JSON.parse(JSON.stringify(moto))); opciones=opciones || {};
+  var fotos=mxFotosFicha(moto), fuentes=[fotos.principal || "logo.png"].concat(fotos.restantes);
+  return Promise.all([mxImagenFicha("logo.png")].concat(fuentes.map(mxImagenFicha))).then(function(imagenes) {
+    var p=mxPosterNuevo(), f=moto.setup.ficha, color=mxColorTv(moto);
+    mxPosterCabecera(p,imagenes[0],"OFFICIAL SETUP SHEET · LOSI PROMOTO",opciones.nombre || moto.piloto,moto,
+      (moto.disc || "MX")+" · MEJOR DEL PILOTO: "+(Number(opciones.mejorMs || moto.mejorMs)>0 ? mxTiempoPoster(Number(opciones.mejorMs || moto.mejorMs)) : "No registrada"));
+    p.parrafo("VALORES DE REFERENCIA · COMPRUEBA TU MOTO Y ESC",28,"#d4ff00",true);
+    var top=p.getY(); p.panel(40,top,1000,480); var escenaTop=top;
+    p.ops.push(function(){ var cx=p.ctx; cx.strokeStyle=color.fondo; cx.lineWidth=5; cx.beginPath(); cx.ellipse(540,escenaTop+418,390,36,0,0,Math.PI*2); cx.stroke(); cx.beginPath(); cx.ellipse(540,escenaTop+418,350,25,0,0,Math.PI*2); cx.stroke(); });
+    p.imagen(imagenes[1],50,top+10,980,460);
+    (Array.isArray(moto.colores) ? moto.colores.slice(0,6) : []).forEach(function(c,i){ p.ops.push(function(){ var cx=p.ctx; cx.fillStyle=mxColorTv({colores:[c]}).fondo; cx.beginPath(); cx.arc(1000,escenaTop+45+i*42,15,0,Math.PI*2); cx.fill(); }); });
+    p.setY(top+500);
+    if(imagenes.length>2){ top=p.getY(); imagenes.slice(2).forEach(function(img,i){ p.panel(40+i*250,top,230,150); p.imagen(img,45+i*250,top+5,220,140); }); p.setY(top+168); }
+    top=p.getY(); p.panel(40,top,1000,260);
+    var dialesTop=top;
+    p.texto("TELEMETRÍA ELECTRÓNICA",60,top+42,32,"#00e5ff",true);
+    [["MS6X",f.ganancia],["FRENO DEL.",f.freno],["FRENO ESC",f.escFreno]].forEach(function(d,i) {
+      var x=180+i*250,n=parseFloat(d[1]);
+      p.ops.push(function(){ var cx=p.ctx; cx.strokeStyle="#20404d"; cx.lineWidth=12; cx.beginPath(); cx.arc(x,dialesTop+130,50,0,Math.PI*2); cx.stroke(); if(Number.isFinite(n)){cx.strokeStyle="#00e5ff";cx.beginPath();cx.arc(x,dialesTop+130,50,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.max(0,Math.min(100,n))/100);cx.stroke();} });
+      p.texto(Number.isFinite(n) ? n+"%" : "—",x-40,top+140,28,"#fff",true);
+      p.texto(d[0],x-75,top+215,26,"#b8d7e0",true);
+    });
+    var nivel=/[1-5]/.exec(String(f.escPunch || "")); p.texto("PUNCH",835,top+100,28,"#d4ff00",true);
+    p.ops.push(function(){ var cx=p.ctx; for(var i=0;i<5;i++){cx.fillStyle=nivel && i<Number(nivel[0]) ? "#00e676" : "#29414b";cx.fillRect(810+i*36,dialesTop+125,28,30);} });
+    p.setY(top+278);
+    mxFichaBloques(moto).forEach(function(g) {
+      var campos=g.campos.filter(function(c){return c.valor && c.valor!=="Sin especificar" && c.valor!=="No especificado";}).map(function(c){return c.label+": "+c.valor;});
+      if(campos.length) p.tarjeta(g.titulo,campos);
+    });
+    p.tarjeta("Uso orientativo",[moto.vtas == null ? "Sin datos de vueltas" : "CADENA "+moto.vtas+"/40v · MS6X "+moto.vtas+"/100v"]);
+    mxPosterPie(p,"METROPOLITANO MX · RED OFICIAL MXPRO");
+    return p.terminar();
   });
 }
-function mxCompartirFichaVisual(moto, opciones) {
-  var modal = document.getElementById("mxFichaShare");
-  if (!modal) {
-    modal=document.createElement("div"); modal.id="mxFichaShare"; modal.className="modal";
-    modal.innerHTML='<div class="modal-box setup-share-modal"><b>📲 FICHA DE REGLAJES</b><div class="setup-notice">Elige WhatsApp en el menú de compartir del móvil.</div><img alt="Vista previa de la ficha"><div class="setup-share-status" role="status"></div><button type="button" class="setup-share-button">📲 ENVIAR POR WHATSAPP</button><button type="button" class="setup-share-close">CERRAR</button></div>';
+function mxTiempoPoster(ms) {
+  var n=Math.max(0,Math.round(Number(ms) || 0)), min=Math.floor(n/60000), seg=Math.floor(n/1000)%60;
+  return String(min).padStart(2,"0")+":"+String(seg).padStart(2,"0")+"."+String(n%1000).padStart(3,"0");
+}
+function mxEstadisticasTanda(valores) {
+  var laps=(valores || []).map(function(v){ return typeof v==="object" && v ? (v.manual || v.invalidada ? NaN : Number(v.ms)) : Number(v); }).filter(function(v){return Number.isFinite(v) && v>0;});
+  if(!laps.length) throw new Error("No hay vueltas válidas para compartir.");
+  var total=laps.reduce(function(a,b){return a+b;},0), media=total/laps.length, mejor=Math.min.apply(null,laps);
+  var desviacion=Math.sqrt(laps.reduce(function(a,v){return a+Math.pow(v-media,2);},0)/laps.length);
+  var top=laps.slice().sort(function(a,b){return a-b;}).slice(0,3);
+  return {vueltas:laps,total:total,media:media,mejor:mejor,mejorIndice:laps.indexOf(mejor),top:top.reduce(function(a,b){return a+b;},0)/top.length,topCantidad:top.length,regularidad:Math.max(0,100-desviacion/media*100)};
+}
+function mxGenerarTandaCanvas(datos) {
+  var stats=mxEstadisticasTanda(datos.vueltas), moto=datos.moto || {}, foto=mxFotosFicha(moto).principal;
+  return Promise.all([mxImagenFicha("logo.png"),mxImagenFicha(foto || "logo.png")]).then(function(imgs) {
+    var p=mxPosterNuevo(), fecha=datos.fecha || "Fecha no registrada";
+    mxPosterCabecera(p,imgs[0],"LAP TIMES TELEMETRY · METROPOLITANO MX",datos.nombre,moto,
+      (datos.disc || "Superficie no registrada")+" · "+(Number(datos.metros)>0 ? datos.metros+" m" : "Longitud no registrada"));
+    p.parrafo(fecha+" · "+(datos.circuito || "Circuito no registrado"),28,"#b8d7e0");
+    if(datos.avisoMoto) p.parrafo(datos.avisoMoto,28,"#d4ff00",true);
+    var top=p.getY(); p.panel(40,top,1000,340); p.imagen(imgs[1],50,top+10,980,320); p.setY(top+358);
+    p.parrafo("ESTADÍSTICAS DE LA TANDA",34,"#00e5ff",true);
+    var tarjetas=[
+      ["MEJOR VUELTA",mxTiempoPoster(stats.mejor)+" · V"+(stats.mejorIndice+1),"#d500f9"],
+      ["VUELTA MEDIA",mxTiempoPoster(stats.media),"#00e5ff"],
+      ["TOP "+stats.topCantidad+" ABSOLUTAS",mxTiempoPoster(stats.top),"#d4ff00"],
+      ["REGULARIDAD",stats.regularidad.toFixed(1)+" %","#00e676"],
+      ["TIEMPO ACUMULADO",mxTiempoPoster(stats.total),"#fff"],
+      ["VUELTAS VÁLIDAS",String(stats.vueltas.length)+(Number(datos.radar)>0 ? " · "+Number(datos.radar).toFixed(1)+" km/h" : ""),"#fff"]
+    ];
+    top=p.getY();
+    for (var fila=0;fila<3;fila++) {
+      var preparadas=tarjetas.slice(fila*2,fila*2+2).map(function(t,i){var tam=fila===0 && i===0 ? 42 : 32;return {t:t,tam:tam,lineas:p.lineas(t[1],450,tam,true)};});
+      var alto=Math.max.apply(null,preparadas.map(function(v){return 85+v.lineas.length*52;}));
+      preparadas.forEach(function(v,i){var x=40+i*510;p.panel(x,top,490,alto);p.texto(v.t[0],x+18,top+40,28,"#a8edf4",true);v.lineas.forEach(function(l,n){p.texto(l,x+18,top+96+n*52,v.tam,v.t[2],true);});});
+      top+=alto+16;
+    }
+    p.setY(top);
+    p.parrafo("EVOLUCIÓN DE TIEMPOS · LÍNEA = MEDIA",32,"#00e5ff",true);
+    top=p.getY(); p.panel(40,top,1000,260);
+    var graficoTop=top;
+    p.ops.push(function(){
+      var cx=p.ctx, laps=stats.vueltas, min=Math.min.apply(null,laps), max=Math.max.apply(null,laps), rango=max-min || 1;
+      function px(i){return 60+(laps.length===1 ? 480 : i*960/(laps.length-1));}
+      function py(v){return graficoTop+220-(v-min)*180/rango;}
+      cx.strokeStyle="#d4ff00";cx.lineWidth=2;cx.setLineDash([12,10]);cx.beginPath();cx.moveTo(60,py(stats.media));cx.lineTo(1020,py(stats.media));cx.stroke();cx.setLineDash([]);
+      cx.strokeStyle="#00e5ff";cx.lineWidth=4;cx.beginPath();laps.forEach(function(v,i){if(i)cx.lineTo(px(i),py(v));else cx.moveTo(px(i),py(v));});cx.stroke();
+      laps.forEach(function(v,i){cx.beginPath();cx.fillStyle=i===stats.mejorIndice?"#d500f9":"#00e5ff";cx.arc(px(i),py(v),i===stats.mejorIndice?9:5,0,Math.PI*2);cx.fill();});
+    });
+    p.setY(top+280); p.parrafo("VUELTA POR VUELTA",34,"#00e5ff",true);
+    top=p.getY(); p.panel(40,top,1000,58);
+    [["VUELTA",52],["TIEMPO",175],["DIF. ANT.",380],["DIF. RÉC.",585],["ACUMULADO",790]].forEach(function(t){p.texto(t[0],t[1],top+39,26,"#d4ff00",true);});
+    p.setY(top+64); var acumulado=0;
+    stats.vueltas.forEach(function(v,i){
+      var row=p.getY(), dif=i ? v-stats.vueltas[i-1] : null, record=v-stats.mejor; acumulado+=v;
+      var alto=i===stats.mejorIndice ? 96 : 58;
+      p.ops.push(function(){p.ctx.fillStyle=i%2?"#12313d":"#102531";p.ctx.fillRect(40,row,1000,alto);});
+      p.texto("V"+String(i+1).padStart(2,"0"),52,row+39,27,"#fff",true,true);
+      p.texto(mxTiempoPoster(v),175,row+39,27,i===stats.mejorIndice?"#d500f9":"#fff",true,true);
+      p.texto(dif===null?"—":(dif<0?"-":"+")+(Math.abs(dif)/1000).toFixed(3)+"s",380,row+39,26,dif<0?"#00e676":"#ffba61",true,true);
+      p.texto("+"+(record/1000).toFixed(3)+"s",585,row+39,26,i===stats.mejorIndice?"#d500f9":"#fff",true,true);
+      p.texto(mxTiempoPoster(acumulado),790,row+39,26,"#fff",true,true);
+      if(i===stats.mejorIndice) p.texto("⚡ BEST",175,row+78,26,"#d500f9",true);
+      p.setY(row+alto);
+    });
+    p.setY(p.getY()+22);
+    mxPosterPie(p,"METROPOLITANO MX · CRONOMETRAJE Y TELEMETRÍA RC · RED MXPRO");
+    return p.terminar();
+  });
+}
+function mxCompartirPoster(generacion,nombre,etiqueta,permitir) {
+  var modal=document.getElementById("mxFichaShare");
+  if(!modal) {
+    modal=document.createElement("div");modal.id="mxFichaShare";modal.className="modal";
+    modal.innerHTML='<div class="modal-box setup-share-modal"><b>📲 INFOGRAFÍA MXPRO</b><div class="setup-notice">Elige WhatsApp en el menú de compartir.</div><img alt="Vista previa de la infografía"><div class="setup-share-status" role="status"></div><button type="button" class="setup-share-button">📲 ENVIAR IMAGEN POR WHATSAPP</button><button type="button" class="setup-share-close">CERRAR</button></div>';
     document.body.appendChild(modal);
   }
-  var img=modal.querySelector("img"), estado=modal.querySelector(".setup-share-status"), enviar=modal.querySelector(".setup-share-button"), cerrar=modal.querySelector(".setup-share-close");
-  var version = modal.mxFichaVersion = (modal.mxFichaVersion || 0) + 1;
-  modal.style.display="flex"; img.removeAttribute("src"); estado.textContent="Preparando ficha…"; enviar.disabled=true;
-  cerrar.onclick=function(){ modal.mxFichaVersion++; modal.style.display="none"; };
-  mxGenerarFichaCanvas(moto,opciones).then(function(canvas){
-    if (modal.mxFichaVersion !== version) return null;
-    img.src=canvas.toDataURL("image/png");
-    return new Promise(function(resolve,reject){ canvas.toBlob(function(blob){ if(blob) resolve(blob); else reject(new Error("No se pudo crear el archivo PNG.")); },"image/png"); });
+  var img=modal.querySelector("img"),estado=modal.querySelector(".setup-share-status"),enviar=modal.querySelector(".setup-share-button"),cerrar=modal.querySelector(".setup-share-close");
+  var version=modal.mxFichaVersion=(modal.mxFichaVersion || 0)+1;
+  modal.mxPermitir=permitir || null; modal.mxPreparada=false;
+  modal.style.display="flex";img.removeAttribute("src");estado.textContent="Preparando "+etiqueta+"…";enviar.disabled=true;
+  cerrar.onclick=function(){modal.mxFichaVersion++;modal.style.display="none";};
+  Promise.resolve().then(generacion).then(function(canvas){
+    if(modal.mxFichaVersion!==version)return null;
+    var vista=canvas.toDataURL("image/png");
+    if (!/^data:image\/png;base64,/i.test(vista)) throw new Error("El navegador no pudo exportar la infografía; la imagen puede ser demasiado alta.");
+    img.src=vista;
+    return new Promise(function(resolve,reject){canvas.toBlob(function(blob){if(blob)resolve(blob);else reject(new Error("No se pudo crear el archivo PNG."));},"image/png");});
   }).then(function(blob){
-    if (!blob || modal.mxFichaVersion !== version) return;
-    if (typeof File === "undefined" || !navigator.share) throw new Error("Este navegador no permite compartir archivos; abre la app en un móvil compatible mediante HTTPS.");
-    var archivo=new File([blob],"ficha-losi.png",{type:"image/png"}), datos={files:[archivo],title:"Setup Losi Promoto - "+((opciones && opciones.nombre) || moto.piloto || moto.modelo || "Piloto")};
-    if (navigator.canShare && !navigator.canShare({files:[archivo]})) throw new Error("Este navegador no permite compartir imágenes como archivo.");
-    estado.textContent=""; enviar.disabled=false;
-    enviar.onclick=function(){ navigator.share(datos).catch(function(err){ if(err.name !== "AbortError") { console.error("No se pudo compartir la ficha:",err); estado.textContent="No se pudo compartir: "+err.message; } }); };
-  }).catch(function(err){ console.error("No se pudo preparar la ficha:",err); if (modal.mxFichaVersion === version) estado.textContent=err.message; });
+    if(!blob || modal.mxFichaVersion!==version)return;
+    var archivo=typeof File==="undefined" ? null : new File([blob],nombre,{type:"image/png"});
+    var compartir=!!(archivo && navigator.share && (!navigator.canShare || navigator.canShare({files:[archivo]})));
+    var movil=navigator.userAgentData ? navigator.userAgentData.mobile : /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+    if(!compartir && movil) throw new Error("Este navegador no permite compartir imágenes como archivo. Usa un navegador móvil compatible mediante HTTPS.");
+    estado.textContent=compartir ? "" : "Este navegador no comparte archivos: pulsa para descargar la imagen.";
+    modal.mxAvisoLista=estado.textContent;
+    enviar.textContent=compartir ? "📲 ENVIAR IMAGEN POR WHATSAPP" : "⬇️ DESCARGAR IMAGEN";
+    modal.mxPreparada=true;
+    enviar.disabled=!!(modal.mxPermitir && !modal.mxPermitir());
+    if(enviar.disabled) estado.textContent="Espera a que se detenga la vuelta actual.";
+    enviar.onclick=function(){
+      if(modal.mxPermitir && !modal.mxPermitir()){estado.textContent="Espera a que se detenga la vuelta actual.";return;}
+      if(compartir) navigator.share({files:[archivo],title:"Metropolitano MX"}).catch(function(err){if(err.name!=="AbortError"){console.error("No se pudo compartir:",err);estado.textContent="No se pudo compartir: "+err.message;}});
+      else {var url=URL.createObjectURL(blob), a=document.createElement("a");a.href=url;a.download=nombre;a.click();setTimeout(function(){URL.revokeObjectURL(url);},1000);}
+    };
+  }).catch(function(err){console.error("No se pudo preparar la infografía:",err);if(modal.mxFichaVersion===version)estado.textContent=err.message;});
+}
+function mxCompartirFichaVisual(moto,opciones) {
+  mxCompartirPoster(function(){return mxGenerarFichaCanvas(moto,opciones);},"ficha-losi.png","la ficha");
 }
