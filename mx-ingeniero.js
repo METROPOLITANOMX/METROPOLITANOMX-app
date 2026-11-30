@@ -70,19 +70,34 @@ var mxIngeniero = (function() {
     var actual=function(k){return f[k] || "sin especificar";};
     var numeroActual=function(k){var m=String(f[k]||"").match(/-?\d+(?:[.,]\d+)?/);return m?Number(m[0].replace(",",".")):null;};
     var campos={modo:sm?"On-Road / Street (2 parpadeos)":"Off-Road / Dirt (Serie - 1 parpadeo)"};
-    var detalle="", tras=/\b(trasera|trasero|atras|traccion|patina|salida de curva)\b/.test(t);
-    var del=/\b(delante|delanter[ao]|giro|gira|curva|frenada|revirad[oa]|tecnic[oa])\b/.test(t);
+    var detalle="", explicacion=[], breve="";
+    var del=/\b(delante|delanter[ao]|giro|gira|girar|frenada|revirad[oa]|tecnic[oa])\b/.test(t);
+    var tras=/\b(trasera|trasero|atras|salida de curva|salir de curva)\b/.test(t) ||
+      (!del && /\b(traccion|patina|derrapa)\b/.test(t));
+    if(!tras && /\bcurva\b/.test(t))del=true;
     var saltos=/\b(saltos?|tope|recepcion|rebota|rebote)\b/.test(t);
     if(perfil==="deslizante" && !del)tras=true;
-    if(perfil==="tecnica")del=true;
+    if(perfil==="tecnica" && !tras)del=true;
     if(perfil==="saltos")saltos=true;
     var terrenoActual=terreno || terrenoTexto(normalizar(f.terreno));
     if(sm) {
       campos.neumaticoDel="Pro-Line Supermoto S3"; campos.neumaticoTras="Pro-Line Supermoto 2.0 S3";
       campos.insertoDel="Firme"; campos.insertoTras="Firme";
       detalle="Neumáticos Pro-Line Supermoto Street Fighter o slick (verifica compatibilidad), Supermoto 2.0 S3 semi-slick o Hot Lap compatible con llanta Supermoto, con inserto firme. Horquilla 350–600 cSt y amortiguador 650–1000 cSt.";
-      if(tras) { Object.assign(campos,{escPunch:"Nivel 3",ganancia:"45",aceiteTras:"700 cSt",precargaTras:"8.5 mm"}); detalle+=" Para tracción: Punch 3–4, MS6X 35–50 %, amortiguador 650–750 cSt y precarga 8–9 mm."; }
-      if(del) { Object.assign(campos,{aceiteDel:"500 cSt",barras:"+2 mm",alturaLean:"Alta (Máxima inclinación)",freno:"70",escFreno:"50% (Serie)"}); detalle+=" Para frenada y giro: horquilla 450–600 cSt o muelle duro, barras +2/+3 mm, Lean Bars altas, freno delantero 65–80 % y Brake Force 50–62.5 %."; }
+      if(tras) {
+        Object.assign(campos,{escPunch:"Nivel 3",ganancia:"45",aceiteTras:"700 cSt",precargaTras:"8.5 mm"});
+        detalle+=" Para tracción: modo Street, Punch 3–4, MS6X 35–50 %, amortiguador 650–750 cSt y precarga 8–9 mm.";
+        explicacion.push("En asfalto, un Punch más suave reduce los golpes de potencia al salir de la curva. El aceite controla la velocidad con la que se comprime y recupera la suspensión; una densidad adecuada puede reducir los balanceos, pero demasiada puede hacer que la rueda pierda contacto en baches. Ajusta la precarga para mantener recorrido y prueba el MS6X poco a poco: el giroscopio ayuda a estabilizar, no crea agarre. Los neumáticos de asfalto con inserto firme buscan un apoyo uniforme.");
+        breve="Para tracción, al parar prueba Punch 3–4 y revisa el amortiguador y el MS6X en boxes.";
+      }
+      if(del) {
+        var barrasSm=numeroActual("barras");
+        Object.assign(campos,{aceiteDel:"500 cSt",alturaLean:"Alta (Máxima inclinación)",freno:"70",escFreno:"50% (Serie)"});
+        if(barrasSm!==null)campos.barras=(barrasSm+2>=0?"+":"")+(barrasSm+2)+" mm";
+        detalle+=" Para frenada y giro: horquilla 450–600 cSt o muelle duro, barras +2/+3 mm, Lean Bars altas, freno delantero 65–80 % y Brake Force 50–62.5 %.";
+        explicacion.push("Al frenar, el peso se desplaza hacia delante. Un aceite más denso frena la compresión de la horquilla y puede ayudar a evitar un hundimiento brusco, aunque demasiado aceite reduce su capacidad de seguir irregularidades. Subir las barras baja el frontal y cambia la geometría; las Lean Bars altas dejan inclinar más. Equilibra los frenos delantero y trasero con pruebas graduales para no bloquear una rueda.");
+        breve="Para frenada y giro, al parar revisa horquilla, barras y equilibrio de frenos en boxes.";
+      }
       if(saltos) detalle+=" Para saltos, revisa recorridos y muelles antes de cambiar suspensiones.";
     } else {
       detalle="Horquilla normalmente 150–350 cSt y amortiguador 450–750 cSt.";
@@ -100,6 +115,9 @@ var mxIngeniero = (function() {
         if(precarga!==null && precarga>=1)campos.precargaTras=(precarga-1)+" mm";
         if(ganancia!==null && ganancia<=95)campos.ganancia=String(Math.min(100,ganancia+5));
         detalle+=" Para tracción: baja el aceite trasero 50–100 cSt, reduce precarga 1–2 mm, Punch 2–3, sube MS6X 5–10 puntos y afloja el Slipper 1/4 de vuelta. El Slipper y los valores sin opción exacta deben ajustarse manualmente en la ficha.";
+        detalle+=" Como referencia, prueba 450–500 cSt si el valor actual permite bajar hasta ese rango; no lo subas para conseguir más tracción.";
+        explicacion.push("Un aceite menos denso ofrece menos resistencia al movimiento del amortiguador y puede ayudar a la rueda a seguir los baches. Menos precarga cambia la altura y el recorrido disponible: comprueba que la suspensión no haga tope. Suavizar el Punch entrega la potencia de forma menos brusca; aflojar ligeramente el Slipper permite cierto deslizamiento en la transmisión. Un poco más de MS6X puede estabilizar la dirección, pero no aumenta por sí solo el agarre. El dibujo del MX33 favorece tierra suelta y el MX53 terrenos medios o duros.");
+        breve="Para tracción, al parar suaviza Punch a 2–3 y revisa suspensión y MS6X en boxes.";
       }
       if(del) {
         var barras=numeroActual("barras"), gain=numeroActual("ganancia");
@@ -107,23 +125,36 @@ var mxIngeniero = (function() {
         if(barras!==null)campos.barras=(barras+2>=0?"+":"")+(barras+2)+" mm";
         if(gain!==null && gain>=5)campos.ganancia=String(gain-5);
         detalle+=" Para giro: sube barras 2 mm respecto al valor actual, horquilla 150–200 cSt, Lean Bars altas y baja MS6X 5–10 puntos.";
+        explicacion.push("Subir las barras baja el frontal y modifica la geometría, lo que puede hacer la entrada en curva más ágil. Un aceite delantero menos denso deja moverse la horquilla con menos resistencia y puede ayudarla a seguir el terreno. Las Lean Bars altas permiten más inclinación antes de apoyarse; reducir un poco el MS6X puede disminuir la intervención del giroscopio al girar. Comprueba que conserve estabilidad y recorrido.");
+        breve="Para girar mejor, al parar revisa altura de barras, horquilla y MS6X en boxes.";
       }
       if(saltos) {
         var prec=numeroActual("precargaTras");
         Object.assign(campos,{aceiteTras:"700 cSt",muelleTras:"Duro",aceiteDel:"350 cSt"});
         if(prec!==null)campos.precargaTras=(prec+2)+" mm";
         detalle+=" Para saltos: amortiguador 650–800 cSt, muelle duro, aumenta la precarga 2 mm y horquilla 300–400 cSt.";
+        explicacion.push("El aceite más denso frena la compresión y el rebote, ayudando a controlar una recepción brusca; el muelle sostiene la moto y la precarga modifica su altura. Si endureces demasiado, la suspensión puede dejar de seguir los baches o no recuperar a tiempo. Vigila el recorrido y ajusta en pequeños pasos.");
+        breve="Para los saltos, al parar revisa amortiguador, muelle y horquilla en boxes.";
       }
     }
-    if(perfil==="rectas" || /\b(recta|rectas|punta|velocidad)\b/.test(t)) { campos.pinon="21T"; detalle+=" En rectas, prueba piñón 21T o 22T y vigila la temperatura."; }
+    if(tras && del && !sm) {
+      delete campos.ganancia;
+      detalle+=" La tracción y el giro proponen cambios opuestos de MS6X: decide cuál priorizar antes de ajustar la ganancia.";
+    }
+    if(perfil==="rectas" || (!del && /\b(recta|rectas|punta|velocidad)\b/.test(t))) { campos.pinon="21T"; detalle+=" En rectas, prueba piñón 21T o 22T y vigila la temperatura."; }
     if(perfil==="direccion" || /\b(salvaservos|servo)\b/.test(t)) detalle+=" Revisa holguras y varillaje antes de cambiar el salvaservos.";
     var resumen=[["modo","Drive Mode"],["terreno","terreno"],["ganancia","MS6X"]];
     if(tras || saltos)resumen.push(["aceiteTras","amortiguador"],["precargaTras","precarga trasera"],["escPunch","Punch"]);
     if(tras && !sm)resumen.push(["slipper","Slipper"]);
     if(del || saltos)resumen.push(["aceiteDel","horquilla"],["barras","barras"]);
+    if(saltos)resumen.push(["muelleTras","muelle trasero"]);
+    if(del)resumen.push(["alturaLean","Lean Bars"]);
+    if(tras)resumen.push(["neumaticoTras","neumático trasero"],["insertoTras","inserto trasero"]);
     if(del && sm)resumen.push(["freno","freno delantero"],["escFreno","Brake Force"]);
     var resumenTexto=resumen.map(function(par){return par[1]+": "+actual(par[0]);}).join("; ");
-    return {campos:campos,disc:disc,actual:JSON.stringify(f),texto:nombre+". Ficha actual: "+resumenTexto+". "+detalle+" Son ajustes orientativos; verifica compatibilidad y temperaturas."};
+    return {campos:campos,disc:disc,actual:JSON.stringify(f),
+      texto:nombre+". Ficha actual: "+resumenTexto+". "+detalle+(explicacion.length?" Por qué: "+explicacion.join(" "):"")+" Son ajustes orientativos; verifica compatibilidad y temperaturas.",
+      textoBreve:nombre+". "+(breve || "Cuando pares, revisamos juntos los reglajes en boxes.")};
   }
   function formulario() {
     return '<details class="ingeniero-setup" id="asistenteSetup"><summary>💡 Asistente Visual Setup (Losi &amp; Pro-Line)</summary>'+
@@ -188,7 +219,7 @@ var mxIngeniero = (function() {
   }
   function analizar(texto) {
     var t=normalizar(texto), orden=/\b(pon|poner|aplica|aplicar|sube|baja|ajusta|cambia|configura|establece|horquilla a)\b/.test(t);
-    if(orden && /\b(aplica|aplicar)\b.*\brecomendacion\b/.test(t))return {tipo:"aplicar"};
+    if(orden && /\b(aplica|aplicar)\b.*\b(recomendacion|(?:estos|esos|los) cambios)\b/.test(t))return {tipo:"aplicar"};
     if(orden && /\b(mx\s*33|mx\s*53|mx\s*14)\b/.test(t)) {
       var clave=/mx\s*14/.test(t)?"arena":/mx\s*53/.test(t)?"media":"blanda", neum=catalogo[clave].campos;
       return {tipo:"campos",campos:{neumaticoDel:neum.neumaticoDel,neumaticoTras:neum.neumaticoTras}, aviso:clave==="arena"?" El MX14 trasero desmontado necesita llanta V2 Bead.":""};
@@ -206,7 +237,7 @@ var mxIngeniero = (function() {
     var terreno=terrenoTexto(t), perfil="";
     if(/\b(direccion|salvaservos|servo)\b/.test(t) && /\b(rebota|rebote|imprecision|salvaservos|servo)\b/.test(t))return {tipo:"perfil",perfil:"direccion"};
     if(/\b(rebota|rebote|tope|saltos|salto|recepcion)\b/.test(t))perfil="saltos";
-    else if(/\b(no gira|gira mal|revirado|revirada|tecnico|tecnica|agilidad|curva)\b/.test(t))perfil="tecnica";
+    else if(/\b(no gira|gira mal|se va recta al girar|revirado|revirada|tecnico|tecnica|agilidad|curva)\b/.test(t))perfil="tecnica";
     else if(/\b(patina|deslizante|agarre|traccion)\b/.test(t))perfil="deslizante";
     else if(/\b(velocidad|punta|recta|rectas)\b/.test(t))perfil="rectas";
     else if(/\b(direccion|salvaservos|servo)\b/.test(t))return {tipo:"perfil",perfil:"direccion"};
@@ -218,19 +249,19 @@ var mxIngeniero = (function() {
   function estado(texto) {
     var el=document.getElementById("ingenieroRespuesta");if(el)el.textContent=texto;
   }
-  function responder(texto, vozPermitida) {
+  function responder(texto, vozPermitida, requiereParado) {
     estado(texto);
     if(vozPermitida===false)return;
     if(!("speechSynthesis" in window)){estado(texto+" La voz no está disponible en este navegador.");return;}
     if(!cfg.vozSegura()){estado(texto+" Voz omitida por seguridad cerca de meta; la respuesta permanece en pantalla.");return;}
     hablarEnCola(texto,3,{valido:function(){
-      var seguro=cfg.vozSegura();
-      if(!seguro)estado(texto+" Voz omitida por seguridad cerca de meta; la respuesta permanece en pantalla.");
+      var seguro=cfg.vozSegura() && !(requiereParado && cfg.enPista && cfg.enPista());
+      if(!seguro)estado(texto+" Voz omitida por seguridad en pista; la respuesta permanece en pantalla.");
       return seguro;
     }});
   }
   function procesar(texto, motoInicial, tabInicial, vozPermitida) {
-    var a=analizar(texto), respuesta="", nombre=cfg.nombre()||"piloto";
+    var a=analizar(texto), respuesta="", nombre=cfg.nombre()||"piloto", requiereParado=false;
     try {
       if(a.tipo==="campos" || a.tipo==="aplicar") {
         if(!cfg.enGaraje() || !tabInicial || cfg.moto()!==motoInicial)throw new Error("Abre el Garaje y selecciona la moto antes de dictar cambios.");
@@ -249,11 +280,12 @@ var mxIngeniero = (function() {
       } else if(a.tipo==="recomendacion" || a.tipo==="perfil" || a.tipo==="aclarar") {
         var terrenoPedido=/\b(neumaticos?|ruedas?|terreno|tierra|arena|barro|asfalto|supermoto|karting|pista)\b/.test(normalizar(texto))?a.terreno:"";
         var r=consultaMecanica(texto,terrenoPedido,a.perfil);ultima={moto:cfg.moto(),recomendacion:r};
-        respuesta=nombre+", "+r.texto;
+        requiereParado=!(cfg.enPista && cfg.enPista());
+        respuesta=nombre+", "+(requiereParado?r.texto:r.textoBreve);
       }
       else {ultima=null;respuesta=nombre+", "+a.texto;}
     } catch(e){respuesta=e.message;}
-    responder(respuesta,vozPermitida);
+    responder(respuesta,vozPermitida,requiereParado);
   }
   function cerrar() {
     secuencia++;

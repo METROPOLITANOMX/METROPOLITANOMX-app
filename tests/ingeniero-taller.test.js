@@ -8,7 +8,7 @@ const leer=n=>fs.readFileSync(path.join(__dirname,"..",n),"utf8");
 
 function entorno() {
   const elementos={}, voces=[], listeners={}, ventana={}, moto={id:1,disc:"MX",setup:{ficha:{precargaTras:"7 mm"}}};
-  let actual=moto, garaje=true, seguro=true, rec;
+  let actual=moto, garaje=true, seguro=true, pista=false, rec;
   const document={visibilityState:"visible",getElementById:id=>elementos[id]||null,addEventListener:(k,f)=>listeners[k]=f};
   class SR {constructor(){rec=this;} start(){this.iniciado=true;} stop(){this.onend();} abort(){this.abortado=true;} }
   const ctx={console,document,window:{speechSynthesis:{},SpeechRecognition:SR,addEventListener:(k,f)=>ventana[k]=f},
@@ -26,8 +26,8 @@ function entorno() {
   for(const id of ["ingenieroVista","ingenieroRespuesta","gEstadoSetup","ingenieroTexto"])elementos[id]={textContent:"",value:""};
   elementos.ingenieroTerreno={value:"blanda"};elementos.ingenieroPerfil={value:"tecnica"};elementos.ingenieroModal={style:{}};
   vm.runInContext(leer("mx-ingeniero.js"),ctx);
-  ctx.mxIngeniero.init({nombre:()=>"Ana",moto:()=>actual,enGaraje:()=>garaje,vozSegura:()=>seguro});
-  return {ctx,el:elementos,voces,listeners,get rec(){return rec;},setMoto:m=>actual=m,setGaraje:v=>garaje=v,setSeguro:v=>seguro=v,
+  ctx.mxIngeniero.init({nombre:()=>"Ana",moto:()=>actual,enGaraje:()=>garaje,enPista:()=>pista,vozSegura:()=>seguro});
+  return {ctx,el:elementos,voces,listeners,get rec(){return rec;},setMoto:m=>actual=m,setGaraje:v=>garaje=v,setSeguro:v=>seguro=v,setPista:v=>pista=v,
     texto(t){elementos.ingenieroTexto.value=t;ctx.mxIngeniero.consultarTexto();}};
 }
 test("catálogo distingue modelos, llantas e información no verificada",()=>{
@@ -111,6 +111,51 @@ test("la recomendación caduca si cambia la ficha y rechaza disciplina o terreno
   e.texto("aplica la recomendación");assert.match(e.el.ingenieroRespuesta.textContent,/ficha ha cambiado/i);
   e.texto("neumáticos para arena");assert.match(e.el.ingenieroRespuesta.textContent,/no coincide/i);
   e.el.gDisc.value="MIXTO";e.texto("más tracción");assert.match(e.el.ingenieroRespuesta.textContent,/Selecciona MX Tierra o Supermoto/);
+});
+test("en taller explica el motivo de cada ajuste y en pista responde de forma breve",()=>{
+  const e=entorno();e.el.setup_aceiteTras.value="650 cSt";e.el.setup_aceiteDel.value="300 cSt";
+  e.el.setup_terreno.value="Tierra Media / Compacta";e.el.gGyro.value="50";e.el.setup_barras.value="+2 mm";
+  const casos=[
+    ["MX","más tracción atrás",/Por qué:.*amortiguador.*Punch.*Slipper.*MS6X/],
+    ["MX","se va recta al girar",/Por qué:.*barras.*horquilla.*Lean Bars.*MS6X/],
+    ["MX","hace tope en saltos",/Por qué:.*compresión.*rebote.*muelle.*precarga/],
+    ["SM","derrapa al salir de curva en asfalto",/Por qué:.*Punch.*suspensión.*precarga.*MS6X/],
+    ["SM","frenada fuerte en asfalto",/Por qué:.*frenar.*horquilla.*barras.*Lean Bars.*frenos/]
+  ];
+  for(const [disc,pregunta,explicacion] of casos) {
+    e.el.gDisc.value=disc;e.setPista(false);e.texto(pregunta);
+    const larga=e.el.ingenieroRespuesta.textContent;
+    assert.match(larga,disc==="MX"?/MX Tierra/:/Supermoto Asfalto/);
+    assert.match(larga,/Ficha actual:/);assert.match(larga,explicacion);
+    e.setPista(true);e.texto(pregunta);
+    const corta=e.el.ingenieroRespuesta.textContent;
+    assert.ok(corta.length<160 && corta.length<larga.length/2, pregunta);
+    assert.doesNotMatch(corta,/Por qué:/);assert.match(corta,/Ana/);
+  }
+});
+test("aplica estos cambios usa la última consulta y no modifica ajustes ajenos",()=>{
+  const e=entorno();e.el.setup_barras.value="+1 mm";e.el.gGyro.value="50";
+  e.texto("se va recta al girar");e.texto("aplica estos cambios");
+  assert.match(e.el.ingenieroRespuesta.textContent,/actualizado/i);
+  assert.equal(e.el.setup_barras.value,"+3 mm");assert.equal(e.el.setup_pinon.value,"");
+});
+test("una explicación extensa pendiente no comienza si el piloto vuelve a pista",()=>{
+  const e=entorno();e.texto("más tracción atrás");
+  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.valido(),true);
+  e.setPista(true);assert.equal(e.voces[0].o.valido(),false);
+  assert.match(e.el.ingenieroRespuesta.textContent,/Voz omitida por seguridad en pista/);
+});
+test("el contexto distingue pista activa de taller y boxes",()=>{
+  const codigo=leer("mx-piloto.js"), ctx={_tabAct:"sala",_soloIndividual:null,uid:"ana",
+    _radioDatosP:{},mxRadio:{enBoxes:(datos,id,paso)=>!!datos.enBoxes && paso===100},
+    radioContextoP:()=>({piloto:{tsUltimoPaso:100},sala:{estado:"EN_CURSO"},salaId:"oficial"})};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function ingenieroEnPistaP()"),codigo.indexOf("mxIngeniero.init(")),ctx);
+  assert.equal(ctx.ingenieroEnPistaP(),true);
+  ctx._radioDatosP.enBoxes=true;assert.equal(ctx.ingenieroEnPistaP(),false);
+  ctx._radioDatosP.enBoxes=false;ctx._tabAct="garaje";assert.equal(ctx.ingenieroEnPistaP(),true);
+  ctx._tabAct="sala";ctx._soloIndividual={fase:"en_curso"};assert.equal(ctx.ingenieroEnPistaP(),true);
+  ctx._soloIndividual={fase:"preparando"};assert.equal(ctx.ingenieroEnPistaP(),false);
 });
 test("el apodo y la voz elegida se usan en la cola sin cambiar el nombre oficial",()=>{
   const codigo=leer("mx-piloto.js"), core=leer("mx-core.js"), datos={apodoIngeniero:"  Campeón  ",vozIngeniero:"voz-es"};

@@ -110,6 +110,7 @@ test("el canal privado reconoce estrategia e incidentes sin inventar bandera azu
   assert.deepEqual(analizar("Jarvis me he caído"),{tipo:"incidente",incidente:"caida"});
   assert.deepEqual(analizar("Jarvis tengo tráfico"),{tipo:"incidente",incidente:"trafico"});
   assert.equal(analizar("Jarvis patina").tipo,"nota");
+  assert.equal(analizar("Jarvis qué reglaje hago si patina").tipo,"consulta");
   assert.deepEqual(analizar("Jarvis objetivo 21,5"),{tipo:"objetivo",ms:21500});
   assert.deepEqual(analizar("Jarvis objetivo 21 punto 53"),{tipo:"objetivo",ms:21530});
   assert.equal(analizar("Jarvis objetivo 0").tipo,"invalido");

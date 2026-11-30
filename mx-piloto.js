@@ -188,6 +188,7 @@ function tandaIngenieroActiva(id,paso) {
 }
 function vozConsultaIngenieroSegura() {
   var s, p, base, valores, ahora;
+  if(!ingenieroEnPistaP())return true;
   if(_soloIndividual) {
     if(_soloIndividual.fase!=="en_curso")return true;
     s=_soloIndividual; base=Number(s.ultimoPaso)||0; valores=typeof mxRadio!=="undefined"?mxRadio.vueltasConIncidentes(s.tiempos,s.incidentesRadio,true):s.tiempos||[]; ahora=performance.now();
@@ -1931,7 +1932,17 @@ function tandaActualParaCompartir() {
   }
   return null;
 }
-mxIngeniero.init({nombre:getTratoPiloto,moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},vozSegura:vozConsultaIngenieroSegura});
+function ingenieroEnPistaP() {
+  if(_soloIndividual)return _soloIndividual.fase==="en_curso";
+  if(typeof radioContextoP!=="function")return false;
+  var ctx=radioContextoP(), p=ctx.piloto, monitor=ctx.sala.monitor;
+  if(!p || p.eliminado || p.enPista===false)return false;
+  var activo=monitor ? monitor.estado==="ACTIVO" && p.situacion==="ACTIVO" : ctx.sala.estado==="EN_CURSO";
+  if(!activo)return false;
+  return !(typeof mxRadio!=="undefined" && typeof _radioDatosP!=="undefined" &&
+    mxRadio.enBoxes(_radioDatosP,uid,p.tsUltimoPaso,ctx.salaId));
+}
+mxIngeniero.init({nombre:getTratoPiloto,moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},enPista:ingenieroEnPistaP,vozSegura:vozConsultaIngenieroSegura});
 mxGar.init({
   uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: false,
   ingeniero:true,

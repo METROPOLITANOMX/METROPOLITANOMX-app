@@ -37,7 +37,10 @@ var mxRadio = (function() {
     else if (comando.canal === "ingeniero") {
       if (/\b(caida|me he caido|suelo|golpe)\b/.test(t)) return { tipo:"incidente", incidente:"caida" };
       if (/\b(trafico|tapado|molestado|doblado)\b/.test(t)) return { tipo:"incidente", incidente:"trafico" };
-      if (/\b(patina|desliza|no agarra)\b/.test(t)) return { tipo:"nota", texto:"Falta de tracción trasera" };
+      if (/\b(patina|desliza|no agarra)\b/.test(t)) {
+        if (/\b(como|que|ayuda|recomienda|recomiendas|reglaje|reglajes|ajuste|ajustar)\b/.test(t)) return { tipo:"consulta", texto:t };
+        return { tipo:"nota", texto:"Falta de tracción trasera" };
+      }
       if (/\b(bandera azul)\b/.test(t)) return { tipo:"azul" };
       if (/\b(modo ataque)\b/.test(t)) return { tipo:"ataque" };
       if (/\b(gestionar|conservar)\b/.test(t)) return { tipo:"gestionar" };
