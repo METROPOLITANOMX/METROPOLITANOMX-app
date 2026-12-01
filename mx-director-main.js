@@ -381,7 +381,7 @@ function conectarSseStreams() {
       pintarDirUI();
       if (m.path.indexOf("/garaje") === 0 || m.path === "/") pintarBandejasWarmup();
       if (_tabDir === "tiempos") mxGar.pintarTiempos();
-    } catch (er) {}
+    } catch (er) { console.error("No se pudo procesar la actualización de Dirección:", er); }
   };
   _esRoot.addEventListener("put", onRoot); _esRoot.addEventListener("patch", onRoot);
   _esRoot.onerror = function(){ if (_esRoot && _esRoot.readyState === 2) setTimeout(conectarSseStreams, 2500); };

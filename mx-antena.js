@@ -234,6 +234,7 @@ function guardarFotograma(dProc, video) {
   }
   frame.ctx.drawImage(video, 0, 0, ancho, alto);
   frame.data.set(dProc); frame.ts = ahoraSrv();
+  frame.monoTs = performance.timeOrigin + performance.now();
   _frameRingNext = (_frameRingNext + 1) % _frameRingSize;
   _frameRingCount = Math.min(_frameRingSize, _frameRingCount + 1);
   return frame;
@@ -398,6 +399,20 @@ function roiLibreParaActualizarFondo(dProc) {
   return true;
 }
 
+var _pasosPendientesAnt = [], _enviandoPasoAnt = false;
+function enviarPasosPendientesAnt() {
+  if (_enviandoPasoAnt || !_pasosPendientesAnt.length) return;
+  _enviandoPasoAnt = true;
+  var paso = _pasosPendientesAnt[0];
+  fetch(paso.url, { method:"PUT", body:JSON.stringify(paso.datos) })
+    .then(function(resp) { return comprobarRespuestaAnt(resp, "Paso"); })
+    .then(function() {
+      _pasosPendientesAnt.shift(); _enviandoPasoAnt = false; enviarPasosPendientesAnt();
+    }).catch(function(err) {
+      reportarErrorRedAnt("No se pudo enviar el paso; reintentando", err);
+      _enviandoPasoAnt = false; setTimeout(enviarPasosPendientesAnt, 2000);
+    });
+}
 function emitirPaso(pid, sinFf, frame, lectura) {
   reiniciarFotogramas();
   var puestoAuxiliar = antId === "radar" || /^sector_\d+$/.test(antId);
@@ -406,7 +421,7 @@ function emitirPaso(pid, sinFf, frame, lectura) {
   var tsPaso = frame && frame.ts ? Number(frame.ts) : ahoraSrv(), lapLocal = _ultPasoLocalTs ? (tsPaso - _ultPasoLocalTs) : 0; _ultPasoLocalTs = tsPaso;
   _ultTxtAnt = pid ? "PASO: " + pid : "PASO DETECTADO"; _ultTxtTs = tsPaso;
   if (_esSoloPilotoAnt) {
-    window.parent.postMessage({ tipo: "mx-solo-antena", paso: pasos }, location.origin);
+    window.parent.postMessage({ tipo: "mx-solo-antena", paso: pasos, monoTs: frame && frame.monoTs }, location.origin);
     return;
   }
   var colorData = lectura ? {
@@ -416,8 +431,8 @@ function emitirPaso(pid, sinFf, frame, lectura) {
     colorArea: Number(lectura.colorArea) || 0,
     colorQuality: Number(lectura.colorQuality) || 0
   } : {};
-  fetch(FB + "/eventos/" + antId + ".json", { method: "PUT", body: JSON.stringify(Object.assign({ ts: tsPaso, antId: antId, antNom: antNom, modo: cfg.modoDet, pilotoUid: pid || "", pasos: pasos }, colorData)) })
-    .then(function(resp){ return comprobarRespuestaAnt(resp, "Paso"); }).catch(function(err){ reportarErrorRedAnt("No se pudo enviar el paso", err); });
+  _pasosPendientesAnt.push({ url:FB + "/eventos/" + antId + ".json", datos:Object.assign({ ts: tsPaso, antId: antId, antNom: antNom, modo: cfg.modoDet, pilotoUid: pid || "", pasos: pasos }, colorData) });
+  enviarPasosPendientesAnt();
   enviarTelemetria();
   if (!sinFf && !puestoAuxiliar) {
     try {
@@ -1089,10 +1104,10 @@ function conectarSseSala() {
   if (_esSala) try { _esSala.close(); } catch (e) {}
   try {
     _esSala = new EventSource(FB + "/sala.json");
-    var onSse = function(ev) { try { var msg = JSON.parse(ev.data); if (msg && msg.path) { _salaLastSseTs = Date.now(); if (msg.path === "/" && ev.type === "put") salaCache = msg.data || {}; else applySsePatch(salaCache, msg.path, msg.data, ev.type === "put"); procesarSala(salaCache); } } catch (e) {} };
+    var onSse = function(ev) { try { var msg = JSON.parse(ev.data); if (msg && msg.path) { if (msg.path === "/" && ev.type === "put") salaCache = msg.data || {}; else applySsePatch(salaCache, msg.path, msg.data, ev.type === "put"); procesarSala(salaCache); _salaLastSseTs = Date.now(); } } catch (e) { _salaLastSseTs = 0; console.error("No se pudo procesar la actualización de antena:", e); } };
     _esSala.addEventListener("put", onSse); _esSala.addEventListener("patch", onSse);
     _esSala.onerror = function(){ if (_esSala && _esSala.readyState === 2) setTimeout(conectarSseSala, 2500); };
-  } catch (e) {}
+  } catch (e) { console.error("No se pudo conectar la sala de antena:", e); }
 }
 if (!_antenaBloqueadaRol && !_esAmistosaAnt && !_esSoloPilotoAnt) conectarSseSala();
 if (!_antenaBloqueadaRol && !_esAmistosaAnt && !_esSoloPilotoAnt) mxPresencia.crear({ elemento:"presenciaAntena", rol:"ANTENA", getBase:function(){ return FB_CIRC; }, getGps:function(){ return salaCache.gps; } });

@@ -214,13 +214,15 @@ function nuevaMangaDir() {
 }
 function guardarMangaCamp() {
   if (rootCache.sala && rootCache.sala.modoJuego === "ENTRENAMIENTO") { alert("El entrenamiento se guarda en el historial local del Puesto de Mando, no en el campeonato."); return; }
+  if (rootCache.sala && rootCache.sala.monitor && rootCache.sala.monitor.estado !== "FINALIZADO") { alert("Finaliza la manga antes de guardarla en el campeonato."); return; }
   if (rootCache.sala && mxMonitor.pendientes(rootCache.sala.monitor).length) { alert("Resuelve primero los pasos pendientes en el Puesto de Mando."); return; }
   if (rootCache.sala && rootCache.sala.monitor && (rootCache.sala.monitor.holeshotPendienteManual || (rootCache.sala.monitor.holeshot && rootCache.sala.monitor.holeshot.provisional))) { alert("Confirma primero el Holeshot pendiente en el Puesto de Mando."); return; }
   var pils = ordenarPilotos(rootCache.pilotos, rootCache.sala); if (!pils.length) { alert("No hay pilotos"); return; }
   var pts = [25, 22, 20, 18, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
   var hs = rootCache.sala && rootCache.sala.monitor && rootCache.sala.monitor.holeshot;
   var res = pils.map(function(p, i){ var base = pts[i] || 1, extra = hs && hs.id === p.id ? 1 : 0; return { id: p.id, nombre: p.nombre, dorsal: p.dorsal || "1", puntos: base + extra, puntosPosicion: base, puntosHoleshot: extra, vtas: p.vueltas || 0, mejorMs: p.mejorMs || 0 }; });
-  fbJson(FB + "/campeonato/m_" + ahoraSrv() + ".json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), res: res }) }).then(function(){ hablarYAntenas("Manga guardada en el campeonato", true); alert("Manga guardada ✓"); }).catch(function(){ alert("Error"); });
+  var monitor = rootCache.sala && rootCache.sala.monitor, clave = monitor && monitor.id ? String(monitor.id) : String(ahoraSrv());
+  fbJson(FB + "/campeonato/m_" + clave + ".json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), res: res }) }).then(function(){ hablarYAntenas("Manga guardada en el campeonato", true); alert("Manga guardada ✓"); }).catch(function(err){ console.error("No se pudo guardar la manga:", err); alert("No se pudo guardar la manga: " + err.message); });
 }
 
 function guardarDistRadar() {
@@ -327,8 +329,9 @@ function sumarVueltaManualDir() {
 }
 
 function registrarVueltaDir(pUid, evTs, esManual, identificable) {
-  var p = (rootCache.pilotos || {})[pUid]; if (!p) return;
-  if (!esPilotoActivo(p, true)) { if (esManual) alert("El piloto debe estar conectado para registrar vueltas."); return; }
+  var participante = rootCache.sala && rootCache.sala.monitor && (rootCache.sala.monitor.participantes || {})[pUid];
+  var p = (rootCache.pilotos || {})[pUid] || (!esManual && participante); if (!p) return;
+  if (!esPilotoActivo(p, true) && (esManual || !participante)) { if (esManual) alert("El piloto debe estar conectado para registrar vueltas."); return; }
   var s = rootCache.sala || {}, ah = Number(evTs || ahoraSrv()), st = s.estado || "ESPERA", minMs = esManual ? 900 : (Number(s.minLapSec || 5)) * 1000;
   if (s.excluidos && s.excluidos[pUid]) { if (esManual) alert("El piloto no está en la lista de manga."); return; }
   if (st === "RADAR") return;
@@ -479,7 +482,9 @@ function fusionarEventoAntena(ev, pUid) {
 function manejarEventoAntena(ev) {
   if (!ev || !ev.ts || !ev.antId || _ultEvD[ev.antId] === ev.ts) return;
   _ultEvD[ev.antId] = ev.ts;
-  if (Math.abs(ahoraSrv() - Number(ev.ts)) < 6000) {
+  var monitorEvento = (rootCache.sala || {}).monitor, tsEvento = Number(ev.ts), ahoraEvento = ahoraSrv();
+  if (Math.abs(ahoraEvento - tsEvento) < 6000 ||
+      (monitorEvento && monitorEvento.estado === "ACTIVO" && tsEvento >= Number(monitorEvento.inicio) && tsEvento <= ahoraEvento + 5000)) {
     var s = rootCache.sala || {};
     if (s.estado === "RADAR") { procesarPasoRadar(ev, true); return; }
     if (s.radarActivo && s.estado === "EN_CURSO" && (ev.antId === "ant_1" || ev.antId === "radar")) procesarPasoRadar(ev, false);
@@ -498,8 +503,8 @@ function manejarEventoAntena(ev) {
     var ambiguo = !ev.pilotoUid && pils.length > 1;
     if (s.monitor && s.monitor.estado === "ACTIVO" && Number(ev.ts) >= Number(s.monitor.inicio)) {
       if (!target || (!ambiguo && fusionarEventoAntena(ev, target))) return;
-      mxMonitor.registrarEvento(FB, s.monitor.id, ev, ambiguo ? "" : target, (rootCache.pilotos || {})[target], (Number(s.minLapSec) || 5) * 1000, ambiguo).then(function(res) {
-        if (res.cambiado && res.resultado.pilotoId) return mxMonitor.proyectar(FB, res.sala.monitor, res.resultado.pilotoId);
+      mxMonitor.registrarEventoConReintento(FB, s.monitor.id, ev, ambiguo ? "" : target, (rootCache.pilotos || {})[target], (Number(s.minLapSec) || 5) * 1000, ambiguo, errorMonitorDir).then(function(res) {
+        if (res.cambiado && res.resultado.pilotoId) return mxMonitor.proyectar(FB, res.sala.monitor, res.resultado.pilotoId).catch(errorMonitorDir);
       }).catch(errorMonitorDir);
       return;
     }

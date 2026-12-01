@@ -48,7 +48,7 @@ test("cambiar el modo de una amistosa conserva su anti-rebote", async () => {
     renderSalaAmistosa(){}, pintarSalaUI(){}, mostrarErrorSalaAmistosa(err){ throw err; }, alert(){}
   };
   vm.createContext(ctx);
-  vm.runInContext(piloto.slice(piloto.indexOf("function guardarConfigSalaAmistosa()"), piloto.indexOf("function reiniciarDatosMangaAmistosa()")), ctx);
+  vm.runInContext(piloto.slice(piloto.indexOf("function guardarConfigSalaAmistosa()"), piloto.indexOf("function reiniciarDatosMangaAmistosa(")), ctx);
   ctx.guardarConfigSalaAmistosa();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(Object.hasOwn(escrito, "minLapSec"), false);

@@ -7,9 +7,10 @@ const vm = require("node:vm");
 const path = require("node:path");
 
 function crearFirebase() {
-  const state = { sala: {}, pilotos: {}, avisos:{}, version: { sala: 0 }, ahora: 1000000, fallar: false };
+  const state = { sala: {}, pilotos: {}, avisos:{}, version: { sala: 0 }, ahora: 1000000, fallar: false, timers:[] };
   const context = {
     console, Promise, Math, JSON, Number, Object, Array, Infinity, encodeURIComponent,
+    setTimeout: fn => state.timers.push(fn),
     ahoraSrv: () => state.ahora,
     esPilotoActivo: p => !!p && p.enPista !== false && !!p.tsActivo,
     fmt: ms => ms ? (ms / 1000).toFixed(2) + "s" : "--",
@@ -110,6 +111,55 @@ test("un piloto inscrito sin señal conserva sus tiempos y registra pasos de ant
   e.state.ahora+=1;
   const paso=await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:e.state.ahora,pilotoUid:"ana"},"ana",p,5000,false);
   assert.equal(paso.cambiado,true);assert.equal(e.state.sala.monitor.participantes.ana.ultimaMs,5000);
+});
+
+test("un paso anterior al límite se acepta si llega tarde mientras el monitor sigue activo", async () => {
+  const e=crearFirebase(), {inicio,id,p}=iniciar(e,"ENTRENAMIENTO",1);
+  e.state.sala.maxLapSec=0;
+  e.state.ahora=inicio+60050;
+  const paso=await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:inicio+59999},"ana",p,5000,false);
+  assert.equal(paso.cambiado,true);
+  assert.equal(e.state.sala.monitor.participantes.ana.ultimaMs,59999);
+  assert.equal((await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:inicio+60000},"ana",p,5000,false)).cambiado,false);
+  const cola=crearFirebase(), otra=iniciar(cola,"NORMAL",1);
+  cola.state.ahora=otra.inicio+60050;
+  assert.equal((await cola.monitor.encolarPaso("/circuito",otra.id,{antId:"ant_1",ts:otra.inicio+59999},"")).cambiado,true);
+  assert.equal((await cola.monitor.encolarPaso("/circuito",otra.id,{antId:"ant_2",ts:otra.inicio+60000},"")).cambiado,false);
+});
+
+test("los pasos oficiales reintentan en orden sin duplicar la vuelta", async () => {
+  const e=crearFirebase(),{inicio,id,p}=iniciar(e);
+  e.state.ahora=inicio+12000; e.state.fallar=true;
+  const errores=[];
+  const primero=e.monitor.registrarEventoConReintento("/circuito",id,{antId:"ant_1",ts:inicio+6000},"ana",p,5000,false,err=>errores.push(err.message));
+  const repetido=e.monitor.registrarEventoConReintento("/circuito",id,{antId:"ant_1",ts:inicio+6000},"ana",p,5000,false,()=>{});
+  const segundo=e.monitor.registrarEventoConReintento("/circuito",id,{antId:"ant_1",ts:inicio+12000},"ana",p,5000,false,()=>{});
+  assert.equal(primero,repetido);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(errores.length,1); assert.equal(e.state.timers.length,1);
+  await assert.rejects(e.monitor.finalizar("/circuito",id,true),/pasos pendientes/);
+  e.state.fallar=false; e.state.timers.shift()();
+  await Promise.all([primero,segundo]);
+  assert.equal(e.state.sala.monitor.participantes.ana.vueltas,2);
+  assert.deepEqual(e.state.sala.monitor.participantes.ana.tiempos.map(x=>x.ms),[6000,6000]);
+});
+
+test("campeonato exige finalización y reutiliza la clave de la misma manga", async () => {
+  const codigo=fs.readFileSync(path.join(__dirname,"..","mx-director-carrera.js"),"utf8");
+  const avisos=[],rutas=[],monitor={id:"m1",estado:"ACTIVO",modo:"NORMAL"};
+  const ctx={
+    rootCache:{sala:{modoJuego:"NORMAL",monitor},pilotos:{}},FB:"/circuito",
+    mxMonitor:{pendientes:()=>[]},alert:t=>avisos.push(t),ordenarPilotos:()=>[{id:"ana",nombre:"Ana",vueltas:1}],
+    ahoraSrv:()=>1000+rutas.length,fbJson:async url=>rutas.push(url),hablarYAntenas(){},console
+  };
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function guardarMangaCamp()"),codigo.indexOf("function guardarDistRadar()")),ctx);
+  ctx.guardarMangaCamp(); assert.match(avisos[0],/Finaliza/); assert.equal(rutas.length,0);
+  monitor.estado="FINALIZADO";
+  ctx.guardarMangaCamp();ctx.guardarMangaCamp();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(rutas[0],"/circuito/campeonato/m_m1.json");
+  assert.equal(rutas[1],rutas[0]);
 });
 
 test("la señal actual prevalece sobre datos antiguos guardados en la manga",()=>{
@@ -403,7 +453,7 @@ test("guardar manga añade un punto al ganador y bloquea un Holeshot pendiente",
   const guardar = codigo.slice(codigo.indexOf("function guardarMangaCamp()"), codigo.indexOf("function guardarDistRadar()"));
   const escritos = [], avisos = [];
   const context = {
-    rootCache:{ sala:{ modoJuego:"NORMAL", monitor:{ holeshot:{ id:"bea" } } }, pilotos:{} },
+    rootCache:{ sala:{ modoJuego:"NORMAL", monitor:{ estado:"FINALIZADO", holeshot:{ id:"bea" } } }, pilotos:{} },
     ordenarPilotos:() => [{ id:"ana", nombre:"Ana", dorsal:"1" }, { id:"bea", nombre:"Bea", dorsal:"7" }],
     FB:"/circuito", ahoraSrv:() => 1000, JSON, alert:msg => avisos.push(msg), hablarYAntenas(){}, mxMonitor:{ pendientes:m => Object.keys((m && m.pasosPendientes) || {}) },
     fbJson:(url, opciones) => { escritos.push(JSON.parse(opciones.body)); return Promise.resolve(); }

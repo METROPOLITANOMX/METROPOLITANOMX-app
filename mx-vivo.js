@@ -283,11 +283,11 @@ function conectarSseVivo() {
         if (m.path.indexOf("/antenas") === 0 || m.path.indexOf("/eventos") === 0) return;
         applySsePatch(rootCache, m.path, m.data, e.type === "put");
         pintarVivo();
-      } catch (er) {}
+      } catch (er) { _lastRootSseTs = 0; console.error("No se pudo procesar la actualización en vivo:", er); }
     };
     _esRoot.addEventListener("put", onSse); _esRoot.addEventListener("patch", onSse);
     _esRoot.onerror = function(){ if (_esRoot && _esRoot.readyState === 2) setTimeout(conectarSseVivo, 2500); };
-  } catch (e) {}
+  } catch (e) { console.error("No se pudo conectar la actualización en vivo:", e); }
 }
 function refrescarVivo() {
   if (_diaResultadosAm !== diaLocalResultadosAm()) conectarResultadosAmistosos();
