@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612022100-solo-controls";
+var CACHE_NAME = "mxp-cache-v202612020023-solo-color-mode";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",

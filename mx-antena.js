@@ -1294,6 +1294,44 @@ function cargarColoresSoloAntena(colores) {
   pintarControlesSoloAntena();
 }
 
+function datosColorSoloAntena(color, indice) {
+  color = color || {};
+  var valor = color.hex || color.rgb || color.color || color.nom || color.nombre || "";
+  var r = Number(color.r), g = Number(color.g), b = Number(color.b), css = "";
+  var rgb = String(valor).match(/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i);
+  if (rgb) {
+    r = Number(rgb[1]); g = Number(rgb[2]); b = Number(rgb[3]);
+  } else {
+    var hex = String(valor).match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (hex) {
+      var h = hex[1].length === 3 ? hex[1].split("").map(function(x){return x+x;}).join("") : hex[1];
+      r = parseInt(h.slice(0,2),16); g = parseInt(h.slice(2,4),16); b = parseInt(h.slice(4,6),16);
+    }
+  }
+  var valido = [r,g,b].every(function(n){return Number.isInteger(n) && n>=0 && n<=255;});
+  if (valido) css = "rgb("+r+","+g+","+b+")";
+  var etiqueta = String(color.nom || color.nombre || "").trim();
+  if (/^(?:rgb\(|#)/i.test(etiqueta)) etiqueta = "";
+  if (!etiqueta && valido) {
+    var max = Math.max(r,g,b), min = Math.min(r,g,b), delta = max-min;
+    if (max < 48) etiqueta = "Negro";
+    else if (min > 220) etiqueta = "Blanco";
+    else if (delta < 28) etiqueta = "Gris";
+    else {
+      var hue;
+      if (max===r) hue=60*(((g-b)/delta)%6);
+      else if (max===g) hue=60*((b-r)/delta+2);
+      else hue=60*((r-g)/delta+4);
+      if (hue<0) hue+=360;
+      etiqueta = hue<15 || hue>=345 ? "Rojo" :
+        hue<42 ? "Naranja" : hue<68 ? "Amarillo" :
+        hue<165 ? "Verde" : hue<205 ? "Turquesa" :
+        hue<260 ? "Azul" : hue<300 ? "Morado" : "Rosa";
+    }
+  }
+  return { css:css || "transparent", nombre:etiqueta || ("Color "+(indice+1)), valido:valido };
+}
+
 function pintarControlesSoloAntena() {
   if (!_soloControlesAnt) return;
   var modo = _soloControlesAnt.modo, color = _soloControlesAnt.color, filaColor = _soloControlesAnt.filaColor;
@@ -1302,18 +1340,32 @@ function pintarControlesSoloAntena() {
   color.textContent = "";
   _soloColoresGarageAnt.forEach(function(c, i) {
     var op = document.createElement("option");
-    op.value = String(i); op.textContent = c.nom || c.nombre || c.hex || ("Color " + (i + 1));
+    op.value = String(i); op.textContent = datosColorSoloAntena(c,i).nombre;
     color.appendChild(op);
   });
   if (!_soloColoresGarageAnt.length) {
     var vacio = document.createElement("option");
-    vacio.value = ""; vacio.textContent = "Añade colores en el Garaje";
+    vacio.value = ""; vacio.textContent = "Sin color en Garaje";
     color.appendChild(vacio);
   }
   color.value = String(_soloColorIndiceAnt);
-  filaColor.style.display = cfg.modoDet === "GAR" ? "block" : "none";
-  var seleccionado = _soloColoresGarageAnt[_soloColorIndiceAnt], hex = seleccionado && /^#[0-9a-f]{6}$/i.test(seleccionado.hex || "") ? seleccionado.hex : "transparent";
-  _soloControlesAnt.muestra.style.backgroundColor = hex;
+  filaColor.style.display = "flex";
+  var seleccionado = _soloColoresGarageAnt[_soloColorIndiceAnt], datos = datosColorSoloAntena(seleccionado,_soloColorIndiceAnt);
+  _soloControlesAnt.muestra.style.backgroundColor = datos.css;
+  _soloControlesAnt.estado.textContent = datos.valido ? datos.nombre : "Sin color en Garaje";
+  _soloControlesAnt.pastillas.textContent = "";
+  _soloColoresGarageAnt.forEach(function(c,i) {
+    var colorDatos=datosColorSoloAntena(c,i), boton=document.createElement("button"), circulo=document.createElement("span");
+    boton.type="button";boton.className="solo-control-button solo-color-chip";
+    boton.setAttribute("aria-label","Elegir color "+colorDatos.nombre);boton.setAttribute("aria-pressed",i===_soloColorIndiceAnt?"true":"false");
+    boton.style.cssText="display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:5px 9px;border:1px solid "+(i===_soloColorIndiceAnt?"#fff":"#596273")+";border-radius:20px;background:#20232b;color:#fff;font-size:12px;touch-action:manipulation";
+    circulo.style.cssText="display:inline-block;width:20px;height:20px;flex:0 0 20px;border:1px solid #fff;border-radius:50%;background-color:"+colorDatos.css+";box-shadow:0 0 0 1px #000";
+    boton.appendChild(circulo);boton.appendChild(document.createTextNode(colorDatos.nombre));
+    boton.addEventListener("click",function(){color.value=String(i);if(!configurarFiltroSoloAntena("GAR",String(i)))mostrarAvisoAnt("No se pudo aplicar el color seleccionado.");});
+    _soloControlesAnt.pastillas.appendChild(boton);
+  });
+  color.disabled = !_soloColoresGarageAnt.length;
+  _soloControlesAnt.muestra.style.display = datos.valido ? "inline-block" : "none";
   _soloControlesAnt.orientacion.textContent = "Línea: " + (cfg.orientacion === "H" ? "Horizontal" : "Vertical");
 }
 
@@ -1321,6 +1373,7 @@ function crearControlesSoloAntena(panel) {
   if (!_esSoloPilotoAnt) return;
   var grupo = document.createElement("div"), orientacion = document.createElement("button"), etiquetaModo = document.createElement("label");
   var modo = document.createElement("select"), filaColor = document.createElement("div"), color = document.createElement("select"), muestra = document.createElement("span");
+  var tituloColor=document.createElement("strong"),estado=document.createElement("span"),pastillas=document.createElement("div");
   grupo.id = "soloControlesAntena";
   grupo.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:4px 0";
   orientacion.type = "button"; orientacion.className = "solo-control-button";
@@ -1329,14 +1382,17 @@ function crearControlesSoloAntena(panel) {
   modo.setAttribute("aria-label", "Modo de detección Solo");
   modo.style.cssText = color.style.cssText = "font-size:11px;max-width:100%;padding:5px;background:#20232b;color:#fff";
   modo.innerHTML = '<option value="TODO">Cualquier paso</option><option value="GAR">Solo mi color</option>';
-  filaColor.style.cssText = "display:none;margin:3px 0";
-  filaColor.appendChild(document.createTextNode("Color de Garaje: "));
-  muestra.style.cssText = "display:inline-block;width:12px;height:12px;border:1px solid #aaa;border-radius:50%;vertical-align:middle;margin:0 4px";
+  filaColor.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;box-sizing:border-box;min-height:56px;margin:8px 0;padding:9px 10px;border:1px solid #45505f;border-radius:9px;background:#10141a;overflow:visible";
+  tituloColor.textContent="Color de Garaje:";
+  muestra.style.cssText = "display:inline-block;width:26px;height:26px;flex:0 0 26px;border:2px solid #fff;border-radius:50%;vertical-align:middle;box-shadow:0 0 0 2px #000";
+  estado.style.cssText="font-size:12px;font-weight:bold;color:#fff;min-width:90px";
   color.setAttribute("aria-label", "Color rápido de Garaje");
-  filaColor.appendChild(muestra); filaColor.appendChild(color);
+  color.style.cssText += ";min-width:130px";
+  pastillas.style.cssText="display:flex;flex-wrap:wrap;gap:7px;width:100%;padding-top:2px";
+  filaColor.appendChild(tituloColor);filaColor.appendChild(muestra);filaColor.appendChild(estado);filaColor.appendChild(color);filaColor.appendChild(pastillas);
   grupo.appendChild(orientacion); grupo.appendChild(etiquetaModo); grupo.appendChild(modo);
   panel.appendChild(grupo); panel.appendChild(filaColor);
-  _soloControlesAnt = { orientacion:orientacion, modo:modo, color:color, filaColor:filaColor, muestra:muestra };
+  _soloControlesAnt = { orientacion:orientacion, modo:modo, color:color, filaColor:filaColor, muestra:muestra, estado:estado, pastillas:pastillas };
   orientacion.addEventListener("click", function(){ aplicarOrientacionSoloAntena(cfg.orientacion === "H" ? "V" : "H"); });
   modo.addEventListener("change", function() {
     if (!configurarFiltroSoloAntena(modo.value, color.value)) {

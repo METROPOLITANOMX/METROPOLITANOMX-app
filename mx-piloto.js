@@ -32,7 +32,7 @@ var _resumenIngenieroSesion = null, _cierresIngeniero = {};
 var _deteniendoTandaP = false;
 var _pilotoInscritoP = false, _inscripcionPendienteP = false;
 var _salaOficialActivaP = false, _relojFramePiloto = 0, _anclaRelojPiloto = null, _audioActivadoP = false;
-var _intervalosPiloto = [], _lipoActivoP = false, _lipoMarcaP = 0, _lipoUltimaSesionP = "", _lipoUltimasVueltasP = 0, _lipoUltimoGuardadoP = 0, _lipoBoxesP = null;
+var _intervalosPiloto = [], _lipoActivoP = false, _lipoMarcaP = 0, _lipoUltimaSesionP = "", _lipoUltimasVueltasP = 0, _lipoUltimoGuardadoP = 0, _lipoBoxesP = null, _lipoUltimoPasoP = "", _lipoFinVentanaP = 0;
 var _mantenimientoReintentoP = 0;
 var _lipoP = {ms:0,vueltas:0,avisada:false}, _pilotoCerrandoP = false;
 var nombreIngenieroP = localStorage.getItem("nombreIngeniero") || localStorage.getItem("mxp_nombre_ingeniero_" + uid) || "Boxes";
@@ -113,12 +113,33 @@ function guardarLipoP() {
 }
 function actualizarLipoP() {
   var ahora=performance.now(), anterior=_lipoActivoP;
-  if (anterior) _lipoP.ms+=Math.max(0,ahora-_lipoMarcaP);
   var ctx=typeof radioContextoP==="function"?radioContextoP():null;
   var id=ctx&&ctx.id||"", vueltas=Number(ctx&&ctx.piloto&&ctx.piloto.vueltas)||0;
-  if (_lipoBoxesP && (_lipoBoxesP.id!==id || vueltas>_lipoBoxesP.vueltas)) _lipoBoxesP=null;
-  var tandaIndividualLista=!_soloIndividual || (_soloIndividual.fase==="en_curso" && Number(_soloIndividual.hora_inicio)>0);
-  var activo=!_pilotoCerrandoP && tandaIndividualLista && document.visibilityState==="visible" && _tabAct==="sala" && !_lipoBoxesP && typeof ingenieroEnPistaP==="function" && ingenieroEnPistaP();
+  var paso=ctx&&ctx.piloto?(ctx.solo?Number(ctx.piloto.ultimoPaso)||0:Number(ctx.piloto.tsUltimoPaso)||0):0;
+  if (_lipoBoxesP && (_lipoBoxesP.id!==id || paso>_lipoBoxesP.paso)) _lipoBoxesP=null;
+  var pasoKey="",pasoMono=0,pasoReciente=false,ahoraServidor=typeof ahoraSrv==="function"?ahoraSrv():Date.now();
+  if(ctx&&ctx.solo&&ctx.piloto&&ctx.piloto.fase==="en_curso"&&Number(ctx.piloto.hora_inicio)>0&&paso>0) {
+    var edadSolo=ahora-paso;
+    if(edadSolo>=0&&edadSolo<120000){pasoKey=id+":"+paso;pasoMono=paso;pasoReciente=true;}
+  } else if(ctx&&ctx.piloto&&typeof ingenieroEnPistaP==="function"&&ingenieroEnPistaP()&&paso>0) {
+    var sala=ctx.sala||{},monitor=sala.monitor,inicioSesion=Number(monitor&&monitor.inicio||sala.tsInicio||0);
+    var desdeInicio=monitor?paso>=inicioSesion:(!inicioSesion||paso>inicioSesion);
+    var edadSala=ahoraServidor-paso;
+    if(desdeInicio&&edadSala>=0&&edadSala<120000){pasoKey=id+":"+paso;pasoMono=ahora-edadSala;pasoReciente=true;}
+  }
+  var activo=!_pilotoCerrandoP && document.visibilityState==="visible" && _tabAct==="sala" && !_lipoBoxesP &&
+    pasoReciente && typeof ingenieroEnPistaP==="function" && ingenieroEnPistaP();
+  var pasoNuevo=!!pasoKey&&pasoKey!==_lipoUltimoPasoP;
+  if(anterior) {
+    var desde=_lipoMarcaP,finAnterior=_lipoFinVentanaP;
+    if(pasoNuevo&&activo) {
+      if(pasoMono>desde) {
+        _lipoP.ms+=Math.max(0,Math.min(pasoMono,finAnterior)-desde);
+        _lipoP.ms+=Math.max(0,Math.min(ahora,pasoMono+120000)-Math.max(desde,pasoMono));
+      } else _lipoP.ms+=Math.max(0,Math.min(ahora,pasoMono+120000)-desde);
+    } else _lipoP.ms+=Math.max(0,Math.min(ahora,finAnterior)-desde);
+  }
+  if(pasoNuevo){_lipoUltimoPasoP=pasoKey;_lipoFinVentanaP=pasoMono+120000;}
   if (id && id===_lipoUltimaSesionP && anterior && activo && vueltas>_lipoUltimasVueltasP) _lipoP.vueltas+=vueltas-_lipoUltimasVueltasP;
   _lipoUltimaSesionP=id;_lipoUltimasVueltasP=vueltas;_lipoActivoP=!!activo;_lipoMarcaP=ahora;
   if (!_lipoP.avisada && _lipoP.ms>=720000) {
@@ -131,7 +152,7 @@ function actualizarLipoP() {
 }
 function marcarBoxesLipoP(ctx) {
   actualizarLipoP();
-  _lipoBoxesP={id:ctx.id,vueltas:Number(ctx.piloto&&ctx.piloto.vueltas)||0};
+  _lipoBoxesP={id:ctx.id,paso:ctx.piloto?(ctx.solo?Number(ctx.piloto.ultimoPaso)||0:Number(ctx.piloto.tsUltimoPaso)||0):0};
   actualizarLipoP();
 }
 function reiniciarLipoP(sinAviso) {
@@ -1961,6 +1982,17 @@ function mostrarResultadoIndividual() {
     el.textContent = "No se pudo leer el resultado individual guardado: " + (err.message || err);
   }
 }
+function modoSalidaIndividualP() {
+  var selector=document.getElementById("selModoSolo");
+  return selector&&selector.value==="LIBRE"?"LIBRE":"CARRERA";
+}
+function actualizarDescripcionModoSoloP() {
+  var selector=document.getElementById("selModoSolo"),descripcion=document.getElementById("descripcionModoSolo");
+  if(!selector||!descripcion)return;
+  descripcion.textContent=selector.value==="LIBRE"?
+    "Entrenamiento Libre: sin valla de carrera; el cronómetro arranca al primer paso por meta y registra vueltas hasta Parar.":
+    "Carrera: conserva la salida con valla y el tiempo de manga.";
+}
 function prepararSalidaIndividual() {
   if (_soloIndividual) return;
   if (_resultadoIndividualPendiente) { alert("Reintenta guardar la tanda pendiente antes de iniciar otra. También puedes descargar un respaldo."); return; }
@@ -1980,14 +2012,14 @@ function prepararSalidaIndividual() {
   desbloquearAudioP(false);
   mxCancelarVoz();
   mxGar.cerrarCamaras();
-  var ahora = performance.now(), iframe = document.createElement("iframe"), motoSnapshot=motoActivaSnapshot();
+  var ahora = performance.now(), iframe = document.createElement("iframe"), motoSnapshot=motoActivaSnapshot(), modoSolo=modoSalidaIndividualP();
   _soloIndividual = {
     fase: "preparando", limite: ahora + 30000, inicioEspera: ahora, frame: 0, frameVisto: 0,
     camOk: false, calibrada: false, vueltas: 0, ultima: 0, mejor: 0, tiempos: [],
     fecha: Date.now(), inicio: 0, hora_inicio:0,hora_fin:0,sessionId:"individual:"+uid+":"+Date.now(),
     setup_snapshot:motoSnapshot.setup,moto_snapshot:motoSnapshot,
     ultimoPaso: 0, pasoRecibido: 0, ultimoAviso: -1, iframe: iframe, timer: null,
-    maxLapMs: mxMonitor.maximoVuelta(rootCache.sala || {}), vueltaInvalidada: false,
+    maxLapMs: modoSolo==="LIBRE" ? 0 : mxMonitor.maximoVuelta(rootCache.sala || {}), vueltaInvalidada: false, modoSolo:modoSolo,
     modoOffline:_modoOfflineP||!conexionDisponiblePiloto(),
     monitorIdInicio:(rootCache.sala&&rootCache.sala.monitor&&rootCache.sala.monitor.id)||""
   };
@@ -2054,9 +2086,17 @@ function actualizarSalidaIndividual() {
     }
   } else if (s.fase === "calibrando") {
     if (s.calibrada && camaraIndividualLista(s, ahora)) {
-      s.fase = "valla"; s.cuenta = ahora + 30000; s.limite = s.cuenta - 4000 + Math.floor(Math.random() * 5000); s.ultimoAviso = -1;
-      document.getElementById("vallaIndividual").style.display = "block";
-      mxHablar("Camara calibrada. Atencion piloto, treinta segundos para la salida de valla", vozP);
+      if(s.modoSolo==="LIBRE") {
+        s.fase="en_curso";s.inicio=0;s.ultimoPaso=0;
+        document.getElementById("vallaIndividual").style.display="none";
+        s.iframe.contentWindow.postMessage({tipo:"mx-solo-piloto",accion:"iniciar"},location.origin);
+        texto.textContent="ENTRENAMIENTO LIBRE · ESPERANDO EL PRIMER PASO";
+        mxHablar("Entrenamiento libre listo. El cronometro arranca al primer paso por meta",vozP);
+      } else {
+        s.fase = "valla"; s.cuenta = ahora + 30000; s.limite = s.cuenta - 4000 + Math.floor(Math.random() * 5000); s.ultimoAviso = -1;
+        document.getElementById("vallaIndividual").style.display = "block";
+        mxHablar("Camara calibrada. Atencion piloto, treinta segundos para la salida de valla", vozP);
+      }
     } else if (ahora >= s.limite) detenerSalidaIndividual("No se ha confirmado la calibración. La salida queda bloqueada.");
   } else if (s.fase === "valla") {
     if (!s.calibrada) { detenerSalidaIndividual("La cámara perdió la calibración. Salida cancelada."); return; }
@@ -2084,8 +2124,9 @@ function actualizarSalidaIndividual() {
       mxCancelarIngeniero(); hablarVueltaP("Vuelta anulada por tiempo máximo, pasa por meta para reiniciar");
     }
     if(s.avisoManualHasta && ahora<s.avisoManualHasta){texto.textContent="⏳ Espera el tiempo mínimo de vuelta";return;}
+    var nombreModo=s.modoSolo==="LIBRE"?"ENTRENAMIENTO LIBRE":"MANGA INDIVIDUAL EN CURSO";
     texto.textContent = s.vueltaInvalidada ? "⚠️ 00:00.000 · VUELTA ANULADA POR TIEMPO - ESPERANDO META" :
-      (s.ultimoPaso ? "🟢 MANGA INDIVIDUAL EN CURSO · " + fmtCrono((ahora - s.ultimoPaso) / 1000) : "🟢 SALIDA DADA · ESPERANDO PRIMER PASO");
+      (s.ultimoPaso ? "🟢 "+nombreModo+" · " + fmtCrono((ahora - s.ultimoPaso) / 1000) : "🟢 "+(s.modoSolo==="LIBRE"?"ENTRENAMIENTO LIBRE":"SALIDA DADA")+" · ESPERANDO PRIMER PASO");
   }
 }
 function detenerSalidaIndividual(motivo, solicitada) {

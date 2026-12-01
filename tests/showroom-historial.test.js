@@ -381,17 +381,21 @@ test("mantenimiento cuenta vueltas una vez por sesión y reinicia piezas indepen
 test("LiPo cuenta solo pista visible, pausa en boxes y persiste el reset",()=>{
   const codigo=leer("mx-piloto.js"), almacen={},dichos=[],elementos={estadoLipoP:{},barLipoP:{style:{}},lblLipoP:{}};
   let ahora=0,rodando=true,falla=false;
-  const piloto={vueltas:0},ctx={console,Number,Math,JSON,uid:"ana",miNom:"Ana",vozP:true,document:{visibilityState:"visible",getElementById:id=>elementos[id]},
+  const piloto={vueltas:0,tsUltimoPaso:0},ctx={console,Number,Math,JSON,uid:"ana",miNom:"Ana",vozP:true,document:{visibilityState:"visible",getElementById:id=>elementos[id]},
     performance:{now:()=>ahora},localStorage:{getItem:k=>almacen[k]||null,setItem:(k,v)=>{if(falla)throw Error("sin espacio");almacen[k]=v;}},
-    _soloIndividual:null,_tabAct:"showroom",_lipoActivoP:false,_lipoMarcaP:0,_lipoUltimaSesionP:"",_lipoUltimasVueltasP:0,_lipoUltimoGuardadoP:0,_lipoBoxesP:null,_pilotoCerrandoP:false,
-    _lipoP:{ms:0,vueltas:0,avisada:false},avisoLipoP:false,radioContextoP:()=>({id:"tanda",piloto}),ingenieroEnPistaP:()=>rodando,
+    _soloIndividual:null,_tabAct:"showroom",_lipoActivoP:false,_lipoMarcaP:0,_lipoUltimaSesionP:"",_lipoUltimasVueltasP:0,_lipoUltimoGuardadoP:0,_lipoBoxesP:null,_lipoUltimoPasoP:"",_lipoFinVentanaP:0,_pilotoCerrandoP:false,
+    _lipoP:{ms:0,vueltas:0,avisada:false},avisoLipoP:false,radioContextoP:()=>({id:"tanda",piloto,sala:{tsInicio:1}}),ingenieroEnPistaP:()=>rodando,ahoraSrv:()=>ahora,
     mxHablar:t=>dichos.push(t),radioResponderP:t=>dichos.push(t),formatearMinutosSegundos:String};
   vm.createContext(ctx);vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("var ultimoUsoNombreMs")),ctx);
   ctx.actualizarLipoP();ahora=800000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,0);assert.equal(dichos.length,0);
-  ctx._tabAct="sala";ctx.actualizarLipoP();ahora+=600000;piloto.vueltas=2;ctx.actualizarLipoP();
-  assert.equal(ctx._lipoP.ms,600000);assert.equal(ctx._lipoP.vueltas,2);
-  ctx.marcarBoxesLipoP({id:"tanda",piloto});ahora+=500000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,600000);
-  piloto.vueltas=3;ctx.actualizarLipoP();ahora+=120000;ctx.actualizarLipoP();
+  ctx._tabAct="sala";ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,0);
+  piloto.tsUltimoPaso=ahora;ctx.actualizarLipoP();
+  ahora+=60000;piloto.tsUltimoPaso=ahora;piloto.vueltas=1;ctx.actualizarLipoP();
+  assert.equal(ctx._lipoP.ms,60000);assert.equal(ctx._lipoP.vueltas,1);
+  ctx.marcarBoxesLipoP({id:"tanda",piloto});ahora+=500000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,60000);
+  piloto.vueltas=2;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,60000);
+  piloto.tsUltimoPaso=ahora;ctx.actualizarLipoP();ahora+=30000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,90000);
+  ctx._lipoP.ms=719000;ahora+=1000;ctx.actualizarLipoP();
   assert.equal(ctx._lipoP.ms,720000);assert.equal(dichos.filter(t=>/12 minutos/.test(t)).length,1);
   ctx.document.visibilityState="hidden";ctx.actualizarLipoP();ahora+=500000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,720000);
   falla=true;assert.equal(ctx.reiniciarLipoP(),false);assert.equal(ctx._lipoP.ms,720000);
@@ -402,18 +406,32 @@ test("LiPo cuenta solo pista visible, pausa en boxes y persiste el reset",()=>{
 test("LiPo de Modo Solo empieza al dar salida y se detiene al cerrar la tanda",()=>{
   const codigo=leer("mx-piloto.js"),elementos={estadoLipoP:{},barLipoP:{style:{}},lblLipoP:{}};
   let ahora=0,rodando=true;
-  const solo={fase:"valla",hora_inicio:0},piloto={vueltas:0},ctx={console,Number,Math,JSON,uid:"ana",miNom:"Ana",vozP:false,
+  const solo={fase:"valla",hora_inicio:0,ultimoPaso:0},piloto={vueltas:0},ctx={console,Number,Math,JSON,uid:"ana",miNom:"Ana",vozP:false,
     document:{visibilityState:"visible",getElementById:id=>elementos[id]},performance:{now:()=>ahora},
-    localStorage:{getItem:()=>null,setItem(){}},_soloIndividual:solo,_tabAct:"sala",_lipoActivoP:false,_lipoMarcaP:0,
+    localStorage:{getItem:()=>null,setItem(){}},_soloIndividual:solo,_tabAct:"sala",_lipoActivoP:false,_lipoMarcaP:0,_lipoUltimoPasoP:"",_lipoFinVentanaP:0,
     _lipoUltimaSesionP:"",_lipoUltimasVueltasP:0,_lipoUltimoGuardadoP:0,_lipoBoxesP:null,_pilotoCerrandoP:false,
-    _lipoP:{ms:0,vueltas:0,avisada:false},radioContextoP:()=>({id:"solo",piloto}),ingenieroEnPistaP:()=>rodando,
+    _lipoP:{ms:0,vueltas:0,avisada:false},radioContextoP:()=>({solo:true,id:"solo",piloto:solo}),ingenieroEnPistaP:()=>rodando,ahoraSrv:()=>ahora,
     mxHablar(){},radioResponderP(){},formatearMinutosSegundos:String};
   vm.createContext(ctx);vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("var ultimoUsoNombreMs")),ctx);
   ctx.actualizarLipoP();ahora=600000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,0);
-  solo.fase="en_curso";solo.hora_inicio=ahora;ctx.actualizarLipoP();
+  solo.fase="en_curso";solo.hora_inicio=ahora;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,0);
+  solo.ultimoPaso=ahora;ctx.actualizarLipoP();
   ahora+=5000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,5000);
   ahora+=2000;ctx.actualizarLipoP();ctx._soloIndividual=null;rodando=false;ctx.actualizarLipoP();
   ahora+=600000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,7000);
+});
+test("LiPo deja de sumar exactamente al cumplir dos minutos desde el último paso",()=>{
+  const codigo=leer("mx-piloto.js"),elementos={estadoLipoP:{},barLipoP:{style:{}},lblLipoP:{}};
+  let ahora=5000;const piloto={vueltas:0,tsUltimoPaso:ahora},ctx={console,Number,Math,JSON,uid:"ana",miNom:"Ana",vozP:false,
+    document:{visibilityState:"visible",getElementById:id=>elementos[id]},performance:{now:()=>ahora},
+    localStorage:{getItem:()=>null,setItem(){}},_soloIndividual:null,_tabAct:"sala",_lipoActivoP:false,_lipoMarcaP:0,
+    _lipoUltimoPasoP:"",_lipoFinVentanaP:0,_lipoUltimaSesionP:"",_lipoUltimasVueltasP:0,_lipoUltimoGuardadoP:0,
+    _lipoBoxesP:null,_pilotoCerrandoP:false,_lipoP:{ms:0,vueltas:0,avisada:false},
+    radioContextoP:()=>({id:"tanda",piloto,sala:{tsInicio:1}}),ingenieroEnPistaP:()=>true,ahoraSrv:()=>ahora,
+    mxHablar(){},radioResponderP(){},formatearMinutosSegundos:String};
+  vm.createContext(ctx);vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("var ultimoUsoNombreMs")),ctx);
+  ctx.actualizarLipoP();ahora+=120001;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,120000);
+  ahora+=300000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,120000);assert.equal(ctx._lipoActivoP,false);
 });
 test("clasificación conjunta usa solo intervalos solapados y no altera los originales",async()=>{
   const inicio=new Date(2026,0,2,12,0,0).getTime(),dato={
