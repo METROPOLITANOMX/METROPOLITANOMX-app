@@ -362,6 +362,56 @@ test("el diagnóstico añade desgaste de mantenimiento y telemetría de la tanda
   assert.match(t,/Desgaste:.*cadena y piñón o corona al 7 %/);
   assert.match(t,/Telemetría de esta tanda: 4 vueltas/);assert.match(t,/ritmo cae/);
 });
+test("MX33 con precarga trasera: no quitar precarga y proponer valores aplicables",()=>{
+  const e=entorno();
+  e.el.setup_aceiteTras.value="450 cSt";
+  e.texto("si monto el MX33 qué hago con la precarga trasera");
+  let t=e.el.ingenieroRespuesta.textContent;
+  assert.match(t,/taco blando/);assert.match(t,/NO quites precarga/);assert.match(t,/precarga trasera: de 7 mm a 8mm/);
+  e.texto("aplica la recomendación");assert.equal(e.el.setup_precargaTras.value,"8mm");
+  e.texto("MX33 y bajo precarga y aceite");
+  t=e.el.ingenieroRespuesta.textContent;
+  assert.match(t,/hundiría aún más/);assert.match(t,/aceite del amortiguador: de 450 cSt a 500 cSt/);
+  e.el.setup_terreno.value="Tierra Blanda / Suelta";
+  e.texto("MX33 en circuito muy roto, qué precarga");
+  assert.match(e.el.ingenieroRespuesta.textContent,/sí puedes quitar 1 mm/);
+});
+test("otros neumáticos aplican su física y la disciplina equivocada no propone cambios",()=>{
+  const e=entorno();
+  e.el.setup_terreno.value="Tierra Dura";e.texto("monto el MX53");
+  assert.match(e.el.ingenieroRespuesta.textContent,/bajar la precarga/);
+  e.texto("aplica la recomendación");assert.equal(e.el.setup_precargaTras.value,"6mm");
+  e.texto("con el MX14 qué hago");assert.match(e.el.ingenieroRespuesta.textContent,/arena y barro.*Punch/);
+  e.el.gDisc.value="SM";e.texto("monto el MX33");
+  assert.match(e.el.ingenieroRespuesta.textContent,/no se montan en asfalto/);
+  e.texto("aplica la recomendación");assert.match(e.el.ingenieroRespuesta.textContent,/no propone cambios/);
+  e.texto("monto el slick");assert.match(e.el.ingenieroRespuesta.textContent,/Lean Bars/);
+  e.texto("aplica la recomendación");assert.equal(e.el.setup_alturaLean.value,"Alta (Máxima inclinación)");
+});
+test("pieza más síntoma prioriza la interacción y revierte cambios que empeoran",()=>{
+  const e=entorno();
+  e.el.setup_aceiteDel.value="300 cSt";
+  e.texto("subí aceite y ahora no gira");
+  let t=e.el.ingenieroRespuesta.textContent;
+  assert.match(t,/va en contra/);assert.match(t,/aceite de horquilla: de 300 cSt a 250 cSt/);
+  e.texto("aplica la recomendación");assert.equal(e.el.setup_aceiteDel.value,"250 cSt");
+  e.el.setup_terreno.value="Tierra Dura";e.texto("con el MX33 me derrapa");
+  assert.match(e.el.ingenieroRespuesta.textContent,/MX53/);
+  e.el.setup_muelleTras.value="Medio (Serie)";e.texto("quiero subir el muelle trasero");
+  t=e.el.ingenieroRespuesta.textContent;assert.match(t,/Endurecer la trasera/);assert.match(t,/Ficha relevante/);
+});
+test("humanizarTextoParaVoz expande abreviaturas y elige voces naturales",()=>{
+  const {mxIngeniero:i}=entorno().ctx;
+  const h=i.humanizarTextoParaVoz("🔧 MS6X +5 • ESC → LiPo: 650 cSt, 6-8 mm | #1 *ok*");
+  assert.match(h,/M S 6 equis más 5/);assert.match(h,/variador/);assert.match(h,/batería lipo/);
+  assert.match(h,/650 centistokes/);assert.match(h,/6 a 8 milímetros/);
+  assert.doesNotMatch(h,/[🔧•→|*#]|\+|cSt|\bmm\b/u);
+  const v=(name,lang="es-ES")=>({name,lang});
+  const voces=[v("Microsoft Helena"),v("Microsoft Elvira"),v("Google español"),v("Microsoft Alvaro Online (Natural)"),v("Jorge","en-US")];
+  assert.equal(i.elegirVoz(voces).name,"Microsoft Alvaro Online (Natural)");
+  assert.equal(i.elegirVoz(voces.slice(0,3)).name,"Google español");
+  assert.equal(i.elegirVoz([v("Microsoft Helena")]),null);
+});
 test("las consultas permanecen en pantalla si la voz no es segura en pista",()=>{
   const e=entorno();e.setSeguro(false);e.texto("tierra blanda");
   assert.match(e.el.ingenieroRespuesta.textContent,/MX33/);assert.match(e.el.ingenieroRespuesta.textContent,/cerca de meta/);assert.equal(e.voces.length,0);

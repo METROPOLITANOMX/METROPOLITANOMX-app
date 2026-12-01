@@ -277,8 +277,8 @@ var mxIngeniero = (function() {
     else if((peor-mejor)/media(v)>0.08)s+=" Tus vueltas varían más de un 8 %: busca constancia antes de cambiar reglajes.";
     return s;
   }
-  function diagnostico(ids) {
-    var c=contextoFicha(), campos={}, causas=[], extras=[], claves=[], desg=[], breves=[];
+  function diagnostico(ids,pz) {
+    var c=contextoFicha(), campos=pz?Object.assign({},pz.campos):{}, causas=[], extras=[], claves=pz?pz.claves.slice():[], desg=pz?pz.desg.slice():[], breves=pz&&pz.breve?[pz.breve]:[];
     sintomas.filter(function(s){return ids.indexOf(s.id)>=0;}).forEach(function(s){
       var r=s.build(c.f,c.sm);
       causas.push(r.causa);breves.push(r.breve);
@@ -289,7 +289,7 @@ var mxIngeniero = (function() {
     });
     var cambios=describirCambios(c.f,campos);
     return {campos:campos,disc:c.disc,actual:JSON.stringify(c.f),
-      texto:c.nombre+". Diagnóstico: "+causas.join(" ")+(cambios?" Ajustes propuestos: "+cambios+".":" No puedo calcular cifras porque faltan esos valores en la ficha; rellénalos y vuelve a preguntar.")+
+      texto:c.nombre+". "+(pz?pz.texto+" ":"")+(causas.length?"Diagnóstico: "+causas.join(" "):"")+(cambios?" Ajustes propuestos: "+cambios+".":" No puedo calcular cifras porque faltan esos valores en la ficha; rellénalos y vuelve a preguntar.")+
         (extras.length?" "+extras.join(" "):"")+" Ficha relevante: "+resumenFicha(c.f,claves)+"."+avisoTelemetria()+avisoDesgaste(desg)+" Son ajustes orientativos; verifica compatibilidad y temperaturas.",
       textoBreve:c.nombre+". "+breves[0]};
   }
@@ -388,6 +388,172 @@ var mxIngeniero = (function() {
       document.getElementById("ingenieroVista").textContent+=" Hoja actualizada sin guardar; pulsa GUARDAR MOTO.";
     } catch(e){document.getElementById("ingenieroVista").textContent=e.message;}
   }
+  var MUELLE=["Blando","Medio (Serie)","Duro"], LEAN=["Baja (Tope rápido)","Media (Serie)","Alta (Máxima inclinación)"];
+  var piezas=[
+    {id:"mx33",re:/\bmx ?33\b/,tipo:"neum",nombre:"MX33"},
+    {id:"mx53",re:/\bmx ?53\b/,tipo:"neum",nombre:"MX53"},
+    {id:"mx14",re:/\bmx ?14\b/,tipo:"neum",nombre:"MX14"},
+    {id:"sm",re:/\b(street ?fighter|slicks?|hot ?lap)\b/,tipo:"neum",nombre:"neumático de asfalto"},
+    {id:"precarga",re:/\bprecarga\b/,g:"tras",nombre:"la precarga trasera",k:["precargaTras"],d:["aceites"]},
+    {id:"aceite",re:/\b(aceites?|cst|centistokes?)\b/,g:"aceite",nombre:"el aceite",k:["aceiteDel","aceiteTras"],d:["aceites"]},
+    {id:"horquilla",re:/\bhorquilla\b/,g:"del",nombre:"la horquilla",k:["aceiteDel","muelleDel"],d:["aceites"]},
+    {id:"amortiguador",re:/\bamortiguador\b/,g:"tras",nombre:"el amortiguador",k:["aceiteTras","muelleTras","precargaTras"],d:["aceites"]},
+    {id:"muelle",re:/\bmuelles?\b/,g:"muelle",nombre:"el muelle",k:["muelleDel","muelleTras"],d:["aceites"]},
+    {id:"barras",re:/\b(barras|altura)\b/,g:"geo",nombre:"las barras",k:["barras","alturaLean"],d:[]},
+    {id:"lean",re:/\blean ?bars?\b/,g:"geo",nombre:"las Lean Bars",k:["alturaLean","barras"],d:[]},
+    {id:"salvaservos",re:/\bsalvaservos\b/,g:"salva",nombre:"el salvaservos",k:["salvaservos","muelleSalva"],d:[]},
+    {id:"ms6x",re:/\b(m ?s ?(?:6|seis) ?(?:x|equis)|ganancia|giroscopio)\b/,g:"ganancia",nombre:"el MS6X",k:["ganancia"],d:[]},
+    {id:"flywheel",re:/\b(flywheel|volante)\b/,g:"fly",nombre:"el Flywheel",k:[],d:["flywheel"]},
+    {id:"punch",re:/\b(punch|esc|variador)\b/,g:"punch",nombre:"el Punch",k:["escPunch"],d:["cadena","flywheel"]},
+    {id:"freno",re:/\bfreno\b/,g:"freno",nombre:"el freno",k:["freno","escFreno"],d:["freno"]},
+    {id:"pinon",re:/\b(pinon|corona)\b/,g:"pinon",nombre:"el piñón",k:["pinon"],d:["cadena"]},
+    {id:"slipper",re:/\bslipper\b/,g:"slipper",nombre:"el Slipper",k:["slipper"],d:["cadena","flywheel"]},
+    {id:"cadena",re:/\bcadena\b/,g:"cadena",nombre:"la cadena",k:["holguraCadena"],d:["cadena"]},
+    {id:"bateria",re:/\b(bateria|lipo)\b/,g:"bat",nombre:"la batería",k:[],d:[]}
+  ];
+  var VEC={tras:{traccion:-1,saltos:1,estable:1},del:{giro:-1,frenada:1,estable:1,saltos:1},geo:{giro:1,estable:-1},
+    punch:{potencia:1,traccion:-1,wheelie:-1,frio:-1},ganancia:{estable:1,giro:-1},pinon:{estable:1,potencia:-1,frio:-1},
+    slipper:{traccion:-1,wheelie:-1,potencia:1},freno:{poder:1,frenada:-1}};
+  var FIS={
+    tras:["Endurecer la trasera (más precarga, muelle duro o aceite más denso) mantiene la moto alta, recepciona mejor los saltos y estabiliza la recta, pero la rueda copia peor el suelo y pierde tracción.","Ablandar la trasera (menos precarga, muelle blando o aceite menos denso) mejora la tracción y la copia del terreno, pero hunde más al abrir gas y puede dar topes en los saltos.","Si endureces la trasera, baja un nivel el Punch para que no patine; si la ablandas, sube un escalón la horquilla para equilibrar la moto."],
+    del:["Endurecer la horquilla (aceite más denso o muelle duro) frena el hundimiento al frenar y estabiliza la delantera, pero carga menos el neumático y la moto gira menos.","Ablandar la horquilla (aceite menos denso o muelle blando) da más agarre delante y mejor giro, pero se hunde más al frenar y rebota menos controlada.","Si endureces la horquilla, sube un poco las barras para que siga entrando en curva; si la ablandas, vigila el rebote al frenar."],
+    geo:["Subir barras o Lean Bars hace que la Promoto entre antes en curva y ruede más inclinada, pero queda menos estable en recta y puede cerrarse.","Bajar barras o Lean Bars da una moto más estable y predecible, pero con menos inclinación y giro.","Si las subes, añade un poco de MS6X; si las bajas, quítale algo para que no quede perezosa."],
+    punch:["Subir el Punch da más pegada en la salida de curva, pero patina más y favorece el wheelie y el calor del variador.","Bajar el Punch suaviza la entrega: más tracción y menos calor, a costa de menos empuje.","Con poco agarre o temperatura alta baja el Punch; con buen agarre y pilotaje agresivo puedes subirlo."],
+    ganancia:["Subir el MS6X estabiliza la moto en recta y frena las oscilaciones, pero deja la dirección menos viva.","Bajar el MS6X da una dirección más ágil, pero la moto queda más nerviosa en recta.","Con poco agarre o tierra suelta conviene más MS6X; con mucho agarre, menos."],
+    pinon:["Un piñón mayor da más velocidad punta pero menos aceleración y más calor.","Un piñón menor acelera mejor y calienta menos, pero pierde punta.","Ajusta el piñón según la longitud de las rectas y la temperatura del motor."],
+    slipper:["Apretar el Slipper transmite más par al suelo: más empuje, pero más patinaje y wheelie.","Aflojar el Slipper protege la transmisión y la tracción, pero pierde algo de empuje.","Con poco agarre afloja el Slipper; revisa también el estado de la cadena."],
+    freno:["Subir el freno delantero muerde antes y frena más fuerte, pero puede bloquear la rueda y hacer rebotar la horquilla.","Bajar el freno delantero da una frenada más progresiva, pero frena menos.","Ajusta el freno junto con el Brake Force y la densidad de la horquilla."],
+    salva:["Un salvaservos más duro da una dirección más directa y precisa, pero transmite más los golpes al servo.","Un salvaservos más blando absorbe mejor los impactos y los baches, pero la dirección se siente menos directa.","Revisa holguras de la dirección antes de cambiar el salvaservos."],
+    fly:["Un Flywheel más pesado suaviza la entrega y ayuda a la tracción; uno más ligero responde antes pero patina más.","Con un Flywheel más ligero la respuesta es más viva; en suelo suelto puede patinar.","Revisa también los rodamientos del Flywheel según su desgaste."],
+    cadena:["Una cadena tensa o sucia añade carga y calor al motor y roba potencia.","Una cadena con demasiada holgura salta y desgasta piñón y corona.","Lubrica la cadena y comprueba su holgura y desgaste."],
+    bat:["Una LiPo cansada o fría pierde punch y hace que la moto parezca floja.","Una LiPo caliente indica exceso de carga: revisa piñón, Punch y cadena.","Controla la carga y la temperatura de la LiPo antes de tocar reglajes."]
+  };
+  function segmentos(t){return t.split(/\s+(?:y|pero|aunque|ademas|tambien)\s+|[.;?!]/);}
+  function dirPieza(p,t) {
+    var seg=segmentos(t).filter(function(s){return p.re.test(s);})[0]||t;
+    var up=/\b(sub\w*|aument\w*|apriet\w*|endurec\w*|mas (?:duro|dura|alto|alta)|mayor)\b/.test(seg), dn=/\b(baj\w*|quit\w*|reduc\w*|afloj\w*|ablan\w*|menos|menor|mas (?:blando|blanda|bajo|baja))\b/.test(seg);
+    return {d:up!==dn?(up?1:-1):0,seg:seg,h:/\b(subi|baje|quite|puse|monte|cambie|aumente|apriete|afloje|endureci|ablande|reduje|he (?:subido|bajado|quitado|puesto|montado|cambiado|aumentado))\b/.test(seg)};
+  }
+  function ladoPieza(seg,t,w) {
+    var s=[seg,t];
+    for(var i=0;i<2;i++) {
+      var del=/\b(delant\w*|horquilla)\b/.test(s[i]), tras=/\b(tras\w*|atras|amortiguador)\b/.test(s[i]);
+      if(del!==tras)return del?"del":"tras";
+    }
+    return (w.giro||w.frenada)?"del":"tras";
+  }
+  function deseos(t,ids) {
+    var mapa={frenaRebota:{frenada:1},delCierra:{giro:-1},delLava:{giro:1},inestable:{estable:1},calienta:{frio:1},potencia:{potencia:1},frenoBrusco:{frenada:1},frenoFlojo:{poder:1},wheelie:{wheelie:1}}, w={};
+    (ids||[]).forEach(function(id){Object.keys(mapa[id]||{}).forEach(function(k){w[k]=mapa[id][k];});});
+    if(/\b(patina\w*|derrap\w*|desliza\w*|pierde agarre|sin agarre|poco agarre|traccion)\b/.test(t))w.traccion=1;
+    if(/\b(no gira|gira mal|no entra en curva|no gira bien)\b/.test(t))w.giro=1;
+    if(/\b(rebot\w*|tope|topa|saltos?|recepcion)\b/.test(t))w.saltos=1;
+    return w;
+  }
+  function pasoMm(f,d){var n=numeroFicha(f,"precargaTras");return n===null||n+d<0?null:(n+d)+"mm";}
+  function camposPieza(p,g,f,sm,d) {
+    var c={}, k;
+    switch(p.id) {
+      case "precarga":poner(c,"precargaTras",pasoMm(f,d));break;
+      case "aceite":case "horquilla":case "amortiguador":k=g==="del"?"aceiteDel":"aceiteTras";poner(c,k,pasoCst(f,k,d,sm));break;
+      case "muelle":k=g==="del"?"muelleDel":"muelleTras";poner(c,k,pasoLista(MUELLE,f,k,d));break;
+      case "barras":poner(c,"barras",pasoBarras(f,2*d));break;
+      case "lean":poner(c,"alturaLean",pasoLista(LEAN,f,"alturaLean",d));break;
+      case "ms6x":poner(c,"ganancia",pasoPct(f,"ganancia",5*d,0,100));break;
+      case "punch":poner(c,"escPunch",pasoLista(PUNCH,f,"escPunch",d));break;
+      case "freno":poner(c,"freno",pasoPct(f,"freno",10*d,0,100));break;
+      case "pinon":poner(c,"pinon",pasoPinon(f,d));break;
+    }
+    return c;
+  }
+  function evaluarPieza(p,f,sm,t,w) {
+    var inf=dirPieza(p,t), g=p.g, d=inf.d, hayW=Object.keys(w).length>0, campos={}, texto, v;
+    if(g==="aceite" || g==="muelle")g=ladoPieza(inf.seg,t,w);
+    v=VEC[g];
+    var fis=FIS[g], sc=function(x){var s=0;if(v)Object.keys(v).forEach(function(k){s+=v[k]*x*(w[k]||0);});return s;};
+    if(d) {
+      var s=sc(d), base=fis[d>0?0:1];
+      if(s<0) {
+        campos=camposPieza(p,g,f,sm,-d);
+        texto=base+(inf.h?" Para lo que describes, ese cambio va en contra: lo mejor es revertirlo.":" Para lo que describes, ese cambio lo empeora: mejor haz justo lo contrario.");
+      } else if(s>0) {
+        if(!inf.h)campos=camposPieza(p,g,f,sm,d);
+        texto=base+(inf.h?" Va en la buena dirección para lo que describes; dale unas vueltas antes de tocar más.":" Va en la buena dirección para lo que describes.");
+      } else texto=base;
+    } else {
+      var s1=sc(1);
+      if(hayW && s1!==0) {
+        var dd=s1>0?1:-1;campos=camposPieza(p,g,f,sm,dd);
+        texto=fis[dd>0?0:1]+" Para lo que describes conviene "+(dd>0?"subir":"bajar")+" "+p.nombre+".";
+      } else texto=fis[0]+" "+fis[1];
+    }
+    return {texto:texto+" "+fis[2],campos:campos,breve:"Sobre "+p.nombre+", al parar lo revisamos en boxes con la ficha delante."};
+  }
+  function reglaNeumatico(id,x) {
+    var f=x.f, sm=x.sm, mx=id!=="sm", campos=x.campos, texto, breve;
+    if(sm===mx) {
+      return {texto:mx?"Estás en Supermoto Asfalto: los Dunlop MX de tacos no se montan en asfalto. Usa Pro-Line Street Fighter, o Slick en asfalto seco y limpio.":"Street Fighter, Slick y Hot Lap son neumáticos de asfalto: en MX Tierra usa Dunlop MX33, MX53 o MX14 según el terreno.",
+        breve:"Ese neumático no corresponde a la disciplina de la moto; revísalo en boxes."};
+    }
+    if(id==="mx33") {
+      texto="El MX33 es un neumático de taco blando con mucha mordiente en tierra suelta o intermedia: al abrir gas engancha y la trasera se hunde más.";
+      if(x.roto) {
+        texto+=" Como el circuito está muy roto o bacheado, sí puedes quitar 1 mm de precarga para que la trasera copie mejor los baches.";
+        poner(campos,"precargaTras",pasoMm(f,-1));
+      } else {
+        texto+=" Por eso NO quites precarga: mantenla, o súbela de 1 a 2 mm, o sube 50 cSt el aceite del amortiguador trasero."+(x.dPrec<0?" Quitarla con este neumático hundiría aún más la trasera y perderías tracción.":"");
+        poner(campos,"precargaTras",pasoMm(f,1));
+        if(x.hayAceite)poner(campos,"aceiteTras",pasoCst(f,"aceiteTras",1,sm));
+      }
+      if(x.w.traccion) {
+        if(x.tt==="dura")texto+=" Si derrapa en terreno duro, el MX33 es demasiado blando para esa tierra: prueba el MX53.";
+        else {texto+=" Si derrapa, falta controlar el par: baja un nivel el Punch y suaviza un poco la trasera.";poner(campos,"escPunch",pasoLista(PUNCH,f,"escPunch",-1));}
+      }
+      breve="Con el MX33 no quites precarga; al parar mantenla o súbela uno o dos milímetros.";
+    } else if(id==="mx53") {
+      texto="El MX53 es un taco medio-duro pensado para terreno duro o compacto.";
+      if(x.tt==="dura") {
+        texto+=" En suelo duro conviene suavizar la trasera y bajar la precarga para ganar tracción.";
+        poner(campos,"precargaTras",pasoMm(f,-1));poner(campos,"aceiteTras",pasoCst(f,"aceiteTras",-1,sm));
+      } else texto+=" Si el suelo es blando se queda corto de mordiente; si es duro, suaviza la trasera y baja la precarga para ganar tracción.";
+      if(x.w.traccion && x.tt==="dura")texto+=" Si aun así patina, baja un nivel el Punch.";
+      breve="Con el MX53 en suelo duro, al parar suaviza la trasera y baja un poco la precarga.";
+    } else if(id==="mx14") {
+      texto="El MX14 es el neumático de arena y barro: taco alto y espaciado. La trasera debe ir más firme para que no se hunda y el Punch más alto para que empuje. Monta la llanta V2 Bead.";
+      poner(campos,"aceiteTras",pasoCst(f,"aceiteTras",1,sm));poner(campos,"muelleTras",pasoLista(MUELLE,f,"muelleTras",1));poner(campos,"escPunch",pasoLista(PUNCH,f,"escPunch",1));
+      breve="Con el MX14, al parar endurece la trasera y sube un nivel el Punch.";
+    } else {
+      texto="Con Street Fighter, Slick o Hot Lap el agarre es muy alto: la moto apoya más y rueda más inclinada. Endurece los aceites un escalón, baja el centro de gravedad con menos precarga y ajusta las Lean Bars a la inclinación máxima.";
+      poner(campos,"aceiteDel",pasoCst(f,"aceiteDel",1,sm));poner(campos,"aceiteTras",pasoCst(f,"aceiteTras",1,sm));poner(campos,"precargaTras",pasoMm(f,-1));
+      campos.alturaLean="Alta (Máxima inclinación)";
+      breve="Con ese neumático de asfalto, al parar endurece aceites y sube las Lean Bars.";
+    }
+    return {texto:texto,breve:breve};
+  }
+  function consultaPiezas(texto,ids) {
+    var c=contextoFicha(), f=c.f, sm=c.sm, t=normalizar(texto), w=deseos(t,ids), campos={}, textos=[], claves=[], desg=[], breves=[], cubierto={};
+    var pres=piezas.filter(function(p){return p.re.test(t);}), prec=pres.filter(function(p){return p.id==="precarga";})[0];
+    var tt=terrenoTexto(t)||terrenoTexto(normalizar(f.terreno)), roto=/\b(roto|rota|bache\w*|surcos?|rodera\w*)\b/.test(t+" "+normalizar(f.terreno));
+    var x={f:f,sm:sm,w:w,tt:tt,roto:roto,campos:campos,hayAceite:pres.some(function(p){return p.id==="aceite";}),dPrec:prec?dirPieza(prec,t).d:0};
+    var neums=pres.filter(function(p){return p.tipo==="neum";});
+    neums.forEach(function(p){
+      var r=reglaNeumatico(p.id,x);textos.push(r.texto);breves.push(r.breve);
+      cubierto.precarga=cubierto.aceite=true;
+      ["neumaticoTras","neumaticoDel","terreno","precargaTras","aceiteTras"].forEach(function(k){if(claves.indexOf(k)<0)claves.push(k);});
+    });
+    pres.filter(function(p){return p.tipo!=="neum" && !cubierto[p.id];}).forEach(function(p){
+      var r=evaluarPieza(p,f,sm,t,w);textos.push(r.texto);breves.push(r.breve);
+      Object.keys(r.campos).forEach(function(k){if(!(k in campos))campos[k]=r.campos[k];});
+      p.k.concat(Object.keys(r.campos)).forEach(function(k){if(claves.indexOf(k)<0)claves.push(k);});
+      p.d.forEach(function(k){if(desg.indexOf(k)<0)desg.push(k);});
+    });
+    var pz={campos:campos,claves:claves,desg:desg,texto:textos.join(" "),breve:breves[0]};
+    if(ids && ids.length)return diagnostico(ids,pz);
+    var cambios=describirCambios(f,campos);
+    return {campos:campos,disc:c.disc,actual:JSON.stringify(f),
+      texto:c.nombre+". "+pz.texto+(cambios?" Ajustes propuestos: "+cambios+".":"")+(claves.length?" Ficha relevante: "+resumenFicha(f,claves)+".":"")+avisoTelemetria()+avisoDesgaste(desg)+" Son ajustes orientativos; verifica compatibilidad y temperaturas.",
+      textoBreve:c.nombre+". "+pz.breve};
+  }
   function analizar(texto) {
     var t=normalizar(texto), orden=/\b(pon|poner|aplica|aplicar|sube|baja|ajusta|cambia|configura|establece|horquilla a)\b/.test(t);
     if (/\b(cambio de bateria|bateria nueva|bateria cargada)\b/.test(t)) return {tipo:"reiniciar_bateria"};
@@ -414,8 +580,11 @@ var mxIngeniero = (function() {
       return [100,150,200,250,300,350,400,450,500,600,700,800,1000].indexOf(aceite)<0?{tipo:"error",texto:"Indica una densidad de horquilla disponible en la ficha."}:{tipo:"campos",campos:{aceiteDel:opcion}};
     }
     var terreno=terrenoTexto(t), perfil="";
-    var encontrados=sintomas.filter(function(s){return s.re.test(t);}).slice(0,2);
-    if(encontrados.length)return {tipo:"diagnostico",sintomas:encontrados.map(function(s){return s.id;})};
+    var encontrados=sintomas.filter(function(s){return s.re.test(t);}).slice(0,2), idsSint=encontrados.map(function(s){return s.id;});
+    var enc=piezas.filter(function(p){return p.re.test(t);});
+    if(enc.length && (!encontrados.length || enc.some(function(p){return p.tipo==="neum" || dirPieza(p,t).d;})))
+      return {tipo:"pieza",piezas:enc.map(function(p){return p.id;}),sintomas:idsSint};
+    if(encontrados.length)return {tipo:"diagnostico",sintomas:idsSint};
     if(/\b(direccion|salvaservos|servo)\b/.test(t) && /\b(rebota|rebote|imprecision|salvaservos|servo)\b/.test(t))return {tipo:"perfil",perfil:"direccion"};
     if(/\b(rebota|rebote|tope|saltos|salto|recepcion)\b/.test(t))perfil="saltos";
     else if(/\b(no gira|gira mal|se va recta al girar|revirado|revirada|tecnico|tecnica|agilidad|curva)\b/.test(t))perfil="tecnica";
@@ -428,7 +597,7 @@ var mxIngeniero = (function() {
     if(perfil)return {tipo:"aclarar",texto:"Indica el terreno para elegir un neumático. "+perfiles.deslizante.texto};
     if(/\b(neumaticos?|ruedas?|gomas?|terreno|tierra|arena|barro|asfalto|supermoto|karting|pista)\b/.test(t))
       return {tipo:"aclarar",texto:"Indica terreno o problema: neumáticos, saltos, dirección, agarre o rectas. En Garaje también puedes dictar cambios concretos."};
-    return {tipo:"aclarar",desconocida:true,texto:"no he reconocido el síntoma. Cuéntame dónde y cuándo ocurre: ¿delante o detrás, al entrar, a mitad o al salir de curva, en frenada, en saltos o en recta? También puedes pedirme que analice tu setup."};
+    return {tipo:"aclarar",desconocida:true,texto:"no he reconocido el síntoma. Cuéntame dónde y cuándo ocurre: ¿delante o detrás, al entrar, a mitad o al salir de curva, en frenada, en saltos o en recta? También puedes pedirme que analice tu setup o preguntarme por una pieza, por ejemplo: «¿qué precarga uso con MX33?», «subí aceite y ahora no gira» o «con el MX53 patina»."};
   }
   function estado(texto) {
     var el=document.getElementById("ingenieroRespuesta");if(el)el.textContent=texto;
@@ -446,11 +615,26 @@ var mxIngeniero = (function() {
     if(n<1000000)return (Math.floor(n/1000)===1?"mil":numeroVoz(Math.floor(n/1000))+" mil")+(n%1000?" "+numeroVoz(n%1000):"");
     return String(n);
   }
+  function humanizarTextoParaVoz(texto) {
+    return String(texto||"")
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu,"")
+      .replace(/\bMS6X(?:\s+Gain)?\b/gi,"M S 6 equis").replace(/\bESC\b/gi,"variador")
+      .replace(/\bLiPo\b/gi,"batería lipo").replace(/\bcSt\b/gi,"centistokes").replace(/\bmm\b/gi,"milímetros")
+      .replace(/(\d)\s*[–—-]\s*(?=\d)/g,"$1 a ").replace(/\+/g,"más ")
+      .replace(/→/g,", ").replace(/[•|*#]/g,". ")
+      .replace(/([.,;:])(?:\s*[.,;:])+/g,"$1").replace(/\s+/g," ").trim();
+  }
+  function elegirVoz(voces) {
+    var es=(voces||[]).filter(function(v){return /^es(?:[-_]|$)/i.test(v.lang||"");});
+    var orden=[/natural|neural/i,/google.*espa[nñ]ol/i,/alvaro|álvaro/i,/elvira/i,/m[oó]nica/i,/jorge/i,/paulina/i];
+    for(var i=0;i<orden.length;i++) {
+      var v=es.find(function(x){return orden[i].test(x.name||"");});
+      if(v)return v;
+    }
+    return null;
+  }
   function textoVozMecanica(texto) {
-    return texto.replace(/\bMS6X(?:\s+Gain)?\b/gi,"eme ese seis equis")
-      .replace(/\bESC\b/gi,"variador").replace(/\b1\s*\/\s*4\b/g,"un cuarto")
-      .replace(/(\d)\s*[–—-]\s*(?=\d)/g,"$1 a ")
-      .replace(/\+/g,"").replace(/\bcSt\b/gi,"").replace(/\bmm\b/gi,"milímetros")
+    return humanizarTextoParaVoz(texto.replace(/\bMS6X(?:\s+Gain)?\b/gi,"eme ese seis equis").replace(/\b1\s*\/\s*4\b/g,"un cuarto"))
       .replace(/%/g," por ciento").replace(/\s*\/\s*/g," o ")
       .replace(/\b\d+(?:[.,]\d+)?\b/g,function(valor){
         var partes=valor.split(/[.,]/), entero=numeroVoz(Number(partes[0]));
@@ -465,7 +649,7 @@ var mxIngeniero = (function() {
     if(vozPermitida===false)return;
     if(!("speechSynthesis" in window)){estado(texto+" La voz no está disponible en este navegador.");return;}
     if(!cfg.vozSegura()){estado(texto+" Voz omitida por seguridad cerca de meta; la respuesta permanece en pantalla.");return;}
-    hablarEnCola(requiereParado?textoVozMecanica(texto):texto,3,{natural:!!requiereParado,trato:trato,valido:function(){
+    hablarEnCola(requiereParado?textoVozMecanica(texto):humanizarTextoParaVoz(texto),3,{natural:!!requiereParado,trato:trato,valido:function(){
       var seguro=cfg.vozSegura() && (!valido || valido()) && !(requiereParado && cfg.enPista && cfg.enPista());
       if(!seguro)estado(texto+" Voz omitida por seguridad en pista; la respuesta permanece en pantalla.");
       return seguro;
@@ -503,8 +687,8 @@ var mxIngeniero = (function() {
           aplicarCampos(a.campos);
         }
         respuesta="Hecho "+nombre+", actualizado en tu hoja de setup. Revisa y guarda la moto."+(a.aviso||"");
-      } else if(a.tipo==="diagnostico") {
-        var d=a.general?revisionGeneral():diagnostico(a.sintomas);ultima={moto:cfg.moto(),recomendacion:d};
+      } else if(a.tipo==="diagnostico" || a.tipo==="pieza") {
+        var d=a.piezas?consultaPiezas(texto,a.sintomas):a.general?revisionGeneral():diagnostico(a.sintomas);ultima={moto:cfg.moto(),recomendacion:d};
         requiereParado=!(cfg.enPista && cfg.enPista());
         respuesta=nombre+", "+(requiereParado?d.texto:d.textoBreve);
       } else if(a.tipo==="aclarar" && a.desconocida) {ultima=null;respuesta=nombre+", "+a.texto;}
@@ -583,5 +767,5 @@ var mxIngeniero = (function() {
     },formulario:formulario,previsualizar:previsualizar,aplicarVisual:aplicarVisual,
     abrir:abrir,cerrar:cerrar,escuchar:escuchar,interrumpirEscucha:interrumpirEscucha,consultarTexto:consultarTexto,
     procesarRadio:function(texto,vozPermitida){procesar(texto,cfg.moto(),cfg.enGaraje(),vozPermitida);},
-    analizar:analizar,recomendacion:recomendacion,catalogo:catalogo};
+    analizar:analizar,recomendacion:recomendacion,catalogo:catalogo,humanizarTextoParaVoz:humanizarTextoParaVoz,elegirVoz:elegirVoz};
 })();

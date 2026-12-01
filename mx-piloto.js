@@ -135,7 +135,7 @@ function vocesIngenieroP() {
 }
 var perfilesVozIngenieroP = {
   perfil_veterano:{texto:"🎙️ Jefe de Equipo (Voz Grave / Seria)",pitch:0.84,rate:0.98},
-  perfil_natural:{texto:"📻 Ingeniero Estándar (Equilibrado)",pitch:1,rate:1.03},
+  perfil_natural:{texto:"📻 Ingeniero Estándar (Equilibrado)",pitch:0.97,rate:1.03},
   perfil_agil:{texto:"⚡ Ingeniero Joven (Dinámico / Rápido)",pitch:1.14,rate:1.08},
   perfil_femenina:{texto:"🎧 Ingeniera de Pista (Voz Clara / Femenina)",pitch:1,rate:1.03}
 };
@@ -143,7 +143,7 @@ function vozIngenieroSeleccionadaP(elegida) {
   elegida = typeof elegida === "string" ? elegida : localStorage.getItem("vozIngeniero") || "perfil_natural";
   var voces=vocesIngenieroP();
   var perfil=perfilesVozIngenieroP[elegida], voz=voces.find(function(v){return v.voiceURI===elegida;});
-  var mejor=voces.find(function(v){return v.default;}) || voces.find(function(v){return v.localService;}) || voces[0] || null;
+  var mejor=(typeof mxIngeniero!=="undefined" && mxIngeniero.elegirVoz(voces)) || voces.find(function(v){return v.default;}) || voces.find(function(v){return v.localService;}) || voces[0] || null;
   if(!perfil && voz)return {voice:voz,rate:1.03,pitch:1};
   perfil=perfil || perfilesVozIngenieroP.perfil_natural;
   if(elegida==="perfil_femenina"){
