@@ -300,6 +300,10 @@ function comprobarPruebaExistente() {
 }
 
 function comprobarLicenciaAlCargar() {
+  if (navigator.onLine === false) {
+    var claveOffline = normalizarCodigoLicencia(localStorage.getItem("mxp_inv_ok"));
+    if (claveOffline && restaurarLicenciaOffline(claveOffline, obtenerDeviceId())) return;
+  }
   fbJson(FB_ROOT + "/config/acceso.json?t=" + Date.now()).then(function(config) {
     accesoCfg = config || { modo: "CODIGO" };
     accesoLibrePermitido = accesoCfg.descargaLibre === true;
@@ -311,6 +315,44 @@ function comprobarLicenciaAlCargar() {
   });
 }
 
+var _licenciaOfflineTimer = null;
+function guardarLicenciaOffline(clave, dispositivo, caducidad, rol, puesto, prueba) {
+  clearTimeout(_licenciaOfflineTimer);
+  try {
+    localStorage.setItem("mxp_licencia_offline", JSON.stringify({
+      clave:clave, dispositivo:dispositivo, caducidad:caducidad == null ? null : Number(caducidad),
+      rol:rol, puesto:puesto || "", prueba:!!prueba, validada:Date.now()
+    }));
+  } catch (err) { console.error("No se pudo guardar la licencia para uso sin conexión:", err); }
+}
+function borrarLicenciaOffline() {
+  clearTimeout(_licenciaOfflineTimer);
+  try { localStorage.removeItem("mxp_licencia_offline"); }
+  catch (err) { console.error("No se pudo borrar la licencia sin conexión:", err); }
+}
+function restaurarLicenciaOffline(clave, dispositivo) {
+  var cache;
+  try { cache = JSON.parse(localStorage.getItem("mxp_licencia_offline") || "null"); }
+  catch (err) { console.error("No se pudo leer la licencia sin conexión:", err); return false; }
+  if (!cache || cache.clave !== clave || cache.dispositivo !== dispositivo ||
+      ["PILOTO", "DIRECCION", "ANTENA"].indexOf(cache.rol) < 0 ||
+      !Number.isFinite(cache.validada) || Date.now() < cache.validada ||
+      (cache.caducidad != null && (!Number.isFinite(cache.caducidad) || cache.caducidad <= ahoraSrv()))) return false;
+  mostrarAccesoLicenciado(cache.prueba ? "" : clave, !!cache.prueba, cache.rol, cache.puesto);
+  var ban = document.getElementById("banAcceso");
+  ban.style.display = "block";
+  ban.textContent = "⚠️ Acceso sin conexión: la licencia y posibles revocaciones se verificarán al reconectar.";
+  if (cache.caducidad != null) {
+    _licenciaOfflineTimer = setTimeout(function() {
+      if (cache.caducidad <= ahoraSrv()) { borrarLicenciaOffline(); bloquearAccesoLicencia(); }
+      else restaurarLicenciaOffline(clave, dispositivo);
+    }, Math.min(2147483647, Math.max(1000, cache.caducidad - ahoraSrv())));
+  }
+  return true;
+}
+function errorConexionLicencia(err) {
+  return navigator.onLine === false || !(err && /^HTTP \d+/.test(err.message || ""));
+}
 function comprobarCodigoGuardadoOPrueba() {
   if (localStorage.getItem("mxp_admin_dir_local") === "1") {
     mostrarAccesoLicenciado("", false, "DIRECCION");
@@ -321,14 +363,19 @@ function comprobarCodigoGuardadoOPrueba() {
     leerCodigoPublico(clave, deviceId).then(function(c) {
       if (c && c.activo === true && codigoContieneDispositivo(c, deviceId) && (c.caducidad == null || Number(c.caducidad) >= ahoraSrv())) {
         aplicarPerfilCodigo(clave, deviceId, c);
-      } else continuarAccesoSinCodigo();
-    }).catch(continuarAccesoSinCodigo);
+      } else { borrarLicenciaOffline(); continuarAccesoSinCodigo(); }
+    }).catch(function(err) {
+      if (errorConexionLicencia(err) && restaurarLicenciaOffline(clave, deviceId)) return;
+      console.error("No se pudo verificar la licencia:", err);
+      continuarAccesoSinCodigo();
+    });
   } else continuarAccesoSinCodigo();
 }
 
 function aplicarPerfilCodigo(clave, deviceId, c) {
   var assignment = c.rolDispositivo || {}, rol = assignment.perfil || (rolDeClaveLicencia(clave) === "ANTENA" ? "" : rolDeClaveLicencia(clave));
-  if (!rol) { mostrarPendienteAsignacion(clave, deviceId); return; }
+  if (!rol) { borrarLicenciaOffline(); mostrarPendienteAsignacion(clave, deviceId); return; }
+  guardarLicenciaOffline(clave, deviceId, c.caducidad, rol, assignment.puesto, false);
   mostrarAccesoLicenciado(clave, false, rol, assignment.puesto || "");
   actualizarAvisoCaducidad(c.caducidad);
 }
@@ -355,13 +402,19 @@ function comprobarPruebaAlCargar() {
   fbJson(FB_BASE + "pruebas_gratuitas/" + encodeURIComponent(id) + ".json").then(function(p) {
     if (p && p.usada === true && Number(p.fecha_fin || 0) > ahoraSrv()) {
       var dias = Math.max(1, Math.ceil((Number(p.fecha_fin) - ahoraSrv()) / 86400000));
+      guardarLicenciaOffline("PRUEBA", id, Number(p.fecha_fin), "PILOTO", "", true);
       mostrarAccesoLicenciado("", true);
       var ban = document.getElementById("banAcceso");
       ban.textContent = "🎁 PRUEBA GRATUITA · Te quedan " + dias + " días.";
     } else {
+      borrarLicenciaOffline();
       bloquearAccesoLicencia();
     }
-  }).catch(bloquearAccesoLicencia);
+  }).catch(function(err) {
+    if (errorConexionLicencia(err) && restaurarLicenciaOffline("PRUEBA", id)) return;
+    console.error("No se pudo verificar la prueba:", err);
+    bloquearAccesoLicencia();
+  });
 }
 
 function desbloquearInstalacion() {
@@ -401,6 +454,7 @@ function activarPruebaGratuita() {
       method: "PUT", body: JSON.stringify({ fecha_inicio: inicio, fecha_fin: fin, usada: true })
     }).then(function() {
       localStorage.setItem("mxp_inv_ok", "PRUEBA");
+      guardarLicenciaOffline("PRUEBA", id, fin, "PILOTO", "", true);
       mostrarAccesoLicenciado("", true);
       var ban = document.getElementById("banAcceso");
       ban.textContent = "🎁 PRUEBA GRATUITA · Te quedan 30 días.";
@@ -820,9 +874,32 @@ function cargarMundial() {
   }).catch(function(err){ if(consulta===_mundialConsulta){console.error("Error cargando ranking:",err);bx.innerHTML = "<div style='color:#ff4d5e;padding:10px'>Error cargando ranking</div>";} });
 }
 
+function idVotantePaddock() {
+  var id = localStorage.getItem("mxp_paddock_votante");
+  if (!id) {
+    id = "v_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 14);
+    localStorage.setItem("mxp_paddock_votante", id);
+  }
+  return id;
+}
 function darLikePaddock(id) {
-  vibrar(25); if (localStorage.getItem("mxp_like_" + id)) return; localStorage.setItem("mxp_like_" + id, "1");
-  fbJson(FB_ROOT + "/paddock/" + id + ".json").then(function(p){ if (p) return fetch(FB_ROOT + "/paddock/" + id + ".json", { method: "PATCH", body: JSON.stringify({ likes: Number(p.likes || 0) + 1 }) }); }).then(cargarPaddock).catch(function(){});
+  vibrar(25);
+  if (localStorage.getItem("mxp_like_" + id)) return;
+  var dispositivo = idVotantePaddock();
+  return mxTransaccionFirebase(FB_ROOT + "/paddock/" + encodeURIComponent(id) + ".json", function(p) {
+    if (!p) throw new Error("La moto ya no está disponible");
+    p.votosDispositivos = p.votosDispositivos || {};
+    if (p.votosDispositivos[dispositivo]) return;
+    p.votosDispositivos[dispositivo] = true;
+    p.likes = (Number(p.likes) || 0) + 1;
+    return p;
+  }).then(function() {
+    localStorage.setItem("mxp_like_" + id, "1");
+    cargarPaddock();
+  }).catch(function(err) {
+    console.error("No se pudo registrar el like:", err);
+    alert("No se pudo registrar el like. Vuelve a intentarlo: " + err.message);
+  });
 }
 var _datosFichaPaddock = {};
 function compartirFichaPaddock(id) {
@@ -833,7 +910,7 @@ function compartirFichaPaddock(id) {
 function cargarPaddock() {
   var fil = document.getElementById("filSupPad").value, bx = document.getElementById("listaPaddock");
   bx.innerHTML = "<div style='padding:10px;color:#888'>Cargando motos...</div>";
-  Promise.all([fbJson(FB_ROOT + "/paddock.json?t=" + Date.now()).catch(function(){ return null; }), fbJson(FB_ROOT + "/paddock_fotos.json?t=" + Date.now()).catch(function(){ return null; })]).then(function(res) {
+  Promise.all([fbJson(FB_ROOT + "/paddock.json?t=" + Date.now()), fbJson(FB_ROOT + "/paddock_fotos.json?t=" + Date.now())]).then(function(res) {
     var pd = res[0], fts = res[1] || {};
     if (!pd) { bx.innerHTML = "<div style='color:#888;padding:10px'>Aun no hay motos en el Paddock.</div>"; return; }
     var arr = Object.keys(pd).map(function(k){ return Object.assign({ id: k }, pd[k]); }).filter(function(x){ return x && x.modelo && (fil === "TODOS" || (x.disc || "MX") === fil); });
@@ -842,12 +919,12 @@ function cargarPaddock() {
     bx.innerHTML = arr.slice(0, 30).map(function(x) {
       var img = mxHangarHtml(x, fts[x.id] && fts[x.id].img);
       _datosFichaPaddock[x.id] = Object.assign({}, x, { fotos:[fts[x.id] && fts[x.id].img || ""], fotosRecortadas:[], fotoShowroomSlot:null });
-      var liked = !!localStorage.getItem("mxp_like_" + x.id);
+      var liked = !!localStorage.getItem("mxp_like_" + x.id) || !!(x.votosDispositivos && x.votosDispositivos[idVotantePaddock()]);
       return "<div class='pad-card'><details class='paddock-ficha'><summary>" + img + "<b>#" + esc(x.dorsal || "1") + " " + esc(x.modelo) + "</b>" +
         "<div class='paddock-meta'>" + esc(x.piloto) + " • " + esc(x.circuito || "Global") + " • " + esc(x.disc || "MX") + (x.mvp ? (" • 🏆 " + esc(x.mvp)) : "") + "</div><span class='paddock-open'>🔧 VER FICHA TÉCNICA</span></summary>" + mxFichaHtml(x) + "<button class='setup-share-button' onclick=\"compartirFichaPaddock('" + esc(escJs(x.id)) + "')\">📲 COMPARTIR FICHA EN WHATSAPP</button></details>" +
         "<button onclick=\"darLikePaddock('" + esc(escJs(x.id)) + "')\" style='width:auto;padding:5px 9px;font-size:11px;background:" + (liked ? "#20c997" : "#262626") + ";color:" + (liked ? "#000" : "#ffc107") + "'>👍 " + (Number(x.likes) || 0) + "</button></div>";
     }).join("") || "<div style='color:#888;padding:10px'>Sin motos.</div>";
-  }).catch(function(){ bx.innerHTML = "<div style='color:#ff4d5e;padding:10px'>Error cargando Paddock</div>"; });
+  }).catch(function(err){ console.error("Error cargando Paddock:", err); bx.innerHTML = "<div style='color:#ff4d5e;padding:10px'>Error cargando Paddock</div>"; });
 }
 
 aplicarIdioma();
@@ -857,4 +934,5 @@ cargarListaCircuitos();
 actualizarEstadoSala();
 iniciarComunidad();
 comprobarLicenciaAlCargar();
+window.addEventListener("online", comprobarLicenciaAlCargar);
 setInterval(actualizarEstadoSala, 2500);

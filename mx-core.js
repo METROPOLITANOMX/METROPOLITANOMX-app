@@ -298,6 +298,24 @@ function fbJson(url, opt) {
     return r.json();
   });
 }
+function mxTransaccionFirebase(url, modificar, intento) {
+  intento = intento || 0;
+  if (intento >= 15) return Promise.reject(new Error("Demasiados cambios simultáneos; inténtalo de nuevo"));
+  return fetch(url, { headers:{ "X-Firebase-ETag":"true" }, cache:"no-store" }).then(function(r) {
+    if (!r.ok) throw new Error("Lectura Firebase: HTTP " + r.status);
+    var etag = r.headers.get("ETag");
+    if (!etag) throw new Error("Firebase no devolvió ETag");
+    return r.json().then(function(actual) {
+      var nuevo = modificar(actual);
+      if (nuevo === undefined) return false;
+      return fetch(url, { method:"PUT", headers:{ "if-match":etag }, body:JSON.stringify(nuevo) }).then(function(escritura) {
+        if (escritura.status === 412) return mxTransaccionFirebase(url, modificar, intento + 1);
+        if (!escritura.ok) throw new Error("Escritura Firebase: HTTP " + escritura.status);
+        return true;
+      });
+    });
+  });
+}
 function mxInscribirPiloto(base, id, nombre, dorsal) {
   id = String(id || "").trim();
   nombre = String(nombre || "").trim().slice(0, 40);
@@ -642,6 +660,25 @@ function flashRecord(tipo) {
   void document.body.offsetWidth;
   document.body.classList.add(tipo === "VR" ? "rec-vr" : "rec-rp");
   setTimeout(function(){ document.body.classList.remove("rec-rp", "rec-vr"); }, 2500);
+}
+
+function mxEventosOrdenados(eventos) {
+  return Object.keys(eventos || {}).map(function(id) { return eventos[id]; })
+    .filter(function(ev) { return ev && ev.antId && ev.ts; })
+    .sort(function(a, b) { return Number(a.ts) - Number(b.ts); });
+}
+
+function mxRecuperarPasosAntesDeCerrar(base, id, getRoot, procesar) {
+  return fbJson(base + ".json?t=" + Date.now()).then(function(datos) {
+    if (!datos || !datos.sala || !datos.sala.monitor || datos.sala.monitor.id !== id) {
+      throw new Error("La sesión ha cambiado antes de recuperar los pasos pendientes.");
+    }
+    var root = getRoot();
+    root.sala = datos.sala;
+    root.pilotos = datos.pilotos || {};
+    root.eventos = datos.eventos || {};
+    mxEventosOrdenados(root.eventos).forEach(procesar);
+  });
 }
 
 function applySsePatch(rootObj, path, data, isPut) {

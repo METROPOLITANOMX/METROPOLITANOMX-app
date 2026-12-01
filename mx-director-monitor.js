@@ -13,7 +13,7 @@ function actualizarRelojMonitorDir() {
   var s=rootCache.sala || {}, m=s.monitor, ah=ahoraMonotonoDir();
   var libre=m && m.modo==="ENTRENAMIENTO", warmup=s.estado==="WARMUP" && Number(s.tsInicio)>0;
   var inicio=m ? mxMonitor.inicioCrono(m) : 0, fin=m && mxMonitor.limite(m);
-  var referencia=m && m.estado==="FINALIZADO" ? Number(m.fin) : ah;
+  var referencia=m && m.estado==="FINALIZADO" ? Number(m.fin) : (fin ? Math.min(ah,fin) : ah);
   var restante=fin ? fin-referencia : 0;
   var ms=!m || !inicio || ah<inicio ? 0 : (libre || !Number(m.duracionMin) ? Math.max(0,referencia-inicio) : Math.max(0,restante));
   if(warmup) { restante=Number(s.tsInicio)-ah;ms=Math.max(0,restante); }
@@ -22,7 +22,7 @@ function actualizarRelojMonitorDir() {
   reloj.style.color=m && (m.estado==="FINALIZADO" || (inicio && Number(m.duracionMin) && restante<=10000 && ah>=inicio)) ? "#ff4d5e" :
     (m && inicio && Number(m.duracionMin) && restante<=60000 && ah>=inicio ? "#ffc107" : "#20c997");
   if(warmup) reloj.style.color=restante<=10000 ? "#ff4d5e" : (restante<=60000 ? "#ffc107" : "#20c997");
-  var estado=!m ? "Resultados provisionales" : (m.estado==="FINALIZADO" ? "🏁 FIN DE SESIÓN · resultados provisionales" : (ah<Number(m.inicio) ? "Esperando caída de valla" : (!inicio ? "Esperando primer paso" : (libre || !Number(m.duracionMin) ? "Tiempo transcurrido" : "Tiempo restante"))));
+  var estado=!m ? "Resultados provisionales" : (m.estado==="FINALIZADO" ? "🏁 FIN DE SESIÓN · resultados provisionales" : (fin && ah>=fin ? "⏳ SESIÓN DETENIDA · sincronizando pasos" : (ah<Number(m.inicio) ? "Esperando caída de valla" : (!inicio ? "Esperando primer paso" : (libre || !Number(m.duracionMin) ? "Tiempo transcurrido" : "Tiempo restante")))));
   if(libre && inicio && Number(m.duracionMin) && ah>=inicio) estado+=" · Restante "+formatearMinutosSegundos(Math.max(0,restante));
   document.getElementById("monitorEstado").textContent=warmup ? "Tiempo restante de Warm-Up" : estado;
   document.querySelectorAll("#tablaCarreraDir .monitor-vuelta").forEach(function(celda) {
@@ -30,7 +30,7 @@ function actualizarRelojMonitorDir() {
     var base=p && Number(p.tsUltimoPaso || (!m.esperarPrimerPaso && inicio) || 0);
     var anulada=p && (p.vueltaInvalidada || mxMonitor.caducada(s,p,ah));
     celda.textContent=anulada ? "00:00.000 · ANULADA / ESPERA META" :
-      (m && m.estado==="ACTIVO" && p && p.situacion==="ACTIVO" && !p.detencionTs && base && ah>=base ? formatearMinutosSegundos(ah-base) : "—");
+      (m && m.estado==="ACTIVO" && (!fin || ah<fin) && p && p.situacion==="ACTIVO" && !p.detencionTs && base && ah>=base ? formatearMinutosSegundos(ah-base) : "—");
   });
 }
 function iniciarRelojMonitorDir() {
@@ -49,12 +49,16 @@ function errorMonitorDir(err) {
 function finalizarMonitorDir(forzar) {
   var m = (rootCache.sala || {}).monitor;
   if (!m || m.estado !== "ACTIVO" || _monitorFinPendiente || (!forzar && Date.now() < _monitorFinReintento)) return;
-  if (forzar && !confirm("¿Finalizar la sesión y congelar los resultados provisionales?")) return;
+  var fin = mxMonitor.limite(m);
+  if (!forzar && (!fin || ahoraSrv() < fin + 60000)) return;
+  if (forzar && !confirm("¿Finalizar la sesión para todos? Se esperarán 60 segundos para sincronizar los pasos.")) return;
   _monitorFinPendiente = true;
-  mxMonitor.finalizar(FB, m.id, forzar).then(function(res) {
+  var recuperar = forzar ? Promise.resolve() : mxRecuperarPasosAntesDeCerrar(FB, m.id, function(){ return rootCache; }, manejarEventoAntena);
+  recuperar.then(function() { return mxMonitor.finalizar(FB, m.id, forzar); }).then(function(res) {
     if (res.cambiado) {
       rootCache.sala = res.sala;
       pintarDirUI();
+      if (res.resultado && res.resultado.cierrePendiente) document.getElementById("monitorError").textContent = "⏳ Sesión detenida; esperando 60 segundos para sincronizar los pasos.";
     }
   }).catch(function(err) {
     _monitorFinReintento = Date.now() + 5000;
@@ -188,7 +192,7 @@ function pintarMonitorDir() {
   panelPasos.style.display = pendientes.length ? "block" : "none";
   if (pendientes.length) {
     var paso = pendientes[0], selector = document.getElementById("selPasoPendiente");
-    document.getElementById("pasoPendienteInfo").textContent = pendientes.length + " paso(s) pendientes · " + paso.antId + " · " + new Date(Number(paso.ts)).toLocaleTimeString("es-ES") + (paso.pilotoId ? " · identificado" : " · anónimo");
+    document.getElementById("pasoPendienteInfo").textContent = pendientes.length + " paso(s) pendientes" + (m.estado === "FINALIZADO" ? " · revisión tras el cierre" : "") + " · " + paso.antId + " · " + new Date(Number(paso.ts)).toLocaleTimeString("es-ES") + (paso.pilotoId ? " · identificado" : " · anónimo");
     if (document.activeElement !== selector) {
       var anterior = selector.value;
       selector.innerHTML = '<option value="">Selecciona piloto</option>' + Object.keys(m.participantes || {}).filter(function(id){ return !(s.excluidos && s.excluidos[id]) && (!paso.pilotoId || paso.pilotoId === id); }).map(function(id){ var p = m.participantes[id]; return '<option value="' + esc(id) + '">#' + esc(p.dorsal) + ' ' + esc(p.nombre) + '</option>'; }).join("");

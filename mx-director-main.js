@@ -377,7 +377,7 @@ function conectarSseStreams() {
       applySsePatch(rootCache, m.path, m.data, e.type === "put");
       if (m.path === "/" || m.path.indexOf("/antenas") === 0) mxRegistrarAntenas(_dirAntenasObservadas, rootCache.antenas);
       if (m.path.indexOf("/antenas") === 0) { pintarAntenasTel(); return; }
-      if (m.path.indexOf("/eventos") === 0 || m.path === "/") Object.keys(rootCache.eventos || {}).forEach(function(aid){ manejarEventoAntena(rootCache.eventos[aid]); });
+      if (m.path.indexOf("/eventos") === 0 || m.path === "/") mxEventosOrdenados(rootCache.eventos).forEach(manejarEventoAntena);
       pintarDirUI();
       if (m.path.indexOf("/garaje") === 0 || m.path === "/") pintarBandejasWarmup();
       if (_tabDir === "tiempos") mxGar.pintarTiempos();
@@ -453,14 +453,14 @@ function iniciarDirector() {
       return resp.json();
     }).then(function(r) {
       if (!r) return;
-      rootCache = { sala: r.sala || {}, antenas: r.antenas || {}, pilotos: r.pilotos || {}, garaje: r.garaje || {}, campeonato: r.campeonato || {}, eventos: r.eventos || {} };
+      rootCache = { sala: r.sala || {}, antenas: r.antenas || {}, pilotos: r.pilotos || {}, garaje: r.garaje || {}, campeonato: r.campeonato || {}, eventos: r.eventos || {}, radioControl: r.radioControl || {} };
       mxRegistrarAntenas(_dirAntenasObservadas, rootCache.antenas);
-      Object.keys(rootCache.eventos).forEach(function(aid){ manejarEventoAntena(rootCache.eventos[aid]); });
+      mxEventosOrdenados(rootCache.eventos).forEach(manejarEventoAntena);
       pintarDirUI(); pintarBandejasWarmup(); if (_tabDir === "tiempos") mxGar.pintarTiempos();
     }).catch(function(err){ mostrarErrorCmdCamDir("Sincronización de Dirección", err); }).finally(function(){ _dirRootPollBusy = false; });
   }, 5000);
 
-  setInterval(function(){ pintarAntenasTel(); pintarChecklist(); pintarControlCarreraDir(); mxMonitor.vigilar(FB, rootCache.sala || {}, errorMonitorDir); if (_tabDir === "tiempos") mxGar.actualizarCompartirTanda(); }, 1000);
+  setInterval(function(){ pintarAntenasTel(); pintarChecklist(); pintarControlCarreraDir(); mxMonitor.vigilar(FB, rootCache.sala || {}, errorMonitorDir); if (rootCache.sala && rootCache.sala.monitor && rootCache.sala.monitor.cierreTs) finalizarMonitorDir(false); if (_tabDir === "tiempos") mxGar.actualizarCompartirTanda(); }, 1000);
   setInterval(function() {
     actualizarCronosDir();
     if (!dirPilotoOn) return;

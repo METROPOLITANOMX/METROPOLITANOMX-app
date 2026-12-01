@@ -181,6 +181,18 @@ function limpiarOfflineDir() {
 
 function restarVueltaDir(pUid) {
   var p = (rootCache.pilotos || {})[pUid];
+  var monitor = (rootCache.sala || {}).monitor;
+  if (monitor && monitor.id) {
+    mxMonitor.ajustar(FB, monitor.id, pUid, "menos", 1, p).then(function(res) {
+      rootCache.sala = res.sala;
+      if (!res.cambiado) return;
+      return mxMonitor.proyectar(FB, res.sala.monitor, pUid).then(cargarRaizAdmin);
+    }).catch(function(err) {
+      document.getElementById("msgAdminDatos").style.color = "#ff4d5e";
+      document.getElementById("msgAdminDatos").textContent = "No se pudo ajustar la vuelta: " + err.message;
+    });
+    return;
+  }
   if (!p || !p.vueltas) return;
   var s = rootCache.sala || {}, heatTag = Number(s.tsInicio || 0) || "free";
   var oldV = Number(p.vueltas), newV = Math.max(0, oldV - 1);
@@ -203,7 +215,13 @@ function restarVueltaDir(pUid) {
 
 function expulsarPilotoDir(pUid) {
   if (!confirm("¿Expulsar a este piloto de la parrilla?")) return;
-  fetch(FB + "/pilotos/" + encodeURIComponent(pUid) + ".json", { method: "DELETE" }).then(function(res) {
+  var monitor = (rootCache.sala || {}).monitor;
+  var excluir = monitor && monitor.id ? mxMonitor.excluirPiloto(FB, monitor.id, pUid).then(function(res) {
+    rootCache.sala = res.sala;
+  }) : Promise.resolve();
+  excluir.then(function() {
+    return fetch(FB + "/pilotos/" + encodeURIComponent(pUid) + ".json", { method: "DELETE" });
+  }).then(function(res) {
     if (!res.ok) throw new Error("HTTP " + res.status);
     if (rootCache.pilotos) delete rootCache.pilotos[pUid];
     pintarPilotosAdmin();
@@ -223,25 +241,30 @@ function borrarHotlapDir() {
 function borrarTiemposDiaDir() {
   if (!confirm("¿Seguro que quieres borrar los tiempos oficiales y amistosos del día y poner el circuito en espera?")) return;
   cargarRaizAdmin().then(function(data) {
+    if (!data) throw new Error("No se pudieron leer los datos antes de limpiar.");
+    if (data.sala.monitor && data.sala.monitor.estado === "ACTIVO") throw new Error("Finaliza la manga activa antes de borrar los tiempos.");
+    if (data.sala.monitor && mxMonitor.pendientes(data.sala.monitor).length) throw new Error("Resuelve los pasos pendientes antes de borrar los tiempos.");
     var hoy = new Date(), dia = hoy.getFullYear() + "-" + ("0" + (hoy.getMonth() + 1)).slice(-2) + "-" + ("0" + hoy.getDate()).slice(-2);
-    var ops = [
-      fetch(FB + "/campeonato.json", { method: "DELETE" }),
-      fetch(FB_ROOT + "/resultados_dia_amistosas/" + encodeURIComponent(circId) + "/" + dia + ".json", { method: "DELETE" }),
-      fetch(FB + "/pasos_lock.json", { method: "DELETE" }),
-      fetch(FB + "/eventos.json", { method: "DELETE" }),
-      fetch(FB_ROOT + "/foto_finish/" + encodeURIComponent(circId) + ".json", { method: "DELETE" }),
-      fetch(FB + "/sala/porra.json", { method: "DELETE" }),
-      fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ estado: "ESPERA", tsInicio: 0, tsCuenta: 0, ruleta: null, verVivo: false, dirTs: ahoraSrv(), dirSession: dirSessionId }) })
-    ];
+    var circ = "circuitos/" + circId, cambios = {};
+    cambios[circ + "/campeonato"] = null;
+    cambios["resultados_dia_amistosas/" + circId + "/" + dia] = null;
+    cambios[circ + "/pasos_lock"] = null;
+    cambios[circ + "/eventos"] = null;
+    cambios["foto_finish/" + circId] = null;
+    cambios[circ + "/sala/porra"] = null;
+    var sala = { estado:"ESPERA", tsInicio:0, tsCuenta:0, monitor:null, excluidos:null, ruleta:null, verVivo:false };
+    Object.keys(sala).forEach(function(k) { cambios[circ + "/sala/" + k] = sala[k]; });
     Object.keys(data.pilotos).forEach(function(k) {
-      ops.push(fetch(FB + "/pilotos/" + encodeURIComponent(k) + ".json", {
-        method: "PATCH",
-        body: JSON.stringify({ vueltas: 0, ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, sensorOk: false, eliminado: false })
-      }));
+      var piloto = { vueltas:0, ultimaMs:0, mejorMs:0, tsUltimoPaso:0, sensorOk:false, eliminado:false };
+      var inicioMonitor = Math.max(Number(data.pilotos[k].monitorInicio) || 0, Number(data.sala.monitor && data.sala.monitor.inicio) || 0);
+      if (inicioMonitor) {
+        piloto.monitorInicio = inicioMonitor;
+        piloto.monitorRevision = Number.MAX_SAFE_INTEGER;
+        piloto.monitorLegacyTs = null;
+      }
+      Object.keys(piloto).forEach(function(campo) { cambios[circ + "/pilotos/" + k + "/" + campo] = piloto[campo]; });
     });
-    return Promise.all(ops).then(function(responses) {
-      var failed = responses.filter(function(res){ return !res.ok; });
-      if (failed.length) throw new Error("No se pudieron completar todas las limpiezas (HTTP " + failed[0].status + ").");
+    return fbAdminJson(FB_ROOT + ".json", { method:"PATCH", body:JSON.stringify(cambios) }).then(function() {
       document.getElementById("msgAdminDatos").style.color = "#20c997";
       document.getElementById("msgAdminDatos").textContent = "Tiempos del día borrados; circuito en espera.";
       return cargarRaizAdmin();
@@ -503,7 +526,7 @@ function cargarSectoresAdmin() {
   var input = document.getElementById("numeroSectoresAdmin"), circuito = document.getElementById("sectoresCircuitoAdmin");
   if (!input) return;
   if (circuito) circuito.textContent = circId;
-  fbAdminJson(FB_BASE + "sectores_circuito/" + encodeURIComponent(circId) + ".json").then(function(n) {
+  fbAdminJson(FB_ROOT + "/sectores_circuito/" + encodeURIComponent(circId) + ".json").then(function(n) {
     input.value = String(Math.max(0, Math.min(100, Math.floor(Number(n) || 0))));
   }).catch(function(err) {
     var status = document.getElementById("estadoSectoresAdmin");
@@ -516,7 +539,7 @@ function guardarSectoresAdmin() {
   if (!Number.isInteger(count) || count < 0 || count > 100) {
     status.style.color = "#ff6b6b"; status.textContent = "Escribe un número entero entre 0 y 100."; return;
   }
-  fbAdminJson(FB_BASE + "sectores_circuito/" + encodeURIComponent(circId) + ".json", { method:"PUT", body:JSON.stringify(count) }).then(function() {
+  fbAdminJson(FB_ROOT + "/sectores_circuito/" + encodeURIComponent(circId) + ".json", { method:"PUT", body:JSON.stringify(count) }).then(function() {
     status.style.color = "#20c997"; status.textContent = count ? count + " sectores guardados en " + circId + "." : "Sectores desactivados en " + circId + ".";
   }).catch(function(err) {
     status.style.color = "#ff6b6b"; status.textContent = "No se pudo guardar: " + (err.message || "error");

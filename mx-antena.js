@@ -400,13 +400,62 @@ function roiLibreParaActualizarFondo(dProc) {
 }
 
 var _pasosPendientesAnt = [], _enviandoPasoAnt = false;
+var _prefijoPasoAnt = "mx_antena_paso_v1_" + encodeURIComponent(FB) + "_";
+function guardarPasoPendienteAnt(paso) {
+  try {
+    localStorage.setItem(paso.claveLocal, JSON.stringify(paso));
+    return true;
+  } catch (err) {
+    reportarErrorRedAnt("No se pudo guardar el paso en el dispositivo; no cierres la antena", err);
+    return false;
+  }
+}
+function restaurarPasosPendientesAnt() {
+  try {
+    for (var i = 0; i < localStorage.length; i++) {
+      var clave = localStorage.key(i);
+      if (clave.indexOf(_prefijoPasoAnt) !== 0) continue;
+      try {
+        var paso = JSON.parse(localStorage.getItem(clave));
+        if (!paso || paso.claveLocal !== clave || !paso.datos || !paso.url) throw new Error("Paso local inválido: " + clave);
+        _pasosPendientesAnt.push(paso);
+      } catch (err) {
+        reportarErrorRedAnt("No se pudo recuperar un paso guardado en el dispositivo", err);
+      }
+    }
+    _pasosPendientesAnt.sort(function(a, b) { return Number(a.datos.ts) - Number(b.datos.ts); });
+    enviarPasosPendientesAnt();
+  } catch (err) {
+    reportarErrorRedAnt("No se pudieron recuperar los pasos guardados en el dispositivo", err);
+  }
+}
 function enviarPasosPendientesAnt() {
   if (_enviandoPasoAnt || !_pasosPendientesAnt.length) return;
   _enviandoPasoAnt = true;
   var paso = _pasosPendientesAnt[0];
-  fetch(paso.url, { method:"PUT", body:JSON.stringify(paso.datos) })
+  var archivar = paso.archivoUrl ? fetch(paso.archivoUrl, { method:"PUT", body:JSON.stringify(paso.datos) })
+    .then(function(resp) {
+      if (resp.status !== 403) return comprobarRespuestaAnt(resp, "Archivo del paso");
+      return fetch(paso.archivoUrl, { cache:"no-store" }).then(function(lectura) {
+        return Promise.resolve(comprobarRespuestaAnt(lectura, "Comprobar archivo del paso")).then(function() {
+          return lectura.json();
+        });
+      }).then(function(guardado) {
+        var claves = Object.keys(paso.datos).sort(), otras = guardado && Object.keys(guardado).sort();
+        if (!otras || claves.length !== otras.length || claves.some(function(k, i) {
+          return k !== otras[i] || paso.datos[k] !== guardado[k];
+        })) throw new Error("No se pudo confirmar el archivo del paso; comprueba las reglas de Firebase");
+      });
+    }) : Promise.resolve();
+  archivar.then(function() {
+    return fetch(paso.url, { method:paso.cambios ? "PATCH" : "PUT", body:JSON.stringify(paso.cambios || paso.datos) });
+  })
     .then(function(resp) { return comprobarRespuestaAnt(resp, "Paso"); })
     .then(function() {
+      if (paso.claveLocal) {
+        try { localStorage.removeItem(paso.claveLocal); }
+        catch (err) { reportarErrorRedAnt("El paso se envió, pero no se pudo retirar de la cola local", err); }
+      }
       _pasosPendientesAnt.shift(); _enviandoPasoAnt = false; enviarPasosPendientesAnt();
     }).catch(function(err) {
       reportarErrorRedAnt("No se pudo enviar el paso; reintentando", err);
@@ -431,7 +480,14 @@ function emitirPaso(pid, sinFf, frame, lectura) {
     colorArea: Number(lectura.colorArea) || 0,
     colorQuality: Number(lectura.colorQuality) || 0
   } : {};
-  _pasosPendientesAnt.push({ url:FB + "/eventos/" + antId + ".json", datos:Object.assign({ ts: tsPaso, antId: antId, antNom: antNom, modo: cfg.modoDet, pilotoUid: pid || "", pasos: pasos }, colorData) });
+  var datosPaso = Object.assign({ ts: tsPaso, antId: antId, antNom: antNom, modo: cfg.modoDet, pilotoUid: pid || "", pasos: pasos }, colorData);
+  if (salaCache.monitor && salaCache.monitor.id) datosPaso.sesionMonitor = String(salaCache.monitor.id);
+  if (_esAmistosaAnt && salaCache.heatId) datosPaso.sesionAmistosa = String(salaCache.heatId);
+  var idPaso = "paso_" + antId + "_" + tsPaso + "_" + Math.random().toString(36).slice(2, 10);
+  var cambios = {}; cambios[antId] = datosPaso; cambios[idPaso] = datosPaso;
+  var pasoPendiente = { url:FB + "/eventos.json", archivoUrl:FB + "/pasos_crono/" + idPaso + ".json", datos:datosPaso, cambios:cambios, claveLocal:_prefijoPasoAnt + idPaso };
+  guardarPasoPendienteAnt(pasoPendiente);
+  _pasosPendientesAnt.push(pasoPendiente);
   enviarPasosPendientesAnt();
   enviarTelemetria();
   if (!sinFf && !puestoAuxiliar) {
@@ -446,7 +502,6 @@ function emitirPaso(pid, sinFf, frame, lectura) {
         .then(function(resp){ return comprobarRespuestaAnt(resp, "Foto-Finish"); }).catch(function(err){ reportarErrorRedAnt("No se pudo enviar la foto", err); });
     } catch (e) { reportarErrorRedAnt("No se pudo preparar la Foto-Finish", e); }
   }
-
   if (!puestoAuxiliar && !pid && antNom.indexOf("SOLO") >= 0) {
     if (lapLocal >= 1500) {
       hablarAnt("Vuelta " + Math.max(1, pasos - 1) + ", " + fmtVoz(lapLocal), false, 2);
@@ -455,6 +510,7 @@ function emitirPaso(pid, sinFf, frame, lectura) {
   }
   document.getElementById("txtOledEst").textContent = "PASOS: " + pasos + " (DOBLE TOQUE)";
 }
+if (!_esSoloPilotoAnt) restaurarPasosPendientesAnt();
 
 function extraerColores(dProc, x0, y0, w0, h0, soloMov, diffMin, lG, frames) {
   var bins = {}, cnt = 0, lista = frames && frames.length ? frames : [{ data: dProc }];

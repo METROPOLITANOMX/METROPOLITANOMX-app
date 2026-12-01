@@ -17,10 +17,12 @@ var _ultMegaIdP = "", _ultReacTsP = 0, _esRoot = null, _lastSalaSig = "";
 var _monitorSincId = "", _monitorFinP = false, _monitorFinReintentoP = 0, _monitorUnionP = false, _monitorUnionReintentoP = 0, _monitorInicioP = false, _monitorInicioReintentoP = 0;
 var _monitorSetupP=false,_monitorSetupReintentoP=0;
 var amistosaId = "", amistosaCache = {}, _esAmistosa = null, _amEventosVistos = {}, _amLockVta = {}, _amUltFin = "", _amRadarPaso = null;
+var _amFinReintento = 0;
 var _amColaPasos = [], _amProcesandoPaso = false;
 var _amWarmupCapturas = {};
 var _vozAmistosaSesion = "", _vozAmistosaVueltas = 0, _vozAmistosaPaso = 0;
 var _soloIndividual = null;
+var _resultadoIndividualPendiente = null;
 var _presenciaPiloto = null;
 var _avisoMaxPiloto = "";
 var _ultimaBanderaPiloto = "";
@@ -733,7 +735,7 @@ function salirPiloto() {
 
 function ayudaTab() {
   var g = {
-    sala: "SALA PISTA:\n1. Activa el audio para escuchar vueltas, diferencias y avisos; la bateria se recuerda a los 12 minutos.\n2. Consulta posicion, vuelta en curso, clasificacion, colores asignados y estado de antenas.\n3. Usa BOLSILLO para oscurecer la pantalla: manten pulsado 2 segundos para volver.\n4. PARAR TANDA detiene solo tu entrenamiento personal; FOTO-FINISH muestra la ultima captura de meta y + VUELTA permite anotar una pasada manual.\n5. Sin Direccion, crea una Manga Amistosa o unete a una activa. Con GPS se limita a 3 km; sin ubicación, se pide el código de cuatro cifras.\n6. El organizador mantiene abierta esta pantalla para elegir modo y duración, iniciar Warm-Up y dar la salida con Valla MX; otros pilotos pueden ceder sus teléfonos como Meta o Refuerzo.\n7. Los resultados amistosos se guardan aparte y no suman puntos oficiales ni afectan al Ranking Mundial.",
+    sala: "SALA PISTA:\n1. Activa el audio para escuchar vueltas, diferencias y avisos; la bateria se recuerda a los 12 minutos.\n2. Consulta posicion, vuelta en curso, clasificacion, colores asignados y estado de antenas.\n3. Usa BOLSILLO para oscurecer la pantalla: manten pulsado 2 segundos para volver.\n4. PARAR MANGA detiene la manga para todos; se esperan 60 segundos para sincronizar pasos. En salida individual solo detiene tu tanda. FOTO-FINISH muestra la captura y + VUELTA anota una pasada manual.\n5. Crea una Manga Amistosa o unete a una activa, incluso con Direccion conectada. Con GPS se limita a 3 km; sin ubicación, se pide el código de cuatro cifras.\n6. El organizador mantiene abierta esta pantalla para elegir modo y duración, iniciar Warm-Up y dar la salida con Valla MX; otros pilotos pueden ceder sus teléfonos como Meta o Refuerzo.\n7. Los resultados amistosos se guardan aparte y no suman puntos oficiales ni afectan al Ranking Mundial.",
     garaje: "GARAJE PRO:\n1. Elige MX Tierra o Supermoto y completa modelo, dorsal y reglaje.\n2. Guarda cuatro fotos, captura los colores visibles de casco y moto, limpia el fondo y guarda la firma.\n3. Comparte el reglaje por WhatsApp o publica moto, foto y configuracion en el Paddock Mundial.",
     tiempos: "TIEMPOS:\nConsulta tu mejor vuelta, regularidad, vueltas acumuladas, rango, campeonato del dia, comparacion con otros pilotos e historial diario."
   };
@@ -860,7 +862,7 @@ function direccionOficialActiva() {
   return !!(s.dirTs && Math.abs(ahoraSrv() - Number(s.dirTs)) < 30000);
 }
 function usarSalaAmistosa() {
-  return !!(amistosaId && amistosaCache && amistosaCache.status === "ACTIVE" && !direccionOficialActiva());
+  return !!(amistosaId && amistosaCache && amistosaCache.status === "ACTIVE");
 }
 function pedirPosicionAmistosa() {
   return new Promise(function(resolve) {
@@ -1051,7 +1053,7 @@ function conectarSseAmistosa() {
         else applySsePatch(amistosaCache, m.path, m.data, e.type === "put");
         if (m.path === "/" || m.path.indexOf("/antenas") === 0) mxRegistrarAntenas(_amistosaAntenasObservadas, amistosaCache.antenas);
         if (uid === amistosaCache.hostUid) {
-          Object.keys(amistosaCache.eventos || {}).forEach(function(aid) { manejarEventoSalaAmistosa(amistosaCache.eventos[aid]); });
+          mxEventosOrdenados(amistosaCache.eventos).forEach(manejarEventoSalaAmistosa);
         }
             sincronizarHistorialAmistosoLocal();
         renderSalaAmistosa(); pintarSalaUI();
@@ -1064,10 +1066,12 @@ function conectarSseAmistosa() {
 
 function manejarEventoSalaAmistosa(ev) {
   if (!usarSalaAmistosa() || uid !== amistosaCache.hostUid || !ev || !ev.ts || !ev.antId) return;
+  var sala = amistosaCache.sala || {};
+  if (ev.sesionAmistosa && ev.sesionAmistosa !== String(sala.heatId || sala.tsInicio || "")) return;
   var key = ev.antId + ":" + ev.ts;
   if (_amEventosVistos[key]) return;
   _amEventosVistos[key] = true;
-  var sala = amistosaCache.sala || {}, ts = Number(ev.ts), ahora = ahoraSrv();
+  var ts = Number(ev.ts), ahora = ahoraSrv();
   if (Math.abs(ahora - ts) > 8000 && !(sala.estado === "EN_CURSO" && ts >= Number(sala.tsInicio) && ts <= ahora + 5000)) return;
   if ((amistosaCache.sala || {}).estado === "RADAR") {
     procesarPasoRadarAmistoso(ev);
@@ -1222,7 +1226,7 @@ function limpiarCapturasWarmupAmistosa() {
 }
 
 function asegurarOrganizadorAmistoso() {
-  if (!usarSalaAmistosa()) { alert("La sala amistosa no está activa o Dirección ha tomado el control del circuito."); return false; }
+  if (!usarSalaAmistosa()) { alert("La sala amistosa no está activa."); return false; }
   if (uid !== amistosaCache.hostUid) { alert("Solo el organizador puede cambiar la manga."); return false; }
   return true;
 }
@@ -1351,6 +1355,10 @@ function iniciarWarmupAmistosa() {
     alert("Detén el Radar antes de iniciar el Warm-Up.");
     return;
   }
+  if (["EN_CURSO", "VALLA_MX", "SALIDA_30"].indexOf((amistosaCache.sala || {}).estado) !== -1) {
+    alert("Finaliza la manga actual antes de iniciar el Warm-Up.");
+    return;
+  }
   var checklist = evaluarChecklistSalidaP(amistosaCache.antenas, amistosaCache.pilotos, amistosaCache.sala, amistosaCache.garaje);
   if (!checklist.metaLista) {
     alert("Conecta la cámara Meta, comprueba que transmite fotogramas y calibra la pista antes del Warm-Up. La cámara de refuerzo es opcional.");
@@ -1358,8 +1366,8 @@ function iniciarWarmupAmistosa() {
   }
   var ah = ahoraSrv(), sala = Object.assign({}, amistosaCache.sala || {});
   sala.estado = "WARMUP"; sala.tsInicio = ah + 180000; sala.tsCuenta = 0;
-  sala.heatId = String(ah); sala.diaKey = claveDiaAmistosa(ah); sala.resultadoId = "";
-  sala.ultPasoTs = 0; sala.ultPasoTxt = ""; sala.ruleta = null;
+  sala.heatId = String(ah); sala.diaKey = claveDiaAmistosa(ah); sala.resultadoId = ""; sala.resultadoGuardado = null;
+  sala.ultPasoTs = 0; sala.ultPasoTxt = ""; sala.ruleta = null; sala.cierreTs = null;
   reiniciarDatosMangaAmistosa(sala).then(function() {
     _amRadarPaso = null;
     avisoFinManga = false; _wuFinAvisoP = false; _ultSecWuP = -1; _amUltFin = "";
@@ -1374,13 +1382,14 @@ function salidaVallaAmistosa() {
   var sala = amistosaCache.sala || {};
   if (sala.estado === "RADAR") { alert("Detén el Radar antes de llamar a los pilotos a la Valla."); return; }
   if (sala.estado === "WARMUP") { alert("Espera a que termine el Warm-Up y llame a los pilotos a parrilla."); return; }
+  if (["EN_CURSO", "VALLA_MX", "SALIDA_30"].indexOf(sala.estado) !== -1) { alert("Finaliza la manga actual antes de iniciar otra."); return; }
   var checklist = evaluarChecklistSalidaP(amistosaCache.antenas, amistosaCache.pilotos, sala, amistosaCache.garaje);
   if (!checklist.completo) {
     alert("No se puede lanzar la manga amistosa. Completa estos requisitos:\n\n• " + checklist.faltan.join("\n• "));
     return;
   }
   var ah = ahoraSrv(), tsCuenta = ah + 30000, tsInicio = tsCuenta - 4000 + Math.floor(Math.random() * 5000);
-  var patch = { estado: "VALLA_MX", tsCuenta: tsCuenta, tsInicio: tsInicio, inicioCrono: 0, esperarPrimerPaso: true, maxLapSec:mxMonitor.maximoVuelta(rootCache.sala || {}) / 1000, avisosMaximos:null, heatId: sala.heatId || String(ah), diaKey: sala.diaKey || claveDiaAmistosa(ah), resultadoId: "", ruleta: null };
+  var patch = { estado: "VALLA_MX", tsCuenta: tsCuenta, tsInicio: tsInicio, inicioCrono: 0, esperarPrimerPaso: true, maxLapSec:mxMonitor.maximoVuelta(rootCache.sala || {}) / 1000, avisosMaximos:null, heatId: sala.estado === "FINISHED" ? String(ah) : (sala.heatId || String(ah)), diaKey: sala.estado === "FINISHED" ? claveDiaAmistosa(ah) : (sala.diaKey || claveDiaAmistosa(ah)), resultadoId: "", resultadoGuardado:null, cierreTs:null, ruleta: null };
   if ((sala.modoJuego || "NORMAL") === "RULETA" && typeof RULETA_RETOS !== "undefined" && RULETA_RETOS.length) {
     var reto = RULETA_RETOS[Math.floor(Math.random() * RULETA_RETOS.length)];
     patch.ruleta = { ronda: ah, texto: reto.tit, voz: reto.voz };
@@ -1400,7 +1409,7 @@ function salidaVallaAmistosa() {
   Object.keys(patch).forEach(function(k) { updates["sala/" + k] = patch[k]; });
   escribirSalaAmistosa(rutaSalaAmistosa() + ".json", "PATCH", updates).then(function() {
     Object.assign(sala, patch); amistosaCache.sala = sala; amistosaCache.pilotos = pilots;
-    ultSegSemP = -99; mxHablar("Atencion pilotos, treinta segundos para la Valla MX amistosa", vozP); renderSalaAmistosa(); pintarSalaUI();
+    _amUltFin = ""; ultSegSemP = -99; mxHablar("Atencion pilotos, treinta segundos para la Valla MX amistosa", vozP); renderSalaAmistosa(); pintarSalaUI();
   })
     .catch(mostrarErrorSalaAmistosa);
 }
@@ -1416,32 +1425,55 @@ function construirResultadoAmistoso(motivo) {
     })
   };
 }
-function finalizarMangaAmistosa(motivo, paradaPiloto) {
+function finalizarMangaAmistosa(motivo, paradaPiloto, automatico) {
   if (paradaPiloto ? !usarSalaAmistosa() : !asegurarOrganizadorAmistoso()) return Promise.resolve(false);
-  if (_amColaPasos.length) {
-    mostrarErrorSalaAmistosa(new Error("Hay pasos pendientes de guardar; espera a que se sincronicen antes de detener la manga."));
-    return Promise.resolve(false);
-  }
   var sala = amistosaCache.sala || {}, heatId = String(sala.heatId || sala.tsInicio || "");
   if (!heatId || sala.resultadoId === heatId || _amUltFin === heatId) return Promise.resolve(false);
+  if (!automatico && !sala.cierreTs) {
+    return mxMonitor.solicitarCierreAmistoso(rutaSalaAmistosa(), heatId).then(function(res) {
+      amistosaCache.sala = res.sala;
+      renderSalaAmistosa(); pintarSalaUI();
+      document.getElementById("lblDeltaVivo").textContent = "⏳ Manga detenida; esperando 60 segundos para sincronizar los pasos.";
+      return false;
+    }).catch(function(err) { mostrarErrorSalaAmistosa(err); return false; });
+  }
+  var inicio = Number(sala.esperarPrimerPaso ? sala.inicioCrono : sala.tsInicio) || 0;
+  var natural = inicio && Number(sala.duracionMin) > 0 ? inicio + Number(sala.duracionMin) * 60000 : 0;
+  var fin = Number(sala.cierreTs) || natural;
+  if (natural && fin) fin = Math.min(natural, fin);
+  if (!fin || ahoraSrv() < fin + 60000 || uid !== amistosaCache.hostUid) return Promise.resolve(false);
+  if (_amColaPasos.length) {
+    var pendiente = new Error("Hay pasos pendientes de guardar; espera a que se sincronicen antes de detener la manga.");
+    if (automatico) avisarPasoAmistoso(pendiente); else mostrarErrorSalaAmistosa(pendiente);
+    return Promise.resolve(false);
+  }
   _amUltFin = heatId;
-  var result = construirResultadoAmistoso(motivo), day = sala.diaKey || claveDiaAmistosa(result.final);
-  var resultKey = amistosaId + "_" + heatId;
-  var roomPath = "amistosas/" + circId + "/" + amistosaId, updates = {};
-  updates["resultados_dia_amistosas/" + circId + "/" + day + "/" + resultKey] = result;
-  updates[roomPath + "/resultados/" + heatId] = result;
-  updates[roomPath + "/sala/estado"] = "FINISHED";
-  updates[roomPath + "/sala/finTs"] = result.final;
-  updates[roomPath + "/sala/resultadoId"] = heatId;
-  updates[roomPath + "/sala/resultadoGuardado"] = heatId;
-  updates[roomPath + "/sala/motivoFin"] = motivo || "Finalizada";
-  return escribirSalaAmistosa(FB_ROOT + ".json", "PATCH", updates).then(function() {
-    amistosaCache.resultados = amistosaCache.resultados || {}; amistosaCache.resultados[heatId] = result;
-    Object.assign(sala, { estado: "FINISHED", finTs: result.final, resultadoId: heatId, resultadoGuardado: heatId, motivoFin: motivo || "Finalizada" });
-    sincronizarHistorialAmistosoLocal();
-    avisoFinManga = true; _lastSalaSig = ""; renderSalaAmistosa(); pintarSalaUI();
-    return true;
-  }).catch(function(err) { _amUltFin = ""; mostrarErrorSalaAmistosa(err); return false; });
+  return fbJson(rutaSalaAmistosa() + ".json?t=" + Date.now()).then(function(room) {
+    if (!room || room.status !== "ACTIVE" || !room.sala || room.sala.estado !== "EN_CURSO" ||
+        String(room.sala.heatId || room.sala.tsInicio || "") !== heatId || room.hostUid !== uid) {
+      throw new Error("La sala o la manga han cambiado antes de finalizar.");
+    }
+    amistosaCache = room; sala = room.sala;
+    mxEventosOrdenados(room.eventos).forEach(manejarEventoSalaAmistosa);
+    if (_amColaPasos.length) throw new Error("Hay pasos pendientes de guardar; espera a que se sincronicen antes de detener la manga.");
+    var result = construirResultadoAmistoso(motivo), day = sala.diaKey || claveDiaAmistosa(result.final);
+    var resultKey = amistosaId + "_" + heatId;
+    var roomPath = "amistosas/" + circId + "/" + amistosaId, updates = {};
+    updates["resultados_dia_amistosas/" + circId + "/" + day + "/" + resultKey] = result;
+    updates[roomPath + "/resultados/" + heatId] = result;
+    updates[roomPath + "/sala/estado"] = "FINISHED";
+    updates[roomPath + "/sala/finTs"] = result.final;
+    updates[roomPath + "/sala/resultadoId"] = heatId;
+    updates[roomPath + "/sala/resultadoGuardado"] = heatId;
+    updates[roomPath + "/sala/motivoFin"] = motivo || "Finalizada";
+    return escribirSalaAmistosa(FB_ROOT + ".json", "PATCH", updates).then(function() {
+      amistosaCache.resultados = amistosaCache.resultados || {}; amistosaCache.resultados[heatId] = result;
+      Object.assign(sala, { estado: "FINISHED", finTs: result.final, resultadoId: heatId, resultadoGuardado: heatId, motivoFin: motivo || "Finalizada" });
+      sincronizarHistorialAmistosoLocal();
+      avisoFinManga = true; _lastSalaSig = ""; renderSalaAmistosa(); pintarSalaUI();
+      return true;
+    });
+  }).catch(function(err) { _amUltFin = ""; if (automatico) avisarPasoAmistoso(err); else mostrarErrorSalaAmistosa(err); return false; });
 }
 function detenerMangaAmistosa() {
   if (!asegurarOrganizadorAmistoso()) return;
@@ -1517,6 +1549,11 @@ function difVozAmistosa(pUid, sala, ult, ah, v) {
 function registrarVueltaAmistosa(pUid, evTs, esManual) {
   if (!usarSalaAmistosa()) return;
   var roomPilots = amistosaCache.pilotos || {}, p = roomPilots[pUid], sala = amistosaCache.sala || {}, ah = Number(evTs || ahoraSrv());
+  var inicioLimite = Number(sala.esperarPrimerPaso ? sala.inicioCrono : sala.tsInicio) || 0;
+  var finNatural = inicioLimite && Number(sala.duracionMin) > 0 ? inicioLimite + Number(sala.duracionMin) * 60000 : 0;
+  var finSala = Number(sala.cierreTs) || finNatural;
+  if (finNatural && finSala) finSala = Math.min(finNatural, finSala);
+  if (finSala && ah >= finSala) return;
   if (!p || (p.eliminado && esManual)) return;
   if (uid !== amistosaCache.hostUid && !esManual) return;
   var state = sala.estado || "ESPERA", minMs = esManual ? minimoManualP(sala) : Math.max(900, (Number(sala.minLapSec) || 5) * 1000);
@@ -1638,6 +1675,9 @@ function cmdSalaAmistosa(est) {
   if ((est === "SALIDA_30" || est === "VALLA_MX") && monitorActual && monitorActual.estado === "ACTIVO") {
     alert("Finaliza la sesión actual antes de iniciar otra."); return;
   }
+  if ((est === "SALIDA_30" || est === "VALLA_MX") && monitorActual && mxMonitor.pendientes(monitorActual).length) {
+    alert("Dirección debe resolver los pasos pendientes antes de iniciar otra sesión."); return;
+  }
   if (est === "WARMUP" && monitorActual && monitorActual.estado === "ACTIVO") {
     alert("Finaliza la sesión actual antes de iniciar el Warm-Up."); return;
   }
@@ -1723,20 +1763,40 @@ function claveResultadoIndividual() {
 function textoTiemposIndividual(s) {
   return "Vueltas: " + s.vueltas + " · Última: " + fmt(s.ultima) + " · Mejor: " + fmt(s.mejor);
 }
-function guardarResultadoIndividual(s) {
-  try {
-    localStorage.setItem(claveResultadoIndividual(), JSON.stringify({
+function datosResultadoIndividual(s) {
+  return {
       fecha: s.fecha, inicio:s.hora_inicio||s.fecha, fin:s.hora_fin||0,
       hora_inicio:horaLocalTanda(s.hora_inicio),hora_fin:horaLocalTanda(s.hora_fin),
       setup_snapshot:s.setup_snapshot,moto_snapshot:s.moto_snapshot,sessionId:s.sessionId,
       vueltas: s.vueltas, ultima: s.ultima, mejor: s.mejor, tiempos: s.tiempos, incidentesRadio:s.incidentesRadio||{}
-    }));
+    };
+}
+function guardarResultadoIndividual(s) {
+  try {
+    localStorage.setItem(claveResultadoIndividual(), JSON.stringify(datosResultadoIndividual(s)));
     document.getElementById("avisoGuardadoIndividual").textContent = "";
     return true;
   } catch (err) {
     document.getElementById("avisoGuardadoIndividual").textContent = "No se pueden guardar los tiempos en este móvil: " + (err.message || err);
     return false;
   }
+}
+function reintentarGuardadoIndividual() {
+  var s = _resultadoIndividualPendiente;
+  if (!s) return;
+  var guardado = guardarResultadoIndividual(s), historial = sincronizarHistorialIndividual(s, s.hora_fin);
+  if (guardado && historial) {
+    _resultadoIndividualPendiente = null;
+    document.getElementById("recuperarIndividual").style.display = "none";
+    document.getElementById("resultadoIndividual").textContent = "Tanda individual guardada. " + textoTiemposIndividual(s);
+  } else document.getElementById("resultadoIndividual").textContent = "No se pudo guardar la tanda. Mantén esta página abierta, reintenta o descarga el respaldo.";
+}
+function descargarResultadoIndividualPendiente() {
+  if (!_resultadoIndividualPendiente) return;
+  var enlace = document.createElement("a");
+  enlace.href = "data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(datosResultadoIndividual(_resultadoIndividualPendiente)));
+  enlace.download = "tanda-individual-respaldo.json";
+  enlace.click();
 }
 function mostrarResultadoIndividual() {
   var el = document.getElementById("resultadoIndividual");
@@ -1751,6 +1811,7 @@ function mostrarResultadoIndividual() {
 }
 function prepararSalidaIndividual() {
   if (_soloIndividual) return;
+  if (_resultadoIndividualPendiente) { alert("Reintenta guardar la tanda pendiente antes de iniciar otra. También puedes descargar un respaldo."); return; }
   if (amistosaId || localStorage.getItem("mxp_sala_amistosa_" + circId)) { alert("Sal de la sala amistosa antes de iniciar una sesión individual."); return; }
   if (_tCal10) { alert("Espera a que termine la orden de calibración externa."); return; }
   if (!window.isSecureContext || location.origin === "null") {
@@ -1870,6 +1931,10 @@ function detenerSalidaIndividual(motivo, solicitada) {
   if(s.hora_inicio || solicitada){s.hora_inicio=s.hora_inicio||s.fecha;s.hora_fin=ahoraSrv();}
   var guardado = s.inicio || solicitada ? guardarResultadoIndividual(s) : true;
   var historialGuardado = s.inicio || solicitada ? sincronizarHistorialIndividual(s,s.hora_fin) : true;
+  if (!guardado || !historialGuardado) {
+    _resultadoIndividualPendiente = s;
+    document.getElementById("recuperarIndividual").style.display = "block";
+  }
   var aviso = document.getElementById("avisoGuardadoIndividual").textContent;
   try {
     if (s.iframe.contentWindow && typeof s.iframe.contentWindow.detenerCamaraSoloPiloto === "function") s.iframe.contentWindow.detenerCamaraSoloPiloto();
@@ -1890,6 +1955,11 @@ function detenerSalidaIndividual(motivo, solicitada) {
   cerrarTandaIngeniero(s.sessionId,typeof mxRadio!=="undefined"?mxRadio.vueltasConIncidentes(s.tiempos,s.incidentesRadio,true):s.tiempos,solicitada?"detenida":"fin");
   if(mxGar.actualizarCompartirTanda)mxGar.actualizarCompartirTanda();
 }
+window.addEventListener("beforeunload", function(ev) {
+  if (!_resultadoIndividualPendiente) return;
+  ev.preventDefault();
+  ev.returnValue = "";
+});
 function finalizarTandaPiloto() {
   if(_deteniendoTandaP)return Promise.resolve();
   if(_soloIndividual){detenerSalidaIndividual("Tanda individual detenida.",true);return Promise.resolve();}
@@ -1914,44 +1984,34 @@ function finalizarTandaPiloto() {
   if (!monitor && ["EN_CURSO", "WARMUP", "VALLA_MX", "SALIDA_30", "RADAR"].indexOf(sala.estado) !== -1) {
     return Promise.resolve(cmdSalaAmistosa("ESPERA"));
   }
-  if (monitor && monitor.estado === "ACTIVO" && monitor.modo !== "ENTRENAMIENTO") {
+  if (monitor && monitor.estado === "ACTIVO") {
     _deteniendoTandaP = true; actualizarBotonParadaPersonalP();
     return mxMonitor.finalizar(FB, monitor.id, true).then(function(res) {
-      if (res.cambiado) { rootCache.sala = res.sala; pintarSalaUI(); }
+      if (res.cambiado) {
+        rootCache.sala = res.sala; pintarSalaUI();
+        if (res.resultado && res.resultado.cierrePendiente) document.getElementById("lblDeltaVivo").textContent = "⏳ Manga detenida; esperando 60 segundos para sincronizar los pasos.";
+      }
     }).catch(function(err) {
       console.error("No se pudo detener la manga:", err);
       document.getElementById("estadoMicroRadioP").textContent = "No se pudo detener la manga: " + err.message;
       document.getElementById("lblDeltaVivo").textContent = "❌ No se pudo detener la manga: " + err.message;
     }).finally(function() { _deteniendoTandaP = false; actualizarBotonParadaPersonalP(); });
   }
-  if(!monitor || monitor.modo!=="ENTRENAMIENTO" || monitor.estado!=="ACTIVO" || !p || p.detencionTs){
-    document.getElementById("estadoMicroRadioP").textContent="No hay una tanda activa para detener.";
-    return Promise.resolve();
-  }
-  _deteniendoTandaP=true;document.getElementById("btnFinalizarTandaP").disabled=true;
-  document.getElementById("vivoReloj").textContent="00:00.000";
-  return mxMonitor.detenerEntrenamiento(FB,monitor.id,uid,motoActivaSnapshot()).then(function(res){
-    rootCache.sala=res.sala;
-    var detenido=(res.sala.monitor.participantes||{})[uid];
-    var historialGuardado=sincronizarHistorialMonitorLocal(res.sala);
-    cerrarTandaIngeniero("monitor:"+monitor.id,detenido.tiempos,"detenida");
-    pintarSalaUI();if(mxGar.actualizarCompartirTanda)mxGar.actualizarCompartirTanda();
-    if(historialGuardado===false)document.getElementById("lblDeltaVivo").textContent="Tanda detenida, pero no se pudo guardar en el historial.";
-  }).catch(function(err){
-    console.error("No se pudo detener la tanda:",err);
-    document.getElementById("estadoMicroRadioP").textContent="No se pudo detener la tanda: "+err.message;
-    document.getElementById("lblDeltaVivo").textContent="❌ No se pudo detener la tanda: "+err.message;
-  }).finally(function(){_deteniendoTandaP=false;actualizarBotonParadaPersonalP();});
+  document.getElementById("estadoMicroRadioP").textContent="No hay una tanda activa para detener.";
+  return Promise.resolve();
 }
 function actualizarBotonParadaPersonalP() {
-  var sala=rootCache.sala || {}, monitor=sala.monitor, p=monitor && (monitor.participantes || {})[uid];
+  var sala=rootCache.sala || {}, monitor=sala.monitor;
   var amistosa = usarSalaAmistosa(), estado = amistosa ? (amistosaCache.sala || {}).estado : sala.estado;
   var activa = ["EN_CURSO", "WARMUP", "VALLA_MX", "SALIDA_30", "RADAR"].indexOf(estado) !== -1;
-  if (!amistosa && monitor) activa = monitor.estado === "ACTIVO" && (monitor.modo !== "ENTRENAMIENTO" || !!(p && !p.detencionTs));
-  document.getElementById("btnFinalizarTandaP").disabled=!!_deteniendoTandaP || !(_soloIndividual || activa);
+  if (!amistosa && monitor) activa = monitor.estado === "ACTIVO" && !monitor.cierreTs;
+  if (amistosa && (amistosaCache.sala || {}).cierreTs) activa = false;
+  var boton = document.getElementById("btnFinalizarTandaP");
+  boton.textContent = _soloIndividual ? "⏹️ PARAR TANDA" : "⏹️ PARAR MANGA";
+  boton.disabled=!!_deteniendoTandaP || !(_soloIndividual || activa);
 }
 function confirmarParadaPersonalP() {
-  if (confirm("¿Detener la tanda?")) return finalizarTandaPiloto();
+  if (confirm(_soloIndividual ? "¿Detener tu tanda individual?" : "¿Finalizar la manga para todos? Se esperarán 60 segundos para sincronizar los pasos.")) return finalizarTandaPiloto();
 }
 function cambioMenuAmistoso() {
   var cuerpo = document.getElementById("contenidoAmistoso"), abrir = cuerpo.style.display === "none";
@@ -2171,25 +2231,30 @@ function sumarVueltaManual() {
 
 function manejarEventoAntena(ev) {
   if (_pilotoEnDireccion && window.parent._dirIniciado) return;
-  if (_soloIndividual) { if (ev && ev.antId && ev.ts) _ultEvP[ev.antId] = ev.ts; return; }
+  if (_soloIndividual) { if (ev && ev.antId && ev.ts) _ultEvP[ev.antId + ":" + ev.ts] = true; return; }
   if (usarSalaAmistosa()) return;
-  if (!ev || !ev.ts || !ev.antId || _ultEvP[ev.antId] === ev.ts) return;
-  _ultEvP[ev.antId] = ev.ts;
+  if (!ev || !ev.ts || !ev.antId || _ultEvP[ev.antId + ":" + ev.ts]) return;
+  _ultEvP[ev.antId + ":" + ev.ts] = true;
   var monitorEvento = (rootCache.sala || {}).monitor, tsEvento = Number(ev.ts), ahoraEvento = ahoraSrv();
+  var tardio = monitorEvento && monitorEvento.estado === "FINALIZADO" && ev.sesionMonitor === monitorEvento.id;
+  if (ev.sesionMonitor && (!monitorEvento || ev.sesionMonitor !== monitorEvento.id)) return;
   if (Math.abs(ahoraEvento - tsEvento) < 6000 ||
-      (monitorEvento && monitorEvento.estado === "ACTIVO" && tsEvento >= Number(monitorEvento.inicio) && tsEvento <= ahoraEvento + 5000)) {
+      (monitorEvento && (monitorEvento.estado === "ACTIVO" || tardio) && tsEvento >= Number(monitorEvento.inicio) && tsEvento <= ahoraEvento + 5000)) {
     var s = rootCache.sala || {};
     if (s.estado === "RADAR") return;
     if (ev.antId === "radar" || /^sector_\d+$/.test(ev.antId)) return;
     var md = s.modoDet || "TODO";
-    if (md !== "TODO" && !ev.pilotoUid) return;
+    if (md !== "TODO" && !ev.pilotoUid && !tardio) return;
     var dirOn = (s.dirTs && Math.abs(ahoraSrv() - Number(s.dirTs)) < 30000);
     var pils = ordenarPilotos(rootCache.pilotos, s, true).filter(function(p){
-      return !p.eliminado && (s.monitor && s.monitor.estado === "ACTIVO" ? p.situacion === "ACTIVO" && !p.detencionTs : p.activo);
+      return !p.eliminado && (s.monitor && (s.monitor.estado === "ACTIVO" || tardio) ? p.situacion === "ACTIVO" && !p.detencionTs : p.activo);
     }), target = ev.pilotoUid || (pils.length ? pils[0].id : "");
     var ambiguo = !ev.pilotoUid && pils.length > 1;
-    if (s.monitor && s.monitor.estado === "ACTIVO" && Number(ev.ts) >= Number(s.monitor.inicio)) {
-      if (!target || (!ambiguo && target !== uid && dirOn)) return;
+    if (s.monitor && (s.monitor.estado === "ACTIVO" || tardio) && Number(ev.ts) >= Number(s.monitor.inicio)) {
+      if (!tardio && (!target || (!ambiguo && target !== uid && dirOn))) {
+        delete _ultEvP[ev.antId + ":" + ev.ts];
+        return;
+      }
       mxMonitor.registrarEventoConReintento(FB, s.monitor.id, ev, ambiguo ? "" : target, (rootCache.pilotos || {})[target], (Number(s.minLapSec) || 5) * 1000, ambiguo, function(err) {
         console.error("No se pudo registrar el paso; reintentando:", err); document.getElementById("lblDeltaVivo").textContent = "❌ Paso pendiente; reintentando: " + err.message;
       }).then(function(res) {
@@ -2334,6 +2399,33 @@ function actualizarSemaforoP() {
 
 function actualizarCuentaMangaP() {
   var usaAmistosa = usarSalaAmistosa(), s = usaAmistosa ? (amistosaCache.sala || {}) : (rootCache.sala || {});
+  if (!usaAmistosa && s.monitor && s.monitor.estado === "ACTIVO") {
+    var limiteMonitor = mxMonitor.limite(s.monitor);
+    if (limiteMonitor && ahoraSrv() >= limiteMonitor + 60000 && !_monitorFinP && Date.now() >= _monitorFinReintentoP) {
+      _monitorFinP = true;
+      mxRecuperarPasosAntesDeCerrar(FB, s.monitor.id, function(){ return rootCache; }, manejarEventoAntena).then(function() {
+        return mxMonitor.finalizar(FB, s.monitor.id, false);
+      }).catch(function(err) {
+        _monitorFinReintentoP = Date.now() + 5000;
+        console.error("No se pudo finalizar la sesión:", err);
+        document.getElementById("lblEstadoSala").textContent = "❌ No se pudo sincronizar el final; reintentando";
+      }).finally(function(){ _monitorFinP = false; });
+    }
+  }
+  if (usaAmistosa && s.estado === "EN_CURSO" && uid === amistosaCache.hostUid) {
+    var inicioAm = Number(s.esperarPrimerPaso ? s.inicioCrono : s.tsInicio) || 0;
+    var naturalAm = inicioAm && Number(s.duracionMin) > 0 ? inicioAm + Number(s.duracionMin) * 60000 : 0;
+    var finAm = Number(s.cierreTs) || naturalAm;
+    if (naturalAm && finAm) finAm = Math.min(naturalAm, finAm);
+    if (finAm && ahoraSrv() >= finAm + 60000 && Date.now() >= _amFinReintento) {
+      _amFinReintento = Date.now() + 5000;
+      finalizarMangaAmistosa("Tiempo cumplido", false, true);
+    }
+  }
+  if ((usaAmistosa && s.cierreTs) || (!usaAmistosa && s.monitor && s.monitor.cierreTs)) {
+    document.getElementById("lblEstadoSala").textContent = "⏳ MANGA DETENIDA · SINCRONIZANDO";
+    return;
+  }
   var inicio = Number(s.tsInicio || 0), duracion = Number(s.duracionMin || 0);
   if (usaAmistosa && s.esperarPrimerPaso) inicio = Number(s.inicioCrono) || 0;
   if (!usaAmistosa && s.monitor) inicio = mxMonitor.inicioCrono(s.monitor);
@@ -2343,24 +2435,11 @@ function actualizarCuentaMangaP() {
   var lbl = document.getElementById("lblEstadoSala");
   if (lbl.textContent !== texto) lbl.textContent = texto;
   if (restante <= 0) {
-    if (!usaAmistosa && s.monitor) {
-      if (!_monitorFinP && Date.now() >= _monitorFinReintentoP) {
-        _monitorFinP = true;
-        mxMonitor.finalizar(FB, s.monitor.id, false).catch(function(err) {
-          _monitorFinReintentoP = Date.now() + 5000;
-          console.error("No se pudo finalizar la sesión:", err);
-          document.getElementById("lblEstadoSala").textContent = "❌ No se pudo sincronizar el final; reintentando";
-        }).finally(function(){ _monitorFinP = false; });
-      }
-      return;
-    }
+    if (!usaAmistosa && s.monitor) return;
     if (!avisoFinManga) {
       avisoFinManga = true;
       var dirOn = s.dirTs && Math.abs(ahoraSrv() - Number(s.dirTs)) < 30000;
       if (!dirOn) mxHablar("Tiempo de manga cumplido, bandera a cuadros", vozP);
-    }
-    if (usaAmistosa && uid === amistosaCache.hostUid && s.resultadoGuardado !== String(s.heatId || s.tsInicio || "")) {
-      finalizarMangaAmistosa("Tiempo cumplido");
     }
   }
 }
@@ -2420,14 +2499,7 @@ function pintarSalaUI() {
   if(!usaAmistosa && s.monitor)sincronizarHistorialMonitorLocal(s);
 
   var dirOn = usaAmistosa ? false : (s.dirTs && Math.abs(ah - Number(s.dirTs)) < 30000);
-  var oficialActiva=!usaAmistosa && ((s.monitor && s.monitor.estado==="ACTIVO") || ["WARMUP","SALIDA_30","VALLA_MX","EN_CURSO"].indexOf(s.estado)>=0);
-  if(oficialActiva && !_salaOficialActivaP) {
-    document.getElementById("contenidoAmistoso").style.display="none";
-    document.getElementById("menuAmistoso").setAttribute("aria-expanded","false");
-    document.getElementById("flechaAmistosa").textContent="▶";
-  }
-  _salaOficialActivaP=!!oficialActiva;
-  document.getElementById("boxAmistosa").style.display = (!dirOn) ? "block" : "none";
+  document.getElementById("boxAmistosa").style.display = "block";
   renderSalaAmistosa();
   aplicarBanderaUI(s, "banBanderaAmP");
 
@@ -2528,7 +2600,7 @@ function conectarSseUnico() {
         applySsePatch(rootCache, m.path, m.data, e.type === "put");
         if (m.path === "/" || m.path.indexOf("/antenas") === 0) mxRegistrarAntenas(_pilotoAntenasObservadas, rootCache.antenas);
         if (m.path.indexOf("/antenas") === 0) { pintarAntStatusP(); return; }
-        Object.keys(rootCache.eventos || {}).forEach(function(aid){ manejarEventoAntena(rootCache.eventos[aid]); });
+        mxEventosOrdenados(rootCache.eventos).forEach(manejarEventoAntena);
         pintarSalaUI(); if (_tabAct === "tiempos") mxGar.pintarTiempos();
       } catch (er) {
         console.error("No se pudo procesar la actualización de pista; reconectando:", er);
@@ -2676,7 +2748,9 @@ function actualizarRelojFluidoP() {
     var inicio=Number(sala.tsInicio)||0, paso=Number(p?p.tsUltimoPaso:yo.tsUltimoPaso)||0;
     var base=paso && (!inicio || paso>=inicio) ? paso : ((!amistosa && sala.monitor && sala.monitor.esperarPrimerPaso) || (amistosa && sala.esperarPrimerPaso) ? 0 : inicio);
     var anulada=amistosa ? paso && (yo.vueltaInvalidada || (mxMonitor.maximoVuelta(sala) && ah-paso>mxMonitor.maximoVuelta(sala))) : p && (p.vueltaInvalidada || mxMonitor.caducada(sala,p,ah));
+    var cierre=Number(amistosa?sala.cierreTs:(sala.monitor&&sala.monitor.cierreTs))||0;
     if(_deteniendoTandaP || p && p.detencionTs) bolsillo="TANDA DETENIDA";
+    else if(cierre && ah>=cierre) bolsillo="MANGA DETENIDA · SINCRONIZANDO";
     else if(sala.estado==="EN_CURSO" && base && ah>=base) {
       if(anulada) bolsillo="VUELTA ANULADA · ESPERANDO META";
       else if(yo.eliminado) texto=bolsillo="💀 ELIMINADO";
@@ -2715,15 +2789,20 @@ _intervalosPiloto.push(setInterval(function() {
   if (!_esRoot || _esRoot.readyState !== 1) {
     fbJson(FB + ".json?t=" + Date.now()).then(function(r) {
       if (!r) return;
-      rootCache = { sala: r.sala || {}, antenas: r.antenas || {}, pilotos: r.pilotos || {}, garaje: r.garaje || {}, campeonato: r.campeonato || {}, eventos: r.eventos || {} };
+      rootCache = { sala: r.sala || {}, antenas: r.antenas || {}, pilotos: r.pilotos || {}, garaje: r.garaje || {}, campeonato: r.campeonato || {}, eventos: r.eventos || {}, radioControl: r.radioControl || {} };
       mxRegistrarAntenas(_pilotoAntenasObservadas, rootCache.antenas);
-      Object.keys(rootCache.eventos).forEach(function(aid){ manejarEventoAntena(rootCache.eventos[aid]); });
+      mxEventosOrdenados(rootCache.eventos).forEach(manejarEventoAntena);
       pintarSalaUI(); if (_tabAct === "tiempos") mxGar.pintarTiempos();
     }).catch(function(){});
   }
   if (amistosaId && (!_esAmistosa || _esAmistosa.readyState !== 1)) {
     fbJson(rutaSalaAmistosa() + ".json?t=" + Date.now()).then(function(room) {
-      if (room) { amistosaCache = room; mxRegistrarAntenas(_amistosaAntenasObservadas, amistosaCache.antenas); renderSalaAmistosa(); pintarSalaUI(); }
+      if (room) {
+        amistosaCache = room;
+        mxRegistrarAntenas(_amistosaAntenasObservadas, amistosaCache.antenas);
+        if (uid === room.hostUid) mxEventosOrdenados(room.eventos).forEach(manejarEventoSalaAmistosa);
+        renderSalaAmistosa(); pintarSalaUI();
+      }
     }).catch(mostrarErrorCargaSalasAmistosas);
   }
 }, 4500));

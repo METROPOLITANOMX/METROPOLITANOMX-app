@@ -602,7 +602,7 @@ var mxGar = (function() {
           method: "PATCH",
           body: JSON.stringify({ modelo: (m.modelo || "Losi Promoto-MX").slice(0, 60), dorsal: m.dorsal || "1", piloto: _s.cfg.getNom(), circuito: _s.cfg.circNom, disc: m.disc || "MX", colores: m.colores || [], mvp: rng, vtas:Number(m.vtas) || 0, mejorMs:_s.hist.reduce(function(mejor,d){ (Array.isArray(d.vtas) ? d.vtas : []).forEach(function(v){ v=Number(v); if (v>0 && (!mejor || v<mejor)) mejor=v; }); return mejor; },0), setupTxt: setupTxt(m).slice(0, 290), setup: mxFichaPublica(m.setup), ts: ahoraSrv() })
         }).then(function() {
-          if (fotoPublica) return fetch(FB_ROOT + "/paddock_fotos/" + pid + ".json", { method: "PUT", body: JSON.stringify({ img: fotoPublica, ts: ahoraSrv() }) }).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status + " al publicar la foto"); });
+          return fetch(FB_ROOT + "/paddock_fotos/" + pid + ".json", { method: "PUT", body: JSON.stringify(fotoPublica ? { img: fotoPublica, ts: ahoraSrv() } : null) }).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status + " al actualizar la foto"); });
         });
       }).then(function() {
         if (_s.cfg.onSpeak) _s.cfg.onSpeak("Moto publicada en el Paddock Mundial");

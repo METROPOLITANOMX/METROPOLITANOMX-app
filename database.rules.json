@@ -52,14 +52,6 @@
           "sala": {
             ".write": "(auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2') || (newData.exists() && (root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() !== false || (newData.child('bandera').val() === data.child('bandera').val() && newData.child('banderaTs').val() === data.child('banderaTs').val() && newData.child('zonaBandera').val() === data.child('zonaBandera').val() && newData.child('reportadoPor').val() === data.child('reportadoPor').val()) || (newData.child('bandera').val() === 'CUADROS' && data.child('monitor/estado').val() === 'ACTIVO' && newData.child('monitor/estado').val() === 'FINALIZADO' && newData.child('estado').val() === 'FINISHED')))"
           },
-          "fotos_podio": {
-            "$circId": {
-              ".read": true,
-              "$uid": {
-                ".write": "newData.val() === null || (newData.hasChildren(['motoId', 'img', 'autorizada', 'ts']) && newData.child('motoId').isString() && newData.child('motoId').val().length <= 64 && newData.child('img').isString() && newData.child('img').val().length <= 250000 && newData.child('autorizada').val() === true && newData.child('ts').isNumber())"
-              }
-            }
-          },
           "antenas": {
             "$antId": {
               ".write": true
@@ -78,12 +70,30 @@
           "eventos": {
             ".write": true
           },
+          "pasos_crono": {
+            "$pasoId": {
+              ".write": "!data.exists() && newData.hasChildren(['ts', 'antId']) && newData.child('ts').isNumber() && newData.child('antId').isString() && newData.child('antId').val().length <= 40"
+            }
+          },
           "pasos_lock": {
             ".write": true
           },
           "campeonato": {
             ".write": true
           }
+        }
+      },
+      "fotos_podio": {
+        "$circId": {
+          ".read": true,
+          "$uid": {
+            ".write": "newData.val() === null || (newData.hasChildren(['motoId', 'img', 'autorizada', 'ts']) && newData.child('motoId').isString() && newData.child('motoId').val().length <= 64 && newData.child('img').isString() && newData.child('img').val().length <= 250000 && newData.child('autorizada').val() === true && newData.child('ts').isNumber())"
+          }
+        }
+      },
+      "instalaciones_preparadas": {
+        "$id": {
+          ".write": "$id.matches(/^inst_[a-z0-9_]+$/) && newData.hasChildren(['preparadaRedOficial', 'rol', 'circuito', 'ts']) && newData.child('preparadaRedOficial').val() === true && newData.child('rol').val() === 'DIRECCION' && newData.child('circuito').isString() && newData.child('circuito').val().length <= 100 && newData.child('ts').isNumber()"
         }
       },
       "sectores_circuito": {
@@ -121,6 +131,11 @@
             },
             "eventos": {
               ".write": true
+            },
+            "pasos_crono": {
+              "$pasoId": {
+                ".write": "!data.exists() && newData.hasChildren(['ts', 'antId']) && newData.child('ts').isNumber() && newData.child('antId').isString() && newData.child('antId').val().length <= 40"
+              }
             },
             "resultados": {
               "$heatId": {
@@ -164,7 +179,7 @@
             ".read": true,
             ".write": "newData.val() === null",
             "$resultId": {
-              ".write": "newData.val() === null || (newData.hasChildren(['id', 'etiqueta', 'circuitoId', 'sala', 'final', 'res']) && newData.child('etiqueta').val() === 'Amistosa' && newData.child('circuitoId').val() === $circId && newData.child('sala').isString() && newData.child('final').isNumber() && newData.child('res').hasChildren())"
+              ".write": "newData.val() === null || (newData.hasChildren(['id', 'etiqueta', 'circuitoId', 'sala', 'final']) && newData.child('etiqueta').val() === 'Amistosa' && newData.child('circuitoId').val() === $circId && newData.child('sala').isString() && newData.child('final').isNumber() && (!newData.child('res').exists() || newData.child('res').hasChildren()))"
             }
           }
         }

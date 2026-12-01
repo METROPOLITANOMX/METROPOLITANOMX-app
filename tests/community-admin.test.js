@@ -81,6 +81,61 @@ test("borrar ranking usa la ruta real y el token administrador; informa de los e
   assert.match(avisos[avisos.length-1],/403/);
   assert.equal(elementos.btnBorrarMundial.disabled,false);
 });
+
+test("sectores de Admin usa la misma ruta bajo mx_pro que la antena",async()=>{
+  const {context:c,elementos}=crearContexto("mx-admin.js"), llamadas=[];
+  c.fbAdminJson=async(url,opt)=>{llamadas.push({url,opt});return 3;};
+  c.cargarSectoresAdmin();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(elementos.numeroSectoresAdmin.value,"3");
+  elementos.numeroSectoresAdmin.value="4";
+  c.guardarSectoresAdmin();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(llamadas[0].url,"https://firebase.test/mx_pro/sectores_circuito/METROPOLITANO.json");
+  assert.equal(llamadas[1].url,llamadas[0].url);
+  assert.equal(llamadas[1].opt.body,"4");
+});
+
+test("limpieza administrativa no borra una manga activa y agrupa la limpieza en una operación",async()=>{
+  const {context:c,elementos}=crearContexto("mx-admin.js"), operaciones=[];
+  let sala={monitor:{estado:"ACTIVO"}};
+  c.mxMonitor={pendientes:m=>Object.values(m.pasosPendientes||{})};
+  c.cargarRaizAdmin=async()=>({sala,pilotos:{ana:{}}});
+  c.fbAdminJson=async(url,opt)=>{operaciones.push({url,opt});};
+  c.borrarTiemposDiaDir();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(operaciones.length,0);
+  assert.match(elementos.msgAdminDatos.textContent,/Finaliza la manga/);
+  sala={monitor:{estado:"FINALIZADO",pasosPendientes:{paso:{ts:1}}}};
+  c.borrarTiemposDiaDir();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(operaciones.length,0);
+  assert.match(elementos.msgAdminDatos.textContent,/pasos pendientes/);
+  sala={monitor:{estado:"FINALIZADO"}};
+  c.borrarTiemposDiaDir();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(operaciones.length,1);
+  assert.equal(operaciones[0].url,"https://firebase.test/mx_pro.json");
+  const cambios=JSON.parse(operaciones[0].opt.body);
+  assert.equal(cambios["circuitos/METROPOLITANO/sala/monitor"],null);
+  assert.equal(cambios["circuitos/METROPOLITANO/pilotos/ana/vueltas"],0);
+  assert.equal(cambios["circuitos/METROPOLITANO/eventos"],null);
+});
+
+test("Admin resta la vuelta en el monitor y proyecta la clasificación",async()=>{
+  const {context:c}=crearContexto("mx-admin.js"), llamadas=[];
+  const monitor={id:"m",estado:"ACTIVO",participantes:{ana:{vueltas:2}}};
+  c.rootCache={sala:{monitor},pilotos:{ana:{nombre:"Ana",vueltas:2}}};
+  c.mxMonitor={
+    ajustar:async(base,id,uid,tipo)=>{llamadas.push([base,id,uid,tipo]);return {cambiado:true,sala:{monitor}};},
+    proyectar:async(base,m,uid)=>{llamadas.push(["proyectar",uid]);}
+  };
+  c.cargarRaizAdmin=async()=>{};
+  c.restarVueltaDir("ana");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(llamadas[0],["https://firebase.test/mx_pro/circuitos/METROPOLITANO","m","ana","menos"]);
+  assert.deepEqual(llamadas[1],["proyectar","ana"]);
+});
 test("la tabla abierta del ranking vuelve a cargar al recibir cambios y cierra su conexión",async()=>{
   const {context:c,elementos}=crearContexto("mx-index.js"), feeds=[];
   class Fuente {

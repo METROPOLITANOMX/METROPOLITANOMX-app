@@ -188,29 +188,21 @@ test("el botón manual respeta el mínimo en entrenamiento y rodar solo",()=>{
   ahora=14000;ctx.sumarVueltaManual();assert.equal(ctx._soloIndividual.vueltas,1);assert.equal(guardados,1);
   assert.equal(ctx._soloIndividual.tiempos[0].manual,true);
 });
-test("parar desde pista guarda el cierre individual y no finaliza la sala",async()=>{
+test("parar desde pista solicita el cierre compartido también en entrenamiento",async()=>{
   const codigo=leer("mx-piloto.js"),inicio=codigo.indexOf("function finalizarTandaPiloto()"),fin=codigo.indexOf("function cambioMenuAmistoso()",inicio);
   const elementos={btnFinalizarTandaP:{},vivoReloj:{},estadoMicroRadioP:{},lblDeltaVivo:{}};
   const sala={monitor:{id:"m",modo:"ENTRENAMIENTO",estado:"ACTIVO",participantes:{ana:{tiempos:[10000]}}}};
-  let cierre,guardado=0,actualizado=0;
+  let cierre;
   const ctx={Promise,console,uid:"ana",FB:"/circuito",_deteniendoTandaP:false,_soloIndividual:null,rootCache:{sala},
     usarSalaAmistosa:()=>false,motoActivaSnapshot:()=>({setup:{}}),
     document:{getElementById:id=>elementos[id]},
-    mxMonitor:{detenerEntrenamiento:async()=>({sala:{monitor:{...sala.monitor,participantes:{ana:{detencionTs:123,tiempos:[10000]}}}}})},
-    sincronizarHistorialMonitorLocal:s=>{guardado++;assert.equal(s.monitor.estado,"ACTIVO");},
-    cerrarTandaIngeniero:(id,laps,motivo)=>{cierre={id,laps,motivo};},pintarSalaUI(){},mxGar:{actualizarCompartirTanda(){actualizado++;}}};
+    mxMonitor:{finalizar:async(base,id,forzar)=>{cierre={base,id,forzar};return {cambiado:true,sala:{monitor:{...sala.monitor,cierreTs:123}},resultado:{cierrePendiente:true}};}},
+    pintarSalaUI(){}};
   vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
-  const llamada=ctx.finalizarTandaPiloto();
-  assert.equal(elementos.vivoReloj.textContent,"00:00.000");
-  await llamada;
-  assert.equal(guardado,1);assert.equal(actualizado,1);
-  assert.equal(cierre.id,"monitor:m");assert.equal(cierre.motivo,"detenida");
-  assert.equal(ctx.rootCache.sala.monitor.estado,"ACTIVO");
-  ctx.rootCache.sala=sala;
-  ctx.sincronizarHistorialMonitorLocal=()=>false;
-  ctx.pintarSalaUI=()=>{elementos.lblDeltaVivo.textContent="";};
   await ctx.finalizarTandaPiloto();
-  assert.match(elementos.lblDeltaVivo.textContent,/detenida.*no se pudo guardar/);
+  assert.equal(cierre.id,"m");assert.equal(cierre.forzar,true);
+  assert.equal(ctx.rootCache.sala.monitor.estado,"ACTIVO");
+  assert.match(elementos.lblDeltaVivo.textContent,/60 segundos/);
 });
 
 test("las nuevas vueltas mantienen el formato anterior y guardan el rango y distancia de su tanda", () => {
@@ -219,6 +211,7 @@ test("las nuevas vueltas mantienen el formato anterior y guardan el rango y dist
   const ctx={console,Date,Number,Array,Math,Promise,JSON,FB_ROOT:"/firebase",ahoraSrv:()=>1000,
     mxGar:{_setupTxt:()=>"",_s:{hist,motos:[{vtas:0}],idx:0,cfg:{uid:"ana",circId:"c1",circNom:"Circuito",getNom:()=>"Ana",getRoot:()=>root,getCircMeta:()=>({metros:200,metrosConocidos:true,factor:1})}}},
     document:{getElementById:()=>({})},localStorage:{setItem(){}},fmt:String,fmtVoz:String,mxBeep(){},flashRecord(){},
+    mxTransaccionFirebase:()=>Promise.resolve(true),
     fetch:()=>Promise.resolve({ok:true})
   };
   vm.createContext(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);

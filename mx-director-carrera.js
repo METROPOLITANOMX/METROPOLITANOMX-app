@@ -89,6 +89,9 @@ function cmdSala(est, limpiar) {
   if ((est === "SALIDA_30" || est === "VALLA_MX" || est === "ENTRENAMIENTO") && monitorActual && monitorActual.estado === "ACTIVO") {
     alert("Finaliza la sesión actual antes de iniciar otra."); return;
   }
+  if ((est === "SALIDA_30" || est === "VALLA_MX" || est === "ENTRENAMIENTO") && monitorActual && mxMonitor.pendientes(monitorActual).length) {
+    alert("Resuelve los pasos pendientes antes de sustituir la sesión."); return;
+  }
   if (est === "WARMUP" && monitorActual && monitorActual.estado === "ACTIVO") {
     alert("Finaliza la sesión actual antes de iniciar el Warm-Up."); return;
   }
@@ -194,11 +197,14 @@ function nuevaMangaDir() {
   if (_monitorResetPendiente) return;
   verSubtabDireccion("vivo");
   var m = (rootCache.sala || {}).monitor;
+  if (m && m.estado === "ACTIVO") {
+    alert("Finaliza primero la sesión y espera a que se sincronicen los pasos antes de preparar otra manga.");
+    return;
+  }
+  if (m && mxMonitor.pendientes(m).length) { alert("Resuelve los pasos pendientes antes de limpiar la sesión."); return; }
   if (m && !m.descartado && !confirm("¿Limpiar la sesión actual de la sala? Guarda antes los resultados locales si deseas conservarlos.")) return;
   _monitorResetPendiente = true;
-  var cerrar = m && m.estado === "ACTIVO" ? mxMonitor.finalizar(FB, m.id, true) : Promise.resolve();
-  cerrar.then(function(res) {
-    if (m && res && (!res.sala.monitor || res.sala.monitor.id !== m.id)) throw new Error("La sesión ha cambiado");
+  Promise.resolve().then(function() {
     var ops = Object.keys(rootCache.pilotos || {}).map(function(k){
       return mxMonitor.limpiarPiloto(FB, k, m);
     });
@@ -480,11 +486,13 @@ function fusionarEventoAntena(ev, pUid) {
   return true;
 }
 function manejarEventoAntena(ev) {
-  if (!ev || !ev.ts || !ev.antId || _ultEvD[ev.antId] === ev.ts) return;
-  _ultEvD[ev.antId] = ev.ts;
+  if (!ev || !ev.ts || !ev.antId || _ultEvD[ev.antId + ":" + ev.ts]) return;
+  _ultEvD[ev.antId + ":" + ev.ts] = true;
   var monitorEvento = (rootCache.sala || {}).monitor, tsEvento = Number(ev.ts), ahoraEvento = ahoraSrv();
+  var tardio = monitorEvento && monitorEvento.estado === "FINALIZADO" && ev.sesionMonitor === monitorEvento.id;
+  if (ev.sesionMonitor && (!monitorEvento || ev.sesionMonitor !== monitorEvento.id)) return;
   if (Math.abs(ahoraEvento - tsEvento) < 6000 ||
-      (monitorEvento && monitorEvento.estado === "ACTIVO" && tsEvento >= Number(monitorEvento.inicio) && tsEvento <= ahoraEvento + 5000)) {
+      (monitorEvento && (monitorEvento.estado === "ACTIVO" || tardio) && tsEvento >= Number(monitorEvento.inicio) && tsEvento <= ahoraEvento + 5000)) {
     var s = rootCache.sala || {};
     if (s.estado === "RADAR") { procesarPasoRadar(ev, true); return; }
     if (s.radarActivo && s.estado === "EN_CURSO" && (ev.antId === "ant_1" || ev.antId === "radar")) procesarPasoRadar(ev, false);
@@ -496,13 +504,13 @@ function manejarEventoAntena(ev) {
     if (ev.antId === "ant_1" && s.estado === "EN_CURSO" && ev.pilotoUid) registrarParcialSector(ev, true);
     if (s.estado === "WARMUP" || s.estado === "TEST") return;
     var md = s.modoDet || "TODO";
-    if (md !== "TODO" && !ev.pilotoUid) return;
+    if (md !== "TODO" && !ev.pilotoUid && !tardio) return;
     var pils = ordenarPilotos(rootCache.pilotos, s, true).filter(function(p){
-      return !p.eliminado && (s.monitor && s.monitor.estado === "ACTIVO" ? p.situacion === "ACTIVO" && !p.detencionTs : p.activo);
+      return !p.eliminado && (s.monitor && (s.monitor.estado === "ACTIVO" || tardio) ? p.situacion === "ACTIVO" && !p.detencionTs : p.activo);
     }), target = ev.pilotoUid || (pils.length ? pils[0].id : "");
     var ambiguo = !ev.pilotoUid && pils.length > 1;
-    if (s.monitor && s.monitor.estado === "ACTIVO" && Number(ev.ts) >= Number(s.monitor.inicio)) {
-      if (!target || (!ambiguo && fusionarEventoAntena(ev, target))) return;
+    if (s.monitor && (s.monitor.estado === "ACTIVO" || tardio) && Number(ev.ts) >= Number(s.monitor.inicio)) {
+      if (!tardio && (!target || (!ambiguo && fusionarEventoAntena(ev, target)))) return;
       mxMonitor.registrarEventoConReintento(FB, s.monitor.id, ev, ambiguo ? "" : target, (rootCache.pilotos || {})[target], (Number(s.minLapSec) || 5) * 1000, ambiguo, errorMonitorDir).then(function(res) {
         if (res.cambiado && res.resultado.pilotoId) return mxMonitor.proyectar(FB, res.sala.monitor, res.resultado.pilotoId).catch(errorMonitorDir);
       }).catch(errorMonitorDir);

@@ -151,10 +151,11 @@ test("parada desde pista y radio alcanza amistosa, manga oficial y sala legacy",
 
 test("una amistosa guarda ambas copias y finaliza en una sola operación, con reintento", async () => {
     let fallando = true, errores = 0;
-    const rutas = [], sala = {estado:"EN_CURSO",heatId:"h",diaKey:"dia"};
+    const rutas = [], sala = {estado:"EN_CURSO",heatId:"h",diaKey:"dia",cierreTs:1000};
     const ctx = {
-      Promise, _amUltFin:"", _amColaPasos:[], amistosaId:"1234", circId:"c", FB_ROOT:"/root",
-      amistosaCache:{sala}, asegurarOrganizadorAmistoso:() => true, usarSalaAmistosa:() => true,
+      Promise, _amUltFin:"", _amColaPasos:[], amistosaId:"1234", circId:"c", FB_ROOT:"/root", uid:"ana", ahoraSrv:() => 61000,
+      amistosaCache:{sala,hostUid:"ana",status:"ACTIVE"}, asegurarOrganizadorAmistoso:() => true, usarSalaAmistosa:() => true,
+      fbJson:async()=>ctx.amistosaCache, mxEventosOrdenados:()=>[], manejarEventoSalaAmistosa(){},
       construirResultadoAmistoso:() => ({final:100,res:[{nombre:"Ana"}]}), claveDiaAmistosa:() => "dia",
       rutaSalaAmistosa:() => "/sala", escribirSalaAmistosa:async (ruta, metodo, datos) => {
         rutas.push({ruta,metodo,datos});
@@ -250,6 +251,24 @@ test("warmup y salida amistosa actualizan sala y pilotos conjuntamente", async (
   }
 });
 
+test("una nueva manga amistosa no reemplaza una activa y usa otro identificador tras finalizar",async()=>{
+  const escritos=[],avisos=[],sala={estado:"EN_CURSO",heatId:"anterior",diaKey:"ayer"};
+  const ctx={amistosaCache:{sala,pilotos:{},garaje:{},antenas:{}},asegurarOrganizadorAmistoso:()=>true,
+    evaluarChecklistSalidaP:()=>({metaLista:true,completo:true}),alert:t=>avisos.push(t),ahoraSrv:()=>1000,
+    claveDiaAmistosa:()=>"hoy",mxMonitor:{maximoVuelta:()=>60000},rootCache:{sala:{}},
+    rutaSalaAmistosa:()=>"/room",escribirSalaAmistosa:async(url,method,datos)=>escritos.push(datos),
+    renderSalaAmistosa(){},pintarSalaUI(){},mxHablar(){},mostrarErrorSalaAmistosa:e=>{throw e;},vozP:true,Math,JSON};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function reiniciarDatosMangaAmistosa("),codigo.indexOf("function construirResultadoAmistoso(")),ctx);
+  ctx.salidaVallaAmistosa();ctx.iniciarWarmupAmistosa();
+  assert.equal(escritos.length,0);assert.equal(avisos.length,2);
+  sala.estado="FINISHED";
+  ctx.salidaVallaAmistosa();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(escritos[0]["sala/heatId"],"1000");
+  assert.equal(escritos[0]["sala/diaKey"],"hoy");
+  assert.equal(escritos[0]["sala/cierreTs"],null);
+});
+
 test("parada legacy no muestra éxito ni cambia la sala si falla Firebase", async () => {
   const sala={estado:"EN_CURSO",tsInicio:1000}, voces=[], avisos=[];
   let ok=false;
@@ -293,6 +312,25 @@ test("un piloto sin señal sigue contando para decidir si un paso oficial es amb
   assert.equal(llamada[2].ts,2000);
 });
 
+test("piloto envía a revisión los pasos identificados de la manga cerrada", async () => {
+  const llamadas=[];
+  const sala={estado:"FINISHED",modoDet:"TODO",monitor:{id:"m",estado:"FINALIZADO",inicio:1000,fin:9000}};
+  const ctx={
+    _pilotoEnDireccion:false,_soloIndividual:null,_ultEvP:{},uid:"ana",FB:"/circuito",
+    rootCache:{sala,pilotos:{ana:{}}},usarSalaAmistosa:()=>false,ahoraSrv:()=>100000,
+    ordenarPilotos:()=>[{id:"ana",activo:false,situacion:"ACTIVO"}],
+    mxMonitor:{registrarEventoConReintento:async (...args)=>{llamadas.push(args);return {cambiado:false};}},
+    document:{getElementById:()=>({})}
+  };
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function manejarEventoAntena("),codigo.indexOf("function pintarAntStatusP(")),ctx);
+  ctx.manejarEventoAntena({antId:"ant_1",ts:8000,sesionMonitor:"m",pilotoUid:"ana"});
+  ctx.manejarEventoAntena({antId:"ant_2",ts:7000,sesionMonitor:"otra",pilotoUid:"ana"});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(llamadas.length,1);
+  assert.equal(llamadas[0][1],"m");
+});
+
 test("la antena reintenta los pasos fallidos antes de enviar el siguiente", async () => {
   const antena=fs.readFileSync(path.join(__dirname,"..","mx-antena.js"),"utf8");
   const enviados=[],timers=[],errores=[]; let fallo=true;
@@ -304,7 +342,7 @@ test("la antena reintenta los pasos fallidos antes de enviar el siguiente", asyn
     },
     comprobarRespuestaAnt:r=>{if(!r.ok)throw new Error("HTTP");},
     reportarErrorRedAnt:(mensaje,err)=>errores.push(err.message),
-    setTimeout:fn=>timers.push(fn),JSON
+    setTimeout:fn=>timers.push(fn),JSON,FB:"/circuito"
   };
   vm.createContext(ctx);
   vm.runInContext(antena.slice(antena.indexOf("var _pasosPendientesAnt ="),antena.indexOf("function emitirPaso(")),ctx);
@@ -315,4 +353,86 @@ test("la antena reintenta los pasos fallidos antes de enviar el siguiente", asyn
   fallo=false; timers.shift()();
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(enviados,[1,1,2]); assert.equal(ctx._pasosPendientesAnt.length,0);
+});
+
+test("antena conserva pasos sin sobrescribirlos y los recupera tras recargar", async () => {
+  const antena=fs.readFileSync(path.join(__dirname,"..","mx-antena.js"),"utf8");
+  const source=antena.slice(antena.indexOf("var _pasosPendientesAnt ="),antena.indexOf("function extraerColores("));
+  const datos=new Map(), solicitudes=[], errores=[];
+  const storage={
+    get length(){return datos.size;}, key:i=>Array.from(datos.keys())[i],
+    getItem:k=>datos.get(k)||null, setItem:(k,v)=>datos.set(k,v), removeItem:k=>datos.delete(k)
+  };
+  let fallo=true;
+  function iniciarAntena(){
+    const ctx={FB:"/amistosa",localStorage:storage,_esSoloPilotoAnt:false,_esAmistosaAnt:true,salaCache:{heatId:"h1"},antId:"ant_1",antNom:"META",
+      pasos:0,_ultPasoLocalTs:0,cfg:{modoDet:"GAR"},console,JSON,Math,Promise,encodeURIComponent,
+      reiniciarFotogramas(){},mxBeep(){},vibrar(){},enviarTelemetria(){},
+      document:{getElementById:()=>({})},setTimeout(){},
+      reportarErrorRedAnt:(m,e)=>errores.push(m),
+      comprobarRespuestaAnt:r=>{if(!r.ok)throw new Error("HTTP 503");},
+      fetch:async(url,opt)=>{solicitudes.push({url,opt});return {ok:!fallo};}
+    };
+    vm.createContext(ctx);vm.runInContext(source,ctx);return ctx;
+  }
+  const primera=iniciarAntena();
+  primera.emitirPaso("ana",true,{ts:10000});
+  primera.emitirPaso("ana",true,{ts:16000});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(datos.size,2);assert.equal(errores.length,1);
+  fallo=false;solicitudes.length=0;
+  iniciarAntena();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(solicitudes.length,4);
+  const archivo=solicitudes.filter(x=>x.url.includes("/pasos_crono/"));
+  assert.deepEqual(archivo.map(x=>JSON.parse(x.opt.body).sesionAmistosa),["h1","h1"]);
+  const enviados=solicitudes.filter(x=>x.url.endsWith("/eventos.json")).map(x=>JSON.parse(x.opt.body));
+  assert.deepEqual(enviados.map(x=>x.ant_1.ts),[10000,16000]);
+  assert.ok(enviados.every(x=>Object.keys(x).some(k=>k.startsWith("paso_ant_1_"))));
+  assert.equal(datos.size,0);
+});
+
+test("antena confirma un archivo existente tras perder la respuesta sin sobrescribirlo", async () => {
+  const antena=fs.readFileSync(path.join(__dirname,"..","mx-antena.js"),"utf8"), llamadas=[], errores=[];
+  let guardado={antId:"ant_1",ts:1000}, timers=[];
+  const ctx={FB:"/circuito",Promise,JSON,localStorage:{removeItem(){}},
+    setTimeout:fn=>timers.push(fn),reportarErrorRedAnt:(m,e)=>errores.push(e.message),
+    comprobarRespuestaAnt:r=>{if(!r.ok)throw new Error("HTTP "+r.status);},
+    fetch:async(url,opt)=>{llamadas.push([url,opt.method||"GET"]);if(url==="/archivo"&&opt.method==="PUT")return {ok:false,status:403};if(url==="/archivo")return {ok:true,json:async()=>guardado};return {ok:true,status:200};}
+  };
+  vm.createContext(ctx);
+  vm.runInContext(antena.slice(antena.indexOf("var _pasosPendientesAnt ="),antena.indexOf("function emitirPaso(")),ctx);
+  ctx._pasosPendientesAnt.push({url:"/eventos",archivoUrl:"/archivo",datos:{antId:"ant_1",ts:1000},claveLocal:"k"});
+  ctx.enviarPasosPendientesAnt();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(llamadas,[["/archivo","PUT"],["/archivo","GET"],["/eventos","PUT"]]);
+  assert.equal(ctx._pasosPendientesAnt.length,0);
+  guardado={antId:"ant_1",ts:999}; llamadas.length=0;
+  ctx._pasosPendientesAnt.push({url:"/eventos",archivoUrl:"/archivo",datos:{antId:"ant_1",ts:1000},claveLocal:"k"});
+  ctx.enviarPasosPendientesAnt();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(ctx._pasosPendientesAnt.length,1);
+  assert.equal(llamadas.length,2);
+  assert.match(errores[0],/confirmar el archivo/);
+});
+
+test("una amistosa se mantiene accesible mientras Dirección está conectada", () => {
+  const ctx={amistosaId:"1234",amistosaCache:{status:"ACTIVE"},direccionOficialActiva:()=>true};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function usarSalaAmistosa()"),codigo.indexOf("function pedirPosicionAmistosa()")),ctx);
+  assert.equal(ctx.usarSalaAmistosa(),true);
+});
+
+test("el cierre automático amistoso reintenta con pausa y sin alertas repetidas", () => {
+  let llamadas=0,ahora=71000;
+  const sala={estado:"EN_CURSO",tsInicio:1000,esperarPrimerPaso:false,duracionMin:0,cierreTs:11000};
+  const ctx={usarSalaAmistosa:()=>true,amistosaCache:{sala,hostUid:"ana"},uid:"ana",ahoraSrv:()=>ahora,
+    _amFinReintento:0,Date:{now:()=>ahora},finalizarMangaAmistosa:(motivo,piloto,automatico)=>{llamadas++;assert.equal(automatico,true);},
+    rootCache:{sala:{}},document:{getElementById:()=>({})}};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function actualizarCuentaMangaP()"),codigo.indexOf("function pintarSalaUI()")),ctx);
+  ctx.actualizarCuentaMangaP();ctx.actualizarCuentaMangaP();
+  assert.equal(llamadas,1);
+  ahora+=5000;ctx.actualizarCuentaMangaP();
+  assert.equal(llamadas,2);
 });

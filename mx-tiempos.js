@@ -323,16 +323,17 @@
       var totM = _s.hist.reduce(function(s, d){ return s + (d.vtas ? d.vtas.length : 0); }, 0);
       var medM = totM ? (_s.hist.reduce(function(s, d){ return s + d.vtas.reduce(function(a, b){ return a + b; }, 0); }, 0) / totM) : lap;
       var regM = medM > 0 ? Math.max(50, Math.min(100, Math.round((mej / medM) * 100))) : 100;
-      fetch(FB_ROOT + "/mundial/" + _s.cfg.uid + "_" + _s.cfg.circId + ".json", {
-        method: "PUT",
-        body: JSON.stringify({
+      var registroMundial = {
           nombre: _s.cfg.getNom(), circuito: _s.cfg.circNom, disc: mAct.disc || "MX", dorsal:mAct.dorsal || "1", colores:mAct.colores || [],
           sup: (mAct.disc === "SM" ? "SM Asfalto" : (mAct.disc === "MIXTO" ? "Mixto" : "MX Tierra")),
           mejorMs: mej, teorico200Ms: Math.round(mej * (200 / (cm.metros || 200)) / (cm.factor || 1)),
           velKmh: Number((((cm.metros || 200) / (mej / 1000)) * 3.6).toFixed(1)),
           regPct: regM, setupTxt: mxGar._setupTxt(mAct), ts: ahoraSrv()
-        })
-      }).catch(function(){});
+        };
+      mxTransaccionFirebase(FB_ROOT + "/mundial/" + _s.cfg.uid + "_" + _s.cfg.circId + ".json", function(actual) {
+        if (actual && Number(actual.mejorMs) > 0 && Number(actual.mejorMs) <= Number(registroMundial.mejorMs)) return;
+        return registroMundial;
+      }).catch(function(err){ console.error("No se pudo actualizar el récord mundial:", err); });
     },
     sincronizarTandaLocal: function(meta, valores) {
       return instalarTandaLocal(meta,valores);

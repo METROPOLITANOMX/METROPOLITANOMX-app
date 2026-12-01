@@ -46,7 +46,11 @@ var mxMonitor = (function() {
 
   function vigente(s, id) { return s.monitor && s.monitor.id === id && s.monitor.estado === "ACTIVO"; }
   function inicioCrono(m) { return m.esperarPrimerPaso ? Number(m.inicioCrono) || 0 : Number(m.inicioCrono || m.inicio) || 0; }
-  function limite(m) { var inicio = inicioCrono(m); return inicio && Number(m.duracionMin) > 0 ? inicio + Number(m.duracionMin) * 60000 : 0; }
+  function limite(m) {
+    var inicio = inicioCrono(m), natural = inicio && Number(m.duracionMin) > 0 ? inicio + Number(m.duracionMin) * 60000 : 0;
+    var solicitado = Number(m.cierreTs) || 0;
+    return natural && solicitado ? Math.min(natural, solicitado) : (natural || solicitado);
+  }
   function maximoVuelta(s) {
     var valor = s.maxLapSec == null ? 60 : Number(s.maxLapSec);
     if (!Number.isFinite(valor) || valor < 0) throw new Error("Tiempo máximo de vuelta inválido");
@@ -204,17 +208,28 @@ var mxMonitor = (function() {
     });
   }
 
+  function solicitarCierreAmistoso(base, heatId) {
+    return transaccion(base + "/sala.json", function(s) {
+      if (s.estado !== "EN_CURSO" || String(s.heatId || s.tsInicio || "") !== heatId) throw new Error("La manga amistosa ya no está activa");
+      if (s.cierreTs) return null;
+      var inicio = Number(s.esperarPrimerPaso ? s.inicioCrono : s.tsInicio) || 0;
+      var natural = inicio && Number(s.duracionMin) > 0 ? inicio + Number(s.duracionMin) * 60000 : 0;
+      s.cierreTs = natural && natural < ahoraSrv() ? natural : ahoraSrv();
+      return { fin: s.cierreTs };
+    });
+  }
+
   function encolarEnSala(s, id, ev, pilotoId) {
     var ts = Number(ev.ts), antId = String(ev.antId || "");
     if (!Number.isSafeInteger(ts) || ts <= 0 || !/^[a-zA-Z0-9_-]+$/.test(antId)) throw new Error("Paso de antena inválido");
     var clave = antId + "_" + ts;
-      if (!vigente(s, id)) return null;
+      if (!s.monitor || s.monitor.id !== id || (s.monitor.estado !== "ACTIVO" && s.monitor.estado !== "FINALIZADO") || s.monitor.descartado) return null;
       var m = s.monitor, fin = limite(m);
       if (ts < Number(m.inicio) || (fin && ts >= fin)) return null;
       if (!m.pasosPendientes) m.pasosPendientes = {};
       if (m.pasosPendientes[clave] || (m.pasosResueltos && m.pasosResueltos[clave])) return null;
       m.pasosPendientes[clave] = { ts: ts, antId: antId, pilotoId: pilotoId || "" };
-      if (m.esperarPrimerPaso && !m.inicioCrono) {
+      if (m.estado === "ACTIVO" && m.esperarPrimerPaso && !m.inicioCrono) {
         m.inicioCrono = ts;
         if (m.modo !== "ENTRENAMIENTO") m.holeshotPendienteManual = true;
       }
@@ -227,16 +242,23 @@ var mxMonitor = (function() {
   }
   function registrarEvento(base, id, ev, pilotoId, piloto, minMs, ambiguo) {
     return transaccion(base + "/sala.json", function(s) {
-      if (!vigente(s, id)) return null;
+      if (!s.monitor || s.monitor.id !== id || (s.monitor.estado !== "ACTIVO" && s.monitor.estado !== "FINALIZADO")) return null;
       if (!Number.isSafeInteger(Number(ev.ts)) || Number(ev.ts) <= 0 || !/^[a-zA-Z0-9_-]+$/.test(String(ev.antId || ""))) throw new Error("Paso de antena inválido");
+      if (ev.sesionMonitor && ev.sesionMonitor !== id) return null;
       var clave = String(ev.antId || "") + "_" + Number(ev.ts);
       if (s.monitor.pasosResueltos && s.monitor.pasosResueltos[clave]) return null;
+      if (s.monitor.estado === "FINALIZADO") {
+        if (ev.sesionMonitor !== id) return null;
+        return encolarEnSala(s, id, ev, ev.pilotoUid || "");
+      }
       var participantes = Object.keys(s.monitor.participantes || {}).filter(function(pid) {
         return !(s.excluidos && s.excluidos[pid]) && s.monitor.participantes[pid].situacion === "ACTIVO" && !s.monitor.participantes[pid].detencionTs;
       });
       var sinIdentificar = !ev.pilotoUid && (ambiguo || participantes.length > 1);
       if (sinIdentificar || pendientes(s.monitor).length) return encolarEnSala(s, id, ev, sinIdentificar ? "" : pilotoId);
       if (!pilotoId || (!piloto && !(s.monitor.participantes || {})[pilotoId])) return null;
+      var registrado = (s.monitor.participantes || {})[pilotoId];
+      if (ev.sesionMonitor === id && registrado && Number(registrado.tsUltimoPaso) > Number(ev.ts)) return encolarEnSala(s, id, ev, pilotoId);
       var res = aplicarPaso(s, id, pilotoId, piloto, Number(ev.ts), minMs, false, true, false);
       if (res) {
         if (!s.monitor.pasosResueltos) s.monitor.pasosResueltos = {};
@@ -321,15 +343,20 @@ var mxMonitor = (function() {
   }
 
   function finalizar(base, id, forzar) {
-    if (colaEventos.some(function(item) { return item.base === base && item.id === id; })) {
+    if (!forzar && colaEventos.some(function(item) { return item.base === base && item.id === id; })) {
       return Promise.reject(new Error("Hay pasos pendientes de sincronizar antes de finalizar la sesión"));
     }
     return transaccion(base + "/sala.json", function(s) {
       if (!vigente(s, id)) return null;
       var m = s.monitor, fin = limite(m), ah = ahoraSrv();
-      if (!forzar && (!fin || ah < fin)) return null;
+      if (forzar && !m.cierreTs) {
+        m.cierreTs = fin && fin < ah ? fin : ah;
+        return { cierrePendiente: true, fin: m.cierreTs };
+      }
+      if (!fin || ah < fin + 60000) return null;
+      if (colaEventos.some(function(item) { return item.base === base && item.id === id; })) throw new Error("Hay pasos pendientes de sincronizar antes de finalizar la sesión");
       m.estado = "FINALIZADO";
-      m.fin = forzar ? ah : fin;
+      m.fin = fin;
       s.estado = "FINISHED";
       s.bandera = "CUADROS"; s.banderaTs = ah;
       s.megafonia = { id: "fin_" + id, ts: ah, texto: "Fin de sesión, bandera a cuadros", beep: true, urgente: true };
@@ -405,6 +432,16 @@ var mxMonitor = (function() {
       }
       p.revision = (Number(p.revision) || 0) + 1;
       return { piloto: copiar(p) };
+    });
+  }
+
+  function excluirPiloto(base, id, pilotoId) {
+    return transaccion(base + "/sala.json", function(s) {
+      if (!s.monitor || s.monitor.id !== id) throw new Error("La sesión ha cambiado; actualiza la lista de pilotos");
+      if (!s.excluidos) s.excluidos = {};
+      if (s.excluidos[pilotoId]) return null;
+      s.excluidos[pilotoId] = true;
+      return true;
     });
   }
 
@@ -488,5 +525,5 @@ var mxMonitor = (function() {
     return lista;
   }
 
-  return { crear: crear, registrar: registrar, detenerEntrenamiento:detenerEntrenamiento, marcarIncidente:marcarIncidente, marcarIncidenteAmistoso:marcarIncidenteAmistoso, registrarEvento: registrarEvento, registrarEventoConReintento:registrarEventoConReintento, encolarPaso: encolarPaso, pendientes: pendientes, resolverPaso: resolverPaso, invalidarCaducadas: invalidarCaducadas, vigilar: vigilar, vigilarAmistosa: vigilarAmistosa, caducada: caducada, maximoVuelta: maximoVuelta, holeshotManual: holeshotManual, finalizar: finalizar, marcarInicio: marcarInicio, unirse: unirse, fijarSetup:fijarSetup, ajustar: ajustar, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto };
+  return { crear: crear, registrar: registrar, detenerEntrenamiento:detenerEntrenamiento, marcarIncidente:marcarIncidente, marcarIncidenteAmistoso:marcarIncidenteAmistoso, solicitarCierreAmistoso:solicitarCierreAmistoso, registrarEvento: registrarEvento, registrarEventoConReintento:registrarEventoConReintento, encolarPaso: encolarPaso, pendientes: pendientes, resolverPaso: resolverPaso, invalidarCaducadas: invalidarCaducadas, vigilar: vigilar, vigilarAmistosa: vigilarAmistosa, caducada: caducada, maximoVuelta: maximoVuelta, holeshotManual: holeshotManual, finalizar: finalizar, marcarInicio: marcarInicio, unirse: unirse, fijarSetup:fijarSetup, ajustar: ajustar, excluirPiloto: excluirPiloto, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto };
 })();
