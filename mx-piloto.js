@@ -117,7 +117,8 @@ function actualizarLipoP() {
   var ctx=typeof radioContextoP==="function"?radioContextoP():null;
   var id=ctx&&ctx.id||"", vueltas=Number(ctx&&ctx.piloto&&ctx.piloto.vueltas)||0;
   if (_lipoBoxesP && (_lipoBoxesP.id!==id || vueltas>_lipoBoxesP.vueltas)) _lipoBoxesP=null;
-  var activo=!_pilotoCerrandoP && document.visibilityState==="visible" && _tabAct==="sala" && !_lipoBoxesP && typeof ingenieroEnPistaP==="function" && ingenieroEnPistaP();
+  var tandaIndividualLista=!_soloIndividual || (_soloIndividual.fase==="en_curso" && Number(_soloIndividual.hora_inicio)>0);
+  var activo=!_pilotoCerrandoP && tandaIndividualLista && document.visibilityState==="visible" && _tabAct==="sala" && !_lipoBoxesP && typeof ingenieroEnPistaP==="function" && ingenieroEnPistaP();
   if (id && id===_lipoUltimaSesionP && anterior && activo && vueltas>_lipoUltimasVueltasP) _lipoP.vueltas+=vueltas-_lipoUltimasVueltasP;
   _lipoUltimaSesionP=id;_lipoUltimasVueltasP=vueltas;_lipoActivoP=!!activo;_lipoMarcaP=ahora;
   if (!_lipoP.avisada && _lipoP.ms>=720000) {
@@ -1918,7 +1919,7 @@ function datosResultadoIndividual(s) {
       fecha: s.fecha, inicio:s.hora_inicio||s.fecha, fin:s.hora_fin||0,
       hora_inicio:horaLocalTanda(s.hora_inicio),hora_fin:horaLocalTanda(s.hora_fin),
       setup_snapshot:s.setup_snapshot,moto_snapshot:s.moto_snapshot,sessionId:s.sessionId,
-      vueltas: s.vueltas, ultima: s.ultima, mejor: s.mejor, tiempos: s.tiempos, incidentesRadio:s.incidentesRadio||{}
+      nombre:miNom,vueltas: s.vueltas, ultima: s.ultima, mejor: s.mejor, tiempos: s.tiempos, incidentesRadio:s.incidentesRadio||{}
     };
 }
 function guardarResultadoIndividual(s) {
@@ -1979,12 +1980,12 @@ function prepararSalidaIndividual() {
   desbloquearAudioP(false);
   mxCancelarVoz();
   mxGar.cerrarCamaras();
-  var ahora = performance.now(), iframe = document.createElement("iframe");
+  var ahora = performance.now(), iframe = document.createElement("iframe"), motoSnapshot=motoActivaSnapshot();
   _soloIndividual = {
     fase: "preparando", limite: ahora + 30000, inicioEspera: ahora, frame: 0, frameVisto: 0,
     camOk: false, calibrada: false, vueltas: 0, ultima: 0, mejor: 0, tiempos: [],
     fecha: Date.now(), inicio: 0, hora_inicio:0,hora_fin:0,sessionId:"individual:"+uid+":"+Date.now(),
-    setup_snapshot:motoActivaSnapshot().setup,moto_snapshot:motoActivaSnapshot(),
+    setup_snapshot:motoSnapshot.setup,moto_snapshot:motoSnapshot,
     ultimoPaso: 0, pasoRecibido: 0, ultimoAviso: -1, iframe: iframe, timer: null,
     maxLapMs: mxMonitor.maximoVuelta(rootCache.sala || {}), vueltaInvalidada: false,
     modoOffline:_modoOfflineP||!conexionDisponiblePiloto(),
@@ -2014,6 +2015,9 @@ function prepararSalidaIndividual() {
   iframe.title = "Cámara de meta individual";
   iframe.setAttribute("allow", "camera");
   iframe.style.cssText = "width:100%;height:295px;border:1px solid #20c997;border-radius:8px;background:#000";
+  iframe.onload = function() {
+    if(iframe.contentWindow)iframe.contentWindow.postMessage({tipo:"mx-solo-piloto",accion:"configurar",colores:motoSnapshot.colores||[]},location.origin);
+  };
   iframe.src = "antena.html?soloPiloto=1";
   iframe.onerror = function(){ detenerSalidaIndividual("No se pudo abrir la cámara de meta."); };
   document.getElementById("visorIndividual").appendChild(iframe);

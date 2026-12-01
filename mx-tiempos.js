@@ -33,6 +33,48 @@
   function lapsValidas(valores) {
     return (Array.isArray(valores)?valores:[]).map(function(v){return v&&typeof v==="object"?(v.manual||v.invalidada?NaN:Number(v.ms)):Number(v);}).filter(function(n){return Number.isFinite(n)&&n>0;});
   }
+  function agruparTandasCoincidentes(datos) {
+    var sesiones=[];
+    Object.keys(datos||{}).forEach(function(uid) {
+      var piloto=datos[uid]||{};
+      Object.keys(piloto).forEach(function(id) {
+        var tanda=piloto[id]||{}, inicio=Number(tanda.inicio||tanda.hora_inicio&&tanda.hora_inicio.timestamp)||0;
+        var fin=Number(tanda.fin||tanda.hora_fin&&tanda.hora_fin.timestamp)||0, vueltas=lapsValidas(tanda.tiempos);
+        if(!inicio||!fin||fin<=inicio||!vueltas.length||new Date(inicio).toDateString()!==new Date(fin).toDateString())return;
+        sesiones.push({
+          uid:uid,id:String(tanda.sessionId||id),nombre:String(tanda.nombre||"Piloto "+uid),
+          dorsal:String(tanda.moto_snapshot&&tanda.moto_snapshot.dorsal||""),inicio:inicio,fin:fin,
+          fecha:new Date(inicio).toLocaleDateString("es-ES"),vueltas:vueltas.length,
+          mejor:Math.min.apply(null,vueltas),total:vueltas.reduce(function(a,b){return a+b;},0)
+        });
+      });
+    });
+    sesiones.sort(function(a,b){return a.inicio-b.inicio||a.fin-b.fin||a.uid.localeCompare(b.uid);});
+    var grupos=[],grupo=[],finGrupo=0,fechaGrupo="";
+    function cerrarGrupo() {
+      if(grupo.length>1) {
+        grupo.sort(function(a,b){return b.vueltas-a.vueltas||a.mejor-b.mejor||a.total-b.total||a.uid.localeCompare(b.uid);});
+        grupos.push(grupo);
+      }
+      grupo=[];finGrupo=0;fechaGrupo="";
+    }
+    sesiones.forEach(function(s) {
+      if(grupo.length && (s.fecha!==fechaGrupo||s.inicio>=finGrupo))cerrarGrupo();
+      if(!grupo.length)fechaGrupo=s.fecha;
+      grupo.push(s);finGrupo=Math.max(finGrupo,s.fin);
+    });
+    cerrarGrupo();
+    return grupos;
+  }
+  function htmlTandasCoincidentes(grupos) {
+    return grupos.map(function(grupo,indice) {
+      var fecha=grupo[0].fecha,filas=grupo.map(function(t,i) {
+        var nombre=t.nombre+(t.dorsal?" (#"+t.dorsal+")":"");
+        return "<tr><td>"+(i+1)+"º</td><td>"+esc(nombre)+"</td><td>"+t.vueltas+"</td><td>"+fmt(t.mejor)+"</td><td>"+fmt(t.total)+"</td></tr>";
+      }).join("");
+      return "<section class='tiempos-section'><h4>Coincidencia "+(indice+1)+" · "+esc(fecha)+"</h4><div style='overflow-x:auto'><table style='width:100%;border-collapse:collapse'><thead><tr><th>Pos.</th><th>Piloto</th><th>Vueltas</th><th>Mejor</th><th>Tiempo total</th></tr></thead><tbody>"+filas+"</tbody></table></div></section>";
+    }).join("")+"<div class='hist-nota'>Clasificación comparativa por tandas con horario solapado; los registros individuales no se modifican.</div>";
+  }
   function marcarIncidentesHistorial(valores,t) {
     return valores.map(function(v,i){
       var marca=t.incidentes&&t.incidentes[i];
@@ -337,6 +379,27 @@
     },
     sincronizarTandaLocal: function(meta, valores) {
       return instalarTandaLocal(meta,valores);
+    },
+    unirTandasCoincidentes: function() {
+      var salida=document.getElementById("resultadoTandasCoincidentes"),boton=document.getElementById("btnUnirTandasCoincidentes");
+      if(!salida)return Promise.resolve(false);
+      var base=String(_s.cfg.fbCirc||"").replace(/\/$/,"");
+      if(!base){salida.textContent="No está configurada la ruta del circuito para consultar las tandas compartidas.";return Promise.resolve(false);}
+      salida.textContent="Buscando tandas offline subidas con horario coincidente...";
+      if(boton)boton.disabled=true;
+      return fetch(base+"/salidas_offline.json",{cache:"no-store"}).then(function(resp) {
+        if(!resp.ok)throw new Error("HTTP "+resp.status);
+        return resp.json();
+      }).then(function(datos) {
+        var grupos=agruparTandasCoincidentes(datos);
+        if(!grupos.length)salida.textContent="No hay tandas subidas con vueltas válidas y horarios coincidentes en la misma fecha.";
+        else salida.innerHTML=htmlTandasCoincidentes(grupos);
+        return grupos.length>0;
+      }).catch(function(err) {
+        console.error("No se pudieron consultar las tandas offline coincidentes:",err);
+        salida.textContent="No se pudieron consultar las tandas compartidas: "+(err.message||err);
+        return false;
+      }).finally(function(){if(boton)boton.disabled=false;});
     },
     agregarNotaTanda: function(meta, nota) {
       if(!meta || !meta.id || !nota || !nota.id)throw new Error("Faltan datos para asociar la nota a la tanda.");

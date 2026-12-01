@@ -383,7 +383,7 @@ test("LiPo cuenta solo pista visible, pausa en boxes y persiste el reset",()=>{
   let ahora=0,rodando=true,falla=false;
   const piloto={vueltas:0},ctx={console,Number,Math,JSON,uid:"ana",miNom:"Ana",vozP:true,document:{visibilityState:"visible",getElementById:id=>elementos[id]},
     performance:{now:()=>ahora},localStorage:{getItem:k=>almacen[k]||null,setItem:(k,v)=>{if(falla)throw Error("sin espacio");almacen[k]=v;}},
-    _tabAct:"showroom",_lipoActivoP:false,_lipoMarcaP:0,_lipoUltimaSesionP:"",_lipoUltimasVueltasP:0,_lipoUltimoGuardadoP:0,_lipoBoxesP:null,_pilotoCerrandoP:false,
+    _soloIndividual:null,_tabAct:"showroom",_lipoActivoP:false,_lipoMarcaP:0,_lipoUltimaSesionP:"",_lipoUltimasVueltasP:0,_lipoUltimoGuardadoP:0,_lipoBoxesP:null,_pilotoCerrandoP:false,
     _lipoP:{ms:0,vueltas:0,avisada:false},avisoLipoP:false,radioContextoP:()=>({id:"tanda",piloto}),ingenieroEnPistaP:()=>rodando,
     mxHablar:t=>dichos.push(t),radioResponderP:t=>dichos.push(t),formatearMinutosSegundos:String};
   vm.createContext(ctx);vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("var ultimoUsoNombreMs")),ctx);
@@ -398,4 +398,39 @@ test("LiPo cuenta solo pista visible, pausa en boxes y persiste el reset",()=>{
   assert.match(elementos.estadoLipoP.textContent,/No se pudo guardar/);falla=false;
   assert.equal(ctx.reiniciarLipoP(),true);assert.equal(ctx._lipoP.ms,0);assert.equal(ctx._lipoP.vueltas,0);
   assert.equal(JSON.parse(almacen.mxp_lipo_ana).avisada,false);assert.match(dichos.at(-1),/Batería reiniciada a cero/);
+});
+test("LiPo de Modo Solo empieza al dar salida y se detiene al cerrar la tanda",()=>{
+  const codigo=leer("mx-piloto.js"),elementos={estadoLipoP:{},barLipoP:{style:{}},lblLipoP:{}};
+  let ahora=0,rodando=true;
+  const solo={fase:"valla",hora_inicio:0},piloto={vueltas:0},ctx={console,Number,Math,JSON,uid:"ana",miNom:"Ana",vozP:false,
+    document:{visibilityState:"visible",getElementById:id=>elementos[id]},performance:{now:()=>ahora},
+    localStorage:{getItem:()=>null,setItem(){}},_soloIndividual:solo,_tabAct:"sala",_lipoActivoP:false,_lipoMarcaP:0,
+    _lipoUltimaSesionP:"",_lipoUltimasVueltasP:0,_lipoUltimoGuardadoP:0,_lipoBoxesP:null,_pilotoCerrandoP:false,
+    _lipoP:{ms:0,vueltas:0,avisada:false},radioContextoP:()=>({id:"solo",piloto}),ingenieroEnPistaP:()=>rodando,
+    mxHablar(){},radioResponderP(){},formatearMinutosSegundos:String};
+  vm.createContext(ctx);vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("var ultimoUsoNombreMs")),ctx);
+  ctx.actualizarLipoP();ahora=600000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,0);
+  solo.fase="en_curso";solo.hora_inicio=ahora;ctx.actualizarLipoP();
+  ahora+=5000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,5000);
+  ahora+=2000;ctx.actualizarLipoP();ctx._soloIndividual=null;rodando=false;ctx.actualizarLipoP();
+  ahora+=600000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,7000);
+});
+test("clasificación conjunta usa solo intervalos solapados y no altera los originales",async()=>{
+  const inicio=new Date(2026,0,2,12,0,0).getTime(),dato={
+    ana:{a:{sessionId:"a",nombre:"Ana",inicio,fin:inicio+600000,tiempos:[10000,11000,{ms:5000,manual:true}]}},
+    luis:{b:{sessionId:"b",nombre:"Luis",inicio:inicio+300000,fin:inicio+720000,tiempos:[9000,12000]}},
+    carlos:{c:{sessionId:"c",nombre:"Carlos",inicio:inicio+360000,fin:inicio+500000,tiempos:[12000,13000,14000]}},
+    rosa:{d:{sessionId:"d",nombre:"Rosa",inicio:inicio+900000,fin:inicio+1200000,tiempos:[8000,9000]}}
+  },original=JSON.stringify(dato),resultado={innerHTML:"",textContent:""},boton={disabled:false};
+  const ctx={console,Date,Number,Array,Object,String,Math,JSON,Promise,fetch:async()=>({ok:true,json:async()=>dato}),
+    localStorage:{setItem(){}},document:{getElementById:id=>id==="resultadoTandasCoincidentes"?resultado:id==="btnUnirTandasCoincidentes"?boton:null},
+    ahoraSrv:()=>inicio,esc:String,fmt:n=>String(n),FB_ROOT:"/firebase",
+    mxGar:{_s:{hist:[],cfg:{uid:"ana",circId:"c1",circNom:"Circuito",fbCirc:"/circuito"}}}};
+  vm.createContext(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);
+  assert.equal(await ctx.mxGar.unirTandasCoincidentes(),true);
+  assert.ok(resultado.innerHTML.indexOf("Carlos")<resultado.innerHTML.indexOf("Luis"));
+  assert.ok(resultado.innerHTML.indexOf("Luis")<resultado.innerHTML.indexOf("Ana"));
+  assert.doesNotMatch(resultado.innerHTML,/Rosa/);
+  assert.match(resultado.innerHTML,/los registros individuales no se modifican/);
+  assert.equal(JSON.stringify(dato),original);assert.equal(boton.disabled,false);
 });

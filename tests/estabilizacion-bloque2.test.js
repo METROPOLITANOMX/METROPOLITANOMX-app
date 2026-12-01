@@ -107,7 +107,7 @@ test("una tanda individual sin almacenamiento conserva una copia para reintentar
   const elementos = {}, s = { inicio:1, hora_inicio:1000, fecha:1000, sessionId:"s", vueltas:1, ultima:9000, mejor:9000, tiempos:[9000], iframe:{ contentWindow:{}, remove(){} } };
   let puedeGuardar = false, historial = false;
   const c = { console, JSON, Number, encodeURIComponent, _soloIndividual:s, _soloHeartbeatP:null, _resultadoIndividualPendiente:null,
-    circId:"pista", uid:"ana", ahoraSrv:() => 2000, horaLocalTanda:x => x, fmt:String,
+    circId:"pista", uid:"ana", miNom:"Ana", ahoraSrv:() => 2000, horaLocalTanda:x => x, fmt:String,
     localStorage:{setItem(){if(!puedeGuardar) throw new Error("sin espacio");}},
     document:{getElementById:id => elementos[id] ||= {style:{},textContent:""}},
     clearInterval(){}, actualizarLipoP(){}, mxCancelarVoz(){}, pintarSalaUI(){}, mxHablar(){},

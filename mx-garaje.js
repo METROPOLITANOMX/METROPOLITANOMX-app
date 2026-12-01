@@ -196,6 +196,8 @@ var mxGar = (function() {
           '<section class="tiempos-section">' +
             '<h3>📅 HISTORIAL DE VUELTAS</h3>' +
             '<div id="listaDiasHist" class="tiempos-list"></div>' +
+            '<button id="btnUnirTandasCoincidentes" class="setup-share-button" onclick="mxGar.unirTandasCoincidentes()">🏁 UNIR TANDAS COINCIDENTES</button>' +
+            '<div id="resultadoTandasCoincidentes" role="status" aria-live="polite"></div>' +
           '</section>' +
           '<details id="evolucionDiaPanel" class="tiempos-section evolucion-dia" open>' +
             '<summary>📈 EVOLUCIÓN DEL DÍA Y TELEMETRÍA</summary>' +

@@ -44,6 +44,8 @@ var _ultimoErrorRed = "", _ultimoErrorRedTs = 0;
 var _ultPasoLocalTs = 0, _tSoloCal = null, _esSala = null, _tAvisoAnt = null, _avisoAntId = 0;
 var _salaLastSseTs = 0, _salaLastPollTs = 0;
 var _colorVivoAnt = "", _ratioColorAnt = 0, _colorSampleTs = 0;
+var _soloColoresGarageAnt = [], _soloColorIndiceAnt = 0;
+var _soloControlesAnt = null;
 var _ultTxtTs = 0;
 
 var salaCache = {};
@@ -1251,6 +1253,103 @@ setInterval(function() {
   }
 }, 2500);
 
+function limpiarEstadoDeteccionSoloAntena() {
+  _trigPendTs = 0; framesHit = 0; _prevColorContact = false; ultMsPorPiloto = {};
+  _soloEscenaRef = null; _soloQuietDesde = 0; _soloQuietFrames = 0;
+  if (calibradaOk && est !== "CAL") est = "LIBRE";
+  reiniciarFotogramas();
+}
+
+function aplicarOrientacionSoloAntena(orientacion) {
+  if (!_esSoloPilotoAnt) return false;
+  cfg.orientacion = orientacion === "H" ? "H" : "V";
+  limpiarEstadoDeteccionSoloAntena();
+  pintarOverlaysVisor();
+  if (_soloControlesAnt) _soloControlesAnt.orientacion.textContent = "Línea: " + (cfg.orientacion === "H" ? "Horizontal" : "Vertical");
+  return cfg.orientacion;
+}
+
+function configurarFiltroSoloAntena(modo, indice) {
+  if (!_esSoloPilotoAnt) return false;
+  if (modo === "GAR") {
+    indice = Number(indice);
+    var color = Number.isInteger(indice) && indice >= 0 ? _soloColoresGarageAnt[indice] : null;
+    if (!color || !_amistosaUidAnt) return false;
+    _soloColorIndiceAnt = indice;
+    cfg.garajes = {};
+    cfg.garajes[_amistosaUidAnt] = { colores:[color] };
+    cfg.nColores = 1; cfg.prioridadColor = "GARAJE"; cfg.modoDet = "GAR";
+  } else if (modo === "TODO") cfg.modoDet = "TODO";
+  else return false;
+  limpiarEstadoDeteccionSoloAntena();
+  pintarControlesSoloAntena();
+  return true;
+}
+
+function cargarColoresSoloAntena(colores) {
+  _soloColoresGarageAnt = Array.isArray(colores) ? colores.filter(function(c){return c && typeof c === "object";}) : [];
+  cfg.garajes = {};
+  if (_amistosaUidAnt && _soloColoresGarageAnt.length) cfg.garajes[_amistosaUidAnt] = { colores:_soloColoresGarageAnt.slice() };
+  _soloColorIndiceAnt = 0;
+  pintarControlesSoloAntena();
+}
+
+function pintarControlesSoloAntena() {
+  if (!_soloControlesAnt) return;
+  var modo = _soloControlesAnt.modo, color = _soloControlesAnt.color, filaColor = _soloControlesAnt.filaColor;
+  modo.value = cfg.modoDet === "GAR" ? "GAR" : "TODO";
+  modo.options[1].disabled = !_soloColoresGarageAnt.length;
+  color.textContent = "";
+  _soloColoresGarageAnt.forEach(function(c, i) {
+    var op = document.createElement("option");
+    op.value = String(i); op.textContent = c.nom || c.nombre || c.hex || ("Color " + (i + 1));
+    color.appendChild(op);
+  });
+  if (!_soloColoresGarageAnt.length) {
+    var vacio = document.createElement("option");
+    vacio.value = ""; vacio.textContent = "Añade colores en el Garaje";
+    color.appendChild(vacio);
+  }
+  color.value = String(_soloColorIndiceAnt);
+  filaColor.style.display = cfg.modoDet === "GAR" ? "block" : "none";
+  var seleccionado = _soloColoresGarageAnt[_soloColorIndiceAnt], hex = seleccionado && /^#[0-9a-f]{6}$/i.test(seleccionado.hex || "") ? seleccionado.hex : "transparent";
+  _soloControlesAnt.muestra.style.backgroundColor = hex;
+  _soloControlesAnt.orientacion.textContent = "Línea: " + (cfg.orientacion === "H" ? "Horizontal" : "Vertical");
+}
+
+function crearControlesSoloAntena(panel) {
+  if (!_esSoloPilotoAnt) return;
+  var grupo = document.createElement("div"), orientacion = document.createElement("button"), etiquetaModo = document.createElement("label");
+  var modo = document.createElement("select"), filaColor = document.createElement("div"), color = document.createElement("select"), muestra = document.createElement("span");
+  grupo.id = "soloControlesAntena";
+  grupo.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:4px 0";
+  orientacion.type = "button"; orientacion.className = "solo-control-button";
+  orientacion.style.cssText = "font-size:11px;padding:6px 8px;background:#25303b;color:#fff";
+  etiquetaModo.textContent = "Detección:";
+  modo.setAttribute("aria-label", "Modo de detección Solo");
+  modo.style.cssText = color.style.cssText = "font-size:11px;max-width:100%;padding:5px;background:#20232b;color:#fff";
+  modo.innerHTML = '<option value="TODO">Cualquier paso</option><option value="GAR">Solo mi color</option>';
+  filaColor.style.cssText = "display:none;margin:3px 0";
+  filaColor.appendChild(document.createTextNode("Color de Garaje: "));
+  muestra.style.cssText = "display:inline-block;width:12px;height:12px;border:1px solid #aaa;border-radius:50%;vertical-align:middle;margin:0 4px";
+  color.setAttribute("aria-label", "Color rápido de Garaje");
+  filaColor.appendChild(muestra); filaColor.appendChild(color);
+  grupo.appendChild(orientacion); grupo.appendChild(etiquetaModo); grupo.appendChild(modo);
+  panel.appendChild(grupo); panel.appendChild(filaColor);
+  _soloControlesAnt = { orientacion:orientacion, modo:modo, color:color, filaColor:filaColor, muestra:muestra };
+  orientacion.addEventListener("click", function(){ aplicarOrientacionSoloAntena(cfg.orientacion === "H" ? "V" : "H"); });
+  modo.addEventListener("change", function() {
+    if (!configurarFiltroSoloAntena(modo.value, color.value)) {
+      modo.value = "TODO";
+      mostrarAvisoAnt("Guarda primero los colores de tu moto en el Garaje.");
+    }
+  });
+  color.addEventListener("change", function() {
+    if (!configurarFiltroSoloAntena("GAR", color.value)) mostrarAvisoAnt("No se pudo aplicar el color seleccionado.");
+  });
+  pintarControlesSoloAntena();
+}
+
 function crearPanelCamaraAntena() {
   var panel = document.createElement("div");
   panel.style.cssText = "font-size:11px;color:#ccc;margin:6px 0";
@@ -1273,6 +1372,7 @@ function crearPanelCamaraAntena() {
     if (track) aplicarAjustesCamaraAntena(track, true);
   });
   panel.appendChild(lente); panel.appendChild(luz); panel.appendChild(datos);
+  crearControlesSoloAntena(panel);
   var referencia = document.getElementById("lblDatos");
   referencia.parentNode.insertBefore(panel, referencia.nextSibling);
   pintarTelemetriaCamaraAntena();
@@ -1513,8 +1613,9 @@ function iniciarCamaraAntena(reinicio) {
 if (_esSoloPilotoAnt) {
   window.addEventListener("message", function(ev) {
     if (ev.source !== window.parent || ev.origin !== location.origin || !ev.data || ev.data.tipo !== "mx-solo-piloto") return;
-    if (ev.data.accion === "calibrar") calibrarFondo();
-    else if (ev.data.accion === "iniciar") { cfg.modoDet = "TODO"; cfg.estado = "EN_CURSO"; }
+    if (ev.data.accion === "configurar") cargarColoresSoloAntena(ev.data.colores);
+    else if (ev.data.accion === "calibrar") calibrarFondo();
+    else if (ev.data.accion === "iniciar") cfg.estado = "EN_CURSO";
   });
   iniciarCamaraAntena().then(function(ok) {
     if (!ok) window.parent.postMessage({ tipo: "mx-solo-antena", error: document.getElementById("lblEstado").textContent }, location.origin);
