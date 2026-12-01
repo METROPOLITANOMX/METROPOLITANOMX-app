@@ -322,6 +322,46 @@ test("un aviso de pista interrumpe el micrófono y descarta resultados tardíos"
   rec.onresult({results:[[{transcript:"pon piñón 21"}]]});rec.onend();
   assert.equal(e.el.setup_pinon.value,"");assert.match(e.el.ingenieroRespuesta.textContent,/aviso de pista/);
 });
+test("un síntoma nuevo genera diagnóstico propio, valores numéricos y se puede aplicar",()=>{
+  const e=entorno();
+  e.el.setup_aceiteDel.value="200 cSt (Serie - 20wt)";e.el.setup_freno.value="60";
+  e.texto("la moto rebota al frenar");
+  const t=e.el.ingenieroRespuesta.textContent;
+  assert.match(t,/Diagnóstico:.*frenar/);assert.match(t,/aceite de horquilla: de 200 cSt \(Serie - 20wt\) a 250 cSt/);
+  assert.match(t,/Ficha relevante:/);assert.doesNotMatch(t,/Ficha actual:/);
+  e.texto("aplica la recomendación");
+  assert.equal(e.el.setup_aceiteDel.value,"250 cSt");assert.equal(e.el.setup_freno.value,"50");
+  e.setPista(true);e.texto("se calienta mucho");
+  assert.ok(e.el.ingenieroRespuesta.textContent.length<160);
+});
+test("una frase sin síntoma conocido pide datos en vez de repetir la ficha",()=>{
+  const e=entorno();e.texto("hoy me siento raro");
+  assert.match(e.el.ingenieroRespuesta.textContent,/delante o detrás/);
+  assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Ficha actual/);
+});
+test("consulta abierta revisa coherencia separando neumáticos MX y SM",()=>{
+  const e=entorno();
+  e.el.gDisc.value="SM";e.el.setup_terreno.value="Asfalto Liso";e.el.setup_neumaticoDel.value="Losi Dunlop Geomax MX53";e.el.setup_aceiteDel.value="200 cSt (Serie - 20wt)";
+  e.texto("analiza mi setup");
+  let t=e.el.ingenieroRespuesta.textContent;
+  assert.match(t,/Revisión general/);assert.match(t,/tacos MX/);assert.match(t,/Street Fighter/);assert.doesNotMatch(t,/MX33|MX14|Hot Lap/);
+  e.texto("aplica la recomendación");
+  assert.match(e.el.setup_neumaticoDel.value,/Street Fighter/);assert.equal(e.el.setup_aceiteDel.value,"350 cSt");
+  e.el.gDisc.value="MX";e.el.setup_terreno.value="Tierra Media / Compacta";e.el.setup_neumaticoDel.value="Pro-Line Supermoto Street Fighter";e.el.setup_aceiteDel.value="";
+  e.texto("qué me recomiendas");
+  t=e.el.ingenieroRespuesta.textContent;
+  assert.match(t,/neumáticos de asfalto/);assert.match(t,/MX53/);assert.doesNotMatch(t,/Hot Lap|Slick/);
+  e.texto("aplica la recomendación");assert.match(e.el.setup_neumaticoDel.value,/MX53/);
+});
+test("el diagnóstico añade desgaste de mantenimiento y telemetría de la tanda",()=>{
+  const e=entorno(),moto={id:1,disc:"MX",setup:{},mantenimiento:{total:140,componentes:{}}};
+  e.ctx.mxIngeniero.init({nombre:()=>"Ana",moto:()=>moto,enGaraje:()=>true,enPista:()=>false,vozSegura:()=>true,
+    telemetria:()=>({vueltas:[30000,30200,31500,32500]})});
+  e.texto("se calienta el variador");
+  const t=e.el.ingenieroRespuesta.textContent;
+  assert.match(t,/Desgaste:.*cadena y piñón o corona al 7 %/);
+  assert.match(t,/Telemetría de esta tanda: 4 vueltas/);assert.match(t,/ritmo cae/);
+});
 test("las consultas permanecen en pantalla si la voz no es segura en pista",()=>{
   const e=entorno();e.setSeguro(false);e.texto("tierra blanda");
   assert.match(e.el.ingenieroRespuesta.textContent,/MX33/);assert.match(e.el.ingenieroRespuesta.textContent,/cerca de meta/);assert.equal(e.voces.length,0);

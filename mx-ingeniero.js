@@ -158,9 +158,174 @@ var mxIngeniero = (function() {
     if(/\b(neumaticos?|ruedas?|gomas?)\b/.test(t))
       breve=recomendacionNeumatico || "Indica cómo está la tierra y te recomendaré un neumático.";
     var resumenTexto=resumen.map(function(par){return par[1]+": "+actual(par[0]);}).join("; ");
+    var desgRel=[];
+    if(tras)desgRel.push("cadena","aceites");
+    if(del)desgRel.push("aceites","freno");
+    if(saltos)desgRel.push("aceites");
+    if(perfil==="rectas")desgRel.push("cadena","flywheel");
     return {campos:campos,disc:disc,actual:JSON.stringify(f),
-      texto:nombre+". Ficha actual: "+resumenTexto+". "+detalle+(explicacion.length?" Por qué: "+explicacion.join(" "):"")+" Son ajustes orientativos; verifica compatibilidad y temperaturas.",
+      texto:nombre+". Ficha actual: "+resumenTexto+". "+detalle+(explicacion.length?" Por qué: "+explicacion.join(" "):"")+avisoTelemetria()+avisoDesgaste(desgRel)+" Son ajustes orientativos; verifica compatibilidad y temperaturas.",
       textoBreve:nombre+". "+(breve || "Cuando pares, revisamos juntos los reglajes en boxes.")};
+  }
+  var CST_DEL=[100,150,200,250,300,350,400,450,500,600,700,800,1000], CST_TRAS=[350,400,450,500,575,650,700,800,900,1000,1200];
+  var PUNCH=["Nivel 1 (Suave)","Nivel 2","Nivel 3","Nivel 4 (Serie)","Nivel 5 (Máximo)"], FRENO_ESC=["25%","37.5%","50% (Serie)","62.5%","75%","87.5%","100%"];
+  var nombresCortos={aceiteDel:"aceite de horquilla",aceiteTras:"aceite del amortiguador",barras:"barras",ganancia:"MS6X",freno:"freno delantero",escFreno:"Brake Force",escPunch:"Punch",pinon:"piñón",precargaTras:"precarga trasera",modo:"Drive Mode",alturaLean:"Lean Bars",neumaticoDel:"neumático delantero",neumaticoTras:"neumático trasero",insertoDel:"inserto delantero",insertoTras:"inserto trasero",terreno:"terreno",slipper:"Slipper",muelleTras:"muelle trasero",muelleDel:"muelle de horquilla",holguraCadena:"holgura de cadena",holguraFreno:"holgura del cable de freno"};
+  var limitesMantenimiento={cadena:{nombre:"cadena y piñón o corona",limite:150},flywheel:{nombre:"volante y rodamientos Flywheel",limite:300},freno:{nombre:"cable y pinza de freno",limite:200},aceites:{nombre:"aceites de suspensión",limite:250}};
+  function valorCst(n){return n===200?"200 cSt (Serie - 20wt)":n===575?"575 cSt (Serie - 45wt TLR)":n+" cSt";}
+  function numeroFicha(f,k){var m=String(f[k]||"").match(/-?\d+(?:[.,]\d+)?/);return m?Number(m[0].replace(",",".")):null;}
+  function rangoCst(sm,tras){return tras?(sm?[650,1000]:[450,750]):(sm?[350,600]:[150,350]);}
+  function listaCst(sm,tras){var r=rangoCst(sm,tras);return (tras?CST_TRAS:CST_DEL).filter(function(n){return n>=r[0] && n<=r[1];});}
+  function pasoCst(f,k,dir,sm) {
+    var act=numeroFicha(f,k);if(act===null)return null;
+    var c=listaCst(sm,k==="aceiteTras").filter(function(n){return dir>0?n>act:n<act;});
+    return c.length?valorCst(dir>0?c[0]:c[c.length-1]):null;
+  }
+  function pasoLista(lista,f,k,dir) {
+    var i=lista.indexOf(String(f[k]||"")), j=i+dir;
+    return i>=0 && j>=0 && j<lista.length?lista[j]:null;
+  }
+  function pasoPct(f,k,delta,min,max) {
+    var n=numeroFicha(f,k);
+    return n===null?null:String(Math.max(min,Math.min(max,Math.round(n+delta))));
+  }
+  function pasoBarras(f,d) {
+    var n=numeroFicha(f,"barras");if(n===null)return null;
+    var v=Math.round((n+d)*10)/10;return (v>=0?"+":"")+v+" mm";
+  }
+  function pasoPinon(f,d) {
+    var n=numeroFicha(f,"pinon");if(n===null)return null;
+    var v=n+d;if(v<18 || v>22)return null;
+    return v===20?"20T (Serie)":v+"T";
+  }
+  function poner(campos,k,v){if(v!==null && v!==undefined)campos[k]=v;}
+  function textoNeumatico(f,sm) {
+    if(sm)return "Neumático de referencia: "+catalogo.asfalto.principal+" También Slick en asfalto seco.";
+    var tipo=terrenoTexto(normalizar(f.terreno));
+    return tipo && catalogo[tipo] && tipo!=="asfalto" ? "Neumático de referencia: "+catalogo[tipo].principal : "Para elegir neumático en tierra indica el terreno: blanda, media, dura o arena.";
+  }
+  var sintomas=[
+    {id:"frenaRebota",re:/\b(rebot\w*|bota|botando|salta|saltando|cabecea\w*)\b.*\b(frenar|frenada|frenando|freno)\b|\b(frenar|frenada|frenando)\b.*\b(rebot\w*|bota|botando|salta|saltando|cabecea\w*)\b/,
+      build:function(f,sm){var c={};poner(c,"aceiteDel",pasoCst(f,"aceiteDel",1,sm));poner(c,"freno",pasoPct(f,"freno",-10,0,100));poner(c,"escFreno",pasoLista(FRENO_ESC,f,"escFreno",-1));
+        return {causa:"La horquilla se comprime y rebota demasiado rápido al frenar, o el freno delantero muerde de golpe y la rueda pierde contacto.",campos:c,claves:["aceiteDel","muelleDel","freno","escFreno","barras"],desg:["aceites","freno"],
+          breve:"Para el rebote al frenar, al parar sube el aceite de horquilla y suaviza el freno delantero."};}},
+    {id:"delCierra",re:/\b(se cierra|cierra|se mete|se me mete|tuck|se cae (?:hacia )?dentro)\b/,
+      build:function(f,sm){var c={};poner(c,"barras",pasoBarras(f,-2));poner(c,"ganancia",pasoPct(f,"ganancia",5,0,100));poner(c,"aceiteDel",pasoCst(f,"aceiteDel",1,sm));
+        if(/^alta/i.test(f.alturaLean||""))c.alturaLean="Media (Serie)";
+        return {causa:"La rueda delantera gira más de lo que pides y se cierra: suele ser exceso de inclinación, barras demasiado altas o una horquilla que se hunde.",campos:c,claves:["barras","alturaLean","ganancia","aceiteDel"],desg:["aceites"],
+          breve:"Para que no se cierre, al parar baja las barras 2 milímetros y sube un poco el MS6X."};}},
+    {id:"delLava",re:/\b(lava|se abre|empuja|pierde la delantera|sin agarre delante|no agarra delante|sub ?gira|se va por fuera)\b/,
+      build:function(f,sm){var c={};poner(c,"barras",pasoBarras(f,2));poner(c,"aceiteDel",pasoCst(f,"aceiteDel",-1,sm));poner(c,"ganancia",pasoPct(f,"ganancia",-5,0,100));
+        return {causa:"La delantera pierde apoyo y se abre en curva: falta carga o agarre en el neumático delantero, o la horquilla está demasiado dura para el terreno.",campos:c,claves:["barras","aceiteDel","ganancia","neumaticoDel","insertoDel","terreno"],desg:["aceites"],
+          extra:textoNeumatico(f,sm),breve:"Para que la delantera no se abra, al parar sube barras 2 milímetros y revisa el neumático delantero."};}},
+    {id:"inestable",re:/\b(inestable|bambolea\w*|wobble|zigzaguea\w*|culebrea\w*|vibra\w*|vibracion\w*)\b/,
+      build:function(f,sm){var c={};poner(c,"ganancia",pasoPct(f,"ganancia",5,0,100));poner(c,"aceiteDel",pasoCst(f,"aceiteDel",1,sm));
+        return {causa:"La moto oscila en recta: suele ser poca estabilización del MS6X, horquilla demasiado blanda o holguras en dirección y rodamientos.",campos:c,claves:["ganancia","aceiteDel","salvaservos","varillaje"],desg:["aceites"],
+          extra:"Revisa también holguras de la dirección, rodamientos y equilibrado de las ruedas.",breve:"Para la inestabilidad, al parar sube un poco el MS6X y revisa holguras de dirección."};}},
+    {id:"calienta",re:/\b(se calienta|calienta\w*|se quema|sobrecalent\w+|muy caliente|motor caliente|variador caliente|esc caliente)\b/,
+      build:function(f){var c={};poner(c,"pinon",pasoPinon(f,-1));poner(c,"escPunch",pasoLista(PUNCH,f,"escPunch",-1));
+        return {causa:"Sobrecalentamiento: un piñón grande o un Punch alto obligan al motor y al variador a trabajar al límite, y una cadena tensa o sucia añade carga.",campos:c,claves:["pinon","escPunch","holguraCadena","slipper"],desg:["cadena","flywheel"],
+          extra:"Deja enfriar entre tandas y comprueba la holgura de cadena y la ventilación del variador.",breve:"Para el calentamiento, al parar baja piñón o Punch y deja enfriar entre tandas."};}},
+    {id:"potencia",re:/\b(pierde potencia|sin potencia|poca potencia|falta potencia|le falta fuerza|no tira|tira poco|no acelera|acelera poco|va lent[ao]|flojea)\b/,
+      build:function(f){var c={};poner(c,"escPunch",pasoLista(PUNCH,f,"escPunch",1));if((numeroFicha(f,"pinon")||0)>=21)poner(c,"pinon",pasoPinon(f,-1));
+        return {causa:"Falta de empuje: puede ser una LiPo descargada o cansada, un Punch bajo, un piñón demasiado grande para la salida de curva, un Slipper flojo o una cadena con holgura.",campos:c,claves:["escPunch","pinon","slipper","bateria"],desg:["cadena","flywheel"],
+          extra:"Comprueba primero el estado y la carga de la LiPo.",breve:"Para recuperar potencia, al parar revisa la LiPo, sube el Punch un nivel y comprueba el Slipper."};}},
+    {id:"frenoBrusco",re:/\b(frena (?:brusc\w+|demasiado|mucho|fuerte)|se bloquea|bloquea\w*|freno (?:agresivo|brusco|fuerte)|muy brusco al frenar)\b/,
+      build:function(f){var c={};poner(c,"freno",pasoPct(f,"freno",-10,0,100));poner(c,"escFreno",pasoLista(FRENO_ESC,f,"escFreno",-1));
+        return {causa:"El freno entra de golpe y bloquea la rueda: el recorrido del freno delantero o la fuerza de frenado del variador son demasiado altos.",campos:c,claves:["freno","escFreno","holguraFreno","disco"],desg:["freno"],
+          breve:"Para frenar menos brusco, al parar baja el freno delantero 10 puntos y un escalón el Brake Force."};}},
+    {id:"frenoFlojo",re:/\b(no frena|frena poco|frena mal|freno flojo|le falta freno|poco freno)\b/,
+      build:function(f){var c={};poner(c,"freno",pasoPct(f,"freno",10,0,100));poner(c,"escFreno",pasoLista(FRENO_ESC,f,"escFreno",1));
+        return {causa:"Frenada insuficiente: poco recorrido de freno delantero, cable con holgura o Brake Force bajo.",campos:c,claves:["freno","escFreno","holguraFreno","disco"],desg:["freno"],
+          extra:"Revisa la holgura del cable y el estado de la pinza.",breve:"Para frenar más, al parar sube el freno delantero 10 puntos y revisa el cable."};}},
+    {id:"wheelie",re:/\b(wheelie|se empina|empina\w*|caballito|se levanta|levanta la delantera|se va de atras)\b/,
+      build:function(f){var c={};poner(c,"escPunch",pasoLista(PUNCH,f,"escPunch",-1));poner(c,"pinon",pasoPinon(f,-1));
+        return {causa:"La delantera se levanta por exceso de par en la salida: Punch alto, piñón grande o un Slipper demasiado apretado.",campos:c,claves:["escPunch","pinon","slipper","modo"],desg:["cadena","flywheel"],
+          breve:"Para evitar el wheelie, al parar baja el Punch un nivel y afloja el Slipper."};}}
+  ];
+  var generalRe=/\b(como ves mi moto|como (?:esta|ves) mi setup|analiza (?:mi |el )?(?:setup|moto)|que me recomiendas|consejo general|revisa mi (?:moto|setup)|diagnostico (?:general|de mi moto))\b/;
+  function contextoFicha() {
+    var f=fichaActual(), disc=f.disc;
+    if(disc!=="MX" && disc!=="SM")throw new Error("Selecciona MX Tierra o Supermoto Asfalto en la ficha antes de pedir reglajes.");
+    return {f:f,disc:disc,sm:disc==="SM",nombre:disc==="SM"?"Supermoto Asfalto":"MX Tierra"};
+  }
+  function describirCambios(f,campos) {
+    return Object.keys(campos).map(function(k){return (nombresCortos[k]||k)+": de "+(f[k]||"sin especificar")+" a "+campos[k];}).join("; ");
+  }
+  function resumenFicha(f,claves) {
+    return claves.map(function(k){return (nombresCortos[k]||k)+": "+(f[k]||"sin especificar");}).join("; ");
+  }
+  function avisoDesgaste(ids) {
+    var m=cfg&&cfg.moto&&cfg.moto(), d=m&&m.mantenimiento;
+    if(!d)return "";
+    var total=Number(d.total)||0, comp=d.componentes||{}, vistos={}, bajos=[];
+    ids.forEach(function(id){
+      var c=limitesMantenimiento[id];if(!c || vistos[id])return;vistos[id]=true;
+      var vida=Math.max(0,100-Math.round(Math.max(0,total-(Number((comp[id]||{}).desde)||0))/c.limite*100));
+      if(vida<=25)bajos.push(c.nombre+" al "+vida+" %");
+    });
+    return bajos.length?" Desgaste: "+bajos.join(", ")+"; revísalo antes de tocar reglajes.":"";
+  }
+  function avisoTelemetria() {
+    var t=null,v;
+    try{t=cfg&&cfg.telemetria?cfg.telemetria():null;}catch(e){return "";}
+    v=t&&Array.isArray(t.vueltas)?t.vueltas.filter(function(n){return Number.isFinite(n)&&n>0;}):[];
+    if(v.length<3)return "";
+    var media=function(a){return a.reduce(function(x,y){return x+y;},0)/a.length;}, mitad=Math.floor(v.length/2), m1=media(v.slice(0,mitad)), m2=media(v.slice(mitad));
+    var seg=function(ms){return (ms/1000).toFixed(1)+" segundos";}, mejor=Math.min.apply(null,v), peor=Math.max.apply(null,v);
+    var s=" Telemetría de esta tanda: "+v.length+" vueltas, mejor "+seg(mejor)+", última "+seg(v[v.length-1])+".";
+    if(m2>m1*1.03)s+=" El ritmo cae en la segunda mitad de la tanda: puede ser fatiga, batería o suspensión.";
+    else if((peor-mejor)/media(v)>0.08)s+=" Tus vueltas varían más de un 8 %: busca constancia antes de cambiar reglajes.";
+    return s;
+  }
+  function diagnostico(ids) {
+    var c=contextoFicha(), campos={}, causas=[], extras=[], claves=[], desg=[], breves=[];
+    sintomas.filter(function(s){return ids.indexOf(s.id)>=0;}).forEach(function(s){
+      var r=s.build(c.f,c.sm);
+      causas.push(r.causa);breves.push(r.breve);
+      Object.keys(r.campos).forEach(function(k){if(!(k in campos))campos[k]=r.campos[k];});
+      r.claves.forEach(function(k){if(claves.indexOf(k)<0)claves.push(k);});
+      r.desg.forEach(function(k){if(desg.indexOf(k)<0)desg.push(k);});
+      if(r.extra)extras.push(r.extra);
+    });
+    var cambios=describirCambios(c.f,campos);
+    return {campos:campos,disc:c.disc,actual:JSON.stringify(c.f),
+      texto:c.nombre+". Diagnóstico: "+causas.join(" ")+(cambios?" Ajustes propuestos: "+cambios+".":" No puedo calcular cifras porque faltan esos valores en la ficha; rellénalos y vuelve a preguntar.")+
+        (extras.length?" "+extras.join(" "):"")+" Ficha relevante: "+resumenFicha(c.f,claves)+"."+avisoTelemetria()+avisoDesgaste(desg)+" Son ajustes orientativos; verifica compatibilidad y temperaturas.",
+      textoBreve:c.nombre+". "+breves[0]};
+  }
+  function revisionGeneral() {
+    var c=contextoFicha(), f=c.f, sm=c.sm, avisos=[], campos={}, tipo=terrenoTexto(normalizar(f.terreno));
+    var neum=normalizar((f.neumaticoDel||"")+" "+(f.neumaticoTras||"")), modo=normalizar(f.modo);
+    var copiarNeumaticos=function(cat){["neumaticoDel","neumaticoTras","insertoDel","insertoTras"].forEach(function(k){if(cat.campos[k])campos[k]=cat.campos[k];});};
+    if(sm) {
+      if(tipo && tipo!=="asfalto")avisos.push("El terreno de la ficha no es asfalto y la moto es Supermoto.");
+      if(/dunlop|geomax|mx ?\d+|positron|hole shot|taco/.test(neum)){avisos.push("Llevas neumáticos de tacos MX en una Supermoto; en asfalto no aplican.");copiarNeumaticos(catalogo.asfalto);}
+      if(/off-road|dirt/.test(modo)){avisos.push("El Drive Mode es de tierra en una moto de asfalto.");campos.modo="On-Road / Street (2 parpadeos)";}
+    } else {
+      if(tipo==="asfalto")avisos.push("El terreno de la ficha es asfalto y la moto es MX Tierra.");
+      if(/street fighter|slick|supermoto|hot lap|asfalto/.test(neum)){
+        avisos.push("Llevas neumáticos de asfalto en una moto MX Tierra.");
+        if(tipo && tipo!=="asfalto" && catalogo[tipo])copiarNeumaticos(catalogo[tipo]);
+      }
+      if(/on-road|street/.test(modo)){avisos.push("El Drive Mode es de asfalto en una moto de tierra.");campos.modo="Off-Road / Dirt (Serie - 1 parpadeo)";}
+    }
+    [["aceiteDel",false,"horquilla"],["aceiteTras",true,"amortiguador"]].forEach(function(p){
+      var n=numeroFicha(f,p[0]), r=rangoCst(sm,p[1]);
+      if(n===null || (n>=r[0] && n<=r[1]))return;
+      var lista=listaCst(sm,p[1]), cerca=lista.reduce(function(a,b){return Math.abs(b-n)<Math.abs(a-n)?b:a;});
+      avisos.push("El aceite de "+p[2]+" ("+n+" cSt) queda fuera del rango habitual de "+r[0]+" a "+r[1]+" cSt para "+c.nombre+".");campos[p[0]]=valorCst(cerca);
+    });
+    var gan=numeroFicha(f,"ganancia");
+    if(gan!==null && (gan<20 || gan>80)){avisos.push("El MS6X al "+gan+" % es extremo; lo habitual está entre 20 y 80 %.");campos.ganancia=String(gan<20?20:80);}
+    var fr=numeroFicha(f,"freno");
+    if(fr!==null && (fr<30 || fr>85)){avisos.push("El recorrido de freno delantero al "+fr+" % es extremo.");campos.freno=String(fr<30?40:80);}
+    if(/nivel 5/.test(normalizar(f.escPunch)) && (numeroFicha(f,"pinon")||0)>=21){avisos.push("Punch 5 con piñón grande castiga mucho motor y variador.");campos.escPunch="Nivel 4 (Serie)";}
+    var faltan=["terreno","neumaticoDel","neumaticoTras","aceiteDel","aceiteTras"].filter(function(k){return !f[k];}).map(function(k){return nombresCortos[k]||k;});
+    var cambios=describirCambios(f,campos);
+    return {campos:campos,disc:c.disc,actual:JSON.stringify(f),
+      texto:c.nombre+". Revisión general. "+(avisos.length?"Incoherencias: "+avisos.join(" ")+(cambios?" Ajustes propuestos: "+cambios+".":""):"No veo incoherencias evidentes en los reglajes actuales.")+
+        (faltan.length?" Faltan datos en la ficha: "+faltan.join(", ")+".":"")+" "+textoNeumatico(f,sm)+avisoTelemetria()+avisoDesgaste(Object.keys(limitesMantenimiento))+" Son ajustes orientativos; verifica compatibilidad y temperaturas.",
+      textoBreve:c.nombre+". "+(avisos.length?"Revisión general: hay puntos a corregir; al parar te los detallo en boxes.":"Revisión general: todo coherente por ahora; en boxes te doy más detalle.")};
   }
   function formulario() {
     return '<details class="ingeniero-setup" id="asistenteSetup"><summary>💡 Asistente Visual Setup (Losi &amp; Pro-Line)</summary>'+
@@ -249,16 +414,21 @@ var mxIngeniero = (function() {
       return [100,150,200,250,300,350,400,450,500,600,700,800,1000].indexOf(aceite)<0?{tipo:"error",texto:"Indica una densidad de horquilla disponible en la ficha."}:{tipo:"campos",campos:{aceiteDel:opcion}};
     }
     var terreno=terrenoTexto(t), perfil="";
+    var encontrados=sintomas.filter(function(s){return s.re.test(t);}).slice(0,2);
+    if(encontrados.length)return {tipo:"diagnostico",sintomas:encontrados.map(function(s){return s.id;})};
     if(/\b(direccion|salvaservos|servo)\b/.test(t) && /\b(rebota|rebote|imprecision|salvaservos|servo)\b/.test(t))return {tipo:"perfil",perfil:"direccion"};
     if(/\b(rebota|rebote|tope|saltos|salto|recepcion)\b/.test(t))perfil="saltos";
     else if(/\b(no gira|gira mal|se va recta al girar|revirado|revirada|tecnico|tecnica|agilidad|curva)\b/.test(t))perfil="tecnica";
     else if(/\b(patina|deslizante|agarre|traccion)\b/.test(t))perfil="deslizante";
     else if(/\b(velocidad|punta|recta|rectas)\b/.test(t))perfil="rectas";
     else if(/\b(direccion|salvaservos|servo)\b/.test(t))return {tipo:"perfil",perfil:"direccion"};
+    if(!perfil && !terreno && generalRe.test(t))return {tipo:"diagnostico",general:true};
     if(terreno)return {tipo:"recomendacion",terreno:terreno,perfil:perfil};
     if(perfil && perfil!=="deslizante")return {tipo:"perfil",perfil:perfil};
     if(perfil)return {tipo:"aclarar",texto:"Indica el terreno para elegir un neumático. "+perfiles.deslizante.texto};
-    return {tipo:"aclarar",texto:"Indica terreno o problema: neumáticos, saltos, dirección, agarre o rectas. En Garaje también puedes dictar cambios concretos."};
+    if(/\b(neumaticos?|ruedas?|gomas?|terreno|tierra|arena|barro|asfalto|supermoto|karting|pista)\b/.test(t))
+      return {tipo:"aclarar",texto:"Indica terreno o problema: neumáticos, saltos, dirección, agarre o rectas. En Garaje también puedes dictar cambios concretos."};
+    return {tipo:"aclarar",desconocida:true,texto:"no he reconocido el síntoma. Cuéntame dónde y cuándo ocurre: ¿delante o detrás, al entrar, a mitad o al salir de curva, en frenada, en saltos o en recta? También puedes pedirme que analice tu setup."};
   }
   function estado(texto) {
     var el=document.getElementById("ingenieroRespuesta");if(el)el.textContent=texto;
@@ -324,6 +494,7 @@ var mxIngeniero = (function() {
           if(!ultima || ultima.moto!==cfg.moto())throw new Error("Primero consulta o previsualiza una recomendación para esta moto.");
           if(ultima.recomendacion.disc && ultima.recomendacion.disc!==fichaActual().disc)throw new Error("La disciplina ha cambiado; vuelve a consultar antes de aplicar.");
           if(ultima.recomendacion.actual && ultima.recomendacion.actual!==JSON.stringify(fichaActual()))throw new Error("La ficha ha cambiado; vuelve a consultar antes de aplicar.");
+          if(!Object.keys(ultima.recomendacion.campos||{}).length)throw new Error("La última consulta no propone cambios numéricos que aplicar.");
           aplicarCampos(ultima.recomendacion.campos);
         } else {
           var disc=fichaActual().disc;
@@ -332,7 +503,12 @@ var mxIngeniero = (function() {
           aplicarCampos(a.campos);
         }
         respuesta="Hecho "+nombre+", actualizado en tu hoja de setup. Revisa y guarda la moto."+(a.aviso||"");
-      } else if(a.tipo==="recomendacion" || a.tipo==="perfil" || a.tipo==="aclarar") {
+      } else if(a.tipo==="diagnostico") {
+        var d=a.general?revisionGeneral():diagnostico(a.sintomas);ultima={moto:cfg.moto(),recomendacion:d};
+        requiereParado=!(cfg.enPista && cfg.enPista());
+        respuesta=nombre+", "+(requiereParado?d.texto:d.textoBreve);
+      } else if(a.tipo==="aclarar" && a.desconocida) {ultima=null;respuesta=nombre+", "+a.texto;}
+      else if(a.tipo==="recomendacion" || a.tipo==="perfil" || a.tipo==="aclarar") {
         var terrenoPedido=/\b(neumaticos?|ruedas?|terreno|tierra|arena|barro|asfalto|supermoto|karting|pista)\b/.test(normalizar(texto))?a.terreno:"";
         var r=consultaMecanica(texto,terrenoPedido,a.perfil);ultima={moto:cfg.moto(),recomendacion:r};
         requiereParado=!(cfg.enPista && cfg.enPista());

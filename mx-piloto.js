@@ -2498,7 +2498,13 @@ function ingenieroEnPistaP() {
   return !(typeof mxRadio!=="undefined" && typeof _radioDatosP!=="undefined" &&
     mxRadio.enBoxes(_radioDatosP,uid,p.tsUltimoPaso,ctx.salaId));
 }
-mxIngeniero.init({nombre:getTratoPiloto,moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},enPista:ingenieroEnPistaP,vozSegura:vozConsultaIngenieroSegura,procesarNotaVoz:procesarNotaIngenieroP});
+function telemetriaIngenieroP() {
+  try {
+    var p=typeof radioContextoP==="function" && radioContextoP().piloto;
+    return p?{vueltas:vueltasValidasIngeniero(p.tiempos)}:null;
+  } catch(err) { return null; }
+}
+mxIngeniero.init({nombre:getTratoPiloto,moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},enPista:ingenieroEnPistaP,vozSegura:vozConsultaIngenieroSegura,procesarNotaVoz:procesarNotaIngenieroP,telemetria:telemetriaIngenieroP});
 mxGar.init({
   uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: false,
   motoInicial:_pilotoEnDireccion ? window.parent.mxGar._s.idx : 0,
