@@ -1287,7 +1287,7 @@ function configurarFiltroSoloAntena(modo, indice) {
 }
 
 function cargarColoresSoloAntena(colores) {
-  _soloColoresGarageAnt = Array.isArray(colores) ? colores.filter(function(c){return c && typeof c === "object";}) : [];
+  _soloColoresGarageAnt = Array.isArray(colores) ? colores.filter(function(c){return c && typeof c === "object" && datosColorSoloAntena(c,0).valido;}) : [];
   cfg.garajes = {};
   if (_amistosaUidAnt && _soloColoresGarageAnt.length) cfg.garajes[_amistosaUidAnt] = { colores:_soloColoresGarageAnt.slice() };
   _soloColorIndiceAnt = 0;
@@ -1310,8 +1310,8 @@ function datosColorSoloAntena(color, indice) {
   }
   var valido = [r,g,b].every(function(n){return Number.isInteger(n) && n>=0 && n<=255;});
   if (valido) css = "rgb("+r+","+g+","+b+")";
-  var etiqueta = String(color.nom || color.nombre || "").trim();
-  if (/^(?:rgb\(|#)/i.test(etiqueta)) etiqueta = "";
+  var informado = String(color.nom || color.nombre || "").trim();
+  var etiqueta = /^(rojo|amarillo|azul|verde|naranja|negro|blanco|rosa|morado|p[uú]rpura|turquesa|gris)$/i.test(informado) ? informado : "";
   if (!etiqueta && valido) {
     var max = Math.max(r,g,b), min = Math.min(r,g,b), delta = max-min;
     if (max < 48) etiqueta = "Negro";
@@ -1329,6 +1329,7 @@ function datosColorSoloAntena(color, indice) {
         hue<260 ? "Azul" : hue<300 ? "Morado" : "Rosa";
     }
   }
+  if(!etiqueta&&!valido&&!/^(?:rgb\(|#)/i.test(informado))etiqueta=informado;
   return { css:css || "transparent", nombre:etiqueta || ("Color "+(indice+1)), valido:valido };
 }
 

@@ -45,6 +45,8 @@ test("Solo no activa filtro por color si el Garaje no tiene una firma válida",(
   ctx.cargarColoresSoloAntena([]);
   assert.equal(ctx.configurarFiltroSoloAntena("GAR",0),false);
   assert.equal(ctx.cfg.modoDet,"TODO");
+  ctx.cargarColoresSoloAntena([{}]);
+  assert.equal(ctx._soloColoresGarageAnt.length,0);
 });
 
 test("Solo muestra nombres legibles y muestras exactas para colores RGB y hex",()=>{
@@ -53,7 +55,7 @@ test("Solo muestra nombres legibles y muestras exactas para colores RGB y hex",(
   const inicio=codigo.indexOf("function datosColorSoloAntena");
   const fin=codigo.indexOf("function pintarControlesSoloAntena",inicio);
   vm.runInContext(codigo.slice(inicio,fin),ctx);
-  const rojo=ctx.datosColorSoloAntena({hex:"rgb(235,25,25)"},0);
+  const rojo=ctx.datosColorSoloAntena({nombre:"Color 1",hex:"rgb(235,25,25)"},0);
   assert.equal(rojo.nombre,"Rojo");assert.equal(rojo.css,"rgb(235,25,25)");assert.equal(rojo.valido,true);
   assert.equal(ctx.datosColorSoloAntena({hex:"#ffe600"},1).nombre,"Amarillo");
   assert.equal(ctx.datosColorSoloAntena({hex:"#1478e8"},2).nombre,"Azul");
