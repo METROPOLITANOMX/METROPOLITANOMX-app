@@ -146,6 +146,28 @@ test("un paso de la manga cerrada queda pendiente de revisión sin alterar el re
   assert.equal((await e.monitor.registrarEvento("/circuito",id,{...ev,ts:inicio+15000,sesionMonitor:"otra"},"ana",p,5000,false)).cambiado,false);
 });
 
+test("sustituir una manga archiva su monitor y conserva pasos tardíos revisables",async()=>{
+  const e=crearFirebase(),{inicio,id,p}=iniciar(e,"ENTRENAMIENTO",0);
+  e.state.sala.maxLapSec=0;e.state.sala.minLapSec=2;
+  await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:inicio+5000},"ana",p,3000,false);
+  await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:inicio+10000},"ana",p,3000,false);
+  e.state.ahora=inicio+12000;
+  await e.monitor.finalizar("/circuito",id,true);
+  e.state.ahora=inicio+72001;
+  await e.monitor.finalizar("/circuito",id,false);
+  const nueva=e.monitor.crear(e.state.ahora+30000,5,"NORMAL",e.state.pilotos);
+  nueva.esperarPrimerPaso=false;nueva.inicioCrono=nueva.inicio;
+  const reemplazo=await e.monitor.reemplazarManga("/circuito",{estado:"VALLA_MX",monitor:nueva});
+  assert.equal(reemplazo.sala.monitorHistorial[id].participantes.ana.vueltas,2);
+  const tardio=await e.monitor.registrarEvento("/circuito",id,{antId:"ant_2",ts:inicio+7500,sesionMonitor:id,pilotoUid:"ana"},"ana",p,3000,false);
+  assert.equal(tardio.resultado.pendiente,true);
+  assert.equal(tardio.resultado.archivo,true);
+  const resuelto=await e.monitor.resolverPaso("/circuito",id,"ant_2_"+(inicio+7500),"ana",false);
+  assert.equal(resuelto.resultado.archivo,true);
+  assert.equal(e.state.sala.monitorHistorial[id].participantes.ana.vueltas,3);
+  assert.equal(e.state.sala.monitor.participantes.ana.vueltas,0);
+});
+
 test("un paso fuera de orden no se descarta silenciosamente", async () => {
   const e=crearFirebase(),{inicio,id,p}=iniciar(e,"ENTRENAMIENTO",0);
   e.state.ahora=inicio+25000;
@@ -191,6 +213,34 @@ test("solicitar cierre amistoso conserva el primer corte ante varias peticiones"
   assert.equal((await e.monitor.solicitarCierreAmistoso("/amistosa","h")).cambiado,false);
   assert.equal(e.state.sala.cierreTs,10000);
   await assert.rejects(e.monitor.solicitarCierreAmistoso("/amistosa","otra"),/ya no está activa/);
+});
+
+test("los pasos amistosos tardíos quedan en revisión y pueden añadirse al resultado histórico",async()=>{
+  const estado={id:"room_h",heatId:"h",inicio:1000,corte:20000,final:80000,diaKey:"2026-01-01",modo:"NORMAL",
+    pilotos:{ana:{nombre:"Ana",dorsal:"7",vueltas:1,ultimaMs:5000,mejorMs:5000,tsUltimoPaso:6000,tiempos:[{ms:5000,ts:6000}]}},
+    res:[{id:"ana",nombre:"Ana",dorsal:"7",posicion:1,vueltas:1,ultimaMs:5000,mejorMs:5000}]};
+  let version=0;
+  const contexto={console,Promise,ahoraSrv:()=>90000,fetch:async(url,opt)=>{
+    if(opt&&opt.method==="PUT"){
+      if(opt.headers["if-match"]!==String(version))return {ok:false,status:412};
+      version++;Object.assign(estado,JSON.parse(opt.body));return {ok:true,status:200};
+    }
+    return {ok:true,headers:{get:()=>String(version)},json:async()=>JSON.parse(JSON.stringify(estado))};
+  }};
+  vm.createContext(contexto);
+  vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-monitor.js"),"utf8"),contexto);
+  const ev={antId:"ant_1",ts:12000,pilotoUid:"ana"};
+  const encolado=await contexto.mxMonitor.encolarPasoAmistoso("/room","h",ev);
+  assert.equal(encolado.cambiado,true);
+  assert.equal(estado.pasosRevision.ant_1_12000.estado,"PENDIENTE");
+  assert.equal((await contexto.mxMonitor.encolarPasoAmistoso("/room","h",ev)).cambiado,false);
+  const resuelto=await contexto.mxMonitor.resolverPasoAmistoso("/room","h","ant_1_12000","ana",false,3000);
+  assert.equal(resuelto.sala.pilotos.ana.vueltas,2);
+  assert.equal(resuelto.sala.pasosRevision.ant_1_12000.estado,"ASIGNADO");
+  await contexto.mxMonitor.encolarPasoAmistoso("/room","h",{antId:"ant_2",ts:9000,pilotoUid:"ana"});
+  const corregido=await contexto.mxMonitor.resolverPasoAmistoso("/room","h","ant_2_9000","ana",false,3000);
+  assert.equal(corregido.sala.pilotos.ana.vueltas,3);
+  assert.equal(corregido.sala.pilotos.ana.tiempos.length,3);
 });
 
 test("antes de cerrar se recuperan los pasos del servidor en orden", async () => {

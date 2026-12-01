@@ -41,6 +41,10 @@ test("alias fonéticos activan el ingeniero sin apropiarse de canales reservados
   assert.equal(analizarAlias("boxes entro",["boxes"]).tipo,"boxes");
   assert.equal(analizarAlias("pilotos pista limpia",["pilotos"]).tipo,"aviso");
 });
+test("el ingeniero reconoce una prueba de recepción de radio",()=>{
+  assert.deepEqual(analizar("Jarvis, me recibes","Jarvis"),{tipo:"prueba_radio"});
+  assert.deepEqual(analizar("Boxes, prueba de radio","Jarvis"),{tipo:"prueba_radio"});
+});
 test("las notas conservan texto y tienen prioridad sobre comandos dentro del comentario",()=>{
   assert.deepEqual(analizar("Yiyi anota revisar holgura del freno delantero","Yiyi"),{tipo:"guardar_nota_voz",texto:"revisar holgura del freno delantero"});
   assert.deepEqual(analizar("Yiyi apunta: revisar Dirección y batería","Yiyi"),{tipo:"guardar_nota_voz",texto:"revisar Dirección y batería"});
@@ -250,6 +254,13 @@ test("las consultas directas de radio solicitan el trato sin aplicarlo a confirm
   c.mxIngeniero.analizar=()=>({tipo:"mantenimiento"});
   c.mxIngeniero.procesarRadio=()=>assert.equal(c.window.mxRespuestaDirectaRadioP,false);
   c.radioComandoP({tipo:"consulta",texto:"cadena nueva"});
+});
+test("la prueba de radio confirma recepción de micrófono y audio sin exigir sala compartida",()=>{
+  const {contexto:c}=entornoPiloto(),voces=[];
+  c.hablarEnCola=(texto,prioridad)=>voces.push({texto,prioridad});
+  c.radioComandoP(c.mxRadio.analizar("Jarvis me recibes","Jarvis"));
+  assert.equal(voces.length,1);
+  assert.match(voces[0].texto,/micrófono y audio operativos/i);
 });
 test("la radio guarda notas y comprueba la seguridad antes de reproducir su lectura",()=>{
   const {contexto:c}=entornoPiloto(),voces=[];let permitido=true,guardada="";

@@ -63,6 +63,13 @@ test("otros avisos reinician el silencio y el consejo obsoleto no se reproduce",
   c.tick(4999);assert.deepEqual(c.dichos,["vuelta","bandera"]);
   vigente=false;c.tick(200);assert.deepEqual(c.dichos,["vuelta","bandera"]);
 });
+test("la cola omite una locución idéntica recibida de megafonía y del ingeniero",()=>{
+  const c=cola(),q=c.ctx;
+  q.hablarEnCola("Vuelta 4, treinta segundos",2);
+  c.fin();
+  q.hablarEnCola("Vuelta 4, treinta segundos.",1);
+  assert.deepEqual(c.dichos,["Vuelta 4, treinta segundos"]);
+});
 test("el pulso Bluetooth dura 150 ms y el apagado no borra avisos obligatorios",()=>{
   const c=cola(),q=c.ctx,tiempos=[];
   q._mxAudioCtx={state:"running",currentTime:20,destination:{},createGain:()=>({gain:{},connect(){},disconnect(){}}),

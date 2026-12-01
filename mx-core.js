@@ -553,10 +553,16 @@ function mxHablar(t, activo, lang) {
   if (activo === false || !t || !("speechSynthesis" in window)) return;
   hablarEnCola(t, 1, {lang:lang});
 }
+var _mxSpeechDedupe = {};
 function hablarEnCola(texto, prioridad, opciones) {
   if (!texto || !("speechSynthesis" in window)) return;
   opciones = opciones || {};
-  var item = {texto:String(texto), prioridad:prioridad === 3 ? 3 : prioridad === 2 ? 2 : 1,
+  var claveVoz = String(texto).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w\s]/g, " ").replace(/\s+/g, " ").trim();
+  var ahoraVoz = Date.now();
+  Object.keys(_mxSpeechDedupe).forEach(function(k){ if (ahoraVoz - _mxSpeechDedupe[k] > 4000) delete _mxSpeechDedupe[k]; });
+  if (claveVoz && _mxSpeechDedupe[claveVoz] && ahoraVoz - _mxSpeechDedupe[claveVoz] < 2500) return;
+  if (claveVoz && ((_mxSpeechActive && _mxSpeechActive.claveVoz === claveVoz) || _mxSpeechQueue.some(function(x){return x.claveVoz===claveVoz;}))) return;
+  var item = {texto:String(texto), claveVoz:claveVoz, prioridad:prioridad === 3 ? 3 : prioridad === 2 ? 2 : 1,
     lang:opciones.lang || "es-ES", valido:opciones.valido, natural:!!opciones.natural,
     trato:opciones.trato || (window.mxRespuestaDirectaRadioP ? "siempre" : "auto"),
     listoDesde:Date.now() + (prioridad === 3 ? 5000 : 0)};
@@ -608,6 +614,7 @@ function reproducirSiguienteMx() {
   if (item.valido && !item.valido()) { reproducirSiguienteMx(); return; }
   var terminado = false, generacion = _mxSpeechGeneration;
   _mxSpeechActive = item;
+  if(item.claveVoz)_mxSpeechDedupe[item.claveVoz]=Date.now();
   if (typeof window.mxRadioPausarVoz === "function") window.mxRadioPausarVoz(true);
   var finalizar = function() {
     if (terminado || generacion !== _mxSpeechGeneration) return;

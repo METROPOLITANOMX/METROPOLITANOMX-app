@@ -2,6 +2,7 @@ var _monitorFinPendiente = false, _monitorFinReintento = 0, _monitorUltimasVoces
 var _monitorTablaSig = "", _monitorHistSig = "", _monitorInicioPendiente = false, _monitorInicioReintento = 0;
 var _monitorAvisoMax = "";
 var _relojAnclaDir = null, _relojFrameDir = 0;
+var _pasoArchivoDir = "";
 
 function ahoraMonotonoDir() {
   if (!_relojAnclaDir || _relojAnclaDir.offset !== _offSrv) {
@@ -165,7 +166,13 @@ function pintarMonitorDir() {
     var p = disponibles[id], excluido = !!(s.excluidos && s.excluidos[id]), conectado = !!esPilotoActivo(p);
     return '<div class="fila"><span>#' + esc(p.dorsal || "--") + ' ' + esc(p.nombre) + ' · ' + (conectado ? '🟢 Online' : '🟡 Sin señal / 2º plano') + '</span><button data-id="' + esc(id) + '" data-excluido="' + (excluido ? "1" : "0") + '" onclick="cambiarPilotoLista(this)">' + (excluido ? "AÑADIR" : "QUITAR") + '</button></div>';
   }).join("");
+  var rodandoSolo=Object.keys(rootCache.solo_pilotos||{}).filter(function(id){
+    var p=rootCache.solo_pilotos[id];return p&&p.activo&&Math.abs(ahoraSrv()-Number(p.ts||0))<15000;
+  }).map(function(id){
+    var p=rootCache.solo_pilotos[id];return '<div class="fila" style="color:#ffc107"><span>🟠 '+esc(p.nombre||"Piloto")+' · Rodando en Modo Solo</span><span>SOLO</span></div>';
+  }).join("");
   var listaEl = document.getElementById("listaPilotosConexion");
+  listaConexion+=rodandoSolo;
   if (listaEl.innerHTML !== listaConexion) listaEl.innerHTML = listaConexion || "No hay pilotos registrados en este circuito. Abre Sala Pista en el mismo circuito para inscribirte.";
   var pilotos = ordenarPilotos(rootCache.pilotos, s), activos = pilotos.filter(function(p){ return p.activo; }).length;
   if (!m) {
@@ -188,14 +195,23 @@ function pintarMonitorDir() {
     hsSel.innerHTML = '<option value="">Selecciona piloto</option>' + Object.keys(m.participantes || {}).filter(function(id){ return !(s.excluidos && s.excluidos[id]); }).map(function(id){ var p = m.participantes[id]; return '<option value="' + esc(id) + '">#' + esc(p.dorsal) + ' ' + esc(p.nombre) + '</option>'; }).join("");
     hsSel.value = valorHs || (hs && hs.id) || "";
   }
-  var pendientes = mxMonitor.pendientes(m), panelPasos = document.getElementById("pasosPendientesDir");
+  var pendientes = mxMonitor.pendientes(m), monitorPendiente=m, archivoPendiente="";
+  if(!pendientes.length) {
+    Object.keys(s.monitorHistorial||{}).some(function(id){
+      var listaArchivo=mxMonitor.pendientes(s.monitorHistorial[id]);
+      if(!listaArchivo.length)return false;
+      pendientes=listaArchivo;monitorPendiente=s.monitorHistorial[id];archivoPendiente=id;return true;
+    });
+  }
+  _pasoArchivoDir=archivoPendiente;
+  var panelPasos = document.getElementById("pasosPendientesDir");
   panelPasos.style.display = pendientes.length ? "block" : "none";
   if (pendientes.length) {
     var paso = pendientes[0], selector = document.getElementById("selPasoPendiente");
-    document.getElementById("pasoPendienteInfo").textContent = pendientes.length + " paso(s) pendientes" + (m.estado === "FINALIZADO" ? " · revisión tras el cierre" : "") + " · " + paso.antId + " · " + new Date(Number(paso.ts)).toLocaleTimeString("es-ES") + (paso.pilotoId ? " · identificado" : " · anónimo");
+    document.getElementById("pasoPendienteInfo").textContent = pendientes.length + " paso(s) pendientes" + (archivoPendiente ? " · manga archivada " + archivoPendiente : (monitorPendiente.estado === "FINALIZADO" ? " · revisión tras el cierre" : "")) + " · " + paso.antId + " · " + new Date(Number(paso.ts)).toLocaleTimeString("es-ES") + (paso.pilotoId ? " · identificado" : " · anónimo");
     if (document.activeElement !== selector) {
       var anterior = selector.value;
-      selector.innerHTML = '<option value="">Selecciona piloto</option>' + Object.keys(m.participantes || {}).filter(function(id){ return !(s.excluidos && s.excluidos[id]) && (!paso.pilotoId || paso.pilotoId === id); }).map(function(id){ var p = m.participantes[id]; return '<option value="' + esc(id) + '">#' + esc(p.dorsal) + ' ' + esc(p.nombre) + '</option>'; }).join("");
+      selector.innerHTML = '<option value="">Selecciona piloto</option>' + Object.keys(monitorPendiente.participantes || {}).filter(function(id){ return (archivoPendiente || !(s.excluidos && s.excluidos[id])) && (!paso.pilotoId || paso.pilotoId === id); }).map(function(id){ var p = monitorPendiente.participantes[id]; return '<option value="' + esc(id) + '">#' + esc(p.dorsal) + ' ' + esc(p.nombre) + '</option>'; }).join("");
       selector.value = paso.pilotoId || anterior;
     }
   }
@@ -234,13 +250,14 @@ function pintarMonitorDir() {
 }
 
 function resolverPasoDir(descartar) {
-  var m = (rootCache.sala || {}).monitor, pasos = mxMonitor.pendientes(m), id = document.getElementById("selPasoPendiente").value;
+  var sala=rootCache.sala||{},idMonitor=_pasoArchivoDir||sala.monitor&&sala.monitor.id;
+  var m=_pasoArchivoDir?(sala.monitorHistorial||{})[_pasoArchivoDir]:sala.monitor, pasos = mxMonitor.pendientes(m), id = document.getElementById("selPasoPendiente").value;
   if (!pasos.length || (!descartar && !id)) { alert("Selecciona un piloto para el paso pendiente."); return; }
   if (!confirm(descartar ? "¿Descartar este paso sin asignarlo?" : "¿Asignar este paso al piloto seleccionado?")) return;
   mxMonitor.resolverPaso(FB, m.id, pasos[0].id, id, descartar).then(function(res) {
     rootCache.sala = res.sala;
     pintarDirUI();
-    if (res.resultado.pilotoId) return mxMonitor.proyectar(FB, res.sala.monitor, res.resultado.pilotoId);
+    if (res.resultado.pilotoId && !res.resultado.archivo) return mxMonitor.proyectar(FB, res.sala.monitor, res.resultado.pilotoId);
   }).catch(function(err) { errorMonitorDir(err); alert("No se pudo resolver el paso: " + err.message); });
 }
 

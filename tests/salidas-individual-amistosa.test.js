@@ -436,3 +436,42 @@ test("el cierre automático amistoso reintenta con pausa y sin alertas repetidas
   ahora+=5000;ctx.actualizarCuentaMangaP();
   assert.equal(llamadas,2);
 });
+
+test("la cola offline conserva cada tanda hasta que Firebase confirma la subida",async()=>{
+  const datos={},peticiones=[];
+  const ctx={console,Promise,Date,JSON,Number,Array,String,encodeURIComponent,uid:"ana",circId:"c",FB:"/circuito",
+    window:{addEventListener(){}},
+    navigator:{onLine:true},localStorage:{getItem:k=>datos[k]||null,setItem:(k,v)=>{datos[k]=v;}},
+    document:{getElementById:()=>({textContent:""})},actualizarModoOfflineUIP(){},
+    datosResultadoIndividual:s=>({sessionId:s.sessionId,fecha:s.fecha,vueltas:s.vueltas,tiempos:s.tiempos}),
+    fetch:async(url,opt)=>{peticiones.push({url,opt});return opt&&opt.method==="PUT"?{ok:true}:{ok:true,json:async()=>null};}};
+  vm.createContext(ctx);
+  const inicio=codigo.indexOf("function claveColaOfflineP()");
+  const fin=codigo.indexOf("function publicarEstadoSoloP(activo)");
+  ctx.conexionDisponiblePiloto=()=>true;
+  vm.runInContext(codigo.slice(inicio,fin),ctx);
+  const tanda={sessionId:"individual:ana:1",fecha:1,vueltas:1,tiempos:[12000]};
+  assert.equal(ctx.ponerEnColaOfflineP(tanda,false),true);
+  await ctx.sincronizarColaOfflineP();
+  assert.equal(peticiones.filter(x=>x.opt&&x.opt.method==="PUT").length,0);
+  ctx.ponerEnColaOfflineP(tanda,true);
+  await ctx.sincronizarColaOfflineP();
+  assert.equal(peticiones.filter(x=>x.opt&&x.opt.method==="PUT").length,1);
+  assert.match(peticiones.find(x=>x.opt&&x.opt.method==="PUT").url,/salidas_offline\/ana\/individual%3Aana%3A1\.json$/);
+  assert.equal(JSON.parse(datos[ctx.claveColaOfflineP()]).length,0);
+});
+
+test("una manga oficial nueva detiene Solo, pero la sesión oficial que ya existía no",()=>{
+  const detener=[];
+  const ctx={_soloIndividual:{monitorIdInicio:"m0",fecha:100},rootCache:{sala:{monitor:{id:"m0",estado:"ACTIVO",creado:90}}},
+    detenerSalidaIndividual:motivo=>detener.push(motivo)};
+  vm.createContext(ctx);
+  const inicio=codigo.indexOf("function revisarParadaSoloPorMangaP()");
+  const fin=codigo.indexOf("function tandaActualParaCompartir()");
+  vm.runInContext(codigo.slice(inicio,fin),ctx);
+  ctx.revisarParadaSoloPorMangaP();
+  assert.equal(detener.length,0);
+  ctx.rootCache.sala.monitor={id:"m1",estado:"ACTIVO",creado:101};
+  ctx.revisarParadaSoloPorMangaP();
+  assert.match(detener[0],/Dirección ha iniciado una manga oficial/);
+});

@@ -78,6 +78,18 @@
           "pasos_lock": {
             ".write": true
           },
+          "solo_pilotos": {
+            "$uid": {
+              ".write": "newData.hasChildren(['activo', 'nombre', 'ts']) && newData.child('activo').isBoolean() && newData.child('nombre').isString() && newData.child('nombre').val().length <= 40 && newData.child('ts').isNumber()"
+            }
+          },
+          "salidas_offline": {
+            "$uid": {
+              "$sessionId": {
+                ".write": "!data.exists() && newData.hasChildren(['sessionId', 'fecha', 'vueltas']) && newData.child('sessionId').isString() && newData.child('sessionId').val().length <= 120 && newData.child('fecha').isNumber() && newData.child('vueltas').isNumber() && newData.child('vueltas').val() >= 0 && newData.child('vueltas').val() <= 100000"
+              }
+            }
+          },
           "campeonato": {
             ".write": true
           }

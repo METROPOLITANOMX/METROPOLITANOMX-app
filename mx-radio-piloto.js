@@ -178,6 +178,7 @@ function radioComandoP(c) {
   var ctx=radioContextoP();
   if(c.tipo==="guardar_nota_voz") { radioResponderP(guardarNotaVozP(c.texto),1); return; }
   if(c.tipo==="leer_notas") { radioResponderP(leerNotasVozP(),undefined,undefined,"siempre",lecturaNotasPermitidaP()?lecturaNotasPermitidaP:null); return; }
+  if(c.tipo==="prueba_radio") { radioResponderP("Te recibo alto y claro. Micrófono y audio operativos.",1); return; }
   if(c.tipo==="reiniciar_bateria") { reiniciarLipoP(); return; }
   if(c.tipo==="boxes" && c.bateria) {
     if(!reiniciarLipoP()) return;

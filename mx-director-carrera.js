@@ -145,11 +145,15 @@ function cmdSala(est, limpiar) {
   }
   if (limpiar) pay.monitor = null;
   if (est === "ESPERA") { pay.tsInicio = 0; anuncio = "Manga detenida"; }
-  return fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(pay) })
-    .then(function(resp){ if (!resp.ok) throw new Error("HTTP " + resp.status); })
-    .then(function() {
-      if (!rootCache.sala) rootCache.sala = {};
-      Object.assign(rootCache.sala, pay);
+  var escrituraSala=(pay.monitor||limpiar)
+    ? mxMonitor.reemplazarManga(FB,pay).then(function(res){if(!res.cambiado)throw new Error("La sala cambió antes de guardar la nueva manga");return res.sala;})
+    : fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(pay) }).then(function(resp){ if (!resp.ok) throw new Error("HTTP " + resp.status); return null; });
+  return escrituraSala.then(function(salaActualizada) {
+      if(salaActualizada)rootCache.sala=salaActualizada;
+      else {
+        if (!rootCache.sala) rootCache.sala = {};
+        Object.assign(rootCache.sala, pay);
+      }
       if (pay.monitor) {
         Object.keys(pay.monitor.participantes).forEach(function(id) {
           mxMonitor.proyectar(FB, pay.monitor, id).catch(errorMonitorDir);
@@ -488,14 +492,21 @@ function fusionarEventoAntena(ev, pUid) {
 function manejarEventoAntena(ev) {
   if (!ev || !ev.ts || !ev.antId || _ultEvD[ev.antId + ":" + ev.ts]) return;
   _ultEvD[ev.antId + ":" + ev.ts] = true;
-  var monitorEvento = (rootCache.sala || {}).monitor, tsEvento = Number(ev.ts), ahoraEvento = ahoraSrv();
+  var salaActual = rootCache.sala || {}, monitorActual=salaActual.monitor;
+  var monitorEvento=!ev.sesionMonitor?monitorActual:(monitorActual&&ev.sesionMonitor===monitorActual.id?monitorActual:(salaActual.monitorHistorial||{})[ev.sesionMonitor]);
+  var tsEvento = Number(ev.ts), ahoraEvento = ahoraSrv();
   var tardio = monitorEvento && monitorEvento.estado === "FINALIZADO" && ev.sesionMonitor === monitorEvento.id;
-  if (ev.sesionMonitor && (!monitorEvento || ev.sesionMonitor !== monitorEvento.id)) return;
-  if (Math.abs(ahoraEvento - tsEvento) < 6000 ||
-      (monitorEvento && (monitorEvento.estado === "ACTIVO" || tardio) && tsEvento >= Number(monitorEvento.inicio) && tsEvento <= ahoraEvento + 5000)) {
+  var archivo=!!(monitorEvento&&monitorActual&&monitorEvento.id!==monitorActual.id);
+  if (ev.sesionMonitor && !monitorEvento) return;
+  var limiteEvento=monitorEvento&&typeof mxMonitor.limite==="function"?mxMonitor.limite(monitorEvento):0;
+  var dentroMonitor=monitorEvento&&(monitorEvento.estado==="ACTIVO"||monitorEvento.estado==="FINALIZADO")&&
+    tsEvento>=Number(monitorEvento.inicio)&&(!limiteEvento||tsEvento<limiteEvento);
+  if ((archivo||tardio)&&!dentroMonitor)return;
+  if (archivo||tardio||Math.abs(ahoraEvento - tsEvento) < 6000 ||
+      (monitorEvento && monitorEvento.estado === "ACTIVO" && tsEvento >= Number(monitorEvento.inicio) && tsEvento <= ahoraEvento + 5000)) {
     var s = rootCache.sala || {};
-    if (s.estado === "RADAR") { procesarPasoRadar(ev, true); return; }
-    if (s.radarActivo && s.estado === "EN_CURSO" && (ev.antId === "ant_1" || ev.antId === "radar")) procesarPasoRadar(ev, false);
+    if (!archivo&&!tardio&&s.estado === "RADAR") { procesarPasoRadar(ev, true); return; }
+    if (!archivo&&s.radarActivo && s.estado === "EN_CURSO" && (ev.antId === "ant_1" || ev.antId === "radar")) procesarPasoRadar(ev, false);
     if (ev.antId === "radar") return;
     if (/^sector_\d+$/.test(ev.antId)) {
       if (s.estado === "EN_CURSO" && ev.pilotoUid) registrarParcialSector(ev, false);
@@ -504,15 +515,18 @@ function manejarEventoAntena(ev) {
     if (ev.antId === "ant_1" && s.estado === "EN_CURSO" && ev.pilotoUid) registrarParcialSector(ev, true);
     if (s.estado === "WARMUP" || s.estado === "TEST") return;
     var md = s.modoDet || "TODO";
-    if (md !== "TODO" && !ev.pilotoUid && !tardio) return;
-    var pils = ordenarPilotos(rootCache.pilotos, s, true).filter(function(p){
-      return !p.eliminado && (s.monitor && (s.monitor.estado === "ACTIVO" || tardio) ? p.situacion === "ACTIVO" && !p.detencionTs : p.activo);
-    }), target = ev.pilotoUid || (pils.length ? pils[0].id : "");
+    if (md !== "TODO" && !ev.pilotoUid && !tardio && !archivo) return;
+    var participantesEvento=monitorEvento&&monitorEvento.participantes;
+    var pils = archivo ? Object.keys(participantesEvento||{}).map(function(id){return Object.assign({id:id},participantesEvento[id]);}) :
+      ordenarPilotos(rootCache.pilotos, s, true).filter(function(p){
+        return !p.eliminado && (monitorEvento && (monitorEvento.estado === "ACTIVO" || tardio) ? p.situacion === "ACTIVO" && !p.detencionTs : p.activo);
+      });
+    var target = ev.pilotoUid || (pils.length ? pils[0].id : "");
     var ambiguo = !ev.pilotoUid && pils.length > 1;
-    if (s.monitor && (s.monitor.estado === "ACTIVO" || tardio) && Number(ev.ts) >= Number(s.monitor.inicio)) {
-      if (!tardio && (!target || (!ambiguo && fusionarEventoAntena(ev, target)))) return;
-      mxMonitor.registrarEventoConReintento(FB, s.monitor.id, ev, ambiguo ? "" : target, (rootCache.pilotos || {})[target], (Number(s.minLapSec) || 5) * 1000, ambiguo, errorMonitorDir).then(function(res) {
-        if (res.cambiado && res.resultado.pilotoId) return mxMonitor.proyectar(FB, res.sala.monitor, res.resultado.pilotoId).catch(errorMonitorDir);
+    if (monitorEvento && (monitorEvento.estado === "ACTIVO" || tardio || archivo) && Number(ev.ts) >= Number(monitorEvento.inicio)) {
+      if (!tardio && !archivo && (!target || (!ambiguo && fusionarEventoAntena(ev, target)))) return;
+      mxMonitor.registrarEventoConReintento(FB, monitorEvento.id, ev, ambiguo ? "" : target, (participantesEvento||rootCache.pilotos||{})[target], (Number(s.minLapSec) || 5) * 1000, ambiguo, errorMonitorDir).then(function(res) {
+        if (res.cambiado && res.resultado.pilotoId && !res.resultado.archivo) return mxMonitor.proyectar(FB, res.sala.monitor, res.resultado.pilotoId).catch(errorMonitorDir);
       }).catch(errorMonitorDir);
       return;
     }

@@ -107,6 +107,8 @@
     <button id="btnIngenieroP" class="ingeniero-toggle" onclick="vibrar();toggleIngenieroP()" aria-pressed="true">🎙️ Ingeniero: ON</button>
     <button id="btnMicroRadioP" class="ingeniero-toggle" onclick="vibrar();toggleMicroRadioP()" aria-pressed="false">🎤 Micrófono Boxes: OFF</button>
     <button class="ingeniero-hablar ingeniero-nombre" onclick="vibrar();mxIngeniero.abrir(true)">🎙️ Hablar con Ingeniero MX</button>
+    <button id="btnModoOfflineP" type="button" onclick="vibrar();alternarModoOfflineP()" style="width:100%;max-width:560px;margin:0 auto 5px;background:#25303b;color:#fff;padding:11px">☁️ MODO OFFLINE: DESACTIVADO</button>
+    <div id="estadoModoOfflineP" role="status" aria-live="polite" style="max-width:560px;margin:0 auto 7px;font-size:10px;color:#ffc107"></div>
     <div id="cardSalaOficial" class="card" style="border-color:#0dcaf0;text-align:center">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <span id="lblAntVivo" style="font-size:11px;font-weight:bold;color:#ff4d5e">📡 ANTENAS: BUSCANDO...</span>
@@ -214,6 +216,14 @@
           <button onclick="vibrar();ofrecerAntenaAmistosa('REFUERZO')" style="background:#202b35;color:#20c997;padding:9px">📱 USAR COMO REFUERZO</button>
         </div>
         <div id="amUltimoResultado" style="font-size:11px;color:#ddd;margin-top:8px"></div>
+        <div id="amRevisionPasos" style="display:none;margin-top:8px;padding:8px;border:1px solid #ffc107;border-radius:8px;background:#1f1b12">
+          <b id="amRevisionInfo" style="display:block;color:#ffc107;font-size:11px"></b>
+          <select id="selRevisionAmistosa" aria-label="Piloto para asignar el paso amistoso" style="width:100%;margin-top:5px"></select>
+          <div class="grid2" style="margin-top:5px">
+            <button type="button" onclick="resolverPasoTardioAmistoso(false)" style="background:#12b886;color:#000">ASIGNAR PASO</button>
+            <button type="button" onclick="resolverPasoTardioAmistoso(true)" style="background:#3a1c1c;color:#ff6b6b">DESCARTAR</button>
+          </div>
+        </div>
         <button onclick="vibrar();salirSalaAmistosa()" style="width:100%;margin-top:7px;background:#333;color:#fff;padding:9px">SALIR DE ESTA SALA</button>
       </div>
       <div id="amLegacyControls" class="box-sub" style="margin-top:8px">
@@ -248,22 +258,23 @@
       <p>Consulta desde casa o pista. El reconocimiento puede enviar la voz al servicio de tu navegador.</p>
       <div id="ingenieroRespuesta" class="ingeniero-vista" role="status" aria-live="polite"></div>
       <button type="button" class="ingeniero-hablar" onclick="mxIngeniero.escuchar()">🎙️ Escuchar consulta</button>
+      <button type="button" onclick="radioComandoP({tipo:'prueba_radio'})">📻 Probar recepción de voz</button>
       <label for="ingenieroTexto">O escribe tu consulta</label>
       <input id="ingenieroTexto" type="text" maxlength="240" placeholder="Ej. neumáticos para tierra blanda">
       <button type="button" onclick="mxIngeniero.consultarTexto()">Consultar</button>
     </div>
   </div>
 
-<script src="mx-core.js?v=202612012000"></script>
+<script src="mx-core.js?v=202612022000"></script>
 <script src="mx-ficha.js?v=202611302000"></script>
 <script src="mx-ingeniero.js?v=202611302100"></script>
-<script src="mx-radio.js?v=202611302100"></script>
+<script src="mx-radio.js?v=202612022000"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
-<script src="mx-monitor.js?v=202612012100"></script>
+<script src="mx-monitor.js?v=202612022000"></script>
 <script src="mx-garaje.js?v=202612012000"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
 <script src="mx-tiempos.js?v=202612012000"></script>
-<script src="mx-piloto.js?v=202612012100"></script>
-<script src="mx-radio-piloto.js?v=202611302100"></script>
+<script src="mx-piloto.js?v=202612022000"></script>
+<script src="mx-radio-piloto.js?v=202612022000"></script>
 </body>
 </html>

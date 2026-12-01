@@ -453,7 +453,7 @@ function iniciarDirector() {
       return resp.json();
     }).then(function(r) {
       if (!r) return;
-      rootCache = { sala: r.sala || {}, antenas: r.antenas || {}, pilotos: r.pilotos || {}, garaje: r.garaje || {}, campeonato: r.campeonato || {}, eventos: r.eventos || {}, radioControl: r.radioControl || {} };
+      rootCache = { sala: r.sala || {}, antenas: r.antenas || {}, pilotos: r.pilotos || {}, garaje: r.garaje || {}, campeonato: r.campeonato || {}, eventos: r.eventos || {}, radioControl: r.radioControl || {}, solo_pilotos:r.solo_pilotos||{} };
       mxRegistrarAntenas(_dirAntenasObservadas, rootCache.antenas);
       mxEventosOrdenados(rootCache.eventos).forEach(manejarEventoAntena);
       pintarDirUI(); pintarBandejasWarmup(); if (_tabDir === "tiempos") mxGar.pintarTiempos();
