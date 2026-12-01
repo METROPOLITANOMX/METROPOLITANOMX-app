@@ -26,6 +26,7 @@ var _ultimaBanderaPiloto = "";
 var ingenieroOn = localStorage.getItem("mxp_ingeniero") !== "off", _ingenieroSesion = "", _ingenieroPaso = 0, _ingenieroUltimoConsejo = -3;
 var _resumenIngenieroSesion = null, _cierresIngeniero = {};
 var _deteniendoTandaP = false;
+var _pilotoInscritoP = false, _inscripcionPendienteP = false;
 var _salaOficialActivaP = false, _relojFramePiloto = 0, _anclaRelojPiloto = null, _audioActivadoP = false;
 var _intervalosPiloto = [], _lipoActivoP = false, _lipoMarcaP = 0, _lipoUltimaSesionP = "", _lipoUltimasVueltasP = 0, _lipoUltimoGuardadoP = 0, _lipoBoxesP = null;
 var _mantenimientoReintentoP = 0;
@@ -811,16 +812,27 @@ function asegurarPilotoLocal(ah) {
 }
 
 function inscribirPilotoAuto() {
+  if (_inscripcionPendienteP || _pilotoCerrandoP) return Promise.resolve();
+  _inscripcionPendienteP = true;
   return mxInscribirPiloto(FB, uid, miNom, mxGar.getDorsal()).then(function(ex) {
+    _pilotoInscritoP = true;
+    if (_pilotoCerrandoP || document.visibilityState !== "visible") {
+      actualizarSenalPiloto(false);
+      if (_pilotoCerrandoP) return;
+    }
     if (_soloIndividual) return;
     _ultVtasSinc = Number(ex.vueltas || 0);
     if (!rootCache.pilotos) rootCache.pilotos = {};
     rootCache.pilotos[uid] = ex;
+    document.getElementById("presenciaPiloto").style.display = "none";
     mxGar.subirNube();
   }).catch(function(err){
     console.error("No se pudo inscribir al piloto:", err);
     document.getElementById("lblDeltaVivo").textContent = "❌ No se pudo inscribir al piloto: " + err.message;
-  });
+    var aviso=document.getElementById("presenciaPiloto");
+    aviso.firstChild.textContent="❌ No se pudo inscribir al piloto: "+err.message+". Reintentando; comprueba el circuito y la conexión.";
+    aviso.style.display="block";
+  }).finally(function(){_inscripcionPendienteP=false;});
 }
 
 function rutaSalaAmistosa() { return FB_ROOT + "/amistosas/" + circId + "/" + amistosaId; }
@@ -2575,6 +2587,8 @@ function iniciarRelojFluidoP() {
   _relojFramePiloto=requestAnimationFrame(fotograma);
 }
 function actualizarSenalPiloto(visible) {
+  if (visible && _pilotoCerrandoP) return;
+  if (!_pilotoInscritoP) { if (visible) inscribirPilotoAuto(); return; }
   var datos = { enPista: visible, tsActivo: visible ? ahoraSrv() : 0 };
   fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", keepalive: !visible, body: JSON.stringify(datos) }).then(function(r) {
     if (!r.ok) throw new Error("HTTP " + r.status);
@@ -2586,6 +2600,7 @@ function iniciarIntervalosPiloto() {
 if (_intervalosPiloto.length) return;
 _intervalosPiloto.push(setInterval(function(){
   if (_soloIndividual || document.visibilityState !== "visible") return;
+  if (!_pilotoInscritoP) { inscribirPilotoAuto(); return; }
   actualizarSenalPiloto(true);
 }, 7000));
 _intervalosPiloto.push(setInterval(function() {
@@ -2657,5 +2672,6 @@ window.addEventListener("pageshow",function(ev){
   if (!ev.persisted) return;
   _pilotoCerrandoP=false;
   iniciarIntervalosPiloto();iniciarRelojFluidoP();conectarSseUnico();conectarSseAmistosa();
+  if (!_soloIndividual && document.visibilityState === "visible") actualizarSenalPiloto(true);
   if (typeof radioActualizarP==="function") radioActualizarP(usarSalaAmistosa()?amistosaCache.sala:rootCache.sala,usarSalaAmistosa());
 });

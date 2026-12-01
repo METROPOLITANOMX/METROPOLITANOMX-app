@@ -635,12 +635,16 @@ function flashRecord(tipo) {
 }
 
 function applySsePatch(rootObj, path, data, isPut) {
+  if (!isPut && data && typeof data === "object" && !Array.isArray(data)) {
+    Object.keys(data).forEach(function(key) {
+      applySsePatch(rootObj, (path === "/" ? "" : path) + "/" + key, data[key], true);
+    });
+    return;
+  }
   if (path === "/") {
     if (isPut) {
       var d = data || {};
       Object.keys(rootObj).forEach(function(k){ rootObj[k] = d[k] || {}; });
-    } else if (data && typeof data === "object") {
-      Object.assign(rootObj, data);
     }
     return;
   }

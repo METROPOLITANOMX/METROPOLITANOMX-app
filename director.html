@@ -176,7 +176,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
             <b id="pasoPendienteInfo"></b><label for="selPasoPendiente">Asignar el paso más antiguo a:</label><select id="selPasoPendiente"></select>
             <button onclick="resolverPasoDir(false)">ASIGNAR PASO</button><button onclick="resolverPasoDir(true)">DESCARTAR PASO</button>
           </div>
-          <details><summary>Pilotos conectados: añadir o quitar de la lista</summary><div id="listaPilotosConexion"></div></details>
+          <details><summary>Pilotos registrados: añadir o quitar de la lista</summary><div style="font-size:11px;color:#aaa">Comprueba que todos usan el mismo circuito. Para figurar online, mantén Piloto en primer plano; en Dirección activa DIR-PILOTO si también corres.</div><div id="listaPilotosConexion"></div></details>
           <div class="carrera-ayuda" style="font-size:10px;color:#aaa;margin-bottom:7px">Resultados provisionales. La señal refleja la conexión, no la ubicación física; la batería no está disponible.</div>
           <div id="cabeceraTvDir"></div>
           <div class="carrera-table-wrap">
@@ -280,12 +280,17 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
         </button>
         <div id="acc_wu" class="acc-body" style="display:none">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
-            <span style="font-size:11px;color:#aaa">Asigna las muestras capturadas al piloto correspondiente.</span>
+            <span style="font-size:11px;color:#aaa">Selecciona varias capturas para un piloto. Máximo 6 por antena y tipo (Warm-Up o Test).</span>
             <div style="display:flex;gap:4px">
               <button onclick="vibrar();refrescarWarmupManual()" style="background:#1c2530;color:#0dcaf0;padding:5px 8px;font-size:10px">🔄</button>
               <button onclick="vibrar();limpiarBandejaWarmup()" style="background:#3a1c1c;color:#ff4d5e;padding:5px 8px;font-size:10px">🧹 VACIAR</button>
             </div>
           </div>
+          <div class="grid2" style="margin-bottom:6px">
+            <select id="selCapturasMultiplesDir" aria-label="Piloto para las capturas seleccionadas"></select>
+            <button type="button" onclick="asignarCapturasSeleccionadasDir()" style="background:#20c997;color:#000;font-size:11px">ASIGNAR SELECCIONADAS</button>
+          </div>
+          <div id="estadoCapturasDir" role="status" aria-live="polite" style="font-size:11px;color:#0dcaf0"></div>
           <div class="dual-cams">
             <div class="box-sub"><b style="color:#38d9a9;font-size:11px">📷 ANTENA 1 / TEMP</b><div id="bandeja_ant_1" style="margin-top:6px;max-height:240px;overflow-y:auto">Sin capturas.</div></div>
             <div class="box-sub"><b style="color:#3bc9db;font-size:11px">📷 ANTENA 2</b><div id="bandeja_ant_2" style="margin-top:6px;max-height:240px;overflow-y:auto">Sin capturas.</div></div>
@@ -393,20 +398,20 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
     <div id="secDir_tiempos" style="display:none"><div id="slotTiempos"></div></div>
   </div>
 
-<script src="mx-core.js?v=202611302200"></script>
+<script src="mx-core.js?v=202612010100"></script>
 <script src="mx-radio.js?v=202611301900"></script>
 <script src="mx-auth.js?v=202611301300"></script>
 <script src="mx-ficha.js?v=202611302000"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
-<script src="mx-monitor.js?v=202611301900"></script>
+<script src="mx-monitor.js?v=202612010100"></script>
 <script src="mx-garaje.js?v=202611302200"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
 <script src="mx-tiempos.js?v=202611302000"></script>
-<script src="mx-director-cam.js?v=202611300100"></script>
+<script src="mx-director-cam.js?v=202612010100"></script>
 <script src="mx-director-carrera.js?v=202611302200"></script>
 <script src="mx-director-admin.js?v=202611292100"></script>
 <script src="mx-director-radio.js?v=202611301300"></script>
-<script src="mx-director-monitor.js?v=202611302200"></script>
+<script src="mx-director-monitor.js?v=202612010100"></script>
 <script src="mx-director-main.js?v=202611302200"></script>
 <script src="mx-radio-vistas.js?v=202611301400"></script>
 </body>

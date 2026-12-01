@@ -157,12 +157,12 @@ function diferenciaMonitor(p, ref, m) {
 function pintarMonitorDir() {
   var s = rootCache.sala || {}, m = s.monitor, libre = m && m.modo === "ENTRENAMIENTO";
   var disponibles = rootCache.pilotos || {};
-  var listaConexion = Object.keys(disponibles).filter(function(id) { return disponibles[id] && disponibles[id].nombre && esPilotoActivo(disponibles[id]); }).map(function(id) {
-    var p = disponibles[id], excluido = !!(s.excluidos && s.excluidos[id]);
-    return '<div class="fila"><span>#' + esc(p.dorsal || "--") + ' ' + esc(p.nombre) + '</span><button data-id="' + esc(id) + '" data-excluido="' + (excluido ? "1" : "0") + '" onclick="cambiarPilotoLista(this)">' + (excluido ? "AÑADIR" : "QUITAR") + '</button></div>';
+  var listaConexion = Object.keys(disponibles).filter(function(id) { return disponibles[id] && disponibles[id].nombre; }).map(function(id) {
+    var p = disponibles[id], excluido = !!(s.excluidos && s.excluidos[id]), conectado = !!esPilotoActivo(p);
+    return '<div class="fila"><span>#' + esc(p.dorsal || "--") + ' ' + esc(p.nombre) + ' · ' + (conectado ? '🟢 Online' : '🟡 Sin señal / 2º plano') + '</span><button data-id="' + esc(id) + '" data-excluido="' + (excluido ? "1" : "0") + '" onclick="cambiarPilotoLista(this)">' + (excluido ? "AÑADIR" : "QUITAR") + '</button></div>';
   }).join("");
   var listaEl = document.getElementById("listaPilotosConexion");
-  if (listaEl.innerHTML !== listaConexion) listaEl.innerHTML = listaConexion || "No hay pilotos conectados.";
+  if (listaEl.innerHTML !== listaConexion) listaEl.innerHTML = listaConexion || "No hay pilotos registrados en este circuito. Abre Sala Pista en el mismo circuito para inscribirte.";
   var pilotos = ordenarPilotos(rootCache.pilotos, s), activos = pilotos.filter(function(p){ return p.activo; }).length;
   if (!m) {
     var presentes = {};
@@ -175,7 +175,6 @@ function pintarMonitorDir() {
   var modo = document.getElementById("monitorModo"), warmup = s.estado === "WARMUP" && Number(s.tsInicio) > 0;
   var titulo = { NORMAL:"CARRERA NORMAL", BOMBA:"BOMBA RELOJ", ELIM:"ELIMINACIÓN", REY:"REY DE LA PISTA", SUPERPOLE:"SUPERPOLE", RULETA:"RULETA LOCA MX", ENTRENAMIENTO:"ENTRENAMIENTO LIBRE" };
   modo.textContent = warmup ? "WARM-UP" : (m ? (titulo[m.modo] || m.modo) : "ESPERANDO MANGA");
-  var ah = ahoraSrv();
   var hs = !warmup && m && m.holeshot;
   document.getElementById("monitorHoleshot").textContent = hs ? "⚡ HOLESHOT: #" + hs.dorsal + " " + hs.nombre + (hs.provisional ? " · PROVISIONAL" : "") : (m && m.modo !== "ENTRENAMIENTO" ? "⚡ HOLESHOT: pendiente" : "");
   var hsManual = document.getElementById("holeshotManual"), hsSel = document.getElementById("selHoleshot");
@@ -205,14 +204,14 @@ function pintarMonitorDir() {
     var tiempos = (Array.isArray(p.tiempos) ? p.tiempos : []).filter(function(t){ return t && !t.manual && Number(t.ms) > 0; });
     var media = tiempos.length ? tiempos.reduce(function(a,t){ return a + Number(t.ms); }, 0) / tiempos.length : 0;
     var estado = p.situacion && p.situacion !== "ACTIVO" ? esc(p.situacion) + " · " : "";
-    var conectado = p.tsActivo && Math.abs(ah - Number(p.tsActivo)) < 25000;
+    var conectado = !!esPilotoActivo(p);
     var pista = p.activo ? "En lista" : "Sin conexión";
     var ajuste = p.sancionMs || p.sancionVueltas ? '<div style="color:#ffa94d">Sanción: ' + formatearDiferenciaMS(Number(p.sancionMs || 0)) + ' · −' + Number(p.sancionVueltas || 0) + 'v</div>' : "";
     var manual = p.correccionTs ? '<div style="color:#ffa94d">Corrección manual ' + new Date(Number(p.correccionTs)).toLocaleTimeString("es-ES") + '</div>' : "";
     var acciones = m && !m.descartado ? '<div class="monitor-acciones">' + (m.estado === "ACTIVO" ? '<button data-id="' + esc(p.id) + '" data-tipo="mas" onclick="accionMonitor(this)">+1 VUELTA</button><button data-id="' + esc(p.id) + '" data-tipo="menos" onclick="accionMonitor(this)">−1 VUELTA</button>' : '') + (!libre ? '<button data-id="' + esc(p.id) + '" data-tipo="sancion" onclick="accionMonitor(this)">SANCIÓN / RETIRAR</button>' : '') + '</div>' : '—';
     return '<tr><td data-label="Pos.">' + (libre ? '—' : (ix + 1) + 'º') + '</td><td data-label="Piloto / dorsal">' + mxPlacaTv(p.dorsal, gar[p.id]) + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + '</b><div>' + coloresMonitor(gar[p.id] || {}, s.modoDet || "TODO") + '</div>' + ajuste + manual + '</td>' +
       '<td data-label="Vueltas">' + (m ? p.vueltasClasificacion : Number(p.vueltas || 0)) + '</td><td data-label="Última">' + fmt(p.ultimaMs) + (p.ultimaManual ? ' <small>manual</small>' : '') + '</td><td data-label="Mejor" class="' + (p.mejorMs && p.mejorMs === best ? 'tv-vr' : 'tv-rp') + '">' + fmt(p.mejorMs) + '</td>' +
-      '<td data-label="Gap">' + (!libre && m ? diferenciaMonitor(p,pilotos[0],m) : '—') + '</td><td data-label="Estado">' + estado + (conectado && p.enPista !== false ? '🟢 Online' : '🟡 Sin señal / 2º plano') + '<br>' + pista + '</td>' +
+      '<td data-label="Gap">' + (!libre && m ? diferenciaMonitor(p,pilotos[0],m) : '—') + '</td><td data-label="Estado">' + estado + (conectado ? '🟢 Online' : '🟡 Sin señal / 2º plano') + '<br>' + pista + '</td>' +
       '<td data-label="En curso" class="monitor-vuelta" data-id="' + esc(p.id) + '">—</td>' + (libre ? '' : '<td data-label="Int.">' + (m && ix ? diferenciaMonitor(p,pilotos[ix-1],m) : '—') + '</td>') +
       '<td data-label="Media">' + fmt(media) + '</td><td data-label="Controles">' + acciones + '</td></tr>';
   }).join("");
@@ -253,7 +252,7 @@ function asignarHoleshotManual() {
 function cambiarPilotoLista(boton) {
   var id = boton.dataset.id, quitar = boton.dataset.excluido !== "1";
   var p = (rootCache.pilotos || {})[id];
-  if (!p || !esPilotoActivo(p)) { alert("El piloto ya no está conectado."); return; }
+  if (!p || !p.nombre) { alert("El piloto ya no está registrado en este circuito."); return; }
   if (!confirm("¿" + (quitar ? "Quitar a " : "Añadir a ") + p.nombre + (quitar ? " de la lista? Sus tiempos anteriores se conservan." : " a la lista?"))) return;
   boton.disabled = true;
   fetch(FB + "/sala/excluidos/" + encodeURIComponent(id) + ".json", {

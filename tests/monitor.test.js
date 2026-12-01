@@ -112,6 +112,21 @@ test("un piloto inscrito sin señal conserva sus tiempos y registra pasos de ant
   assert.equal(paso.cambiado,true);assert.equal(e.state.sala.monitor.participantes.ana.ultimaMs,5000);
 });
 
+test("la señal actual prevalece sobre datos antiguos guardados en la manga",()=>{
+  const e=crearFirebase(),{p}=iniciar(e,"NORMAL");
+  Object.assign(e.state.sala.monitor.participantes.ana,{enPista:false,tsActivo:0});
+  let piloto=e.monitor.lista(e.state.pilotos,e.state.sala)[0];
+  assert.equal(piloto.activo,true);
+  assert.equal(piloto.enPista,true);
+  assert.equal(piloto.tsActivo,p.tsActivo);
+  p.enPista=false;p.tsActivo=0;
+  Object.assign(e.state.sala.monitor.participantes.ana,{enPista:true,tsActivo:999});
+  piloto=e.monitor.lista(e.state.pilotos,e.state.sala)[0];
+  assert.equal(piloto.activo,false);
+  assert.equal(piloto.enPista,false);
+  assert.equal(piloto.tsActivo,0);
+});
+
 test("valla, escritura simultánea y fin congelado con corte exacto", async () => {
   const e = crearFirebase(), { inicio, id, p } = iniciar(e);
   assert.equal((await e.monitor.registrar("/circuito", id, "ana", p, inicio - 1, 5000)).cambiado, false);

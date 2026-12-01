@@ -63,3 +63,64 @@ test("Director-Piloto usa la misma inscripción y cambia de vista sin desconecta
   assert.equal(elemento("btnDirPiloto").disabled,false);
   assert.match(elemento("estadoDirPiloto").textContent,/HTTP 403/);
 });
+
+test("eventos Firebase patch actualizan rutas anidadas y eliminan valores nulos",()=>{
+  const codigo=leer("mx-core.js"),ctx={};vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function applySsePatch("),codigo.indexOf("function esPilotoActivo(")),ctx);
+  const datos={pilotos:{ana:{nombre:"Ana",enPista:false,tsActivo:0},bea:{nombre:"Bea"}}};
+  ctx.applySsePatch(datos,"/",{"pilotos/ana/enPista":true,"pilotos/ana/tsActivo":123},false);
+  assert.equal(datos.pilotos.ana.enPista,true);
+  assert.equal(datos.pilotos.ana.tsActivo,123);
+  ctx.applySsePatch(datos,"/pilotos/ana",{"nombre":null,"tsActivo":456},false);
+  assert.equal(datos.pilotos.ana.nombre,undefined);
+  assert.equal(datos.pilotos.ana.tsActivo,456);
+  assert.equal(datos.pilotos.bea.nombre,"Bea");
+});
+
+test("la inscripción informa del fallo y permite reintentar sin señal falsa",async()=>{
+  const codigo=leer("mx-piloto.js"), aviso={style:{},firstChild:{textContent:""}}, delta={};
+  let falla=true;
+  const ctx={_inscripcionPendienteP:false,_pilotoCerrandoP:false,_pilotoInscritoP:false,_soloIndividual:null,
+    uid:"ana",miNom:"Ana",FB:"/circuito",rootCache:{pilotos:{}},
+    document:{visibilityState:"visible",getElementById:id=>id==="presenciaPiloto"?aviso:delta},
+    mxGar:{getDorsal:()=>"7",subirNube(){}},console:{error(){}},
+    mxInscribirPiloto:async()=>{if(falla)throw Error("HTTP 503");return {nombre:"Ana",vueltas:0};}};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function inscribirPilotoAuto()"),codigo.indexOf("function rutaSalaAmistosa()")),ctx);
+  await ctx.inscribirPilotoAuto();
+  assert.equal(ctx._pilotoInscritoP,false);assert.equal(aviso.style.display,"block");
+  assert.match(aviso.firstChild.textContent,/Reintentando/);
+  falla=false;await ctx.inscribirPilotoAuto();
+  assert.equal(ctx._pilotoInscritoP,true);assert.equal(aviso.style.display,"none");
+});
+
+test("varias capturas conservan firmas previas y un reintento no duplica la captura",async()=>{
+  const codigo=leer("mx-director-cam.js"), colores=[{hex:"#f00"}];
+  const datos={}, versiones={};let falloBorrado=true, conflicto=true;
+  const ctx={FB:"/circuito",FB_WU:"/capturas",rootCache:{garaje:{}},_lastWuSig:"",
+    warmupCaps:{a:{antId:"ant_1",colores,ts:10},b:{antId:"ant_1",colores,ts:20}},
+    document:{activeElement:null,getElementById:()=>({value:"ana"})},ahoraSrv:()=>1000,
+    alert(){},hablarYAntenas(){},console,
+    fetch:async(url,op={})=>{
+      if(op.method==="DELETE") {if(falloBorrado){falloBorrado=false;return {ok:false,status:503};}return {ok:true};}
+      const version=versiones[url]||0;
+      if(!op.method)return {ok:true,headers:{get:()=>String(version)},json:async()=>structuredClone(datos[url]||null)};
+      if(conflicto){conflicto=false;versiones[url]=version+1;return {status:412};}
+      if(op.headers["if-match"]!==String(version))return {status:412};
+      datos[url]=JSON.parse(op.body);versiones[url]=version+1;return {ok:true,status:200};
+    }};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("var _capturasSeleccionadasDir"),codigo.indexOf("function pintarAntenasTel()")),ctx);
+  ctx.pintarBandejasWarmup=()=>{};
+  await assert.rejects(ctx.guardarCapturaPilotoDir("a","ana"),/Firma guardada/);
+  assert.ok(ctx.warmupCaps.a);
+  await ctx.guardarCapturaPilotoDir("a","ana");
+  await ctx.guardarCapturaPilotoDir("b","ana");
+  const firmas=datos["/circuito/garaje/ana/firmasWarmup/ant_1.json"];
+  assert.deepEqual(firmas.map(f=>f.idCaptura),["a","b"]);
+  assert.equal(ctx.warmupCaps.a,undefined);assert.equal(ctx.warmupCaps.b,undefined);
+  ctx.warmupCaps.c={antId:"ant_1",colores};
+  datos["/circuito/garaje/ana/firmasWarmup/ant_1.json"]=Array.from({length:6},(_,i)=>({idCaptura:String(i),colores}));
+  await assert.rejects(ctx.guardarCapturaPilotoDir("c","ana"),/6 capturas/);
+  assert.ok(ctx.warmupCaps.c);
+});

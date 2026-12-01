@@ -430,7 +430,8 @@ var mxMonitor = (function() {
     });
     var lista = Object.keys(participantes).filter(function(id) { return !(sala.excluidos && sala.excluidos[id]); }).map(function(id) {
       var vivo = (pilotos || {})[id] || {}, p = participantes[id];
-      return Object.assign({}, vivo, p, { id: id, activo: !!esPilotoActivo(vivo, true) && !p.detencionTs,
+      return Object.assign({}, vivo, p, { id: id, enPista:vivo.enPista, tsActivo:vivo.tsActivo,
+        activo: !!esPilotoActivo(vivo, true) && !p.detencionTs,
         eliminado: p.situacion !== "ACTIVO",
         vueltasClasificacion: Math.max(0, Number(p.vueltas || 0) - Number(p.sancionVueltas || 0)) });
     });
