@@ -9,7 +9,7 @@ const leer=nombre=>fs.readFileSync(path.join(__dirname,"..",nombre),"utf8");
 test("inscripción compartida conserva vueltas ante escrituras simultáneas", async () => {
   const codigo=leer("mx-core.js");
   let piloto=null, version=0, conflicto=true;
-  const ctx={ahoraSrv:()=>1000, fetch:async (url,op={})=>{
+  const ctx={ahoraSrv:()=>1000, setTimeout, clearTimeout, fetch:async (url,op={})=>{
     if(!op.method) return {ok:true,headers:{get:()=>String(version)},json:async()=>piloto};
     if(conflicto) { conflicto=false;piloto={nombre:"Ana",vueltas:3,mejorMs:8500,tiempos:[8500]};version++;return {status:412}; }
     assert.equal(op.headers["if-match"],String(version));
@@ -25,6 +25,22 @@ test("inscripción compartida conserva vueltas ante escrituras simultáneas", as
   assert.deepEqual(piloto.tiempos,[8500]);
   assert.equal(piloto.enPista,true);
   await assert.rejects(ctx.mxInscribirPiloto("/circuito","ana/otra","Ana","7"),/cuenta de piloto válidos/);
+});
+
+test("una inscripción sin respuesta termina y no escribe si la lectura llega tarde",async()=>{
+  const codigo=leer("mx-core.js");
+  let vencer, responder, escrituras=0;
+  const ctx={ahoraSrv:()=>1000,setTimeout:fn=>{vencer=fn;return 1;},clearTimeout(){},
+    fetch:(url,op={})=>op.method?(escrituras++,Promise.resolve({ok:true})):
+      new Promise(resolve=>{responder=resolve;})};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function mxInscribirPiloto("),codigo.indexOf("function mxFetchConTimeout(")),ctx);
+  const solicitud=ctx.mxInscribirPiloto("/circuito","ana","Ana","7");
+  vencer();
+  await assert.rejects(solicitud,/Sin respuesta de Firebase/);
+  responder({ok:true,headers:{get:()=>"1"},json:async()=>null});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(escrituras,0);
 });
 
 test("Director-Piloto usa la misma inscripción y cambia de vista sin desconectar", async () => {
@@ -62,6 +78,48 @@ test("Director-Piloto usa la misma inscripción y cambia de vista sin desconecta
   assert.equal(ctx.dirPilotoOn,false);
   assert.equal(elemento("btnDirPiloto").disabled,false);
   assert.match(elemento("estadoDirPiloto").textContent,/HTTP 403/);
+  ctx.uid="director";ctx.miNom="Director MX";
+  await ctx.toggleDirPiloto();
+  assert.equal(escrituras.length,2);
+  assert.equal(elemento("accesoCuentaPilotoDir").style.display,"inline-block");
+  assert.match(elemento("estadoDirPiloto").textContent,/cuenta de piloto/);
+  assert.equal(elemento("btnDirPiloto").disabled,false);
+});
+
+test("la cuenta de piloto vuelve a Dirección después de iniciar sesión",()=>{
+  const codigo=leer("mx-index.js"), valores={mxp_inst_role:"DIRECCION",mxp_dir_ok:"1"}, location={search:"?directorPiloto=1",href:""};
+  const ctx={localStorage:{setItem:(k,v)=>{valores[k]=v;},getItem:k=>valores[k]},location,URLSearchParams,rolSel:"PILOTO",registrarVisita(){}};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function finalizarAcceso("),codigo.indexOf("function recuperarClave()")),ctx);
+  ctx.finalizarAcceso("ana",{nombre:"Ana"});
+  assert.equal(valores.mxp_uid,"ana");assert.equal(valores.mxp_nom,"Ana");
+  assert.equal(location.href,"director.html");
+});
+
+test("el acceso desde Dirección abre el formulario normal de piloto",()=>{
+  const codigo=leer("mx-index.js"), elementos={};
+  const ctx={_accesoDirPilotoAbierto:false,_presenciaIdx:{},accesoLiberado:false,avisoCaducidadTimer:null,
+    localStorage:{getItem:k=>k==="mxp_dir_ok"?"1":null,setItem(){},removeItem(){}},
+    document:{getElementById:id=>elementos[id] ||= {style:{}},querySelector:()=>({style:{}})},
+    location:{search:"?directorPiloto=1",hash:""},URLSearchParams,clearTimeout(){},
+    aplicarRestriccionesInstalacion(){},activarPwaSiPermitido(){},abrirAuth:rol=>{ctx.rolAbierto=rol;}};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function mostrarAccesoLicenciado("),codigo.indexOf("function bloquearAccesoLicencia()")),ctx);
+  ctx.mostrarAccesoLicenciado("",false,"DIRECCION");
+  assert.equal(ctx.rolAbierto,"PILOTO");
+});
+
+test("la vuelta manual espera la inscripción antes de registrar",async()=>{
+  const codigo=leer("mx-director-carrera.js"), vueltas=[];
+  let terminar;
+  const ctx={dirPilotoOn:false,uid:"ana",ahoraSrv:()=>1000,desbloquearAudioD(){},
+    toggleDirPiloto:()=>new Promise(resolve=>{terminar=resolve;}),
+    registrarVueltaDir:(...args)=>vueltas.push(args)};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function sumarVueltaManualDir()"),codigo.indexOf("\nfunction ",codigo.indexOf("function sumarVueltaManualDir()")+1)),ctx);
+  ctx.sumarVueltaManualDir();assert.equal(vueltas.length,0);
+  ctx.dirPilotoOn=true;terminar();await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(vueltas,[["ana",1000,true]]);
 });
 
 test("eventos Firebase patch actualizan rutas anidadas y eliminan valores nulos",()=>{

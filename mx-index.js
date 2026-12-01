@@ -14,6 +14,7 @@ var planPagoActual = "piloto";
 var comunidadActual = null, codigoRenovacionPago = "", avisoCaducidadTimer = null, versionComunidad = 0;
 var preciosLicenciaListos = false;
 var _presenciaIdx = null;
+var _accesoDirPilotoAbierto = false;
 
 function normalizarCodigoLicencia(clave) {
   return String(clave || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, "").toUpperCase();
@@ -256,6 +257,11 @@ function mostrarAccesoLicenciado(clave, pruebaActiva, rolForzado, puestoAntena) 
     document.getElementById("banAcceso").style.display = "none";
   }
   if (location.hash === "#paddock" && rol !== "ANTENA") abrirGlobal("PAD");
+  if (!_accesoDirPilotoAbierto && new URLSearchParams(location.search).get("directorPiloto") === "1" &&
+      rol === "DIRECCION" && localStorage.getItem("mxp_dir_ok") === "1") {
+    _accesoDirPilotoAbierto = true;
+    abrirAuth("PILOTO");
+  }
 }
 
 function bloquearAccesoLicencia() {
@@ -552,6 +558,10 @@ function finalizarAcceso(uid, u) {
   localStorage.setItem("mxp_uid", uid);
   localStorage.setItem("mxp_nom", u.nombre);
   registrarVisita(rolSel, u.nombre);
+  if (rolSel === "PILOTO" && new URLSearchParams(location.search).get("directorPiloto") === "1" &&
+      localStorage.getItem("mxp_inst_role") === "DIRECCION" && localStorage.getItem("mxp_dir_ok") === "1") {
+    location.href = "director.html"; return;
+  }
   if (rolSel !== "PILOTO") { location.href = "vivo.html"; return; }
   if (circAct !== "METROPOLITANO" || (u && u.invitadoMetro)) { location.href = "piloto.html"; return; }
 

@@ -319,7 +319,12 @@ function ponerBandera(col) {
 }
 function enviarMegafonia(texto, beep) { var t = String(texto || "").trim(); if (!t) return; document.getElementById("inpMega").value = ""; hablarYAntenas(t, beep); }
 
-function sumarVueltaManualDir() { desbloquearAudioD(false); if (!dirPilotoOn) toggleDirPiloto(); registrarVueltaDir(uid, ahoraSrv(), true); }
+function sumarVueltaManualDir() {
+  desbloquearAudioD(false);
+  if (dirPilotoOn) { registrarVueltaDir(uid, ahoraSrv(), true); return; }
+  var inscripcion = toggleDirPiloto();
+  if (inscripcion) inscripcion.then(function(){ if (dirPilotoOn) registrarVueltaDir(uid, ahoraSrv(), true); });
+}
 
 function registrarVueltaDir(pUid, evTs, esManual, identificable) {
   var p = (rootCache.pilotos || {})[pUid]; if (!p) return;

@@ -9,7 +9,7 @@ var dirSessionId = sessionStorage.getItem("mxp_dir_sess");
 if (!dirSessionId) { dirSessionId = "ds_" + Math.random().toString(36).slice(2, 9); sessionStorage.setItem("mxp_dir_sess", dirSessionId); }
 
 var uid = localStorage.getItem("mxp_uid") || "director";
-var miNom = String(localStorage.getItem("mxp_nom") || "").trim().slice(0, 40) || "Director MX";
+var miNom = String(localStorage.getItem("mxp_nom") || "").trim().slice(0, 40) || (uid === "director" ? "Director MX" : "");
 localStorage.setItem("mxp_uid", uid); localStorage.setItem("mxp_nom", miNom);
 document.getElementById("txtCircDir").textContent = "🏁 " + circNom;
 
@@ -111,6 +111,7 @@ function aplicarModoDirPilotoUI(limpiarUid) {
 }
 function toggleDirPiloto() {
   var boton=document.getElementById("btnDirPiloto"), estado=document.getElementById("estadoDirPiloto");
+  var acceso=document.getElementById("accesoCuentaPilotoDir");
   if (boton.disabled) return;
   var frame=document.getElementById("pilotoIntegradoDir"), piloto=frame.contentWindow;
   if (dirPilotoOn && frame.getAttribute("src") && piloto._soloIndividual) {
@@ -127,14 +128,19 @@ function toggleDirPiloto() {
       .catch(function(err){console.error("No se pudo actualizar la señal de Dirección-Piloto:",err);estado.textContent="No se pudo desactivar la señal de piloto: "+err.message;})
       .finally(function(){boton.disabled=false;_lastPilSig="";pintarDirUI();});
   }
+  if (!uid || uid === "director" || !String(localStorage.getItem("mxp_nom") || "").trim()) {
+    estado.textContent="Inicia sesión con tu cuenta de piloto para correr desde Dirección.";
+    acceso.style.display="inline-block";
+    boton.disabled=false;
+    return;
+  }
+  acceso.style.display="none";
   estado.textContent="Inscribiendo piloto...";
   return inscribirDirPiloto().then(function() {
     dirPilotoOn=true;
     aplicarModoDirPilotoUI(false);
     mxGar.subirNube();
-    estado.textContent=(uid === "director" ? "Perfil genérico compartido: usa una cuenta de piloto propia para evitar coincidencias entre dispositivos. " : "") +
-      (miNom === "Director MX" ? "Nombre predeterminado: Director MX. " : "") +
-      "Piloto inscrito con dorsal " + mxGar.getDorsal() + ". Revisa nombre, dorsal y firma en Garaje.";
+    estado.textContent="Piloto " + miNom + " inscrito con dorsal " + mxGar.getDorsal() + ". Revisa dorsal y firma en Garaje.";
     _lastPilSig="";pintarDirUI();
   }).catch(function(err){
     console.error("No se pudo activar Director como piloto:",err);

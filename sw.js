@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612010100-presencia-capturas";
+var CACHE_NAME = "mxp-cache-v202612010200-dir-cuenta";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
