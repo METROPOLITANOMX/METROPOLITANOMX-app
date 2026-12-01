@@ -29,12 +29,15 @@ if (rolInstalacionAntena === "ANTENA") {
 var vozOn = true, camOk = false, PW = 192, PH = 108, fondoFull = null, calHasta = 0;
 var _framesCalSolo = 0;
 var est = "SIN_CAL", calibradaOk = false, ultMs = 0, ultMsPorPiloto = {}, pasos = 0, ultCmd = 0;
-var framesHit = 0, _trigPendTs = 0, _ultWuTs = 0, _golpeFrames = 0, _movidaTs = 0, _prevColorContact = false;
+var framesHit = 0, _trigPendTs = 0, _ultWuTs = 0, _golpeFrames = 0, _golpeDesde = 0, _movidaTs = 0, _prevColorContact = false;
 var _soloEscenaRef = null, _soloQuietDesde = 0, _soloQuietFrames = 0;
 var _imgCleared = false, _fpsCnt = 0, _fpsTs = Date.now(), _fpsVal = 0, _resTxt = "", _ultTxtAnt = "";
 var _telBusy = false, _imgBusy = false, _wuBusy = false, _salaPollBusy = false, _garajePollBusy = false, _ultMegaId = "", _ultReacTs = 0, _ultOvaTs = 0;
 var _avisosMaxAnt = {};
 var _camStream = null, _camStarting = null, _visionLoopStarted = false, _visionLoopToken = 0, _visionCallbackId = 0, _visionRafId = 0, _lastVideoFrameTs = 0, _lastVideoFrameWall = 0;
+var _camaraPreferida = localStorage.getItem("mx_antena_camera_id") || "", _modoLuzAnt = "auto";
+var _fpsVideoCnt = 0, _fpsVideoTs = 0, _fpsVideo = 0, _ultimoPresented = null, _luzEstadoAnt = "Automática";
+var _cameraSettingsBusy = false;
 var _cerrandoAntena = false;
 var _lastVideoMediaTime = null, _lastVisionProcessWall = 0, _cameraStartedWall = 0, _cameraRestartAt = 0, _cameraRestartAttempts = 0, _cameraPreviewUntil = 0, _lastImageSentAt = 0;
 var _ultimoErrorRed = "", _ultimoErrorRedTs = 0;
@@ -193,7 +196,7 @@ function pintarOverlaysVisor() {
 }
 
 function calibrarFondo() {
-  fondoFull = null; framesHit = 0; _golpeFrames = 0; _trigPendTs = 0; _prevColorContact = false; ultMsPorPiloto = {};
+  fondoFull = null; framesHit = 0; _golpeFrames = 0; _golpeDesde = 0; _trigPendTs = 0; _prevColorContact = false; ultMsPorPiloto = {};
   _soloEscenaRef = null; _soloQuietDesde = 0; _soloQuietFrames = 0;
   _framesCalSolo = 0;
   est = "CAL"; calibradaOk = false; calHasta = Date.now() + 1400; _imgCleared = false; _cameraPreviewUntil = Date.now() + 12000;
@@ -218,15 +221,18 @@ var _cnvLive = document.createElement("canvas"); _cnvLive.width = 320; _cnvLive.
 var _ctxLive = _cnvLive.getContext("2d");
 var _frameRing = [], _frameRingNext = 0, _frameRingCount = 0, _frameRingSize = 4;
 
-function guardarFotograma(dProc) {
+function guardarFotograma(dProc, video) {
+  var ancho = Math.min(1280, video.videoWidth), alto = Math.max(1, Math.round(ancho * video.videoHeight / video.videoWidth));
   var frame = _frameRing[_frameRingNext];
   if (!frame) {
     var canvas = document.createElement("canvas");
-    canvas.width = 384; canvas.height = 216;
     frame = { canvas: canvas, ctx: canvas.getContext("2d"), data: new Uint8ClampedArray(dProc.length), ts: 0 };
     _frameRing[_frameRingNext] = frame;
   }
-  frame.ctx.drawImage(_cnv, 0, 0, 384, 216);
+  if (frame.canvas.width !== ancho || frame.canvas.height !== alto) {
+    frame.canvas.width = ancho; frame.canvas.height = alto;
+  }
+  frame.ctx.drawImage(video, 0, 0, ancho, alto);
   frame.data.set(dProc); frame.ts = ahoraSrv();
   _frameRingNext = (_frameRingNext + 1) % _frameRingSize;
   _frameRingCount = Math.min(_frameRingSize, _frameRingCount + 1);
@@ -393,13 +399,15 @@ function emitirPaso(pid, sinFf, frame, lectura) {
   enviarTelemetria();
   if (!sinFf && !puestoAuxiliar) {
     try {
-      _ctxFf.drawImage((frame && frame.canvas) || _cnv, 0, 0, 320, 180); _ctxFf.fillStyle = "rgba(255,42,42,0.8)";
+      var fotoFuente = (frame && frame.canvas) || _cnv;
+      _cnvFf.width = 854; _cnvFf.height = Math.max(1, Math.round(854 * fotoFuente.height / fotoFuente.width));
+      _ctxFf.drawImage(fotoFuente, 0, 0, _cnvFf.width, _cnvFf.height); _ctxFf.fillStyle = "rgba(255,42,42,0.8)";
       var pLine = (cfg.roi && cfg.roi.posX) || 50;
-      if (cfg.orientacion === "H") _ctxFf.fillRect(0, Math.round((pLine / 100) * 180) - 1, 320, 2);
-      else _ctxFf.fillRect(Math.round((pLine / 100) * 320) - 1, 0, 2, 180);
-      fetch(FB_FF, { method: "PUT", body: JSON.stringify(Object.assign({ ts: tsPaso, antNom: antNom, pid: pid || "", modo: cfg.modoDet, img: _cnvFf.toDataURL("image/jpeg", 0.56) }, colorData)) })
+      if (cfg.orientacion === "H") _ctxFf.fillRect(0, Math.round((pLine / 100) * _cnvFf.height) - 1, _cnvFf.width, 2);
+      else _ctxFf.fillRect(Math.round((pLine / 100) * _cnvFf.width) - 1, 0, 2, _cnvFf.height);
+      fetch(FB_FF, { method: "PUT", body: JSON.stringify(Object.assign({ ts: tsPaso, antNom: antNom, pid: pid || "", modo: cfg.modoDet, img: codificarCapturaNitida(_cnvFf, 0.85, 140000) }, colorData)) })
         .then(function(resp){ return comprobarRespuestaAnt(resp, "Foto-Finish"); }).catch(function(err){ reportarErrorRedAnt("No se pudo enviar la foto", err); });
-    } catch (e) {}
+    } catch (e) { reportarErrorRedAnt("No se pudo preparar la Foto-Finish", e); }
   }
 
   if (!puestoAuxiliar && !pid && antNom.indexOf("SOLO") >= 0) {
@@ -437,6 +445,34 @@ function extraerColores(dProc, x0, y0, w0, h0, soloMov, diffMin, lG, frames) {
   }).sort(function(a, b) { return b.cnt - a.cnt; });
   var minimo = Math.max(4, Math.ceil(w0 * h0 * 0.001));
   return { cnt: cnt, colores: lista.filter(function(c){ return c.cnt >= minimo; }).slice(0, Math.max(1, Math.min(3, Number(cfg.nColores) || 1))) };
+}
+
+function codificarCapturaNitida(canvas, calidad, limite) {
+  var imagen = canvas.toDataURL("image/webp", calidad), formato = "image/webp";
+  if (imagen.indexOf("data:image/webp") !== 0) { formato = "image/jpeg"; imagen = canvas.toDataURL(formato, calidad); }
+  if (limite && imagen.length > limite) {
+    var minimo = 0, maximo = calidad, mejor = canvas.toDataURL(formato, minimo);
+    if (mejor.length > limite) throw new Error("La imagen supera el límite permitido por Firebase.");
+    for (var i = 0; i < 5; i++) {
+      var intento = (minimo + maximo) / 2, candidata = canvas.toDataURL(formato, intento);
+      if (candidata.length <= limite) { minimo = intento; mejor = candidata; }
+      else maximo = intento;
+    }
+    imagen = mejor;
+    mostrarAvisoAnt("Imagen comprimida para respetar el límite de Firebase.");
+  }
+  return imagen;
+}
+
+function recortarCapturaColor(frame, cropRect) {
+  var fuente = (frame && frame.canvas) || _cnv, ancho = fuente.width || 384, alto = fuente.height || 216;
+  var sx = Math.max(0, Math.min(ancho - 1, Math.floor(cropRect.x * ancho / 100)));
+  var sy = Math.max(0, Math.min(alto - 1, Math.floor(cropRect.y * alto / 100)));
+  var sw = Math.max(1, Math.min(ancho - sx, Math.floor(cropRect.w * ancho / 100)));
+  var sh = Math.max(1, Math.min(alto - sy, Math.floor(cropRect.h * alto / 100)));
+  _cnvWu.width = 360; _cnvWu.height = Math.max(1, Math.round(360 * sh / sw));
+  _ctxWu.drawImage(fuente, sx, sy, sw, sh, 0, 0, _cnvWu.width, _cnvWu.height);
+  return codificarCapturaNitida(_cnvWu, 0.82, 100000);
 }
 
 function procesarCapturaColor(dProc, frame, soloPrueba, frames) {
@@ -490,12 +526,7 @@ function procesarCapturaColor(dProc, frame, soloPrueba, frames) {
     enviarTelemetria();
     if (cfg.calibracionVivo && !_wuBusy) {
       try {
-        var sxV = Math.max(0, Math.min(360, Math.floor((cropRect.x / 100) * 384)));
-        var syV = Math.max(0, Math.min(192, Math.floor((cropRect.y / 100) * 216)));
-        var swV = Math.max(24, Math.min(384 - sxV, Math.floor((cropRect.w / 100) * 384)));
-        var shV = Math.max(24, Math.min(216 - syV, Math.floor((cropRect.h / 100) * 216)));
-        _ctxWu.drawImage((frame && frame.canvas) || _cnv, sxV, syV, swV, shV, 0, 0, 160, 112);
-        var muestraViva = { ts: ts, antId: antId, antNom: antNom, fuente: "VIVO", colorNom: colNom, img: _cnvWu.toDataURL("image/jpeg", 0.45), colores: res.colores };
+        var muestraViva = { ts: ts, antId: antId, antNom: antNom, fuente: "VIVO", colorNom: colNom, img: recortarCapturaColor(frame, cropRect), colores: res.colores };
         _wuBusy = true;
         fetch(FB_WU + "/vivo_" + antId + "_" + ts + ".json", {
           method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(muestraViva)
@@ -515,12 +546,7 @@ function procesarCapturaColor(dProc, frame, soloPrueba, frames) {
   hablarAnt("Color " + colNom.toLowerCase(), false);
 
   try {
-    var sx = Math.max(0, Math.min(360, Math.floor((cropRect.x / 100) * 384)));
-    var sy = Math.max(0, Math.min(192, Math.floor((cropRect.y / 100) * 216)));
-    var sw = Math.max(24, Math.min(384 - sx, Math.floor((cropRect.w / 100) * 384)));
-    var sh = Math.max(24, Math.min(216 - sy, Math.floor((cropRect.h / 100) * 216)));
-    _ctxWu.drawImage((frame && frame.canvas) || _cnv, sx, sy, sw, sh, 0, 0, 160, 112);
-    var payload = JSON.stringify({ ts: ts, antId: antId, antNom: antNom, colorNom: colNom, img: _cnvWu.toDataURL("image/jpeg", 0.45), colores: res.colores });
+    var payload = JSON.stringify({ ts: ts, antId: antId, antNom: antNom, colorNom: colNom, img: recortarCapturaColor(frame, cropRect), colores: res.colores });
 
     _wuBusy = true;
     mostrarAvisoAnt("⏳ Enviando " + colNom + " a Direccion...");
@@ -717,7 +743,7 @@ function procFrame() {
 
   _ctx.drawImage(v, 0, 0, 384, 216); _ctxProc.drawImage(_cnv, 0, 0, PW, PH);
   var dFull = _ctxProc.getImageData(0, 0, PW, PH).data;
-  var frameActual = guardarFotograma(dFull);
+  var frameActual = guardarFotograma(dFull, v);
   var framesColor = fotogramasRecientes(4);
   if (est === "CAL" || !fondoFull || fondoFull.length !== dFull.length || ah < calHasta) {
     _prevColorContact = false;
@@ -751,9 +777,10 @@ function procFrame() {
 
   var pxDiff = cfg.pxDiff || 45;
   if (comprobarEsquinasMovidas(dFull, pxDiff)) {
+    if (!_golpeDesde) _golpeDesde = ah;
     _golpeFrames++;
-    if (_golpeFrames >= 45) { _golpeFrames = 0; _movidaTs = ahoraSrv(); fondoFull = null; calibradaOk = false; est = "CAL"; framesHit = 0; _trigPendTs = 0; calHasta = Date.now() + 1800; _cameraPreviewUntil = Date.now() + 12000; enviarTelemetria(); hablarAnt("Atencion, antena movida, recalibrando", true); document.getElementById("lblEstado").textContent = "⚠️ ANTENA MOVIDA"; document.getElementById("lblEstado").style.color = "#ff4d5e"; return; }
-  } else _golpeFrames = 0;
+    if (ah - _golpeDesde >= 2250) { _golpeFrames = 0; _golpeDesde = 0; _movidaTs = ahoraSrv(); fondoFull = null; calibradaOk = false; est = "CAL"; framesHit = 0; _trigPendTs = 0; calHasta = Date.now() + 1800; _cameraPreviewUntil = Date.now() + 12000; enviarTelemetria(); hablarAnt("Atencion, antena movida, recalibrando", true); document.getElementById("lblEstado").textContent = "⚠️ ANTENA MOVIDA"; document.getElementById("lblEstado").style.color = "#ff4d5e"; return; }
+  } else { _golpeFrames = 0; _golpeDesde = 0; }
 
   var modoColor = antId !== "radar" && (cfg.estado === "WARMUP" || cfg.estado === "TEST" || (cfg.modoDet !== "TODO" && cfg.modoDet !== "RADAR"));
   var colorContact = modoColor && detectarColorVivoEnRoi(dFull, framesColor);
@@ -886,16 +913,25 @@ function iniciarBucleVision(reiniciar) {
   }
   if (_visionRafId) { cancelAnimationFrame(_visionRafId); _visionRafId = 0; }
   _visionLoopStarted = true;
-  var procesarNuevoFrame = function(mediaTime) {
+  var procesarNuevoFrame = function(mediaTime, presentedFrames) {
     if (typeof mediaTime === "number" && isFinite(mediaTime)) {
       if (_lastVideoMediaTime === mediaTime) return;
       _lastVideoMediaTime = mediaTime;
     }
     var ahora = Date.now();
     _lastVideoFrameWall = ahora; _lastVideoFrameTs = ahoraSrv();
+    if (!_fpsVideoTs) _fpsVideoTs = ahora;
+    if (typeof presentedFrames === "number") {
+      if (_ultimoPresented !== null && presentedFrames >= _ultimoPresented) _fpsVideoCnt += presentedFrames - _ultimoPresented;
+      _ultimoPresented = presentedFrames;
+    } else _fpsVideoCnt++;
+    if (ahora - _fpsVideoTs >= 1000) {
+      _fpsVideo = Math.round(_fpsVideoCnt * 1000 / (ahora - _fpsVideoTs));
+      _fpsVideoCnt = 0; _fpsVideoTs = ahora; pintarTelemetriaCamaraAntena();
+    }
     if (_cameraRestartAttempts && ahora - _cameraRestartAt > 10000) _cameraRestartAttempts = 0;
     if (!camOk) { camOk = true; enviarTelemetria(); }
-    if (ahora - _lastVisionProcessWall < 50) return;
+    if (ahora - _lastVisionProcessWall < (typeof v.requestVideoFrameCallback === "function" ? 16 : 50)) return;
     _lastVisionProcessWall = ahora;
     try { procFrame(); } catch (e) {
       if (_esSoloPilotoAnt) window.parent.postMessage({ tipo: "mx-solo-antena", error: "Error procesando la cámara: " + (e.message || e) }, location.origin);
@@ -905,7 +941,7 @@ function iniciarBucleVision(reiniciar) {
   if (typeof v.requestVideoFrameCallback === "function") {
     var cb = function(now, metadata) {
       if (token !== _visionLoopToken) return;
-      procesarNuevoFrame(metadata && typeof metadata.mediaTime === "number" ? metadata.mediaTime : null);
+      procesarNuevoFrame(metadata && typeof metadata.mediaTime === "number" ? metadata.mediaTime : null, metadata && metadata.presentedFrames);
       try { _visionCallbackId = v.requestVideoFrameCallback(cb); }
       catch (e) { iniciarBucleVision(true); }
     };
@@ -1077,8 +1113,9 @@ setInterval(function() {
     var controlador = (typeof AbortController !== "undefined") ? new AbortController() : null;
     var tiempoLimite = controlador ? setTimeout(function(){ controlador.abort(); }, 3000) : null;
     try {
-      _ctxLive.drawImage(v, 0, 0, 320, 180);
-      var imagenViva = _cnvLive.toDataURL("image/jpeg", 0.32);
+      _cnvLive.width = 480; _cnvLive.height = Math.max(1, Math.round(480 * v.videoHeight / v.videoWidth));
+      _ctxLive.drawImage(v, 0, 0, _cnvLive.width, _cnvLive.height);
+      var imagenViva = codificarCapturaNitida(_cnvLive, 0.55, 160000);
       fetch(FB_IMG + "/" + antId + ".json", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -1116,6 +1153,178 @@ setInterval(function() {
   }
 }, 2500);
 
+function crearPanelCamaraAntena() {
+  var panel = document.createElement("div");
+  panel.style.cssText = "font-size:11px;color:#ccc;margin:6px 0";
+  var lente = document.createElement("select"), luz = document.createElement("select"), datos = document.createElement("div");
+  lente.id = "selCamaraAntena"; lente.setAttribute("aria-label", "Cámara de antena");
+  luz.id = "selLuzAntena"; luz.setAttribute("aria-label", "Luz de pista");
+  datos.id = "telemetriaCamaraAntena"; datos.setAttribute("role", "status");
+  lente.style.cssText = luz.style.cssText = "font-size:11px;width:auto;max-width:100%;margin:2px 4px 2px 0";
+  luz.innerHTML = '<option value="auto">Luz Pista: Auto</option><option value="sol">Sol directo (1/1000 s)</option><option value="interior">Nublado / interior (1/400 s)</option>';
+  lente.addEventListener("change", function() {
+    if (!lente.value || lente.value === _camaraPreferida) return;
+    _camaraPreferida = lente.value;
+    localStorage.setItem("mx_antena_camera_id", _camaraPreferida);
+    invalidarCalibracionCamaraAntena("Cámara cambiada. Calibra de nuevo con la pista vacía.");
+    iniciarCamaraAntena(true);
+  });
+  luz.addEventListener("change", function() {
+    _modoLuzAnt = luz.value;
+    var track = _camStream && _camStream.getVideoTracks()[0];
+    if (track) aplicarAjustesCamaraAntena(track, true);
+  });
+  panel.appendChild(lente); panel.appendChild(luz); panel.appendChild(datos);
+  var referencia = document.getElementById("lblDatos");
+  referencia.parentNode.insertBefore(panel, referencia.nextSibling);
+  pintarTelemetriaCamaraAntena();
+}
+
+function invalidarCalibracionCamaraAntena(mensaje) {
+  fondoFull = null; calibradaOk = false; est = "SIN_CAL"; framesHit = 0; _trigPendTs = 0;
+  _prevColorContact = false; _golpeFrames = 0; _golpeDesde = 0; ultMsPorPiloto = {};
+  _soloEscenaRef = null; _soloQuietDesde = 0; _soloQuietFrames = 0;
+  _frameRing = []; _frameRingNext = 0; _frameRingCount = 0;
+  document.getElementById("lblEstado").textContent = mensaje;
+  document.getElementById("lblEstado").style.color = "#ffc107";
+  mostrarAvisoAnt(mensaje); enviarTelemetria();
+}
+
+function camaraTraseraPreferidaAntena(camaras) {
+  return camaras.find(function(c) {
+    return c.deviceId && /back|rear|environment|trasera|posterior|camera\s*0/i.test(c.label || "") &&
+      !/ultra|wide|macro|gran angular/i.test(c.label || "");
+  }) || null;
+}
+
+function enumerarCamarasAntena() {
+  if (!navigator.mediaDevices.enumerateDevices) return Promise.resolve([]);
+  return navigator.mediaDevices.enumerateDevices().then(function(dispositivos) {
+    return dispositivos.filter(function(d){ return d.kind === "videoinput"; });
+  }).catch(function(err) {
+    console.warn("No se pudieron enumerar las cámaras:", err);
+    mostrarAvisoAnt("No se pudo listar las cámaras: " + (err.message || err));
+    return [];
+  });
+}
+
+function pintarSelectorCamarasAntena(camaras, track) {
+  var selector = document.getElementById("selCamaraAntena");
+  if (!selector) return;
+  var actual = track && track.getSettings ? track.getSettings().deviceId : "";
+  selector.textContent = "";
+  camaras.forEach(function(c, i) {
+    var opcion = document.createElement("option");
+    opcion.value = c.deviceId;
+    opcion.textContent = c.label || ("Cámara " + (i + 1));
+    selector.appendChild(opcion);
+  });
+  if (!camaras.length) {
+    var opcion = document.createElement("option");
+    opcion.value = ""; opcion.textContent = "Cámara automática";
+    selector.appendChild(opcion);
+  }
+  selector.value = actual || _camaraPreferida || (camaras[0] && camaras[0].deviceId) || "";
+}
+
+function pintarTelemetriaCamaraAntena() {
+  var el = document.getElementById("telemetriaCamaraAntena");
+  if (!el) return;
+  var track = _camStream && _camStream.getVideoTracks()[0], ajustes = track && track.getSettings ? track.getSettings() : {};
+  var video = document.getElementById("vid");
+  var resolucion = ajustes.width && ajustes.height ? ajustes.width + "×" + ajustes.height :
+    (video && video.videoWidth ? video.videoWidth + "×" + video.videoHeight : "sin señal");
+  var tasa = ajustes.frameRate ? " · cámara " + Math.round(ajustes.frameRate * 10) / 10 + " fps" : "";
+  var tiempo = Number(ajustes.exposureTime);
+  var exposicion = Number.isFinite(tiempo) && tiempo > 0 ?
+    (/Android/i.test(navigator.userAgent || "") && /Chrome|Chromium/i.test(navigator.userAgent || "") ?
+      " · tiempo informado 1/" + Math.round(10000 / tiempo) + " s" : " · tiempo informado " + tiempo + " (unidad no confirmada)") :
+    " · tiempo de exposición no informado";
+  el.textContent = (track && track.label ? track.label : "Lente no identificada") + " · " + resolucion + tasa +
+    " · vídeo observado " + _fpsVideo + " fps · análisis " + _fpsVal + " fps · " + _luzEstadoAnt + exposicion;
+}
+
+function ajustarRangoCamaraAntena(valor, rango) {
+  var min = Number(rango.min), max = Number(rango.max), paso = Number(rango.step);
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max < min) throw new Error("Rango de cámara no válido.");
+  valor = Math.max(min, Math.min(max, valor));
+  if (paso > 0) valor = Math.max(min, Math.min(max, min + Math.round((valor - min) / paso) * paso));
+  return Math.round(valor * 10000) / 10000;
+}
+
+function aplicarAjustesCamaraAntena(track, recalibrar) {
+  var selector = document.getElementById("selLuzAntena"), selectorCamara = document.getElementById("selCamaraAntena");
+  if (_cameraSettingsBusy || !track) return Promise.resolve();
+  if (!track.applyConstraints) {
+    _luzEstadoAnt = "Ajustes de exposición no disponibles";
+    pintarTelemetriaCamaraAntena(); mostrarAvisoAnt(_luzEstadoAnt);
+    return Promise.resolve();
+  }
+  _cameraSettingsBusy = true; if (selector) selector.disabled = true; if (selectorCamara) selectorCamara.disabled = true;
+  var caps, base;
+  try {
+    caps = track.getCapabilities ? track.getCapabilities() : {};
+    base = track.getConstraints ? track.getConstraints() : {};
+  } catch (err) {
+    _cameraSettingsBusy = false; if (selector) selector.disabled = false; if (selectorCamara && !_camStarting) selectorCamara.disabled = false;
+    _luzEstadoAnt = "No se pudieron consultar los ajustes: " + (err.message || err);
+    console.error(_luzEstadoAnt, err); mostrarAvisoAnt(_luzEstadoAnt); pintarTelemetriaCamaraAntena();
+    return Promise.resolve();
+  }
+  base = Object.assign({}, base); delete base.advanced;
+  var enfoque = caps.focusMode && caps.focusMode.indexOf("continuous") >= 0;
+  var modo = _modoLuzAnt, manual = modo !== "auto" && /Android/i.test(navigator.userAgent || "") &&
+    /Chrome|Chromium/i.test(navigator.userAgent || "") && caps.exposureMode &&
+    caps.exposureMode.indexOf("manual") >= 0 && caps.exposureTime;
+  function opciones(usandoManual) {
+    var ajuste = {};
+    if (enfoque) ajuste.focusMode = "continuous";
+    if (usandoManual) {
+      ajuste.exposureMode = "manual";
+      ajuste.exposureTime = ajustarRangoCamaraAntena(modo === "sol" ? 10 : 25, caps.exposureTime);
+    } else {
+      if (caps.exposureMode && caps.exposureMode.indexOf("continuous") >= 0) ajuste.exposureMode = "continuous";
+      if (caps.exposureCompensation) {
+        var compensacion = ajustarRangoCamaraAntena(modo === "auto" ? 0 : (modo === "sol" ? -1 : -0.5), caps.exposureCompensation);
+        if (modo === "auto" || compensacion < 0) ajuste.exposureCompensation = compensacion;
+      }
+    }
+    return ajuste;
+  }
+  function aplicar(ajuste) {
+    return track.applyConstraints(Object.assign({}, base, {advanced:[ajuste]})).then(function() {
+      var real = track.getSettings ? track.getSettings() : {};
+      if (ajuste.exposureMode === "manual" &&
+          (real.exposureMode !== "manual" || !Number.isFinite(real.exposureTime) ||
+           Math.abs(real.exposureTime - ajuste.exposureTime) > Math.max(0.01, Number(caps.exposureTime.step) || 0))) {
+        throw new Error("El navegador no confirmó la exposición manual.");
+      }
+      if (modo === "auto") _luzEstadoAnt = "Exposición automática";
+      else if (ajuste.exposureMode === "manual") _luzEstadoAnt = "Exposición confirmada: 1/" + Math.round(10000 / real.exposureTime) + " s";
+      else if (ajuste.exposureCompensation < 0 && real.exposureCompensation === ajuste.exposureCompensation)
+        _luzEstadoAnt = "Compensación " + real.exposureCompensation + " EV; velocidad no garantizada";
+      else _luzEstadoAnt = "Exposición rápida no disponible o no confirmada";
+    });
+  }
+  return Promise.resolve().then(function(){ return aplicar(opciones(!!manual)); }).catch(function(err) {
+    console.warn("No se pudo aplicar el ajuste de exposición:", err);
+    if (!manual) throw err;
+    return aplicar(opciones(false));
+  }).catch(function(err) {
+    _luzEstadoAnt = "Error al ajustar exposición: " + (err.message || err);
+    mostrarAvisoAnt(_luzEstadoAnt);
+    console.error("No se pudo ajustar la cámara:", err);
+  }).finally(function() {
+    _cameraSettingsBusy = false; if (selector) selector.disabled = false; if (selectorCamara && !_camStarting) selectorCamara.disabled = false;
+    if (_camStream && _camStream.getVideoTracks()[0] === track) {
+      if (recalibrar) invalidarCalibracionCamaraAntena("Luz cambiada. Calibra de nuevo con la pista vacía.");
+      pintarTelemetriaCamaraAntena();
+    }
+  });
+}
+
+crearPanelCamaraAntena();
+
 function iniciarCamaraAntena(reinicio) {
   if (!antenaPuedeOperar()) return Promise.resolve(false);
   if (_camStarting) return _camStarting;
@@ -1127,11 +1336,39 @@ function iniciarCamaraAntena(reinicio) {
   if (reinicio) detenerStreamCamaraAntena();
   camOk = false;
   _cameraStartedWall = Date.now(); _lastVideoFrameWall = 0; _lastVideoFrameTs = 0; _lastVideoMediaTime = null;
+  _lastVisionProcessWall = 0; _fpsVideoCnt = 0; _fpsVideoTs = 0; _fpsVideo = 0; _ultimoPresented = null; _resTxt = "";
   enviarTelemetria();
-  var constraints = { video: { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false };
-  _camStarting = navigator.mediaDevices.getUserMedia(constraints)
-    .catch(function(){ return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }); })
-    .then(function(st) {
+  var selector = document.getElementById("selCamaraAntena");
+  if (selector) selector.disabled = true;
+  function adquirirCamara(id) {
+    var identificador = id ? { deviceId:{ exact:id } } : { facingMode:{ ideal:"environment" } };
+    var alta = {width:{ideal:1280},height:{ideal:720},aspectRatio:{ideal:1.7777777778},frameRate:{ideal:60,min:30}};
+    var flexible = {width:{ideal:1280},height:{ideal:720},aspectRatio:{ideal:1.7777777778},frameRate:{ideal:60}};
+    var intentos = [Object.assign({}, identificador, alta), Object.assign({}, identificador, flexible), identificador];
+    if (id) intentos.push(Object.assign({facingMode:{ideal:"environment"}}, flexible), {facingMode:{ideal:"environment"}});
+    function intentar(i) {
+      return navigator.mediaDevices.getUserMedia({video:intentos[i],audio:false}).catch(function(err) {
+        if (err.name === "NotAllowedError" || err.name === "SecurityError" || i + 1 >= intentos.length) throw err;
+        if (id && i === 2) mostrarAvisoAnt("La cámara elegida no está disponible; se probará la trasera automática.");
+        return intentar(i + 1);
+      });
+    }
+    return intentar(0);
+  }
+  _camStarting = enumerarCamarasAntena().then(function(camaras) {
+    var elegida = _camaraPreferida || (camaraTraseraPreferidaAntena(camaras) || {}).deviceId || "";
+    return adquirirCamara(elegida).then(function(stream) {
+      return enumerarCamarasAntena().then(function(actualizadas) {
+        var track = stream.getVideoTracks()[0], ajustes = track && track.getSettings ? track.getSettings() : {};
+        var principal = !_camaraPreferida && !elegida ? camaraTraseraPreferidaAntena(actualizadas) : null;
+        if (!principal || !ajustes.deviceId || principal.deviceId === ajustes.deviceId) return {stream:stream, camaras:actualizadas};
+        stream.getTracks().forEach(function(tr){ tr.stop(); });
+        return adquirirCamara(principal.deviceId).then(function(nuevo){return {stream:nuevo, camaras:actualizadas};});
+      });
+    });
+  })
+    .then(function(resultado) {
+      var st = resultado.stream;
       if (_cerrandoAntena) { st.getTracks().forEach(function(tr){ tr.stop(); }); return false; }
       _camStream = st;
       var v = document.getElementById("vid"); v.srcObject = st;
@@ -1150,12 +1387,17 @@ function iniciarCamaraAntena(reinicio) {
           if (_camStream !== streamRef) return;
           camOk = false; _ultTxtAnt = "CAMARA DESCONECTADA"; _ultTxtTs = ahoraSrv(); enviarTelemetria();
         };
-        if (tr && tr.applyConstraints) {
-          var caps = tr.getCapabilities ? tr.getCapabilities() : {};
-          if (caps && caps.focusMode && caps.focusMode.indexOf("continuous") >= 0) tr.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(function(){});
+        var real = tr && tr.getSettings ? tr.getSettings().deviceId : "";
+        if (_camaraPreferida && real && real !== _camaraPreferida) {
+          _camaraPreferida = ""; localStorage.removeItem("mx_antena_camera_id");
+          mostrarAvisoAnt("No se pudo abrir la cámara elegida; comprueba la lente activa.");
         }
-      } catch (e) {}
-      return Promise.resolve(v.play()).then(function(){ pintarOverlaysVisor(); iniciarBucleVision(!!reinicio); return true; });
+        pintarSelectorCamarasAntena(resultado.camaras, tr);
+      } catch (e) { console.error("No se pudo leer la cámara activa:", e); mostrarAvisoAnt("No se pudo leer la cámara activa: " + (e.message || e)); }
+      return Promise.resolve(v.play()).then(function(){
+        pintarOverlaysVisor(); iniciarBucleVision(!!reinicio);
+        return aplicarAjustesCamaraAntena(tr, false).then(function(){ pintarTelemetriaCamaraAntena(); return true; });
+      });
     }).catch(function(e) {
       detenerStreamCamaraAntena(); camOk = false;
       var mensaje = e.message || "No se pudo iniciar la cámara";
@@ -1166,7 +1408,7 @@ function iniciarCamaraAntena(reinicio) {
       document.getElementById("lblEstado").style.color = "#ff4d5e";
       enviarTelemetria();
       return false;
-    }).finally(function(){ _camStarting = null; });
+    }).finally(function(){ _camStarting = null; if (selector) selector.disabled = false; });
   return _camStarting;
 }
 if (_esSoloPilotoAnt) {
