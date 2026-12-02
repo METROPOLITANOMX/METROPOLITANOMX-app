@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Piloto Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202612040500">
+<link rel="stylesheet" href="mx.css?v=202612041300">
 <style>
   #vivoReloj,#vivoPos,#relBol,#lblDeltaVivo,#lblUltimaVivo,#lblMejorVivo{font-variant-numeric:tabular-nums}
 </style>
@@ -290,7 +290,29 @@
   </div>
 
   <div id="sec_garaje" style="display:none"><button type="button" onclick="abrirConfigIngenieroP()">🎙️ Configurar Ingeniero</button><div id="slotGaraje"></div></div>
-  <div id="sec_ingeniero" style="display:none"><button type="button" onclick="mxPermisos.abrir()">🔐 Permisos</button><button id="btnAvisosP" type="button" onclick="mxPush.alternar()" style="display:none">🔔 Avisos: OFF</button><div id="estadoAvisosP" role="status" aria-live="polite"></div></div>
+  <div id="sec_ingeniero" style="display:none">
+    <button id="btnPermisosP" type="button" onclick="mxPermisos.abrir()">🔐 Permisos</button>
+    <button id="btnAvisosP" type="button" onclick="mxPush.alternar()" disabled>🔔 Avisos: no disponibles</button>
+    <div id="estadoAvisosP" role="status" aria-live="polite"></div>
+    <section class="ingeniero-tarjeta">
+      <h3>Consultas rápidas</h3>
+      <div class="ingeniero-rapidas">
+        <button type="button" onclick="consultaRapidaIngenieroP('tanda')">📊 Analizar última tanda</button>
+        <button type="button" onclick="consultaRapidaIngenieroP('mantenimiento')">🔧 Revisar desgaste y LiPo</button>
+        <button type="button" onclick="consultaRapidaIngenieroP('clima')">🌤️ Consejo de pista hoy</button>
+      </div>
+    </section>
+    <section class="ingeniero-tarjeta">
+      <div class="ingeniero-consola-cabecera"><h3>Última respuesta del Ingeniero</h3><button id="btnRepetirIngenieroP" type="button" onclick="repetirIngenieroP()" disabled>🔊 Repetir</button></div>
+      <div id="ultimaRespuestaIngenieroP" role="status" aria-live="polite">Aún no hay respuestas.</div>
+      <div id="estadoConsolaIngenieroP" role="status" aria-live="polite"></div>
+    </section>
+    <details class="ingeniero-tarjeta ingeniero-comandos">
+      <summary>🎙️ Ver comandos de voz</summary>
+      <p>Di primero <b id="nombreIngenieroGuiaP">el nombre de tu ingeniero</b> y después:</p>
+      <ul><li>«caída» · anota una caída.</li><li>«cambio de batería» · reinicia el contador cuando corresponda.</li><li>«salida» · da la salida en Modo Solo cuando la cámara está lista.</li><li>«parar» · detiene la tanda.</li><li>«me recibes» · comprueba la radio.</li><li>«levanta» · no tiene una acción directa configurada.</li></ul>
+    </details>
+  </div>
   <div id="sec_tiempos" style="display:none"><div id="slotTiempos"></div></div>
 
   <div id="ingenieroModal" class="ingeniero-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="ingenieroTitulo">
@@ -308,16 +330,16 @@
 
 <script src="mx-core.js?v=202612040500"></script>
 <script src="mx-ficha.js?v=202611302000"></script>
-<script src="mx-ingeniero.js?v=202612040500"></script>
+<script src="mx-ingeniero.js?v=202612041300"></script>
 <script src="mx-radio.js?v=202612031500"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
 <script src="mx-monitor.js?v=202612022000"></script>
 <script src="mx-garaje.js?v=202612040500"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
 <script src="mx-tiempos.js?v=202612040300"></script>
-<script src="mx-piloto.js?v=202612041200"></script>
-<script src="mx-radio-piloto.js?v=202612031500"></script>
+<script src="mx-piloto.js?v=202612041300"></script>
+<script src="mx-radio-piloto.js?v=202612041300"></script>
 <script src="mx-permisos.js?v=202612041100"></script>
-<script src="mx-push.js?v=202612041200"></script>
+<script src="mx-push.js?v=202612041300"></script>
 </body>
 </html>

@@ -57,7 +57,7 @@ function preparar(config = {enabled:true,key:vapid}) {
 test("suscribe y desactiva sin exponer claves ni pedir permiso al iniciar", async () => {
   const e = preparar();
   await e.context.mxPush.inicializar();
-  assert.equal(e.elements.btnAvisosP.style.display,"block");
+  assert.equal(e.elements.btnAvisosP.disabled,false);
   assert.deepEqual(e.requests,[]);
   await e.context.mxPush.alternar();
   assert.equal(e.requests[0],"permiso");
@@ -74,12 +74,12 @@ test("suscribe y desactiva sin exponer claves ni pedir permiso al iniciar", asyn
   assert.equal(e.elements.btnAvisosP.attrs["aria-pressed"],"false");
 });
 
-test("sin configuración no se muestra el botón ni se solicita permiso", async () => {
+test("sin configuración el botón queda deshabilitado y no solicita permiso", async () => {
   for (const config of [{enabled:false,key:vapid},{enabled:true,key:""}]) {
     const e=preparar(config);
     await e.context.mxPush.inicializar();
     await e.context.mxPush.alternar();
-    assert.equal(e.elements.btnAvisosP.style.display,"none");
+    assert.equal(e.elements.btnAvisosP.disabled,true);
     assert.equal(e.requests.length,0);
     assert.equal(e.writes.length,0);
   }

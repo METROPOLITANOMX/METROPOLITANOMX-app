@@ -25,16 +25,23 @@ var mxPush = (function() {
     if (ocupado) return Promise.resolve();
     var actual = ++consulta;
     habilitado = false; claveVapid = "";
-    boton.style.display = "none";
-    if (!disponible()) return Promise.resolve();
+    boton.disabled = true;
+    boton.textContent = "🔔 Avisos: no disponibles";
+    if (!disponible()) {
+      estado.textContent = "Avisos no disponibles sin conexión o en Modo Offline.";
+      return Promise.resolve();
+    }
+    estado.textContent = "Comprobando avisos...";
     return Promise.all(["pushHabilitado", "fcmVapidKey"].map(function(nombre) {
       return leer(FB_ROOT + "/configuracionGlobal/" + nombre + ".json");
     })).then(function(datos) {
       if (actual !== consulta || !disponible()) return;
       habilitado = datos[0] === true;
       claveVapid = typeof datos[1] === "string" ? datos[1].trim() : "";
-      if (!habilitado || !claveVapid) return;
-      boton.style.display = "block";
+      if (!habilitado || !claveVapid) {
+        estado.textContent = "Avisos desactivados o sin configurar por administración.";
+        return;
+      }
       if (!("serviceWorker" in navigator) || typeof Notification === "undefined" || typeof PushManager === "undefined") {
         boton.disabled = true;
         estado.textContent = "Este navegador no admite notificaciones Push. En iPhone, instala la app en la pantalla de inicio.";
@@ -44,9 +51,11 @@ var mxPush = (function() {
         registro = r || null;
         return registro ? registro.pushManager.getSubscription() : null;
       }).then(function(suscripcion) {
+        if (actual !== consulta || !disponible()) return;
         var propietario = localStorage.getItem(clavePropietario);
         pintar(!!suscripcion && propietario === uid && localStorage.getItem(claveRegistrada) === "1" && Notification.permission === "granted");
-        if (suscripcion && propietario && propietario !== uid) estado.textContent = "Los avisos de este dispositivo pertenecen a otro piloto. Desactívalos desde esa cuenta.";
+        boton.disabled = false;
+        estado.textContent = suscripcion && propietario && propietario !== uid ? "Los avisos de este dispositivo pertenecen a otro piloto. Desactívalos desde esa cuenta." : "";
       });
     }).catch(function(err) {
       console.error("No se pudo comprobar el estado de avisos:", err);

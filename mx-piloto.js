@@ -52,15 +52,8 @@ function iconoClimaP(codigo) {
   if ((codigo >= 71 && codigo <= 77) || codigo >= 85 && codigo <= 86) return "❄️";
   return "🌧️";
 }
-function abrirClimaP() {
-  var modal = document.getElementById("modalClimaP"), estado = document.getElementById("estadoClimaP"), contenido = document.getElementById("contenidoClimaP");
-  var consulta = ++_consultaClimaP;
-  modal.style.display = "flex"; contenido.innerHTML = "";
-  if (_modoOfflineP || !conexionDisponiblePiloto()) {
-    estado.textContent = "Clima no disponible: desactiva el Modo Offline y comprueba la conexión.";
-    return;
-  }
-  estado.textContent = "Consultando el clima del circuito…";
+function consultarClimaCircuitoP() {
+  if (_modoOfflineP || !conexionDisponiblePiloto()) return Promise.reject(new Error("Clima no disponible en Modo Offline o sin conexión."));
   var lat = 40.433056, lon = -3.596111;
   var url = "https://api.open-meteo.com/v1/forecast?latitude=" + encodeURIComponent(lat) + "&longitude=" + encodeURIComponent(lon) +
     "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&hourly=precipitation_probability" +
@@ -71,7 +64,18 @@ function abrirClimaP() {
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   });
-  Promise.race([peticion, limite]).then(function(datos) {
+  return Promise.race([peticion, limite]).finally(function() { clearTimeout(timer); });
+}
+function abrirClimaP() {
+  var modal = document.getElementById("modalClimaP"), estado = document.getElementById("estadoClimaP"), contenido = document.getElementById("contenidoClimaP");
+  var consulta = ++_consultaClimaP;
+  modal.style.display = "flex"; contenido.innerHTML = "";
+  if (_modoOfflineP || !conexionDisponiblePiloto()) {
+    estado.textContent = "Clima no disponible: desactiva el Modo Offline y comprueba la conexión.";
+    return;
+  }
+  estado.textContent = "Consultando el clima del circuito…";
+  consultarClimaCircuitoP().then(function(datos) {
     if (consulta !== _consultaClimaP) return;
     if (_modoOfflineP || !conexionDisponiblePiloto()) { estado.textContent = "Clima no disponible en Modo Offline o sin conexión."; return; }
     var actual = datos.current, diario = datos.daily, horas = datos.hourly;
@@ -97,7 +101,7 @@ function abrirClimaP() {
     if (consulta !== _consultaClimaP) return;
     console.warn("No se pudo consultar el clima:", err);
     estado.textContent = "No se pudo consultar el clima: " + err.message + ". Comprueba la conexión y vuelve a intentarlo.";
-  }).finally(function() { clearTimeout(timer); });
+  });
 }
 function getTratoPiloto() {
   return String(localStorage.getItem("apodoIngeniero") || "").trim() || String(miNom || "Piloto").trim() || "Piloto";
@@ -536,12 +540,12 @@ function prepararConfigIngenieroP() {
   barra.id="barraRadioIngenieroP";barra.setAttribute("role","group");barra.setAttribute("aria-label","Radio del Ingeniero");
   barra.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-width:560px;margin:0 auto 8px;padding:8px;background:#202428;border:1px solid #444;border-radius:10px";
   var panelIngeniero=document.getElementById("sec_ingeniero");
-  panelIngeniero.appendChild(document.getElementById("btnUnlockAudioP"));
-  panelIngeniero.appendChild(barra);
+  panelIngeniero.insertBefore(document.getElementById("btnUnlockAudioP"),panelIngeniero.firstChild);
+  panelIngeniero.insertBefore(barra,document.getElementById("estadoAvisosP"));
   panelIngeniero.appendChild(document.getElementById("notaRadioP"));
   consulta.id="btnConsultarIngenieroP";consulta.textContent="🗣️ Consultar";
   var ajustes=document.createElement("button");ajustes.type="button";ajustes.textContent="⚙️ Configurar";ajustes.addEventListener("click",abrirConfigIngenieroP);
-  [ingeniero,micro,consulta,ajustes].forEach(function(b){
+  [ingeniero,micro,consulta,ajustes,document.getElementById("btnPermisosP"),document.getElementById("btnAvisosP")].forEach(function(b){
     b.style.cssText="width:100%;min-width:0;max-width:none;min-height:44px;margin:0;padding:7px 5px;font-size:11px;line-height:1.2;overflow-wrap:anywhere";
     barra.appendChild(b);
   });
@@ -558,6 +562,7 @@ window.addEventListener("pagehide",detenerEntrenamientoIngenieroP);
 function pintarIngeniero() {
   var b=document.getElementById("btnIngenieroP");
   if(b){b.textContent="🎙️ "+nombreIngenieroP+": "+(ingenieroOn?"ON":"OFF");b.setAttribute("aria-pressed",String(ingenieroOn));}
+  var guia=document.getElementById("nombreIngenieroGuiaP");if(guia)guia.textContent=nombreIngenieroP;
 }
 function toggleIngenieroP() {
   desbloquearAudioP(false);
@@ -613,6 +618,7 @@ function evaluarIngeniero(id, valores, paso, activo, reloj, esManual) {
   if(!consejo)return;
   var media=laps.reduce(function(a,b){return a+b;},0)/laps.length||30000;
   _ingenieroUltimoConsejo=laps.length;
+  if(typeof mostrarUltimaRespuestaIngenieroP==="function")mostrarUltimaRespuestaIngenieroP(consejo);
   hablarEnCola(consejo,3,{valido:function(){
     return ingenieroOn && _ingenieroSesion===id && _ingenieroPaso===paso && reloj()-paso>=0 && reloj()-paso<=media*0.6 && tandaIngenieroActiva(id,paso);
   }});
@@ -3036,6 +3042,84 @@ function revisarParadaSoloPorMangaP() {
   }
 }
 
+var _ultimaRespuestaIngenieroP = "", _consultaRapidaVersionP = 0;
+function mostrarUltimaRespuestaIngenieroP(texto, etiqueta) {
+  if (!texto) return;
+  _consultaRapidaVersionP++;
+  _ultimaRespuestaIngenieroP = String(texto);
+  var salida = document.getElementById("ultimaRespuestaIngenieroP");
+  var boton = document.getElementById("btnRepetirIngenieroP");
+  var estado = document.getElementById("estadoConsolaIngenieroP");
+  if (salida) salida.textContent = (etiqueta ? etiqueta + " · " : "") + texto;
+  if (boton) boton.disabled = false;
+  if (estado) estado.textContent = "";
+}
+function repetirIngenieroP() {
+  var estado = document.getElementById("estadoConsolaIngenieroP"), texto = _ultimaRespuestaIngenieroP;
+  if (!texto) return;
+  if (!vozP) { estado.textContent = "Activa la voz para repetir la respuesta."; return; }
+  if (!("speechSynthesis" in window)) { estado.textContent = "La voz no está disponible en este navegador."; return; }
+  if (!vozConsultaIngenieroSegura()) { estado.textContent = "Espera a un momento seguro de la tanda para escuchar la respuesta."; return; }
+  estado.textContent = "Respuesta en cola de voz.";
+  desbloquearAudioCore();
+  hablarEnCola(mxIngeniero.humanizarTextoParaVoz(texto),3,{valido:function(){
+    return vozP && _ultimaRespuestaIngenieroP === texto && vozConsultaIngenieroSegura();
+  }});
+}
+function ultimaTandaGuardadaIngenieroP() {
+  var actual = tandaActualParaCompartir(), mejor = actual && Number(actual.fin) > 0 ? actual : null;
+  var marca = mejor ? Number(mejor.fin) : 0;
+  var historial = mxGar._s.hist || [];
+  historial.forEach(function(dia) {
+    (dia.tandas || []).forEach(function(t) {
+      if (t.circId && t.circId !== circId) return;
+      if (actual && !actual.fin && actual.id === t.id &&
+          (actual.vueltaActiva || (typeof ingenieroEnPistaP === "function" && ingenieroEnPistaP()))) return;
+      var fecha = Number(t.fin || t.inicio) || 0;
+      if (!fecha || fecha <= marca) return;
+      var vueltas = (dia.vtas || []).slice(Number(t.desde)||0, Number(t.hasta)||0).map(function(v,i) {
+        return (t.incidentes || [])[i] ? {ms:Number(v),incidente:(t.incidentes || [])[i]} : v;
+      });
+      mejor = {vueltas:vueltas,setup_snapshot:t.setup_snapshot}; marca = fecha;
+    });
+  });
+  return mejor;
+}
+function consultaRapidaIngenieroP(tipo) {
+  var version = ++_consultaRapidaVersionP;
+  var estado = document.getElementById("estadoConsolaIngenieroP");
+  if (tipo === "tanda") {
+    var tanda = ultimaTandaGuardadaIngenieroP();
+    var vueltas = tanda && Array.isArray(tanda.vueltas) ? tanda.vueltas.filter(function(v) {
+      return v && typeof v === "object" ? !v.manual && !v.invalidada && !v.incidente && Number(v.ms)>0 : Number(v)>0;
+    }) : [];
+    if (!vueltas.length) { mxIngeniero.mostrarRespuesta("No hay una tanda guardada con vueltas válidas para analizar.","📊 Local"); return; }
+    var stats = mxEstadisticasTanda(vueltas);
+    mxIngeniero.mostrarRespuesta(stats.vueltas.length+(stats.vueltas.length===1?" vuelta válida. Mejor ":" vueltas válidas. Mejor ")+fmt(stats.mejor)+", media "+fmt(stats.media)+
+      ", regularidad "+stats.regularidad.toFixed(1)+" %. "+mxInformeIngeniero(vueltas,tanda.setup_snapshot).join(" "),"📊 Local");
+  } else if (tipo === "mantenimiento") {
+    mxIngeniero.mostrarRespuesta(mxIngeniero.resumenMantenimiento(),"🔧 Local");
+  } else if (tipo === "clima") {
+    estado.textContent = "Consultando el clima del circuito...";
+    consultarClimaCircuitoP().then(function(datos) {
+      if (version !== _consultaRapidaVersionP) return;
+      if (_modoOfflineP || !conexionDisponiblePiloto()) throw new Error("Modo Offline o sin conexión");
+      var actual = datos.current, horas = datos.hourly;
+      if (!actual || actual.temperature_2m == null || actual.wind_speed_10m == null) throw new Error("Datos actuales incompletos");
+      var indice = horas && Array.isArray(horas.time) ? horas.time.indexOf(String(actual.time).slice(0,13)+":00") : -1;
+      var lluvia = indice >= 0 && horas.precipitation_probability ? horas.precipitation_probability[indice] : null;
+      var texto = "Circuito: "+actual.temperature_2m+" °C, viento "+actual.wind_speed_10m+" km/h"+
+        (lluvia == null ? "; probabilidad de lluvia no disponible." : "; probabilidad de lluvia "+lluvia+" %.");
+      texto += lluvia != null && Number(lluvia)>=50 ? " Puede haber humedad: revisa agarre y neumáticos antes de cambiar reglajes." :
+        " Comprueba el agarre real antes de ajustar neumáticos o suspensión.";
+      mxIngeniero.mostrarRespuesta(texto,"🌤️ Clima");
+    }).catch(function(err) {
+      if (version !== _consultaRapidaVersionP) return;
+      console.warn("No se pudo consultar el clima para el Ingeniero:",err);
+      mxIngeniero.mostrarRespuesta("No se pudo consultar el clima del circuito: "+err.message+".","🌤️ Clima");
+    });
+  }
+}
 function tandaActualParaCompartir() {
   if (_soloIndividual) {
     var individual=_soloIndividual, base=Number(individual.ultimoPaso) || 0;
@@ -3115,6 +3199,7 @@ mxIngeniero.init({nombre:function(){return nombreIngenieroP;},trato:getTratoPilo
   enPista:ingenieroEnPistaP,offline:function(){return _modoOfflineP===true;},
   coordenadas:function(){return circMeta.gps;},vozSegura:vozConsultaIngenieroSegura,
   estadoRadio:function(texto){var el=document.getElementById("estadoMicroRadioP");if(el)el.textContent=texto;},
+  alResponder:mostrarUltimaRespuestaIngenieroP,
   procesarNotaVoz:procesarNotaIngenieroP,telemetria:telemetriaIngenieroP,
   contextoPista:function(){return {bateriaLipoMinutos:Math.round((Number(_lipoP.ms)||0)/60000),modoOffline:_modoOfflineP===true};}});
 mxGar.init({

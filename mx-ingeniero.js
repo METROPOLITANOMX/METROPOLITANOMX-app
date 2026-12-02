@@ -982,6 +982,7 @@ var mxIngeniero = (function() {
   }
   function responder(texto, vozPermitida, requiereParado, trato, valido, etiqueta) {
     estado(texto,etiqueta);
+    if(cfg.alResponder)cfg.alResponder(texto,etiqueta);
     if(vozPermitida===false)return;
     if(!("speechSynthesis" in window)){estado(texto+" La voz no está disponible en este navegador.",etiqueta);return;}
     if(!cfg.vozSegura()){estado(texto+" Voz omitida por seguridad cerca de meta; la respuesta permanece en pantalla.",etiqueta);return;}
@@ -1212,6 +1213,14 @@ var mxIngeniero = (function() {
       window.addEventListener("pagehide",function(){if(reconocimiento)cerrar();});
     },formulario:formulario,previsualizar:previsualizar,aplicarVisual:aplicarVisual,fichaActual:fichaActual,resumenSetup:resumenSetup,
     abrir:abrir,cerrar:cerrar,escuchar:escuchar,interrumpirEscucha:interrumpirEscucha,consultarTexto:consultarTexto,
+    mostrarRespuesta:function(texto,etiqueta){responder(texto,false,false,null,null,etiqueta);},
+    resumenMantenimiento:function(){
+      var moto=cfg.moto()||{}, datos=moto.mantenimiento, contexto=cfg.contextoPista?cfg.contextoPista():null;
+      var texto=datos?"Uso registrado: "+(Number(datos.total)||0)+" vueltas.": "No hay datos de mantenimiento registrados.";
+      if(datos)texto+=avisoDesgaste(Object.keys(limitesMantenimiento))||" Ningún componente tiene un 25 % o menos de vida orientativa.";
+      texto+=contexto && contexto.bateriaLipoMinutos!=null?" LiPo: "+contexto.bateriaLipoMinutos+" minutos de uso estimado; no mide la carga.":" Sin datos de uso de LiPo.";
+      return texto+" Inspecciona la moto y la batería antes de rodar.";
+    },
     procesarRadio:function(texto,vozPermitida){procesar(texto,cfg.moto(),cfg.enGaraje(),vozPermitida,true);},
     analizar:analizar,recomendacion:recomendacion,catalogo:catalogo,humanizarTextoParaVoz:humanizarTextoParaVoz,
     elegirVoz:elegirVoz,consultarIA:consultarIA,briefingPostManga:briefingPostManga,recopilarContextoPista:recopilarContextoPista};

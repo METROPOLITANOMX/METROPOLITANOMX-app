@@ -45,6 +45,7 @@ function radioActualizarP(sala, amistosa) {
 }
 function radioResponderP(texto, prioridad, textoVoz, trato, valido) {
   document.getElementById("estadoMicroRadioP").textContent = texto;
+  if(typeof mostrarUltimaRespuestaIngenieroP==="function")mostrarUltimaRespuestaIngenieroP(texto);
   if (vozP && prioridad===1) hablarEnCola(textoVoz||texto,1,{trato:trato});
   else if (vozP && vozConsultaIngenieroSegura()) hablarEnCola(textoVoz||texto,3,{valido:function(){return vozConsultaIngenieroSegura() && (!valido || valido());},trato:trato});
 }

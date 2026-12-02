@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612041200-push-nativo";
+var CACHE_NAME = "mxp-cache-v202612041300-panel-ingeniero";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",

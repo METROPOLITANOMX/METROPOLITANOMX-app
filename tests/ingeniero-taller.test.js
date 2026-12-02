@@ -35,10 +35,19 @@ function entorno(procesarNotaVoz, opciones={}) {
   ctx.mxIngeniero.init({nombre:()=>"Jarvis",trato:()=>"Ana",uid:()=>"piloto-test",moto:()=>actual,
     enGaraje:()=>garaje,enPista:()=>pista,vozSegura:()=>seguro,procesarNotaVoz,
     offline:opciones.offline||(()=>false),telemetria:opciones.telemetria,
-    contextoPista:opciones.contextoPista,coordenadas:opciones.coordenadas,estadoRadio:opciones.estadoRadio});
+    contextoPista:opciones.contextoPista,coordenadas:opciones.coordenadas,estadoRadio:opciones.estadoRadio,alResponder:opciones.alResponder});
   return {ctx,el:elementos,voces,listeners,get rec(){return rec;},setMoto:m=>actual=m,setGaraje:v=>garaje=v,setSeguro:v=>seguro=v,setPista:v=>pista=v,
     texto(t){elementos.ingenieroTexto.value=t;ctx.mxIngeniero.consultarTexto();}};
 }
+test("consola recibe respuestas completas y revisión muestra desgaste y LiPo sin modificar la moto",()=>{
+  const respuestas=[],e=entorno(null,{alResponder:(...args)=>respuestas.push(args),contextoPista:()=>({bateriaLipoMinutos:9})});
+  e.setMoto({disc:"MX",mantenimiento:{total:150,componentes:{}}});
+  const informe=e.ctx.mxIngeniero.resumenMantenimiento();
+  assert.match(informe,/cadena.*0 %/);assert.match(informe,/LiPo: 9 minutos.*no mide la carga/);
+  e.ctx.mxIngeniero.mostrarRespuesta(informe,"🔧 Local");
+  assert.equal(respuestas[0][0],informe);assert.equal(respuestas[0][1],"🔧 Local");
+  assert.equal(e.voces.length,0);
+});
 test("las notas del taller se confirman y la lectura en boxes se cancela si cambia el contexto",()=>{
   let permitido=true;
   const e=entorno(texto=>texto==="apunta freno" ? {texto:"Nota guardada.",lectura:false} :
