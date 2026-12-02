@@ -91,6 +91,58 @@ test("muestra estados, observa cambios y solicita solo pendientes liberando las 
   assert.equal(e.permisos.microphone.onchange, null);
 });
 
+test("el botón funciona sin esperar consultas de permisos ni Firebase y conserva resultados recientes", async () => {
+  const e = preparar({enabled:false,key:""}, {camera:"prompt",microphone:"prompt",geolocation:"prompt",notifications:"prompt"});
+  let terminarCamara;
+  const pendientes = [];
+  e.navigator.permissions.query = ({name}) => name === "camera" ?
+    new Promise(resolve => { terminarCamara = resolve; }) : Promise.resolve(e.permisos[name]);
+  e.context.fetch = url => new Promise(resolve => pendientes.push(() =>
+    resolve({ok:true,json:async () => url.includes("pushHabilitado") ? false : ""})));
+  const apertura = e.context.mxPermisos.abrir();
+  assert.equal(e.elementos.solicitarPermisosP.disabled, false);
+  const solicitud = e.context.mxPermisos.solicitar();
+  assert.deepEqual(e.llamadas, ["camera+microphone"]);
+  await solicitud;
+  assert.equal(e.elementos.solicitarPermisosP.disabled, false);
+  assert.match(e.elementos.permisoCamaraP.textContent, /Permitido/);
+  terminarCamara({state:"prompt"});
+  pendientes.forEach(f => f());
+  await apertura;
+  assert.match(e.elementos.permisoCamaraP.textContent, /Permitido/);
+  assert.match(e.elementos.estadoPermisosP.textContent, /no se solicitará/);
+});
+
+test("una respuesta tardía de Firebase no borra el error de permisos", async () => {
+  const e = preparar({enabled:false,key:""}, {camera:"prompt",microphone:"granted",geolocation:"granted",notifications:"prompt"}, {denegar:"camera"});
+  const pendientes = [];
+  e.context.fetch = url => new Promise(resolve => pendientes.push(() =>
+    resolve({ok:true,json:async () => url.includes("pushHabilitado") ? false : ""})));
+  const apertura = e.context.mxPermisos.abrir();
+  await new Promise(resolve => setImmediate(resolve));
+  await e.context.mxPermisos.solicitar();
+  assert.match(e.elementos.estadoPermisosP.textContent, /Cámara: rechazado/);
+  pendientes.forEach(f => f()); await apertura;
+  assert.match(e.elementos.estadoPermisosP.textContent, /no se solicitará/);
+  assert.match(e.elementos.estadoPermisosP.textContent, /Cámara: rechazado/);
+});
+
+test("si avisos aún se está comprobando, informa y permite solicitarlos después", async () => {
+  const e = preparar({enabled:true,key:"clave"}, {camera:"granted",microphone:"granted",geolocation:"granted",notifications:"prompt"});
+  const pendientes = [];
+  e.context.fetch = url => new Promise(resolve => pendientes.push(() =>
+    resolve({ok:true,json:async () => url.includes("pushHabilitado") ? true : "clave"})));
+  const apertura = e.context.mxPermisos.abrir();
+  await new Promise(resolve => setImmediate(resolve));
+  await e.context.mxPermisos.solicitar();
+  assert.deepEqual(e.llamadas, []);
+  assert.match(e.elementos.estadoPermisosP.textContent, /espera.*vuelve a pulsar/);
+  pendientes.forEach(f => f()); await apertura;
+  await e.context.mxPermisos.solicitar();
+  assert.deepEqual(e.llamadas, ["notifications"]);
+  assert.match(e.elementos.permisoNotificacionesP.textContent, /Permitido/);
+});
+
 test("sin control maestro o clave no solicita notificaciones", async () => {
   for (const config of [{enabled:false,key:"clave"},{enabled:true,key:""}]) {
     const e = preparar(config, {camera:"granted",microphone:"granted",geolocation:"granted",notifications:"prompt"});

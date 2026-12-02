@@ -5,8 +5,8 @@ var mxPermisos = (function() {
     {nombre:"geolocation", id:"permisoUbicacionP", etiqueta:"Ubicación"},
     {nombre:"notifications", id:"permisoNotificacionesP", etiqueta:"Notificaciones"}
   ];
-  var estados = {}, denegadosDetectados = {}, observadores = [], generacion = 0, pushDisponible = false;
-  var ocupado = false, comprobando = false, estadoPush = "";
+  var estados = {}, denegadosDetectados = {}, observadores = [], revisiones = {}, generacion = 0, pushDisponible = false;
+  var ocupado = false, estadoPush = "", resultadoSolicitud = "";
 
   function texto(estado) {
     if (estado === "granted") return "✅ Permitido";
@@ -22,14 +22,22 @@ var mxPermisos = (function() {
       return estados[t.nombre] === "denied";
     }) ? "block" : "none";
   }
+  function pintarEstado() {
+    var mensaje = estadoPush;
+    if (pushDisponible && ((typeof _modoOfflineP !== "undefined" && _modoOfflineP) || navigator.onLine === false))
+      mensaje = "Sin conexión o Modo Offline; no se solicitará permiso de notificaciones.";
+    document.getElementById("estadoPermisosP").textContent = [mensaje, resultadoSolicitud].filter(Boolean).join(" · ");
+  }
   function limpiarObservadores() {
     observadores.forEach(function(o) { o.onchange = null; });
     observadores = [];
   }
   function consultar(tipo, actual) {
+    var revision = revisiones[tipo.nombre] || 0;
     if (tipo.nombre === "notifications") {
       estados.notifications = typeof Notification === "undefined" ? "unavailable" :
         (Notification.permission === "default" ? "prompt" : Notification.permission);
+      if (estados.notifications === "unavailable") return Promise.resolve();
     }
     if (!navigator.permissions || typeof navigator.permissions.query !== "function") return Promise.resolve();
     var consulta;
@@ -40,9 +48,13 @@ var mxPermisos = (function() {
     }
     return Promise.resolve(consulta).then(function(permiso) {
       if (actual !== generacion) return;
-      estados[tipo.nombre] = permiso.state;
-      permiso.onchange = function() { estados[tipo.nombre] = permiso.state; pintar(); };
+      if (revision === (revisiones[tipo.nombre] || 0)) estados[tipo.nombre] = permiso.state;
+      permiso.onchange = function() {
+        if (actual !== generacion) return;
+        estados[tipo.nombre] = permiso.state; pintar();
+      };
       observadores.push(permiso);
+      pintar();
     }).catch(function(err) {
       console.warn("No se pudo consultar el permiso de " + tipo.etiqueta + ":", err);
     });
@@ -70,15 +82,18 @@ var mxPermisos = (function() {
     });
     return Promise.race([consulta, limite]).finally(function() { clearTimeout(timer); });
   }
-  function abrir() {
+  function abrir(conservarResultado) {
     var actual = ++generacion;
     limpiarObservadores();
-    estados = {}; pushDisponible = false;
-    comprobando = true;
+    estados = {}; pushDisponible = false; estadoPush = "Comprobando la configuración de avisos...";
+    if (conservarResultado !== true) resultadoSolicitud = "";
+    tipos.forEach(function(tipo) {
+      if (denegadosDetectados[tipo.nombre]) estados[tipo.nombre] = "denied";
+    });
     document.getElementById("modalPermisosP").style.display = "flex";
     var boton = document.getElementById("solicitarPermisosP");
-    boton.disabled = true;
-    document.getElementById("estadoPermisosP").textContent = "Comprobando permisos...";
+    boton.disabled = ocupado;
+    document.getElementById("estadoPermisosP").textContent = estadoPush;
     pintar();
     var config = configuracionPush().then(function(activo) {
       return activo ? "" : "Los avisos están desactivados o sin configurar; no se solicitará permiso de notificaciones.";
@@ -89,21 +104,14 @@ var mxPermisos = (function() {
       if (actual !== generacion) return;
       pushDisponible = !mensaje;
       estadoPush = mensaje;
-      document.getElementById("estadoPermisosP").textContent = mensaje;
+      if (!ocupado) pintarEstado();
     });
-    return Promise.all([config].concat(tipos.map(function(tipo) { return consultar(tipo, actual); }))).then(function() {
-      if (actual !== generacion) return;
-      tipos.forEach(function(tipo) {
-        if (!estados[tipo.nombre] && denegadosDetectados[tipo.nombre]) estados[tipo.nombre] = "denied";
-      });
-      pintar();
-      comprobando = false;
-      boton.disabled = ocupado;
-    });
+    var consultas = tipos.map(function(tipo) { return consultar(tipo, actual); });
+    pintar();
+    return Promise.all([config].concat(consultas));
   }
   function cerrar() {
     generacion++;
-    comprobando = false;
     limpiarObservadores();
     document.getElementById("modalPermisosP").style.display = "none";
   }
@@ -126,10 +134,10 @@ var mxPermisos = (function() {
   async function solicitar() {
     if (ocupado) return;
     ocupado = true;
-    var actual = generacion, boton = document.getElementById("solicitarPermisosP"), errores = [];
+    var actual = generacion, boton = document.getElementById("solicitarPermisosP"), errores = [], intentados = 0;
     boton.disabled = true;
     boton.textContent = "Solicitando...";
-    document.getElementById("estadoPermisosP").textContent = "Solicitando permisos...";
+    document.getElementById("estadoPermisosP").textContent = "Esperando al navegador. Si no aparece la solicitud, revisa los ajustes de permisos o recarga.";
     function vigente() { return actual === generacion; }
     function actualizar(nombre, estado) {
       estados[nombre] = estado;
@@ -138,8 +146,10 @@ var mxPermisos = (function() {
       if (document.getElementById("modalPermisosP").style.display !== "none") pintar();
     }
     function pendiente(nombre) { return estados[nombre] !== "granted" && estados[nombre] !== "denied"; }
+    function iniciar(nombre) { revisiones[nombre] = (revisiones[nombre] || 0) + 1; intentados++; }
     async function pedirMedia(nombre, etiqueta, opciones) {
       try {
+        iniciar(nombre);
         await solicitarMedia(opciones);
         actualizar(nombre, "granted");
       } catch (err) {
@@ -155,6 +165,7 @@ var mxPermisos = (function() {
       }
       if (camara && microfono) {
         try {
+          iniciar("camera"); iniciar("microphone");
           await solicitarMedia({video:true, audio:true});
           actualizar("camera", "granted"); actualizar("microphone", "granted");
           camara = false; microfono = false;
@@ -166,6 +177,7 @@ var mxPermisos = (function() {
       if (vigente() && camara) await pedirMedia("camera", "Cámara", {video:true});
       if (vigente() && pendiente("geolocation")) {
         try {
+          iniciar("geolocation");
           await solicitarUbicacion();
           actualizar("geolocation", "granted");
         } catch (err) {
@@ -179,6 +191,7 @@ var mxPermisos = (function() {
           errores.push("Notificaciones: este navegador no permite solicitar el permiso.");
         } else {
           try {
+            iniciar("notifications");
             var permiso = await window.Notification.requestPermission();
             actualizar("notifications", permiso === "default" ? "prompt" : permiso);
             if (permiso === "default") errores.push("Notificaciones: el navegador no mostró o no completó la solicitud; prueba con 🔔 Avisos.");
@@ -188,22 +201,26 @@ var mxPermisos = (function() {
             errores.push("Notificaciones: " + (err.message || "no se pudo solicitar") + "; prueba con 🔔 Avisos.");
           }
         }
+      } else if (vigente() && estadoPush === "Comprobando la configuración de avisos..." &&
+          estados.notifications === "prompt") {
+        errores.push("Notificaciones: espera a que termine la comprobación de avisos y vuelve a pulsar.");
       }
     } finally {
       ocupado = false;
       boton.textContent = "Solicitar permisos pendientes";
-      boton.disabled = comprobando;
+      boton.disabled = false;
       if (vigente()) {
-        var mensaje = estadoPush;
-        if (pushDisponible && ((typeof _modoOfflineP !== "undefined" && _modoOfflineP) || navigator.onLine === false))
-          mensaje = "Sin conexión o Modo Offline; no se solicitará permiso de notificaciones.";
-        document.getElementById("estadoPermisosP").textContent = [mensaje].concat(errores).filter(Boolean).join(" · ");
+        if (!intentados && !errores.length)
+          errores.push(tipos.some(function(tipo) { return estados[tipo.nombre] === "denied"; }) ?
+            "Los permisos bloqueados deben activarse en los ajustes del navegador." : "No hay permisos pendientes que se puedan solicitar.");
+        resultadoSolicitud = errores.join(" · ");
+        pintarEstado();
         pintar();
       }
     }
   }
   document.addEventListener("visibilitychange", function() {
-    if (document.visibilityState === "visible" && document.getElementById("modalPermisosP").style.display !== "none" && !ocupado) abrir();
+    if (document.visibilityState === "visible" && document.getElementById("modalPermisosP").style.display !== "none" && !ocupado) abrir(true);
   });
   return {abrir:abrir, cerrar:cerrar, solicitar:solicitar};
 })();
