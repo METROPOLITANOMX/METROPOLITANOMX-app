@@ -986,12 +986,15 @@ var mxIngeniero = (function() {
     if(vozPermitida===false)return;
     if(!("speechSynthesis" in window)){estado(texto+" La voz no está disponible en este navegador.",etiqueta);return;}
     if(!cfg.vozSegura()){estado(texto+" Voz omitida por seguridad cerca de meta; la respuesta permanece en pantalla.",etiqueta);return;}
-    hablarEnCola(humanizarTextoParaVoz(requiereParado?textoVozMecanica(texto):texto),3,{natural:!!requiereParado,trato:trato,
-      pitch:etiqueta==="✨ IA"?1.05:0.86,rate:etiqueta==="✨ IA"?1.03:0.96,valido:function(){
+    var opciones={natural:!!requiereParado,trato:trato,valido:function(){
       var seguro=cfg.vozSegura() && (!valido || valido()) && !(requiereParado && cfg.enPista && cfg.enPista());
       if(!seguro)estado(texto+" Voz omitida por seguridad en pista; la respuesta permanece en pantalla.",etiqueta);
       return seguro;
-    }});
+    }};
+    if(!cfg.estiloVozPersonalizado || !cfg.estiloVozPersonalizado()) {
+      opciones.pitch=etiqueta==="✨ IA"?1.05:0.86;opciones.rate=etiqueta==="✨ IA"?1.03:0.96;
+    }
+    hablarEnCola(humanizarTextoParaVoz(requiereParado?textoVozMecanica(texto):texto),3,opciones);
   }
   function resolverConsultaLocal(texto, a, nombre) {
     var d, respuesta, terrenoPedido="", parado=!(cfg.enPista&&cfg.enPista());

@@ -35,7 +35,8 @@ function entorno(procesarNotaVoz, opciones={}) {
   ctx.mxIngeniero.init({nombre:()=>"Jarvis",trato:()=>"Ana",uid:()=>"piloto-test",moto:()=>actual,
     enGaraje:()=>garaje,enPista:()=>pista,vozSegura:()=>seguro,procesarNotaVoz,
     offline:opciones.offline||(()=>false),telemetria:opciones.telemetria,
-    contextoPista:opciones.contextoPista,coordenadas:opciones.coordenadas,estadoRadio:opciones.estadoRadio,alResponder:opciones.alResponder});
+    contextoPista:opciones.contextoPista,coordenadas:opciones.coordenadas,estadoRadio:opciones.estadoRadio,alResponder:opciones.alResponder,
+    estiloVozPersonalizado:opciones.estiloVozPersonalizado});
   return {ctx,el:elementos,voces,listeners,get rec(){return rec;},setMoto:m=>actual=m,setGaraje:v=>garaje=v,setSeguro:v=>seguro=v,setPista:v=>pista=v,
     texto(t){elementos.ingenieroTexto.value=t;ctx.mxIngeniero.consultarTexto();}};
 }
@@ -281,10 +282,10 @@ test("perfiles y voces españolas se actualizan al cargarse y se aplican a la lo
   const inicio=codigo.indexOf('if ("speechSynthesis" in window) {',codigo.indexOf("window.mxVozPiloto ="));
   ctx.pintarVocesIngenieroP();
   vm.runInContext(codigo.slice(inicio,codigo.indexOf("_presenciaPiloto =",inicio)),ctx);
-  assert.equal(select.children.length,4);assert.equal(select.value,"perfil_veterano");assert.match(estado.textContent,/todavía/);
+  assert.equal(select.children.length,2);assert.equal(select.value,"perfil_veterano");assert.match(estado.textContent,/todavía/);
   const voz={voiceURI:"es-mx",lang:"es-MX",name:"Paulina"};
   voces=[voz,{voiceURI:"en",lang:"en-US",name:"English"}];cambio();
-  assert.equal(select.children.length,5);assert.equal(select.value,"perfil_veterano");
+  assert.equal(select.children.length,3);assert.equal(select.value,"perfil_veterano");
   ctx.window.mxVozPiloto=ctx.vozIngenieroSeleccionadaP;
   ctx.hablarEnCola("Prueba",2);
   assert.equal(habladas[0].voice,voz);assert.equal(habladas[0].pitch,0.84);assert.equal(habladas[0].rate,0.98);
@@ -292,10 +293,83 @@ test("perfiles y voces españolas se actualizan al cargarse y se aplican a la lo
   assert.equal(ctx.vozIngenieroSeleccionadaP().pitch,1.14);assert.equal(ctx.vozIngenieroSeleccionadaP().rate,1.08);
   habladas[0].onend();ctx.hablarEnCola("Otra prueba",2);
   assert.equal(habladas[1].pitch,1.14);assert.equal(habladas[1].rate,1.08);
-  select.value="es-mx";ctx.guardarVozIngenieroP();cambio();assert.equal(select.value,"es-mx");
+  select.value=select.children[2].value;ctx.guardarVozIngenieroP();cambio();assert.equal(select.value,datos.vozIngeniero);
   assert.equal(ctx.vozIngenieroSeleccionadaP().voice,voz);
   datos.vozIngeniero="perfil_femenina";assert.equal(ctx.vozIngenieroSeleccionadaP().voice,voz);
   voces=[{voiceURI:"es",lang:"es-ES",name:"Otra"}];assert.equal(ctx.vozIngenieroSeleccionadaP().pitch,1.22);
+});
+test("las voces instaladas se distinguen y el estilo se combina con la voz en prueba y cola",()=>{
+  const codigo=leer("mx-piloto.js"),core=leer("mx-core.js"),datos={},habladas=[];
+  const voces=[{voiceURI:"repetida",lang:"es-ES",name:"Primera"},{voiceURI:"repetida",lang:"es_MX",name:"Segunda"},
+    {voiceURI:"en",lang:"en-US",name:"English"}];
+  const select=()=>({children:[],value:"",set textContent(v){this.children=[];},appendChild(o){this.children.push(o);}});
+  const els={vozIngenieroP:select(),estiloIngenieroP:select(),estadoVozIngenieroP:{},nombreIngenieroP:{value:"Gigi"},apodoIngenieroP:{value:"Ana"}};
+  const speech={getVoices:()=>voces,speak:u=>habladas.push(u),cancel(){}};
+  const ctx={console,miNom:"Ana",window:{speechSynthesis:speech},speechSynthesis:speech,
+    document:{getElementById:id=>els[id],createElement:()=>({})},
+    localStorage:{getItem:k=>datos[k]||null,setItem:(k,v)=>{datos[k]=v;}},SpeechSynthesisUtterance:function(t){this.text=t;},
+    setTimeout,clearTimeout,Date};
+  vm.createContext(ctx);
+  vm.runInContext(core.slice(core.indexOf("var _mxAudioCtx"),core.indexOf("function flashRecord(")),ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("function pintarNombreIngenieroP()")),ctx);
+  ctx.desbloquearAudioP=()=>{};ctx.mxCancelarVoz=()=>{};
+  ctx.pintarVocesIngenieroP();ctx.pintarEstilosIngenieroP();
+  assert.equal(els.vozIngenieroP.children.length,3);
+  assert.match(els.vozIngenieroP.children[2].textContent,/Voz Sistema 2 \(es_MX\).*Segunda/);
+  assert.notEqual(els.vozIngenieroP.children[1].value,els.vozIngenieroP.children[2].value);
+  assert.equal(els.estiloIngenieroP.children.length,5);
+  const estilos={jefa:[1.03,1.05],supercross:[1.18,1.22],mecanico:[0.90,0.78],androide:[1.08,0.65],spotter:[1.28,1.10]};
+  for(const [id,[rate,pitch]] of Object.entries(estilos)){
+    const seleccion=ctx.vozIngenieroSeleccionadaP(els.vozIngenieroP.children[2].value,id);
+    assert.equal(seleccion.voice,voces[1]);assert.equal(seleccion.rate,rate);assert.equal(seleccion.pitch,pitch);
+  }
+  els.vozIngenieroP.value=els.vozIngenieroP.children[2].value;els.estiloIngenieroP.value="androide";
+  ctx.probarRadioP();assert.equal(habladas[0].voice,voces[1]);assert.equal(habladas[0].rate,1.08);assert.equal(habladas[0].pitch,0.65);
+  assert.equal(datos.vozIngeniero,undefined);assert.equal(datos.estiloIngeniero,undefined);
+  datos.vozIngeniero=els.vozIngenieroP.value;datos.estiloIngeniero="spotter";
+  ctx.window.mxVozPiloto=ctx.vozIngenieroSeleccionadaP;
+  ctx.hablarEnCola("Prueba en cola",2);
+  assert.equal(habladas[1].voice,voces[1]);assert.equal(habladas[1].rate,1.28);assert.equal(habladas[1].pitch,1.10);
+  assert.equal(ctx.estiloPersonalizadoIngenieroP(),true);
+});
+test("la carga tardía y una voz ausente conservan las preferencias y los borradores",()=>{
+  const codigo=leer("mx-piloto.js"),datos={vozIngeniero:"perfil_veterano"},temporizadores=new Map();
+  let voces=[],id=0;
+  const select=()=>({children:[],value:"",set textContent(v){this.children=[];},appendChild(o){this.children.push(o);}});
+  const els={vozIngenieroP:select(),estiloIngenieroP:select(),estadoVozIngenieroP:{},nombreIngenieroP:{focus(){}},
+    apodoIngenieroP:{},estadoNombreIngenieroP:{},modalConfigIngenieroP:{style:{}}};
+  const speech={getVoices:()=>voces};
+  const ctx={console,uid:"ana",window:{speechSynthesis:speech},speechSynthesis:speech,
+    document:{getElementById:k=>els[k],createElement:()=>({}),activeElement:null},
+    localStorage:{getItem:k=>datos[k]||null,setItem:(k,v)=>{datos[k]=v;}},
+    setTimeout:(fn,ms)=>{temporizadores.set(++id,{fn,ms});return id;},clearTimeout:k=>temporizadores.delete(k),
+    detenerEntrenamientoIngenieroP(){}};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("function pintarNombreIngenieroP()")),ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function cargarConfigIngenieroP()"),codigo.indexOf("var _comandosIngenieroFocoP")),ctx);
+  ctx.pintarNombreIngenieroP=()=>{};
+  ctx.abrirConfigIngenieroP();
+  assert.equal(els.estiloIngenieroP.value,"anterior:perfil_veterano");assert.equal(ctx.estiloPersonalizadoIngenieroP(),false);
+  assert.equal([...temporizadores.values()][0].ms,250);
+  voces=[{voiceURI:"es1",lang:"es-ES",name:"Una"},{voiceURI:"es2",lang:"es-MX",name:"Dos"}];
+  [...temporizadores.values()][0].fn();ctx.pintarVocesIngenieroP();
+  ctx.vozIngenieroBorradorP=els.vozIngenieroP.children[3].value;els.estiloIngenieroP.value="spotter";
+  ctx.pintarVocesIngenieroP();assert.equal(els.vozIngenieroP.value,ctx.vozIngenieroBorradorP);assert.equal(els.estiloIngenieroP.value,"spotter");
+  datos.vozIngeniero=ctx.vozIngenieroBorradorP;datos.estiloIngeniero="spotter";ctx.vozIngenieroBorradorP=null;
+  const elegida=datos.vozIngeniero;voces=[voces[0]];ctx.pintarVocesIngenieroP();
+  assert.equal(els.vozIngenieroP.value,elegida);assert.match(els.estadoVozIngenieroP.textContent,/no está disponible.*conserva/);
+  assert.equal(ctx.vozIngenieroSeleccionadaP().voice,voces[0]);assert.equal(datos.vozIngeniero,elegida);
+  voces.push({voiceURI:"es2",lang:"es-MX",name:"Dos"});ctx.pintarVocesIngenieroP();
+  assert.equal(els.vozIngenieroP.value,elegida);assert.equal(ctx.vozIngenieroSeleccionadaP().voice,voces[1]);
+  ctx.abrirConfigIngenieroP();const pendiente=ctx._recargaVocesTimerP;ctx.cerrarConfigIngenieroP();assert.equal(temporizadores.has(pendiente),false);
+});
+test("las respuestas del ingeniero respetan el estilo elegido sin cambiar las opciones heredadas",()=>{
+  const personalizado=entorno(null,{estiloVozPersonalizado:()=>true});
+  personalizado.texto("me recibes");
+  assert.ok(personalizado.voces.length);assert.equal(personalizado.voces[0].o.pitch,undefined);assert.equal(personalizado.voces[0].o.rate,undefined);
+  const anterior=entorno(null,{estiloVozPersonalizado:()=>false});
+  anterior.texto("me recibes");
+  assert.equal(anterior.voces[0].o.pitch,0.86);assert.equal(anterior.voces[0].o.rate,0.96);
 });
 test("el cierre cuenta solo vueltas válidas y el humor queda fuera de mangas oficiales",()=>{
   const piloto=leer("mx-piloto.js"), radio=leer("mx-radio-piloto.js"), voces=[], respuestas=[];

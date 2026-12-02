@@ -102,14 +102,16 @@ test("el interruptor guarda su estado y solo cancela el ingeniero",()=>{
 test("la configuración admite Boxes y reserva los demás prefijos de radio",()=>{
   const datos={}, input={value:""}, estado={textContent:""}, titulo={}, toggle={setAttribute(){}}, botones=[{}];
   const els={nombreIngenieroP:input,estadoNombreIngenieroP:estado,ingenieroTitulo:titulo,btnIngenieroP:toggle,
-    apodoIngenieroP:{value:"Jefe"},vozIngenieroP:{value:"perfil_natural"},configIngenieroP:{open:true},modalConfigIngenieroP:{style:{}}};
+    apodoIngenieroP:{value:"Jefe"},vozIngenieroP:{value:"perfil_natural"},estiloIngenieroP:{value:"jefa"},configIngenieroP:{open:true},modalConfigIngenieroP:{style:{}}};
   const ctx={console,uid:"ana",ingenieroOn:true,nombreIngenieroP:"Ingeniero MX",detenerEntrenamientoIngenieroP(){},
+    _recargaVocesTimerP:null,
     window:{addEventListener(){}},document:{getElementById:id=>els[id],querySelectorAll:q=>q===".ingeniero-nombre"?botones:[],addEventListener(){}},
     localStorage:{setItem:(k,v)=>datos[k]=v,getItem:k=>datos[k]||null}};
   vm.createContext(ctx);const codigo=leer("mx-piloto.js");
   vm.runInContext(codigo.slice(codigo.indexOf("function pintarNombreIngenieroP()"),codigo.indexOf("function toggleIngenieroP()")),ctx);
   input.value="  Jarvis  ";ctx.guardarNombreIngenieroP();
   assert.equal(datos.mxp_nombre_ingeniero_ana,"Jarvis");assert.equal(botones[0].textContent,"🎙️ Hablar con Jarvis");
+  assert.equal(datos.vozIngeniero,"perfil_natural");assert.equal(datos.estiloIngeniero,"jefa");
   assert.equal(toggle.textContent,"🎙️ Jarvis: ON");assert.equal(titulo.textContent,"🎙️ Jarvis");
   input.value="Boxes";ctx.guardarNombreIngenieroP();assert.equal(datos.mxp_nombre_ingeniero_ana,"Boxes");
   input.value="Director equipo";ctx.guardarNombreIngenieroP();assert.match(estado.textContent,/reservados/);

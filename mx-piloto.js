@@ -274,7 +274,7 @@ function guardarApodoIngenieroP() {
   catch (err) { estado.textContent = "No se pudo guardar el trato en este dispositivo."; console.error("No se pudo guardar el trato:", err); }
 }
 function vocesIngenieroP() {
-  return "speechSynthesis" in window ? speechSynthesis.getVoices().filter(function(v){ return /^es(?:-|$)/i.test(v.lang); }) : [];
+  return "speechSynthesis" in window ? speechSynthesis.getVoices().filter(function(v){ return /^es/i.test(v.lang || ""); }) : [];
 }
 var perfilesVozIngenieroP = {
   perfil_veterano:{texto:"🎙️ Jefe de Equipo (Voz Grave / Seria)",pitch:0.84,rate:0.98},
@@ -282,21 +282,52 @@ var perfilesVozIngenieroP = {
   perfil_agil:{texto:"⚡ Ingeniero Joven (Dinámico / Rápido)",pitch:1.14,rate:1.08},
   perfil_femenina:{texto:"🎧 Ingeniera de Pista (Voz Clara / Femenina)",pitch:1,rate:1.03}
 };
-function vozIngenieroSeleccionadaP(elegida) {
-  elegida = typeof elegida === "string" ? elegida : localStorage.getItem("vozIngeniero") || "perfil_natural";
-  var voces=vocesIngenieroP();
-  var perfil=perfilesVozIngenieroP[elegida], voz=voces.find(function(v){return v.voiceURI===elegida;});
+var estilosRadioIngenieroP = {
+  jefa:{texto:"🎙️ Ingeniera Jefa (Equilibrada)",rate:1.03,pitch:1.05},
+  supercross:{texto:"🏁 Comentarista Supercross (Enérgica)",rate:1.18,pitch:1.22},
+  mecanico:{texto:"🔧 Mecánico Veterano (Pausado / Grave)",rate:0.90,pitch:0.78},
+  androide:{texto:"🤖 IA Futurista / Androide",rate:1.08,pitch:0.65},
+  spotter:{texto:"⚡ Spotter Ultra-Rápido",rate:1.28,pitch:1.10}
+};
+function clavesVocesIngenieroP(voces) {
+  var contadas={};
+  return voces.map(function(v) {
+    var base=JSON.stringify([v.voiceURI || "",v.name || "",v.lang || ""]);
+    var indice=contadas[base] || 0; contadas[base]=indice+1;
+    return "sistema:" + encodeURIComponent(JSON.stringify([base,indice]));
+  });
+}
+function estiloGuardadoIngenieroP() {
+  var estilo=localStorage.getItem("estiloIngeniero"), anterior=localStorage.getItem("vozIngeniero");
+  return estilo || (anterior ? "anterior:" + (perfilesVozIngenieroP[anterior] ? anterior : "voz") : "jefa");
+}
+function estiloPersonalizadoIngenieroP() {
+  return estiloGuardadoIngenieroP().indexOf("anterior:")!==0;
+}
+function vozIngenieroSeleccionadaP(elegida, estiloElegido) {
+  elegida = typeof elegida === "string" ? elegida : localStorage.getItem("vozIngeniero") || "auto";
+  var voces=vocesIngenieroP(), claves=clavesVocesIngenieroP(voces);
+  var indice=claves.indexOf(elegida);
+  var voz=indice>=0?voces[indice]:voces.find(function(v){return v.voiceURI===elegida;});
   var mejor=(typeof mxIngeniero!=="undefined" && mxIngeniero.elegirVoz(voces)) || voces.find(function(v){return v.default;}) || voces.find(function(v){return v.localService;}) || voces[0] || null;
-  if(!perfil && voz)return {voice:voz,rate:1.03,pitch:1};
-  perfil=perfil || perfilesVozIngenieroP.perfil_natural;
+  var femenina=null;
   if(elegida==="perfil_femenina"){
-    var femenina=voces.find(function(v){return /m[oó]nica|paulina|female|mujer|femenin/i.test(v.name);}) ||
+    femenina=voces.find(function(v){return /m[oó]nica|paulina|female|mujer|femenin/i.test(v.name);}) ||
       voces.find(function(v){return /google.*espa[nñ]ol/i.test(v.name);});
-    return {voice:femenina||mejor,rate:perfil.rate,pitch:femenina?perfil.pitch:1.22};
+    voz=femenina || mejor;
   }
-  return {voice:mejor,rate:perfil.rate,pitch:perfil.pitch};
+  var estilo=typeof estiloElegido==="string" ? estiloElegido : estiloGuardadoIngenieroP();
+  var perfil=estilosRadioIngenieroP[estilo];
+  if(!perfil && estilo.indexOf("anterior:")===0) {
+    var anterior=estilo.slice(9);
+    perfil=perfilesVozIngenieroP[anterior] || {rate:1.03,pitch:1};
+    if(anterior==="perfil_femenina" && elegida==="perfil_femenina" && !femenina)perfil={rate:perfil.rate,pitch:1.22};
+  }
+  perfil=perfil || estilosRadioIngenieroP.jefa;
+  return {voice:voz||mejor,rate:perfil.rate,pitch:perfil.pitch};
 }
 var vozIngenieroBorradorP = null;
+var _recargaVocesTimerP = null;
 function normalizarAliasIngenieroP(texto) {
   return String(texto || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
     .replace(/[¡!¿?;:]/g," ").replace(/\s+/g," ").replace(/^[\s,.]+|[\s,.]+$/g,"");
@@ -389,15 +420,36 @@ function entrenarNombreIngenieroP() {
 function pintarVocesIngenieroP() {
   var sel = document.getElementById("vozIngenieroP"), estado = document.getElementById("estadoVozIngenieroP");
   if (!sel) return;
-  var guardada = vozIngenieroBorradorP || localStorage.getItem("vozIngeniero") || "perfil_natural", voces = vocesIngenieroP();
+  var guardada = vozIngenieroBorradorP || localStorage.getItem("vozIngeniero") || "auto", voces = vocesIngenieroP();
+  var claves=clavesVocesIngenieroP(voces);
   sel.textContent = "";
-  Object.keys(perfilesVozIngenieroP).forEach(function(id){var o=document.createElement("option");o.value=id;o.textContent=perfilesVozIngenieroP[id].texto;sel.appendChild(o);});
-  voces.forEach(function(v){ var o = document.createElement("option"); o.value = v.voiceURI; o.textContent = v.name + " (" + v.lang + ")"; sel.appendChild(o); });
-  var disponible=!!perfilesVozIngenieroP[guardada] || voces.some(function(v){return v.voiceURI === guardada;});
-  sel.value = disponible ? guardada : "perfil_natural";
+  function opcion(valor,texto){var o=document.createElement("option");o.value=valor;o.textContent=texto;sel.appendChild(o);}
+  opcion("auto","Voz automática del sistema");
+  if(perfilesVozIngenieroP[guardada])opcion(guardada,"Selección anterior: "+perfilesVozIngenieroP[guardada].texto);
+  voces.forEach(function(v,i){opcion(claves[i],"Voz Sistema "+(i+1)+" ("+v.lang+")"+(v.name?" · "+v.name:""));});
+  var indice=claves.indexOf(guardada);
+  if(indice<0)indice=voces.findIndex(function(v){return v.voiceURI===guardada;});
+  var disponible=guardada==="auto" || !!perfilesVozIngenieroP[guardada] || indice>=0;
+  if(!disponible)opcion(guardada,"Voz guardada no disponible");
+  sel.value = indice>=0 ? claves[indice] : guardada;
   estado.textContent = !("speechSynthesis" in window) ? "La voz no está disponible en este navegador." :
-    !voces.length ? "No hay voces en español disponibles todavía." :
-    !disponible ? "La voz guardada no está disponible; se usará el perfil estándar." : "";
+    !disponible ? "La voz elegida no está disponible; se conserva y se usará otra voz hasta que vuelva." :
+    !voces.length ? "No hay voces en español disponibles todavía." : "";
+}
+function pintarEstilosIngenieroP() {
+  var sel=document.getElementById("estiloIngenieroP");
+  if(!sel)return;
+  var elegido=estiloGuardadoIngenieroP();
+  sel.textContent="";
+  if(elegido.indexOf("anterior:")===0) {
+    var anterior=document.createElement("option");
+    anterior.value=elegido;anterior.textContent="Estilo anterior (conservado)";
+    sel.appendChild(anterior);
+  }
+  Object.keys(estilosRadioIngenieroP).forEach(function(id){
+    var o=document.createElement("option");o.value=id;o.textContent=estilosRadioIngenieroP[id].texto;sel.appendChild(o);
+  });
+  sel.value=estilosRadioIngenieroP[elegido] || elegido.indexOf("anterior:")===0 ? elegido : "jefa";
 }
 function guardarVozIngenieroP() {
   var estado = document.getElementById("estadoVozIngenieroP");
@@ -412,7 +464,7 @@ function probarRadioP() {
     desbloquearAudioP(false);
     mxCancelarVoz();
     var u=new SpeechSynthesisUtterance("Hola " + trato + ", soy " + nombre + ", tu ingeniero de pista. Radio comprobada y lista para salir a rodar.");
-    var seleccion=vozIngenieroSeleccionadaP(document.getElementById("vozIngenieroP").value);
+    var seleccion=vozIngenieroSeleccionadaP(document.getElementById("vozIngenieroP").value,document.getElementById("estiloIngenieroP").value);
     u.lang="es-ES";if(seleccion.voice)u.voice=seleccion.voice;u.pitch=seleccion.pitch;u.rate=seleccion.rate;
     u.onstart=function(){window.mxRegistrarTratoPiloto(u.text);};
     u.onerror=function(){document.getElementById("estadoVozIngenieroP").textContent="No se pudo reproducir la prueba de radio.";};
@@ -442,6 +494,7 @@ function cargarConfigIngenieroP() {
   vozIngenieroBorradorP=null;
   document.getElementById("estadoNombreIngenieroP").textContent="";
   pintarVocesIngenieroP();
+  pintarEstilosIngenieroP();
 }
 function abrirConfigIngenieroP() {
   var modal=document.getElementById("modalConfigIngenieroP");
@@ -449,9 +502,12 @@ function abrirConfigIngenieroP() {
   cargarConfigIngenieroP();
   modal.style.display="flex";
   document.getElementById("nombreIngenieroP").focus();
+  if(_recargaVocesTimerP!==null)clearTimeout(_recargaVocesTimerP);
+  _recargaVocesTimerP=setTimeout(function(){_recargaVocesTimerP=null;pintarVocesIngenieroP();},250);
 }
 var _configIngenieroFocoP = null;
 function cerrarConfigIngenieroP() {
+  if(_recargaVocesTimerP!==null){clearTimeout(_recargaVocesTimerP);_recargaVocesTimerP=null;}
   detenerEntrenamientoIngenieroP();
   if(typeof mxAtajosP!=="undefined")mxAtajosP.detenerCaptura();
   document.getElementById("modalConfigIngenieroP").style.display="none";
@@ -492,6 +548,7 @@ function guardarNombreIngenieroP() {
     localStorage.setItem("mxp_nombre_ingeniero_" + uid, nombre);
     localStorage.setItem("apodoIngeniero", document.getElementById("apodoIngenieroP").value.trim());
     localStorage.setItem("vozIngeniero", document.getElementById("vozIngenieroP").value);
+    localStorage.setItem("estiloIngeniero", document.getElementById("estiloIngenieroP").value);
   } catch (err) {
     estado.textContent = "No se pudo guardar toda la configuración. Comprueba el almacenamiento y vuelve a intentarlo.";
     console.error("No se pudo guardar la configuración del ingeniero:", err); return;
@@ -519,7 +576,7 @@ function prepararConfigIngenieroP() {
   document.getElementById("apodoIngenieroP").removeAttribute("onchange");
   var voz=document.getElementById("vozIngenieroP");
   voz.removeAttribute("onchange");
-  voz.addEventListener("change",function(){vozIngenieroBorradorP=voz.value;});
+  voz.addEventListener("change",function(){vozIngenieroBorradorP=voz.value;pintarVocesIngenieroP();});
   var guardar=panel.querySelector('[onclick="guardarNombreIngenieroP()"]');
   guardar.textContent="💾 Guardar Cambios";
 
@@ -543,7 +600,7 @@ function prepararConfigIngenieroP() {
   entrenar.addEventListener("click",entrenarNombreIngenieroP);
   nombreInput.parentNode.insertBefore(entrenar,nombreInput.nextSibling);
   panel.querySelector('label[for="apodoIngenieroP"]').textContent="¿Cómo quieres que te llame? (Apodo)";
-  panel.querySelector('label[for="vozIngenieroP"]').textContent="Voz y Perfil Vocal";
+  panel.querySelector('label[for="vozIngenieroP"]').textContent="Voz del sistema";
   modal.appendChild(panel);document.body.appendChild(modal);
   modal.addEventListener("click",function(ev){if(ev.target===modal)cerrarConfigIngenieroP();});
   modal.addEventListener("keydown",function(ev){
@@ -3230,7 +3287,7 @@ mxIngeniero.init({nombre:function(){return nombreIngenieroP;},trato:getTratoPilo
   moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},
   alCambiarFicha:function(){mxGar.actualizarFichaCarrusel();},
   enPista:ingenieroEnPistaP,offline:function(){return _modoOfflineP===true;},
-  coordenadas:function(){return circMeta.gps;},vozSegura:vozConsultaIngenieroSegura,
+  coordenadas:function(){return circMeta.gps;},vozSegura:vozConsultaIngenieroSegura,estiloVozPersonalizado:estiloPersonalizadoIngenieroP,
   estadoRadio:function(texto){var el=document.getElementById("estadoMicroRadioP");if(el)el.textContent=texto;},
   alResponder:mostrarUltimaRespuestaIngenieroP,
   procesarNotaVoz:procesarNotaIngenieroP,telemetria:telemetriaIngenieroP,
