@@ -1,6 +1,8 @@
 var _radarArm = null, _radarMaxKmh = 0, _radarPrevModo = "";
 var _monitorResetPendiente = false;
 
+var _geminiActaDirOcupada = false;
+
 function hablarYAntenas(texto, conBeep, tambienLocal, urgente, tipo, destinoUid) {
   if (!texto) return; if (tambienLocal !== false) mxHablar(texto);
   var mensaje={ id:"mg_"+ahoraSrv()+"_"+Math.random().toString(36).slice(2,5),ts:ahoraSrv(),texto:texto,beep:!!conBeep,urgente:!!(urgente||conBeep),tipo:tipo||"",destinoUid:destinoUid||"" };
@@ -233,6 +235,120 @@ function guardarMangaCamp() {
   var res = pils.map(function(p, i){ var base = pts[i] || 1, extra = hs && hs.id === p.id ? 1 : 0; return { id: p.id, nombre: p.nombre, dorsal: p.dorsal || "1", puntos: base + extra, puntosPosicion: base, puntosHoleshot: extra, vtas: p.vueltas || 0, mejorMs: p.mejorMs || 0 }; });
   var monitor = rootCache.sala && rootCache.sala.monitor, clave = monitor && monitor.id ? String(monitor.id) : String(ahoraSrv());
   fbJson(FB + "/campeonato/m_" + clave + ".json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), res: res }) }).then(function(){ hablarYAntenas("Manga guardada en el campeonato", true); alert("Manga guardada ✓"); }).catch(function(err){ console.error("No se pudo guardar la manga:", err); alert("No se pudo guardar la manga: " + err.message); });
+}
+
+function datosActaMangaDir() {
+  var sala=rootCache.sala||{}, monitor=sala.monitor;
+  if(!monitor || monitor.estado!=="FINALIZADO" || monitor.descartado)throw new Error("El acta solo está disponible al finalizar una manga válida.");
+  var pilotos=mxMonitor.lista(rootCache.pilotos,sala), primero=pilotos[0]||null;
+  var clasificacion=pilotos.map(function(p,indice){
+    var tiempos=Array.isArray(p.tiempos)?p.tiempos:[];
+    return {posicion:indice+1,nombre:p.nombre||"Piloto",dorsal:p.dorsal||"",vueltas:Number(p.vueltasClasificacion)||Number(p.vueltas)||0,
+      mejorVueltaMs:Number(p.mejorMs)||0,gap:primero&&indice?diferenciaMonitor(p,primero,monitor):"Líder",
+      vueltasRapidas:tiempos.filter(function(t){return t&&!t.manual&&!t.invalidada&&Number(t.ms)>0;}).map(function(t){return Number(t.ms);})};
+  });
+  var banderas=Array.isArray(monitor.banderas)?monitor.banderas.slice():[];
+  if(Array.isArray(sala.banderas))banderas=banderas.concat(sala.banderas);
+  if(!banderas.length)banderas.push({color:sala.bandera||"VERDE",ts:Number(sala.banderaTs||monitor.fin)||0});
+  Object.keys(rootCache.eventos||{}).forEach(function(id){
+    var evento=rootCache.eventos[id];
+    if(evento&&(evento.tipo==="BANDERA"||evento.bandera))banderas.push({color:evento.bandera||evento.texto||evento.tipo,ts:Number(evento.ts)||0});
+  });
+  return {circuito:circNom,mangaId:monitor.id,modo:monitor.modo,fechaFin:Number(monitor.fin)||ahoraSrv(),
+    clasificacion:clasificacion,vueltasRapidas:clasificacion.map(function(p){return {piloto:p.nombre,mejorVueltaMs:p.mejorVueltaMs};}).filter(function(p){return p.mejorVueltaMs>0;}),
+    diferencias:clasificacion.map(function(p){return {posicion:p.posicion,piloto:p.nombre,gap:p.gap};}),banderas:banderas};
+}
+function textoActaLocalDir(datos) {
+  var filas=(datos.clasificacion||[]).map(function(p){
+    return p.posicion+". "+p.nombre+(p.dorsal?" (#"+p.dorsal+")":"")+" — "+p.vueltas+" vueltas — mejor "+(p.mejorVueltaMs?fmt(p.mejorVueltaMs):"sin tiempo")+" — "+p.gap;
+  });
+  var rapidas=(datos.vueltasRapidas||[]).slice().sort(function(a,b){return a.mejorVueltaMs-b.mejorVueltaMs;})
+    .map(function(p){return p.piloto+": "+fmt(p.mejorVueltaMs);});
+  var banderas=(datos.banderas||[]).map(function(b){return typeof b==="string"?b:(b.color||b.bandera||"bandera")+" "+(b.ts?new Date(b.ts).toLocaleTimeString("es-ES"):"");}).filter(Boolean);
+  return "ACTA DE MANGA — "+(datos.circuito||"Metropolitano MX")+"\n"+(datos.modo||"Carrera")+
+    "\n\nCLASIFICACIÓN FINAL\n"+(filas.join("\n")||"Sin clasificación.")+
+    "\n\nVUELTAS RÁPIDAS\n"+(rapidas.join("\n")||"Sin vueltas rápidas registradas.")+
+    "\n\nBANDERAS\n"+(banderas.join(", ")||"Sin incidencias de bandera registradas.");
+}
+function limpiarTextoActaGeminiDir(texto) {
+  return String(texto||"").replace(/^\s*```(?:text|markdown)?\s*/i,"").replace(/\s*```\s*$/,"")
+    .replace(/\*\*/g,"").replace(/^#{1,6}\s*/gm,"").trim();
+}
+function leerClaveGeminiActaDir() {
+  var controlador=typeof AbortController==="function"?new AbortController():null,timer;
+  var peticion=fetch(FB_ROOT+"/configuracionGlobal/geminiApiKey.json?t="+Date.now(),
+    {cache:"no-store",signal:controlador?controlador.signal:undefined}).then(function(res){
+      if(!res.ok)throw new Error("Lectura de clave IA: HTTP "+res.status);
+      return res.json();
+    }).then(function(valor){return typeof valor==="string"?valor.trim().slice(0,256):"";});
+  var timeout=new Promise(function(_,reject){timer=setTimeout(function(){
+    if(controlador)controlador.abort();
+    reject(new Error("Tiempo agotado leyendo la clave IA."));
+  },4000);});
+  return Promise.race([peticion,timeout]).finally(function(){if(timer)clearTimeout(timer);});
+}
+function generarActaIA() {
+  if(_geminiActaDirOcupada)return;
+  var datos,textoLocal,boton=document.getElementById("btnGenerarActaIA"),salida=document.getElementById("textoActaIA");
+  try {datos=datosActaMangaDir();textoLocal=textoActaLocalDir(datos);}
+  catch(err){document.getElementById("estadoActaIA").textContent=err.message;return;}
+  _geminiActaDirOcupada=true;
+  boton.disabled=true;boton.textContent="⏳ Generando acta...";
+  document.getElementById("estadoActaIA").textContent="Preparando la clasificación final...";
+  salida.textContent="";
+  document.getElementById("btnCopiarActaIA").style.display="none";
+  var local=function(aviso){
+    salida.textContent=textoLocal;
+    document.getElementById("btnCopiarActaIA").style.display="block";
+    document.getElementById("estadoActaIA").textContent=aviso;
+    return textoLocal;
+  };
+  if(typeof navigator!=="undefined"&&navigator.onLine===false) {
+    local("Sin conexión: acta básica generada localmente.");
+    _geminiActaDirOcupada=false;boton.disabled=false;boton.textContent="✨ Generar Acta / Crónica IA";
+    return Promise.resolve(textoLocal);
+  }
+  return Promise.resolve().then(leerClaveGeminiActaDir).then(function(clave){
+    if(!clave)throw new Error("No hay una clave Gemini configurada.");
+    var controlador=typeof AbortController==="function"?new AbortController():null,timer;
+    var peticion=fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+encodeURIComponent(clave),{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({systemInstruction:{parts:[{text:"Redacta en español una crónica deportiva clara y fiel a estos datos de una manga RC. Incluye clasificación final, vueltas rápidas, diferencias y banderas. No inventes información; texto limpio y breve, apto para copiar en WhatsApp, sin markdown."}]},
+        contents:[{role:"user",parts:[{text:JSON.stringify(datos)}]}],generationConfig:{temperature:0.35,maxOutputTokens:700}})
+      ,signal:controlador?controlador.signal:undefined});
+    var timeout=new Promise(function(_,reject){timer=setTimeout(function(){if(controlador)controlador.abort();reject(new Error("Tiempo agotado al generar el acta."));},8000);});
+    return Promise.race([peticion,timeout]).then(function(res){
+      if(!res.ok){console.warn("Gemini devolvió un error HTTP al generar el acta:",res.status);throw new Error("HTTP "+res.status);}
+      return res.json();
+    }).then(function(respuesta){
+      var texto=respuesta&&respuesta.candidates&&respuesta.candidates[0]&&respuesta.candidates[0].content&&
+        respuesta.candidates[0].content.parts&&respuesta.candidates[0].content.parts.map(function(p){return p.text||"";}).join("");
+      texto=limpiarTextoActaGeminiDir(texto);
+      if(!texto)throw new Error("Gemini no devolvió una crónica.");
+      salida.textContent=texto;document.getElementById("btnCopiarActaIA").style.display="block";
+      document.getElementById("estadoActaIA").textContent="Crónica generada con Gemini.";
+    }).finally(function(){if(timer)clearTimeout(timer);});
+  }).catch(function(err){
+    console.warn("No se pudo generar el acta con Gemini; se muestra la versión local:",err);
+    return local("Gemini no disponible: acta básica generada localmente.");
+  }).finally(function(){
+    _geminiActaDirOcupada=false;boton.disabled=false;boton.textContent="✨ Generar Acta / Crónica IA";
+  });
+}
+function copiarActaWhatsAppDir() {
+  var texto=document.getElementById("textoActaIA").textContent,estado=document.getElementById("estadoActaIA");
+  if(!texto)return;
+  if(navigator.clipboard&&navigator.clipboard.writeText) {
+    Promise.resolve().then(function(){return navigator.clipboard.writeText(texto);}).then(function(){estado.textContent="Acta copiada para WhatsApp.";})
+      .catch(function(err){console.error("No se pudo copiar el acta:",err);estado.textContent="No se pudo copiar; selecciona y copia el texto manualmente.";});
+    return;
+  }
+  var campo=document.createElement("textarea");
+  campo.value=texto;campo.setAttribute("readonly","");campo.style.position="fixed";campo.style.opacity="0";
+  document.body.appendChild(campo);campo.select();
+  var copiado=document.execCommand&&document.execCommand("copy");
+  document.body.removeChild(campo);
+  estado.textContent=copiado?"Acta copiada para WhatsApp.":"No se pudo copiar; selecciona y copia el texto manualmente.";
 }
 
 function guardarDistRadar() {

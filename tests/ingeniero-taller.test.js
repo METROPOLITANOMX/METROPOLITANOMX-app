@@ -381,7 +381,9 @@ test("Gemini usa contexto, humaniza la respuesta y deja ajustes permitidos para 
   const body=JSON.parse(gemini.opt.body),prompt=body.contents[0].parts[0].text;
   assert.match(body.systemInstruction.parts[0].text,/máximo 3 frases/);
   assert.match(prompt,/bateriaLipoMinutos/);assert.match(prompt,/gapDelanteMs/);assert.match(prompt,/meteorologia/);
+  assert.match(body.systemInstruction.parts[0].text,/Jefa de Equipo, Telemetrista e Ingeniera Mecánica/);
   assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
+  assert.equal(e.voces[0].o.pitch,1.05);assert.equal(e.voces[0].o.rate,1.03);
   assert.match(e.voces[0].t,/eme ese seis equis/);assert.doesNotMatch(e.voces[0].t,/MS6X|%/);
   e.texto("aplica la recomendación");assert.equal(e.el.gGyro.value,"65");
   e.texto("la moto rebota al frenar");
@@ -438,7 +440,37 @@ test("HTTP 429 de Gemini cae a reglas locales sin mostrar errores técnicos",asy
   assert.equal(consultas,1);assert.match(e.el.ingenieroRespuesta.textContent,/Diagnóstico:/);
   assert.match(e.el.ingenieroRespuesta.textContent,/📴 Local/);
   assert.equal(warnings.length,1);assert.match(warnings[0][0],/HTTP/);assert.equal(warnings[0][1],429);
+  assert.equal(e.voces[0].o.pitch,0.86);assert.equal(e.voces[0].o.rate,0.96);
   assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/HTTP 429|cuota|Gemini/);
+});
+test("briefing post-manga Gemini usa todas las métricas y solo encola su veredicto",async()=>{
+  const llamadas=[],fetch=async(url,opt)=>{
+    llamadas.push({url,opt});
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{temperature_2m:20,precipitation:0,wind_speed_10m:5,weather_code:1}})};
+    if(url.includes("generateContent"))return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({respuesta:"Revisa MS6X al 65% tras la manga."})}]}}]})};
+    throw new Error("URL externa inesperada");
+  };
+  const e=entorno(null,{fetch});let cancelaciones=0,completado;
+  e.ctx.mxCancelarVoz=()=>{cancelaciones++;};
+  await new Promise(resolve=>setImmediate(resolve));
+  const datos={vueltas:[{ms:30000},{ms:32000}],sectores:{historial:[{vuelta:1,parciales:[12000,18000]}]},
+    mejorVueltaMs:30000,caidaRitmoFinalPct:6.7,caidasAnotadas:{v1:"caída en curva"},minutosLipo:8.5};
+  const resultado=await e.ctx.mxIngeniero.briefingPostManga(datos,"Resumen local",true,(texto,gemini)=>{completado={texto,gemini};});
+  const peticion=llamadas.find(x=>x.url.includes("generateContent"));
+  assert.ok(peticion);assert.match(peticion.opt.body,/sectores/);assert.match(peticion.opt.body,/caidasAnotadas/);
+  assert.equal(resultado.gemini,true);assert.equal(completado.gemini,true);
+  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,1.05);assert.equal(e.voces[0].o.rate,1.03);
+  assert.match(e.voces[0].t,/eme ese seis equis/);assert.equal(cancelaciones,1);
+});
+test("briefing post-manga sin conexión usa y locuta solo el resumen local",async()=>{
+  const e=entorno(null,{navigator:{onLine:false}});let completado;
+  const resultado=await e.ctx.mxIngeniero.briefingPostManga({vueltas:[30000,32000]},"Resumen local",true,
+    (texto,gemini)=>{completado={texto,gemini};});
+  assert.equal(resultado.gemini,false);assert.equal(completado.texto,"Resumen local");assert.equal(completado.gemini,false);
+  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,0.86);assert.equal(e.voces[0].o.rate,0.96);
+  assert.match(e.el.ingenieroRespuesta.textContent,/📴 Local/);
 });
 test("el diagnóstico añade desgaste de mantenimiento y telemetría de la tanda",()=>{
   const e=entorno(),moto={id:1,disc:"MX",setup:{},mantenimiento:{total:140,componentes:{}}};

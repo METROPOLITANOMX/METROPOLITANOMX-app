@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612031200-gemini-advisor";
+var CACHE_NAME = "mxp-cache-v202612031300-gemini-postrace";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",

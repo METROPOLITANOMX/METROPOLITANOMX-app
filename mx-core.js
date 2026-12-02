@@ -564,6 +564,7 @@ function hablarEnCola(texto, prioridad, opciones) {
   if (claveVoz && ((_mxSpeechActive && _mxSpeechActive.claveVoz === claveVoz) || _mxSpeechQueue.some(function(x){return x.claveVoz===claveVoz;}))) return;
   var item = {texto:String(texto), claveVoz:claveVoz, prioridad:prioridad === 3 ? 3 : prioridad === 2 ? 2 : 1,
     lang:opciones.lang || "es-ES", valido:opciones.valido, natural:!!opciones.natural,
+    pitch:Number.isFinite(opciones.pitch)?opciones.pitch:null, rate:Number.isFinite(opciones.rate)?opciones.rate:null,
     trato:opciones.trato || (window.mxRespuestaDirectaRadioP ? "siempre" : "auto"),
     listoDesde:Date.now() + (prioridad === 3 ? 5000 : 0)};
   if(item.prioridad<3 && typeof mxIngeniero!=="undefined" && mxIngeniero.interrumpirEscucha) mxIngeniero.interrumpirEscucha();
@@ -651,6 +652,8 @@ function reproducirSiguienteMx() {
           console.warn("No se pudo seleccionar la voz; se usará la predeterminada:", errorVoz);
         }
       }
+      if(item.pitch!==null)u.pitch=item.pitch;
+      if(item.rate!==null)u.rate=item.rate;
       u.onerror = function(e){ if(generacion===_mxSpeechGeneration) console.warn("No se pudo reproducir el aviso de voz:", e.error || e); finalizar(); };
       speechSynthesis.speak(u);
     } catch (e) {

@@ -571,12 +571,50 @@ function vueltasValidasIngeniero(valores) {
     return v && typeof v==="object" ? (v.manual || v.invalidada ? NaN : Number(v.ms)) : Number(v);
   }).filter(function(v){return Number.isFinite(v) && v>0;});
 }
-function cerrarTandaIngeniero(id, valores, motivo) {
+function prepararDatosBriefingIngenieroP(id,valores,motivo,fuente,laps) {
+  var tiempos=(Array.isArray(valores)?valores:[]).map(function(v){
+    if(v&&typeof v==="object")return {ms:Number(v.ms)||0,ts:Number(v.ts)||0,manual:!!v.manual,invalidada:!!v.invalidada,incidente:v.incidente||null};
+    return {ms:Number(v)||0,manual:false,invalidada:false,incidente:null};
+  }).filter(function(v){return v.ms>0;});
+  var muestra=Math.min(3,Math.max(1,Math.floor(laps.length/2)));
+  var primeros=laps.slice(0,muestra),ultimos=laps.slice(-muestra);
+  var mediaInicio=primeros.reduce(function(a,b){return a+b;},0)/primeros.length;
+  var mediaFinal=ultimos.reduce(function(a,b){return a+b;},0)/ultimos.length;
+  var caida=mediaInicio>0?Math.max(0,Math.round((mediaFinal-mediaInicio)/mediaInicio*1000)/10):0;
+  var mejor=Number(fuente&&((fuente.mejorMs)||(fuente.mejor)))||Math.min.apply(null,laps);
+  return {id:id,motivo:motivo,vueltas:tiempos,vueltasValidas:laps,sectores:fuente&&fuente.sectores||null,
+    mejorVueltaMs:mejor,caidaRitmoFinalPct:caida,caidasAnotadas:fuente&&fuente.incidentesRadio||{},
+    minutosLipo:Math.round((Number(_lipoP.ms)||0)/6000)/10};
+}
+function textoRespaldoBriefingIngenieroP(datos) {
+  var vueltas=datos.vueltasValidas||[], mejor=Number(datos.mejorVueltaMs)||0;
+  var texto=(datos.motivo==="detenida"?"Tanda detenida. ":"Tanda completada. ")+vueltas.length+" vueltas válidas";
+  if(mejor)texto+=", mejor vuelta "+fmtVoz(mejor);
+  if(Number(datos.caidaRitmoFinalPct)>0)texto+=", caída de ritmo final del "+String(datos.caidaRitmoFinalPct).replace(".",",")+" por ciento";
+  var caidas=Object.keys(datos.caidasAnotadas||{}).length;
+  if(caidas)texto+=", "+caidas+" caída"+(caidas===1?" anotada":"s anotadas");
+  return texto+". LiPo: "+String(datos.minutosLipo).replace(".",",")+" minutos.";
+}
+function cerrarTandaIngeniero(id, valores, motivo, fuente) {
   var laps=vueltasValidasIngeniero(valores), clave=id+":"+motivo;
-  if(!id || (motivo!=="detenida" && laps.length<2) || _cierresIngeniero[clave] || !vozP)return;
+  if(!id)return false;
+  if(laps.length>=2 && typeof mxIngeniero!=="undefined" && mxIngeniero.briefingPostManga) {
+    var briefingClave=id+":briefing";
+    if(_cierresIngeniero[briefingClave])return true;
+    _cierresIngeniero[briefingClave]=true;
+    if(motivo==="detenida")_cierresIngeniero[id+":fin"]=true;
+    var datos=prepararDatosBriefingIngenieroP(id,valores,motivo,fuente,laps);
+    mxIngeniero.briefingPostManga(datos,textoRespaldoBriefingIngenieroP(datos),vozP,function(texto,gemini){
+      var destino=String(id).indexOf("individual:")===0?document.getElementById("resultadoIndividual"):document.getElementById("lblDeltaVivo");
+      if(destino)destino.textContent=(gemini?"✨ IA · ":"📴 Local · ")+texto;
+    });
+    return true;
+  }
+  if((motivo!=="detenida" && laps.length<2) || _cierresIngeniero[clave] || !vozP)return false;
   _cierresIngeniero[clave]=true;
   if(motivo==="detenida")_cierresIngeniero[id+":fin"]=true;
   hablarEnCola((motivo==="detenida"?"Tanda detenida, ":"Tanda completada, ")+getTratoPiloto()+(laps.length?", mejor vuelta en "+fmtVoz(Math.min.apply(null,laps))+".":", sin vueltas válidas."),2,{trato:motivo==="fin"||motivo==="detenida"?"siempre":"auto"});
+  return false;
 }
 function tandaIngenieroActiva(id,paso) {
   if(_soloIndividual)return id===_soloIndividual.sessionId && _soloIndividual.fase==="en_curso" && !_soloIndividual.vueltaInvalidada && _soloIndividual.ultimoPaso===paso && (!_soloIndividual.maxLapMs || performance.now()-paso<=_soloIndividual.maxLapMs);
@@ -2178,8 +2216,8 @@ function detenerSalidaIndividual(motivo, solicitada) {
   pintarSalaUI();
   var mensaje = motivo + (s.inicio ? " " + textoTiemposIndividual(s) : "") + (!guardado || !historialGuardado ? " " + aviso : "");
   document.getElementById("resultadoIndividual").textContent = mensaje;
-  if(!solicitada)mxHablar(motivo, vozP);
-  cerrarTandaIngeniero(s.sessionId,typeof mxRadio!=="undefined"?mxRadio.vueltasConIncidentes(s.tiempos,s.incidentesRadio,true):s.tiempos,solicitada?"detenida":"fin");
+  var briefing=cerrarTandaIngeniero(s.sessionId,typeof mxRadio!=="undefined"?mxRadio.vueltasConIncidentes(s.tiempos,s.incidentesRadio,true):s.tiempos,solicitada?"detenida":"fin",s);
+  if(!solicitada&&!briefing)mxHablar(motivo,vozP);
   if(mxGar.actualizarCompartirTanda)mxGar.actualizarCompartirTanda();
 }
 window.addEventListener("beforeunload", function(ev) {
@@ -2792,11 +2830,11 @@ function pintarSalaUI() {
   var vueltasIngeniero=fuenteIngeniero&&(typeof mxRadio!=="undefined"?mxRadio.vueltasConIncidentes(fuenteIngeniero.tiempos,fuenteIngeniero.incidentesRadio,false):fuenteIngeniero.tiempos);
   if(activoIngeniero) _resumenIngenieroSesion={id:idIngeniero,vueltas:vueltasIngeniero};
   else if(_resumenIngenieroSesion && _resumenIngenieroSesion.id===idIngeniero &&
-    (s.estado==="FINISHED" || (s.monitor && !usaAmistosa && s.monitor.estado==="FINALIZADO"))) {
+    (s.estado==="FINISHED" || s.estado==="ESPERA" || (s.monitor && !usaAmistosa && s.monitor.estado==="FINALIZADO"))) {
     var tandaCerrada=tandaActualParaCompartir();
     var vueltasCierre=tandaCerrada && tandaCerrada.id===idIngeniero ? tandaCerrada.vueltas : vueltasIngeniero;
     if(vueltasValidasIngeniero(vueltasCierre).length<vueltasValidasIngeniero(_resumenIngenieroSesion.vueltas).length)vueltasCierre=_resumenIngenieroSesion.vueltas;
-    cerrarTandaIngeniero(idIngeniero,vueltasCierre,"fin");
+    cerrarTandaIngeniero(idIngeniero,vueltasCierre,"fin",fuenteIngeniero);
     _resumenIngenieroSesion=null;
   }
   evaluarIngeniero(idIngeniero,vueltasIngeniero,Number(fuenteIngeniero&&fuenteIngeniero.tsUltimoPaso)||0,activoIngeniero,ahoraSrv,fuenteIngeniero&&fuenteIngeniero.ultimaManual);

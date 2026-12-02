@@ -198,18 +198,23 @@ var mxIngeniero = (function() {
     }
     return {respuesta:respuesta||limpio,campos:campos};
   }
+  function limitarFrases(texto,maximo) {
+    var frases=String(texto||"").match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)/g)||[];
+    return frases.map(function(f){return f.trim();}).filter(Boolean).slice(0,maximo).join(" ");
+  }
   function puedeConsultarGemini() {
     if(typeof fetch!=="function" || typeof navigator==="undefined" || navigator.onLine===false ||
       (cfg.offline && cfg.offline()) || _geminiLimiteDiario<=0)return false;
     return usoDiarioGemini(cfg.uid ? cfg.uid() : "").consultas<_geminiLimiteDiario;
   }
-  function consultarIA(textoPregunta) {
+  function consultarIA(textoPregunta, opciones) {
+    opciones=opciones||{};
     if(!puedeConsultarGemini())return Promise.resolve(null);
     return asegurarConfigGemini().then(function(){
       if(!_geminiApiKey || !puedeConsultarGemini() || !reservarConsultaGemini())return null;
       var enPista=!!(cfg.enPista&&cfg.enPista()), nombreIng=String((cfg.nombre&&cfg.nombre())||"Ingeniero");
       return recopilarContextoPista().then(function(contexto){
-      var sistema="Eres "+nombreIng+", Ingeniero/a Jefe de Pista de Metropolitano MX, especialista en estrategia de carrera, telemetría y mecánica de motos RC Losi Promoto-MX (tierra) y Losi Promoto-SM (supermoto asfalto). Responde en español natural, directo y cercano: máximo "+(enPista?"2 frases cortas si el piloto está en pista":"3 frases si está en boxes o en el garaje")+", sin asteriscos ni listas markdown, optimizado para ser leído por voz. Usa todos los datos reales de carrera, gaps, moto, desgaste y clima adjuntos. Devuelve únicamente un objeto JSON con las propiedades respuesta (texto hablado) y ajustes (objeto opcional con claves de ficha y valores exactamente permitidos). Los valores válidos son: "+JSON.stringify(opcionesFichaGemini())+". No inventes ajustes si no son necesarios.";
+      var sistema=opciones.sistema||("Eres "+nombreIng+", Jefa de Equipo, Telemetrista e Ingeniera Mecánica de Metropolitano MX, especialista en estrategia de carrera y gestión de manga, análisis de vueltas, sectores, regularidad y gaps con rivales, y reglajes, mantenimiento, desgaste y clima para motos RC Losi Promoto-MX (tierra) y Losi Promoto-SM (supermoto asfalto). Responde en español natural, directo y cercano: máximo "+(enPista?"2 frases cortas si el piloto está en pista":"3 frases si está en boxes o en el garaje")+", sin asteriscos ni listas markdown, optimizado para ser leído por voz. Usa todos los datos reales de carrera, gaps, moto, desgaste y clima adjuntos. Devuelve únicamente un objeto JSON con las propiedades respuesta (texto hablado) y ajustes (objeto opcional con claves de ficha y valores exactamente permitidos). Los valores válidos son: "+JSON.stringify(opcionesFichaGemini())+". No inventes ajustes si no son necesarios.");
       var controlador=typeof AbortController==="function"?new AbortController():null;
       var timer, url="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+encodeURIComponent(_geminiApiKey);
       var peticion=fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},
@@ -835,7 +840,8 @@ var mxIngeniero = (function() {
     if(vozPermitida===false)return;
     if(!("speechSynthesis" in window)){estado(texto+" La voz no está disponible en este navegador.",etiqueta);return;}
     if(!cfg.vozSegura()){estado(texto+" Voz omitida por seguridad cerca de meta; la respuesta permanece en pantalla.",etiqueta);return;}
-    hablarEnCola(humanizarTextoParaVoz(requiereParado?textoVozMecanica(texto):texto),3,{natural:!!requiereParado,trato:trato,valido:function(){
+    hablarEnCola(humanizarTextoParaVoz(requiereParado?textoVozMecanica(texto):texto),3,{natural:!!requiereParado,trato:trato,
+      pitch:etiqueta==="✨ IA"?1.05:0.86,rate:etiqueta==="✨ IA"?1.03:0.96,valido:function(){
       var seguro=cfg.vozSegura() && (!valido || valido()) && !(requiereParado && cfg.enPista && cfg.enPista());
       if(!seguro)estado(texto+" Voz omitida por seguridad en pista; la respuesta permanece en pantalla.",etiqueta);
       return seguro;
@@ -871,9 +877,11 @@ var mxIngeniero = (function() {
     function usarReglasLocales() {
       try {
         var local=resolverConsultaLocal(texto,analizar(texto),nombre);
+        if(typeof mxCancelarVoz==="function")mxCancelarVoz();
         responder(local.texto,vozPermitida,local.parado,null,null,"📴 Local");
         notificarEstadoRadio(desdeRadio,local.texto,"📴 Local");
       } catch(err) {
+        if(typeof mxCancelarVoz==="function")mxCancelarVoz();
         responder(err.message,vozPermitida,false,null,null,"📴 Local");
         notificarEstadoRadio(desdeRadio,err.message,"📴 Local");
       }
@@ -885,9 +893,34 @@ var mxIngeniero = (function() {
       }
       ultima={moto:motoConsulta,recomendacion:{campos:ia.campos,disc:fichaConsulta.disc,actual:fichaJson,
         texto:ia.respuesta,textoBreve:ia.respuesta}};
+      if(typeof mxCancelarVoz==="function")mxCancelarVoz();
       responder(ia.respuesta,vozPermitida,!(cfg.enPista&&cfg.enPista()),null,null,"✨ IA");
       notificarEstadoRadio(desdeRadio,ia.respuesta,"✨ IA");
     }).catch(usarReglasLocales);
+  }
+  function briefingPostManga(datos, respaldo, vozPermitida, alCompletar) {
+    datos=datos||{};
+    var nombreIng=String((cfg.nombre&&cfg.nombre())||"Ingeniero");
+    var sistema="Eres "+nombreIng+", Jefa de Equipo, Telemetrista e Ingeniera Mecánica de Metropolitano MX. Analiza el briefing post-manga con criterio de competición y mecánica para Losi Promoto-MX y Promoto-SM. Usa exclusivamente las vueltas, sectores, gaps, incidencias, desgaste, LiPo y contexto adjuntos; no inventes datos. Responde en español natural, con un veredicto de máximo 3 frases cortas, sin listas ni markdown, listo para voz. Devuelve únicamente JSON con una propiedad respuesta.";
+    var pregunta="Genera el briefing post-manga a partir de estos datos completos: "+JSON.stringify(datos);
+    function terminar(texto,esGemini) {
+      if(typeof alCompletar!=="function")return;
+      try {alCompletar(texto,esGemini);}
+      catch(err){console.error("No se pudo actualizar el resultado del briefing:",err);}
+    }
+    function responderBriefing(ia) {
+      var texto=ia&&ia.respuesta?limitarFrases(ia.respuesta,3):String(respaldo||"Tanda finalizada.");
+      var esGemini=!!(ia&&ia.respuesta), etiqueta=esGemini?"✨ IA":"📴 Local";
+      if(typeof mxCancelarVoz==="function")mxCancelarVoz();
+      responder(texto,vozPermitida,false,null,null,etiqueta);
+      terminar(texto,esGemini);
+      return {texto:texto,gemini:esGemini};
+    }
+    return consultarIA(pregunta,{sistema:sistema}).then(responderBriefing,function(err){
+      var resultado=responderBriefing(null);
+      resultado.error=err;
+      return resultado;
+    });
   }
   function esComandoOperativoDirecto(texto) {
     var t=normalizar(texto);
@@ -904,9 +937,11 @@ var mxIngeniero = (function() {
   function responderConsultaLocalVisible(texto, vozPermitida, nombre, desdeRadio) {
     try {
       var local=resolverConsultaLocal(texto,analizar(texto),nombre);
+      if(typeof mxCancelarVoz==="function")mxCancelarVoz();
       responder(local.texto,vozPermitida,local.parado,null,null,"📴 Local");
       notificarEstadoRadio(desdeRadio,local.texto,"📴 Local");
     } catch(err) {
+      if(typeof mxCancelarVoz==="function")mxCancelarVoz();
       responder(err.message,vozPermitida,false,null,null,"📴 Local");
       notificarEstadoRadio(desdeRadio,err.message,"📴 Local");
     }
@@ -1028,5 +1063,5 @@ var mxIngeniero = (function() {
     abrir:abrir,cerrar:cerrar,escuchar:escuchar,interrumpirEscucha:interrumpirEscucha,consultarTexto:consultarTexto,
     procesarRadio:function(texto,vozPermitida){procesar(texto,cfg.moto(),cfg.enGaraje(),vozPermitida,true);},
     analizar:analizar,recomendacion:recomendacion,catalogo:catalogo,humanizarTextoParaVoz:humanizarTextoParaVoz,
-    elegirVoz:elegirVoz,consultarIA:consultarIA,recopilarContextoPista:recopilarContextoPista};
+    elegirVoz:elegirVoz,consultarIA:consultarIA,briefingPostManga:briefingPostManga,recopilarContextoPista:recopilarContextoPista};
 })();

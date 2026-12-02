@@ -43,6 +43,17 @@ test("las frases de taller esperan 250 ms y una bandera interrumpe también dura
   c.fin();c.tick(100);q.hablarEnCola("bandera",1);
   assert.equal(c.dichos[2],"bandera");c.tick(500);assert.equal(c.dichos.length,3);
 });
+test("el timbre por respuesta prevalece sobre el perfil vocal seleccionado",()=>{
+  const c=cola(),q=c.ctx,voz={nombre:"perfil del piloto"};
+  q.window.mxVozPiloto=()=>({voice:voz,pitch:1.2,rate:1.1});
+  q.hablarEnCola("respuesta Gemini",3,{pitch:1.05,rate:1.03});
+  c.tick(5150);
+  assert.equal(c.locuciones[0].voice,voz);assert.equal(c.locuciones[0].pitch,1.05);assert.equal(c.locuciones[0].rate,1.03);
+  c.fin();
+  q.hablarEnCola("respuesta local",3,{pitch:0.86,rate:0.96});
+  c.tick(5150);
+  assert.equal(c.locuciones[1].pitch,0.86);assert.equal(c.locuciones[1].rate,0.96);
+});
 test("la cola prioriza Dirección, conserva la vuelta y separa el consejo cinco segundos de silencio",()=>{
   const c=cola(), q=c.ctx;
   q.hablarEnCola("vuelta",2);q.hablarEnCola("consejo",3);

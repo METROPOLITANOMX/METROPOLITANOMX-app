@@ -196,6 +196,12 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
             </div>
             <button onclick="mostrarPodiosManga(rootCache,circNom,'podioMangaDir')" style="margin-top:7px">📸 COMPARTIR CLASIFICACIÓN / PODIO</button>
             <div id="podioMangaDir" role="status"></div>
+            <div style="margin-top:10px;padding:9px;border:1px solid #536478;border-radius:8px">
+              <button id="btnGenerarActaIA" type="button" onclick="generarActaIA()" style="width:100%;background:#27203a;color:#d0a8ff">✨ Generar Acta / Crónica IA</button>
+              <div id="estadoActaIA" role="status" aria-live="polite" style="font-size:11px;color:#aaa;margin-top:6px"></div>
+              <pre id="textoActaIA" style="white-space:pre-wrap;overflow-wrap:anywhere;color:#eee;font-family:inherit;font-size:12px;line-height:1.5;margin:7px 0"></pre>
+              <button id="btnCopiarActaIA" type="button" onclick="copiarActaWhatsAppDir()" style="display:none;width:100%;background:#20c997;color:#061118">📋 Copiar para WhatsApp</button>
+            </div>
           </div>
           <details style="margin-top:8px"><summary>Historial local de Dirección</summary><div id="historialMonitor"></div></details>
           <div id="monitorError" role="status" style="color:#ff6b6b;margin-top:6px"></div>
@@ -399,7 +405,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
     <div id="secDir_tiempos" style="display:none"><div id="slotTiempos"></div></div>
   </div>
 
-<script src="mx-core.js?v=202612022000"></script>
+<script src="mx-core.js?v=202612031300"></script>
 <script src="mx-radio.js?v=202612022000"></script>
 <script src="mx-auth.js?v=202611301300"></script>
 <script src="mx-ficha.js?v=202611302000"></script>
@@ -409,7 +415,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
 <script src="mx-garaje-color.js?v=202611300400"></script>
 <script src="mx-tiempos.js?v=202612012000"></script>
 <script src="mx-director-cam.js?v=202612010100"></script>
-<script src="mx-director-carrera.js?v=202612022000"></script>
+<script src="mx-director-carrera.js?v=202612031300"></script>
 <script src="mx-director-admin.js?v=202611292100"></script>
 <script src="mx-director-radio.js?v=202611301300"></script>
 <script src="mx-director-monitor.js?v=202612022000"></script>
