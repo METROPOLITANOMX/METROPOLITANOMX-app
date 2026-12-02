@@ -67,6 +67,26 @@
       <div id="estadoClimaP" role="status" aria-live="polite"></div>
       <div id="contenidoClimaP"></div>
     </div>
+    <div id="modalPermisosP" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloPermisosP" onclick="if(event.target===this)mxPermisos.cerrar()">
+      <div class="modal-box" style="width:100%;max-width:480px;max-height:90vh;overflow:auto">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b id="tituloPermisosP">🔐 Permisos del Móvil</b><button type="button" aria-label="Cerrar permisos" onclick="mxPermisos.cerrar()" style="width:auto">✕</button></div>
+        <p style="font-size:11px">El navegador puede pedirte confirmación para cada permiso.</p>
+        <div id="listaPermisosP" aria-live="polite">
+          <p>Cámara: <b id="permisoCamaraP">Comprobando...</b></p>
+          <p>Micrófono: <b id="permisoMicroP">Comprobando...</b></p>
+          <p>Ubicación (GPS): <b id="permisoUbicacionP">Comprobando...</b></p>
+          <p>Notificaciones: <b id="permisoNotificacionesP">Comprobando...</b></p>
+        </div>
+        <div id="estadoPermisosP" role="status" aria-live="polite" style="font-size:11px"></div>
+        <button id="solicitarPermisosP" type="button" onclick="mxPermisos.solicitar()" disabled>Solicitar permisos pendientes</button>
+        <div id="guiaPermisosP" style="display:none;font-size:11px">
+          <p><b>Chrome Android:</b> 1. Pulsa el icono de ajustes o candado junto a la dirección. 2. Abre Permisos o Configuración del sitio. 3. Permite Cámara, Micrófono y Ubicación. 4. Recarga.</p>
+          <p><b>Safari iOS:</b> abre la configuración de la página en Safari y permite Cámara y Micrófono; revisa Localización en Ajustes del iPhone. Para notificaciones, revisa Ajustes → Notificaciones → esta app. En iPhone, las notificaciones web requieren una app instalada en la pantalla de inicio y una versión compatible.</p>
+          <button type="button" onclick="location.reload()">🔄 Recargar y verificar</button>
+        </div>
+        <button type="button" onclick="mxPermisos.cerrar()">Cerrar</button>
+      </div>
+    </div>
   </div>
 
   <div class="tabs">
@@ -270,7 +290,7 @@
   </div>
 
   <div id="sec_garaje" style="display:none"><button type="button" onclick="abrirConfigIngenieroP()">🎙️ Configurar Ingeniero</button><div id="slotGaraje"></div></div>
-  <div id="sec_ingeniero" style="display:none"></div>
+  <div id="sec_ingeniero" style="display:none"><button type="button" onclick="mxPermisos.abrir()">🔐 Permisos</button></div>
   <div id="sec_tiempos" style="display:none"><div id="slotTiempos"></div></div>
 
   <div id="ingenieroModal" class="ingeniero-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="ingenieroTitulo">
@@ -297,5 +317,6 @@
 <script src="mx-tiempos.js?v=202612040300"></script>
 <script src="mx-piloto.js?v=202612040500"></script>
 <script src="mx-radio-piloto.js?v=202612031500"></script>
+<script src="mx-permisos.js?v=202612041100"></script>
 </body>
 </html>
