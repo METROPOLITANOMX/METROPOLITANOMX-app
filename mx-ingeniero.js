@@ -639,12 +639,18 @@ var mxIngeniero = (function() {
     var fr=numeroFicha(f,"freno");
     if(fr!==null && (fr<30 || fr>85)){avisos.push("El recorrido de freno delantero al "+fr+" % es extremo.");campos.freno=String(fr<30?40:80);}
     if(/nivel 5/.test(normalizar(f.escPunch)) && (numeroFicha(f,"pinon")||0)>=21){avisos.push("Punch 5 con piñón grande castiga mucho motor y variador.");campos.escPunch="Nivel 4 (Serie)";}
-    var faltan=["terreno","neumaticoDel","neumaticoTras","aceiteDel","aceiteTras"].filter(function(k){return !f[k];}).map(function(k){return nombresCortos[k]||k;});
+    var faltan=["terreno","neumaticoDel","neumaticoTras","aceiteDel","aceiteTras"].filter(function(k){return !f[k] || normalizar(f[k])==="sin especificar";}).map(function(k){return nombresCortos[k]||k;});
     var cambios=describirCambios(f,campos);
     return {campos:campos,disc:c.disc,actual:JSON.stringify(f),
       texto:c.nombre+". Revisión general. "+(avisos.length?"Incoherencias: "+avisos.join(" ")+(cambios?" Ajustes propuestos: "+cambios+".":""):"No veo incoherencias evidentes en los reglajes actuales.")+
         (faltan.length?" Faltan datos en la ficha: "+faltan.join(", ")+".":"")+" "+textoNeumatico(f,sm)+avisoTelemetria()+avisoDesgaste(Object.keys(limitesMantenimiento))+" Son ajustes orientativos; verifica compatibilidad y temperaturas.",
-      textoBreve:c.nombre+". "+(avisos.length?"Revisión general: hay puntos a corregir; al parar te los detallo en boxes.":"Revisión general: todo coherente por ahora; en boxes te doy más detalle.")};
+      textoBreve:c.nombre+". "+(avisos.length?"Revisión general: hay puntos a corregir; al parar te los detallo en boxes.":"Revisión general: todo coherente por ahora; en boxes te doy más detalle."),
+      valoracion:(avisos.length?avisos[0]:"No veo incoherencias evidentes en los datos indicados.")+(faltan.length?" Faltan datos: "+faltan.join(", ")+".":"")+" Valoración orientativa."};
+  }
+  function resumenSetup() {
+    var disc=fichaActual().disc;
+    if(disc!=="MX" && disc!=="SM")return "Selecciona MX Tierra o Supermoto para valorar el setup.";
+    return revisionGeneral().valoracion;
   }
   function formulario() {
     return '<details class="ingeniero-setup" id="asistenteSetup"><summary>💡 Asistente Visual Setup (Losi &amp; Pro-Line)</summary>'+
@@ -696,6 +702,7 @@ var mxIngeniero = (function() {
       var slider=document.getElementById((c.campo.id||"setup_"+c.campo.key)+"_slider");
       if(slider)slider.value=c.valor;
     });
+    if(cfg.alCambiarFicha)cfg.alCambiarFicha();
     var estado=document.getElementById("gEstadoSetup");
     if(estado)estado.textContent="Hoja actualizada sin guardar. Revisa los cambios y pulsa GUARDAR MOTO.";
   }
@@ -1203,7 +1210,7 @@ var mxIngeniero = (function() {
       _geminiConfigPromise=cargarConfigGemini();
       document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible" && reconocimiento)cerrar();});
       window.addEventListener("pagehide",function(){if(reconocimiento)cerrar();});
-    },formulario:formulario,previsualizar:previsualizar,aplicarVisual:aplicarVisual,
+    },formulario:formulario,previsualizar:previsualizar,aplicarVisual:aplicarVisual,fichaActual:fichaActual,resumenSetup:resumenSetup,
     abrir:abrir,cerrar:cerrar,escuchar:escuchar,interrumpirEscucha:interrumpirEscucha,consultarTexto:consultarTexto,
     procesarRadio:function(texto,vozPermitida){procesar(texto,cfg.moto(),cfg.enGaraje(),vozPermitida,true);},
     analizar:analizar,recomendacion:recomendacion,catalogo:catalogo,humanizarTextoParaVoz:humanizarTextoParaVoz,

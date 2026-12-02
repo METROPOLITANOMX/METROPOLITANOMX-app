@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612040400-clima-radio";
+var CACHE_NAME = "mxp-cache-v202612040500-carrusel-garaje";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",

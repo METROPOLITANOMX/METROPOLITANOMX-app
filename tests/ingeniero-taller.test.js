@@ -63,6 +63,14 @@ test("catálogo recomienda un solo modelo según terreno y advierte incompatibil
   assert.equal(i.recomendacion("asfalto","deslizante").campos.modo,undefined);
   assert.match(i.recomendacion("blanda","deslizante").campos.modo,/Dirt/);
 });
+test("la valoración breve del carrusel analiza la ficha actual sin modificar ajustes",()=>{
+  const e=entorno(),i=e.ctx.mxIngeniero;
+  e.el.gGyro.value="95";
+  assert.match(i.resumenSetup(),/MS6X al 95 % es extremo/);
+  assert.equal(e.el.gGyro.value,"95");
+  e.el.gDisc.value="MIXTO";
+  assert.match(i.resumenSetup(),/Selecciona MX Tierra o Supermoto/);
+});
 test("consultas y comandos reconocen las frases y números, con errores explícitos",()=>{
   const i=entorno().ctx.mxIngeniero;
   for(const frase of ["tierra blanda","tierra media","tierra dura","arena","barro","asfalto","supermoto"])assert.equal(i.analizar("Qué neumático pongo para "+frase).tipo,"recomendacion");

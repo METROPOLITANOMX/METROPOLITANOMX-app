@@ -234,11 +234,11 @@ function mxFichaPublica(setup) {
   res.ficha = ficha;
   return res;
 }
-function mxFichaBloques(moto) {
+function mxFichaBloques(moto, incluirSinEspecificar) {
   migrarReglajesLosi(moto);
   var grupos = MX_FICHA_GRUPOS.map(function(grupo) {
     return { titulo:grupo.titulo, campos:grupo.campos.filter(function(c) {
-      return !/^estadoNeumatico(Del|Tras)$/.test(c.key) || (mxFichaValor(moto,c) && mxFichaValor(moto,c) !== "Sin especificar");
+      return incluirSinEspecificar || !/^estadoNeumatico(Del|Tras)$/.test(c.key) || (mxFichaValor(moto,c) && mxFichaValor(moto,c) !== "Sin especificar");
     }).map(function(c) {
       var valor = mxFichaValor(moto, c);
       if (c.opciones) c.opciones.forEach(function(o){ if (Array.isArray(o) && o[0] === valor) valor = o[1]; });
@@ -257,9 +257,9 @@ function mxFichaTexto(moto) {
     return "*" + grupo.titulo.toUpperCase() + "*\n" + grupo.campos.map(function(c){ return c.label + ": " + c.valor; }).join("\n");
   }).join("\n\n");
 }
-function mxFichaHtml(moto) {
+function mxFichaHtml(moto, completa) {
   if (!moto) return '<div class="setup-legacy">Sin ficha técnica detallada.</div>';
-  return '<p class="setup-notice">Valores iniciales de referencia: verifica los ajustes de tu moto y ESC. La app no los mide ni programa.</p>' + mxFichaBloques(moto).map(function(grupo) {
+  return '<p class="setup-notice">Valores iniciales de referencia: verifica los ajustes de tu moto y ESC. La app no los mide ni programa.</p>' + mxFichaBloques(moto, completa).map(function(grupo) {
     return '<section class="setup-view-group"><b>' + esc(grupo.titulo) + '</b>' + grupo.campos.map(function(c) {
       return '<div><span>' + esc(c.label) + '</span><strong>' + esc(c.valor) + '</strong></div>';
     }).join("") + '</section>';

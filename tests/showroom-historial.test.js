@@ -62,6 +62,22 @@ test("las acciones compartidas apuntan a la foto elegida y deshabilitan operacio
   assert.throws(()=>ctx.mxGar.accionFotoSeleccionada("accion-invalida"),/no válida/);
 });
 
+test("el carrusel selecciona la moto centrada y alterna solo entre sus fotos", () => {
+  let temporizador, cambiada, imagen={innerHTML:""};
+  const tarjetas=[{getBoundingClientRect:()=>({left:-260,width:280})},{getBoundingClientRect:()=>({left:10,width:280})}];
+  const carrusel={clientWidth:300,getBoundingClientRect:()=>({left:0}),querySelectorAll:()=>tarjetas,
+    querySelector:s=>s.includes("imagen")?imagen:null};
+  const ctx={document:{querySelector:()=>carrusel},setTimeout:fn=>{temporizador=fn;return 1;},clearTimeout(){},
+    mxFotoHangar:m=>m.fotos[0],mxFotoDataValida:()=>true,esc:String};
+  vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+  ctx.mxGar._s.motos=[{modelo:"Una",fotos:["foto1","foto2"]},{modelo:"Dos",fotos:[]}];
+  ctx.mxGar.cambiarMoto=i=>{cambiada=i;ctx.mxGar._s.idx=i;};
+  ctx.mxGar.alternarFotoCarrusel(1);assert.match(imagen.innerHTML,/foto2/);
+  ctx.mxGar.alternarFotoCarrusel(1);assert.match(imagen.innerHTML,/foto1/);
+  ctx.mxGar.desplazarCarrusel();temporizador();assert.equal(cambiada,1);
+  assert.throws(()=>ctx.mxGar.seleccionarMotoCarrusel(5),/Moto no válida/);
+});
+
 test("la radio en Solo conserva activa la vista de pista y permite volver sin cerrar la cámara", () => {
   const ids={};for(const id of ["sec_showroom","sec_sala","sec_garaje","sec_ingeniero","sec_tiempos"]) ids[id]={style:{}};
   for(const id of ["tShow","tSala","tGar","tIng","tTmp"]) ids[id]={};

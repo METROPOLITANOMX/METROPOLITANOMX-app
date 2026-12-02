@@ -3109,6 +3109,7 @@ function telemetriaIngenieroP() {
 }
 mxIngeniero.init({nombre:function(){return nombreIngenieroP;},trato:getTratoPiloto,uid:function(){return uid;},
   moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},
+  alCambiarFicha:function(){mxGar.actualizarFichaCarrusel();},
   enPista:ingenieroEnPistaP,offline:function(){return _modoOfflineP===true;},
   coordenadas:function(){return circMeta.gps;},vozSegura:vozConsultaIngenieroSegura,
   estadoRadio:function(texto){var el=document.getElementById("estadoMicroRadioP");if(el)el.textContent=texto;},

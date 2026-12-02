@@ -672,6 +672,27 @@ body.piloto-hud #sec_garaje #slotGaraje>.card,body.piloto-hud.sol #sec_garaje #s
 body.piloto-hud.sol #sec_garaje #slotGaraje>.card{color:#fff}
 body.piloto-hud #barraRadioIngenieroP{background:rgba(7,15,25,.6)!important;border-color:rgba(98,181,255,.4)!important;backdrop-filter:blur(8px)}
 body.piloto-hud #escenaGaraje,body.piloto-hud #sec_garaje>button{display:none}
+body.piloto-hud #sec_garaje #selMotoGar,body.piloto-hud #sec_garaje .setup-tools>button:first-child{display:none}
+body.piloto-hud .garaje-carrusel{
+  display:flex;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;
+  padding:4px 0 10px;align-items:flex-start
+}
+body.piloto-hud .garaje-carrusel::before,body.piloto-hud .garaje-carrusel::after{content:"";flex:0 0 max(0px,calc(5% - 12px))}
+body.piloto-hud .garaje-ficha-moto{
+  flex:0 0 90%;min-width:0;scroll-snap-align:center;padding:8px;
+  background:rgba(7,15,25,.78);border:1px solid #6298bd;border-radius:9px;color:#fff;cursor:pointer
+}
+body.piloto-hud .garaje-ficha-moto.activa{border-color:#ffdc47}
+body.piloto-hud .garaje-ficha-titulo{display:block;width:100%;padding:0;text-align:left;overflow-wrap:anywhere;margin:0 0 5px;color:#ffdc47;background:transparent;border:0;box-shadow:none;font-weight:bold}
+body.piloto-hud .garaje-ficha-imagen{height:clamp(180px,45vw,320px);background:rgba(0,0,0,.4);border-radius:6px;overflow:hidden}
+body.piloto-hud .garaje-ficha-imagen img{width:100%;height:100%;object-fit:contain}
+body.piloto-hud .garaje-carrusel-sin-foto{display:grid;place-items:center;height:100%;color:#bbb}
+body.piloto-hud .garaje-ficha-acciones-foto{display:flex;gap:5px;margin:6px 0}
+body.piloto-hud .garaje-ficha-acciones-foto button{flex:1;min-width:0;padding:6px;font-size:10px}
+body.piloto-hud .garaje-valoracion{margin:6px 0;padding:7px;background:rgba(18,65,75,.7);border-radius:6px;font-size:11px;line-height:1.35}
+body.piloto-hud .garaje-ficha-detalle{font-size:11px}
+body.piloto-hud .garaje-ficha-reglajes{max-height:200px;overflow-y:auto;overscroll-behavior:contain;margin-top:5px}
+body.piloto-hud.sol .garaje-ficha-reglajes .setup-view-group{color:#152f3a}
 body.piloto-hud .garaje-paddock{order:1}
 body.piloto-hud .garaje-guardar{order:2}
 body.piloto-hud .garaje-acordeon{margin:5px 0;padding:6px;border:1px solid #6298bd;border-radius:8px;background:rgba(7,15,25,.7)}
