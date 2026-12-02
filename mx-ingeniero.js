@@ -17,7 +17,7 @@ var mxIngeniero = (function() {
   var cfg = null, reconocimiento = null, temporizador = null, secuencia = 0, ultima = null, esperandoRadio = false, disciplinaVisual = "";
   var _geminiApiKey = "", _geminiLimiteDiario = 15, _geminiConfigPromise = Promise.resolve();
   var _geminiConfigCargada = false, _geminiConfigEnCurso = false, _geminiConfigError = "";
-  var _geminiClaveModelos = "", _geminiModelos = null, _geminiModelo = "";
+  var _geminiClaveModelos = "", _geminiModelos = null, _geminiModelo = "", _geminiCargaModelos = null;
   var _geminiUsosMemoria = {}, _climaCache = null, _climaCacheTs = 0, _climaPeticion = null;
   var fuentes = [
     ["MX33","https://www.losi.com/product/pro-line-racing-1-4-dunlop-geomax-mx33-cr4-front-tire-mtd-black-promoto-mx/PRO1022910.html"],
@@ -91,6 +91,12 @@ var mxIngeniero = (function() {
         _geminiLimiteDiario=Number.isInteger(limite)&&limite>=0&&limite<=500?limite:15;
         _geminiConfigCargada=true;
         _geminiConfigError="";
+        if(_geminiApiKey && typeof navigator!=="undefined" && navigator.onLine!==false && !(cfg.offline && cfg.offline())) {
+          asegurarModelosGemini(_geminiApiKey).catch(function(err){
+            console.warn("No se pudo precargar el catálogo Gemini:",err && /^HTTP \d{3}$/.test(err.message)?err.message:"catálogo no disponible");
+          });
+          climaGemini();
+        }
       })
       .catch(function(err){
         _geminiApiKey="";_geminiLimiteDiario=15;_geminiConfigCargada=false;
@@ -149,12 +155,12 @@ var mxIngeniero = (function() {
       var url="https://api.open-meteo.com/v1/forecast?latitude="+encodeURIComponent(coords.latitude)+
         "&longitude="+encodeURIComponent(coords.longitude)+"&current=temperature_2m,precipitation,wind_speed_10m,weather_code";
       var controlador=typeof AbortController==="function"?new AbortController():null;
-      var timer, peticion=fetch(url,controlador?{signal:controlador.signal}:{});
-      var timeout=new Promise(function(_,reject){timer=setTimeout(function(){if(controlador)controlador.abort();reject(new Error("Timeout meteorológico"));},2500);});
-      return Promise.race([peticion,timeout]).then(function(res){
+      var timer, peticion=Promise.resolve().then(function(){return fetch(url,controlador?{signal:controlador.signal}:{});}).then(function(res){
         if(!res.ok)throw new Error("HTTP "+res.status);
         return res.json();
-      }).then(function(datos){
+      });
+      var timeout=new Promise(function(_,reject){timer=setTimeout(function(){reject(new Error("Timeout meteorológico"));if(controlador)controlador.abort();},2500);});
+      return Promise.race([peticion,timeout]).then(function(datos){
         var actual=datos && datos.current;
         if(!actual)throw new Error("No hay datos meteorológicos actuales.");
         _climaCache={temperaturaC:actual.temperature_2m,precipitacionMm:actual.precipitation,
@@ -162,7 +168,10 @@ var mxIngeniero = (function() {
         _climaCacheTs=Date.now();
         return _climaCache;
       }).finally(function(){if(timer)clearTimeout(timer);});
-    }).catch(function(){return _climaCache;}).then(function(datos){_climaPeticion=null;return datos;});
+    }).catch(function(err){
+      console.warn("No se pudo actualizar el clima:",err&&/^HTTP \d{3}$/.test(err.message)?err.message:"clima no disponible");
+      return _climaCache;
+    }).then(function(datos){_climaPeticion=null;return datos;});
     return _climaPeticion;
   }
   function recopilarContextoPista() {
@@ -170,7 +179,9 @@ var mxIngeniero = (function() {
     var base={ficha:fichaActual(),mantenimiento:moto.mantenimiento||null,
       bateriaLipoMinutos:contexto&&contexto.bateriaLipoMinutos!=null?contexto.bateriaLipoMinutos:null,
       telemetria:telemetria||null,carrera:contexto||null};
-    return climaGemini().then(function(clima){if(clima)base.meteorologia=clima;return base;});
+    if(typeof fetch==="function" && typeof navigator!=="undefined" && navigator.onLine!==false && !(cfg.offline && cfg.offline()))climaGemini();
+    if(_climaCache)base.meteorologia=_climaCache;
+    return Promise.resolve(base);
   }
   function opcionesFichaGemini() {
     var permitidas={}, numericos={barras:"entre -5 y 5 mm",precargaTras:"entre 0 y 20 mm",
@@ -261,6 +272,24 @@ var mxIngeniero = (function() {
     }
     return pagina("");
   }
+  function asegurarModelosGemini(clave) {
+    if(_geminiClaveModelos===clave && _geminiModelos && _geminiModelos.length)return Promise.resolve(_geminiModelos.slice());
+    if(_geminiCargaModelos && _geminiCargaModelos.clave===clave)return _geminiCargaModelos.promesa;
+    var carga={clave:clave,promesa:null}, controlador=typeof AbortController==="function"?new AbortController():null;
+    var timer, agotado=false;
+    _geminiCargaModelos=carga;
+    var peticion=Promise.resolve().then(function(){
+      return listarModelosGemini(clave,controlador?controlador.signal:undefined,function(){return !agotado;});
+    });
+    var timeout=new Promise(function(_,reject){timer=setTimeout(function(){
+      agotado=true;reject(new Error("Timeout Gemini"));if(controlador)controlador.abort();
+    },8000);});
+    carga.promesa=Promise.race([peticion,timeout]).finally(function(){
+      if(timer)clearTimeout(timer);
+      if(_geminiCargaModelos===carga)_geminiCargaModelos=null;
+    });
+    return carga.promesa;
+  }
   function consultarIA(textoPregunta, opciones) {
     opciones=opciones||{};
     function fallback(motivo) {
@@ -278,8 +307,10 @@ var mxIngeniero = (function() {
       var enPista=!!(cfg.enPista&&cfg.enPista()), nombreIng=String((cfg.nombre&&cfg.nombre())||"Ingeniero");
       return recopilarContextoPista().then(function(contexto){
       var sistema=opciones.sistema||("Eres "+nombreIng+", Jefa de Equipo, Telemetrista e Ingeniera Mecánica de Metropolitano MX, especialista en estrategia de carrera y gestión de manga, análisis de vueltas, sectores, regularidad y gaps con rivales, y reglajes, mantenimiento, desgaste y clima para motos RC Losi Promoto-MX (tierra) y Losi Promoto-SM (supermoto asfalto). Responde en español natural, directo y cercano: máximo "+(enPista?"2 frases cortas si el piloto está en pista":"3 frases si está en boxes o en el garaje")+", sin asteriscos ni listas markdown, optimizado para ser leído por voz. Usa todos los datos reales de carrera, gaps, moto, desgaste y clima adjuntos. Devuelve únicamente un objeto JSON con las propiedades respuesta (texto hablado) y ajustes (objeto opcional con claves de ficha y valores exactamente permitidos). Los valores válidos son: "+JSON.stringify(opcionesFichaGemini())+". No inventes ajustes si no son necesarios.");
+      var clave=_geminiApiKey;
+      return asegurarModelosGemini(clave).then(function(modelos){
       var controlador=typeof AbortController==="function"?new AbortController():null, signal=controlador?controlador.signal:undefined;
-      var timer, agotado=false, clave=_geminiApiKey;
+      var timer, agotado=false;
       function vigente(){return !agotado;}
       function generar(modelo, restantes, reintento) {
         if(!vigente())throw new Error("Timeout Gemini");
@@ -306,12 +337,14 @@ var mxIngeniero = (function() {
           return res.json();
         });
       }
-      var peticion=Promise.resolve().then(function(){return listarModelosGemini(clave,signal,vigente);}).then(function(modelos){
+      var peticion=Promise.resolve().then(function(){
         var elegido=_geminiClaveModelos===clave && modelos.indexOf(_geminiModelo)>=0?_geminiModelo:modelos[0];
         return generar(elegido,modelos.filter(function(m){return m!==elegido;}),false);
       });
-      var timeout=new Promise(function(_,reject){timer=setTimeout(function(){agotado=true;reject(new Error("Timeout Gemini"));if(controlador)controlador.abort();},8000);});
+      var timeout=new Promise(function(_,reject){timer=setTimeout(function(){agotado=true;reject(new Error("Timeout Gemini"));if(controlador)controlador.abort();},15000);});
       return Promise.race([peticion,timeout])
+        .finally(function(){if(timer)clearTimeout(timer);});
+      })
         .then(function(datos){
           var texto=datos&&datos.candidates&&datos.candidates[0]&&datos.candidates[0].content&&
             datos.candidates[0].content.parts&&datos.candidates[0].content.parts.map(function(p){return p.text||"";}).join("");
@@ -327,8 +360,7 @@ var mxIngeniero = (function() {
           return fallback(/^HTTP \d{3}$/.test(mensaje)?"Gemini error "+mensaje:
             mensaje==="Timeout Gemini"?"tiempo agotado en Gemini":
             /^(?:Gemini sin modelos compatibles|Gemini sin respuesta(?: \([A-Z_]{1,40}\))?)$/.test(mensaje)?mensaje:"error de red o respuesta inválida de Gemini");
-        })
-        .finally(function(){if(timer)clearTimeout(timer);});
+        });
       });
     }).catch(function(err){
       console.warn("No se pudo preparar la consulta Gemini:",err&&err.name||"Error");

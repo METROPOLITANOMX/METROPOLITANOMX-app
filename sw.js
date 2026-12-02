@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612031600-gemini-modelos";
+var CACHE_NAME = "mxp-cache-v202612031700-gemini-precarga";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
