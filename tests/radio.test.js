@@ -20,30 +20,34 @@ test("los canales solo se activan al principio y los prefijos reservados no son 
   assert.equal(analizar("Jarvis,"),null);
   assert.deepEqual(analizar("Pique ¡vamos!", "Jarvis"),{tipo:"pique",texto:"vamos"});
 });
-test("el ingeniero admite nombre normalizado y las alternativas ingeniero y boxes",()=>{
-  assert.equal(analizar("oye JÁRVIS modo ataque","járvis").tipo,"ataque");
-  assert.equal(analizar("INGENIERO diferencias","Pepe").tipo,"gaps");
+test("el ingeniero solo reconoce el nombre configurado al principio",()=>{
+  assert.equal(analizar("JÁRVIS modo ataque","járvis").tipo,"ataque");
+  assert.equal(analizar("oye JÁRVIS modo ataque","járvis"),null);
+  assert.equal(analizar("INGENIERO diferencias","Pepe"),null);
   assert.equal(analizar("boxes para la manga","Pepe").tipo,"finalizar_tanda");
   assert.equal(analizar("Pepe stop","Pepe").tipo,"finalizar_tanda");
-  assert.equal(analizar("Ingeniero finalizar tanda","Pepe").tipo,"finalizar_tanda");
+  assert.equal(analizar("Ingeniero finalizar tanda","Pepe"),null);
   assert.equal(analizar("Pepe no parar","Pepe").tipo,"consulta");
   assert.equal(analizar("Járvis batería nueva").tipo,"reiniciar_bateria");
-  assert.equal(analizar("ingeniero batería cargada").tipo,"reiniciar_bateria");
+  assert.equal(analizar("ingeniero batería cargada"),null);
   assert.deepEqual(analizar("Boxes cambio de batería"),{tipo:"boxes",bateria:true});
 });
-test("alias fonéticos activan el ingeniero sin apropiarse de canales reservados",()=>{
+test("los alias fonéticos no sustituyen el nombre configurado y se preservan canales reservados",()=>{
   const analizarAlias=(t,a)=>ctx.mxRadio.analizar(t,"Yiyi",a);
-  assert.equal(analizarAlias("oye JÁRVIS modo ataque",["járvis"]).tipo,"ataque");
-  assert.equal(analizarAlias("jaryis stop",["jaryis"]).tipo,"finalizar_tanda");
+  assert.equal(analizarAlias("oye JÁRVIS modo ataque",["járvis"]),null);
+  assert.equal(analizarAlias("jaryis stop",["jaryis"]),null);
+  assert.equal(analizarAlias("Yiyi stop",["jaryis"]).tipo,"finalizar_tanda");
   assert.equal(analizarAlias("jarvises stop",["jarvis"]),null);
-  assert.equal(analizarAlias("jarvises oye jarvis stop",["jarvis"]).tipo,"finalizar_tanda");
+  assert.equal(analizarAlias("jarvises oye jarvis stop",["jarvis"]),null);
   assert.equal(analizarAlias("director caída",["director"]).tipo,"amarilla");
   assert.equal(analizarAlias("boxes entro",["boxes"]).tipo,"boxes");
   assert.equal(analizarAlias("pilotos pista limpia",["pilotos"]).tipo,"aviso");
 });
 test("el ingeniero reconoce una prueba de recepción de radio",()=>{
   assert.deepEqual(analizar("Jarvis, me recibes","Jarvis"),{tipo:"prueba_radio"});
-  assert.deepEqual(analizar("Boxes, prueba de radio","Jarvis"),{tipo:"prueba_radio"});
+  assert.equal(analizar("Boxes, prueba de radio","Jarvis").tipo,"desconocido");
+  assert.deepEqual(analizar("Boxes, me recibes","Boxes"),{tipo:"prueba_radio"});
+  assert.equal(analizar("Director, prueba de radio","Jarvis").tipo,"desconocido");
 });
 test("las notas conservan texto y tienen prioridad sobre comandos dentro del comentario",()=>{
   assert.deepEqual(analizar("Yiyi anota revisar holgura del freno delantero","Yiyi"),{tipo:"guardar_nota_voz",texto:"revisar holgura del freno delantero"});
@@ -54,19 +58,21 @@ test("las notas conservan texto y tienen prioridad sobre comandos dentro del com
   assert.equal(analizar("Yiyi lee mis notas","Yiyi").tipo,"leer_notas");
   assert.equal(analizar("Yiyi notas de hoy","Yiyi").tipo,"leer_notas");
   assert.equal(analizar("Yiyi anota","Yiyi").tipo,"invalido");
-  assert.deepEqual(analizar("Yilli apunta revisar Batería","Yiyi",["yilli"]),{tipo:"guardar_nota_voz",texto:"revisar Batería"});
+  assert.equal(analizar("Yilli apunta revisar Batería","Yiyi",["yilli"]),null);
   assert.equal(analizar("Pilotos anota caída","Yiyi").tipo,"aviso");
   assert.equal(analizar("Director anota caída","Yiyi").tipo,"amarilla");
 });
-test("el micrófono en pista consulta los alias actuales",async()=>{
+test("el micrófono en pista exige el nombre configurado aunque reciba alias",async()=>{
   let rec,alias=["yi yi"];const comandos=[];
   class SR {constructor(){rec=this;} start(){} abort(){}}
   const c={window:{SpeechRecognition:SR,addEventListener(){}},document:{visibilityState:"visible",addEventListener(){}},console,setTimeout,clearTimeout,Promise};
   vm.createContext(c);vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),c);
   const micro=c.mxRadio.crearMicrofono({nombre:()=>"Yiyi",alias:()=>alias,estado(){},procesar:x=>comandos.push(x)});
-  micro.alternar();rec.onresult({resultIndex:0,results:[{0:{transcript:"Yi yi modo ataque"},isFinal:true}]});
+  micro.alternar();rec.onresult({resultIndex:0,results:[{0:{transcript:"Yiyi modo ataque"},isFinal:true}]});
   await Promise.resolve();assert.equal(comandos[0].tipo,"ataque");
   alias=["yigi"];rec.onresult({resultIndex:1,results:[null,{0:{transcript:"Yigi stop"},isFinal:true}]});
+  await Promise.resolve();assert.equal(comandos.length,1);
+  rec.onresult({resultIndex:2,results:[null,null,{0:{transcript:"Yiyi stop"},isFinal:true}]});
   await Promise.resolve();assert.equal(comandos[1].tipo,"finalizar_tanda");micro.apagar();
 });
 

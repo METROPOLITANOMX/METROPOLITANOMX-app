@@ -10,7 +10,7 @@ document.getElementById("txtNomTop").textContent = miNom.toUpperCase();
 document.getElementById("txtCircTop").textContent = "🏁 " + circNom;
 
 var vozP = true, _tabAct = "showroom", rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {}, radioControl: {} };
-var circMeta = { metros: 200, factor: 1.0, metrosConocidos:false }, _ultEvP = {}, _lockVtaLocal = {}, ultSegSemP = -99, _ultSecWuP = -1, _wuFinAvisoP = false, _salidaShowHasta = 0;
+var circMeta = { metros: 200, factor: 1.0, metrosConocidos:false, gps:null }, _ultEvP = {}, _lockVtaLocal = {}, ultSegSemP = -99, _ultSecWuP = -1, _wuFinAvisoP = false, _salidaShowHasta = 0;
 var avisoLipoP = false, avisoFinManga = false, _ultVtasSinc = -1, _ultLapSinc = 0, _tCal10 = null;
 var _bombaExplotada = false, _ultRondaElim = 0, _ultRondaRuleta = 0;
 var _ultMegaIdP = "", _ultReacTsP = 0, _esRoot = null, _lastSalaSig = "";
@@ -693,9 +693,7 @@ function leerNotasVozP() {
   return "Notas de hoy: "+notas.map(function(n){return n.hora+(Number.isInteger(n.vuelta)?", vuelta "+n.vuelta:"")+": "+n.texto;}).join(". ");
 }
 function procesarNotaIngenieroP(texto) {
-  var comando=mxRadio.analizar(texto,nombreIngenieroP,cargarAliasIngenieroP());
-  if(!comando || (comando.tipo!=="guardar_nota_voz" && comando.tipo!=="leer_notas" && comando.tipo!=="invalido"))
-    comando=mxRadio.analizar("Ingeniero "+texto,nombreIngenieroP,cargarAliasIngenieroP());
+  var comando=mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP,[]);
   if(!comando)return null;
   if(comando.tipo==="guardar_nota_voz")return {texto:guardarNotaVozP(comando.texto),lectura:false};
   if(comando.tipo==="leer_notas")return {texto:leerNotasVozP(),lectura:true,valido:lecturaNotasPermitidaP()?lecturaNotasPermitidaP:null};
@@ -858,7 +856,7 @@ fbJson(FB_ROOT + "/cuentas_idx/" + uid + ".json").then(function(ix){
 }).catch(function(){});
 
 fetch(FB_ROOT + "/circuitos_lista/" + circId + ".json").then(function(r){ return r.ok ? r.json() : null; }).then(function(c){
-  if (c) { if (Number(c.metros) > 0) { circMeta.metros = Number(c.metros); circMeta.metrosConocidos = true; } if (Number(c.factor) > 0) circMeta.factor = Number(c.factor); }
+  if (c) { if (Number(c.metros) > 0) { circMeta.metros = Number(c.metros); circMeta.metrosConocidos = true; } if (Number(c.factor) > 0) circMeta.factor = Number(c.factor); if(c.gps)circMeta.gps=c.gps; }
 }).catch(function(){});
 
 activarWakeLock();
@@ -2946,11 +2944,25 @@ function ingenieroEnPistaP() {
 }
 function telemetriaIngenieroP() {
   try {
-    var p=typeof radioContextoP==="function" && radioContextoP().piloto;
-    return p?{vueltas:vueltasValidasIngeniero(p.tiempos)}:null;
+    var ctx=typeof radioContextoP==="function"&&radioContextoP(),p=ctx&&ctx.piloto;
+    if(!p)return null;
+    var pilotosCarrera=ctx.sala.monitor?(ctx.sala.monitor.participantes||{}):ctx.pilotos;
+    var lista=ctx.solo?[]:ordenarPilotos(pilotosCarrera,ctx.sala),pos=lista.findIndex(function(x){return x.id===uid;});
+    return {vueltas:vueltasValidasIngeniero(p.tiempos),vueltasTotales:Number(p.vueltas)||0,
+      ultimaVueltaMs:Number(p.ultimaMs)||0,mejorVueltaMs:Number(p.mejorMs)||0,
+      posicion:pos>=0?pos+1:null,totalPilotos:lista.length||null,
+      gapDelanteMs:pos>0?radioDiferenciaP(lista[pos],lista[pos-1]):null,
+      gapDetrasMs:pos>=0&&pos<lista.length-1?radioDiferenciaP(lista[pos],lista[pos+1]):null,
+      banderaActiva:ctx.sala.bandera||"VERDE",estadoManga:ctx.sala.estado||"SOLO",
+      salaId:ctx.salaId||"solo"};
   } catch(err) { return null; }
 }
-mxIngeniero.init({nombre:getTratoPiloto,moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},enPista:ingenieroEnPistaP,vozSegura:vozConsultaIngenieroSegura,procesarNotaVoz:procesarNotaIngenieroP,telemetria:telemetriaIngenieroP});
+mxIngeniero.init({nombre:function(){return nombreIngenieroP;},trato:getTratoPiloto,uid:function(){return uid;},
+  moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},
+  enPista:ingenieroEnPistaP,offline:function(){return _modoOfflineP===true;},
+  coordenadas:function(){return circMeta.gps;},vozSegura:vozConsultaIngenieroSegura,
+  procesarNotaVoz:procesarNotaIngenieroP,telemetria:telemetriaIngenieroP,
+  contextoPista:function(){return {bateriaLipoMinutos:Math.round((Number(_lipoP.ms)||0)/60000),modoOffline:_modoOfflineP===true};}});
 mxGar.init({
   uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: false,
   motoInicial:_pilotoEnDireccion ? window.parent.mxGar._s.idx : 0,

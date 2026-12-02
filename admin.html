@@ -212,6 +212,24 @@
       </div>
     </section>
 
+    <section class="acc-box" style="border-color:#7950f2">
+      <button type="button" class="acc-head" onclick="vibrar();toggleSeccionAdmin(this,'adminIngenieroIA')" aria-expanded="false" aria-controls="adminIngenieroIA"><b style="color:#b197fc">🤖 INGENIERO IA (GEMINI)</b><span aria-hidden="true">▶</span></button>
+      <div id="adminIngenieroIA" class="acc-body" style="display:none">
+        <label style="display:block;font-size:11px;color:#bbb">Clave API Gemini
+          <div style="display:flex;gap:6px;margin-top:4px">
+            <input id="geminiApiKeyAdmin" type="password" maxlength="256" autocomplete="new-password" style="flex:1;min-width:0" aria-label="Clave API Gemini">
+            <button type="button" onclick="alternarVisibilidadClaveGeminiAdmin(this)" style="width:auto;background:#25303b;color:#fff;padding:6px 9px">VER</button>
+          </div>
+        </label>
+        <label style="display:block;margin-top:8px;font-size:11px;color:#bbb">Máximo de consultas IA por piloto al día
+          <input id="geminiLimiteDiarioAdmin" type="number" min="0" max="500" step="1" value="15" style="margin-top:4px">
+        </label>
+        <button onclick="guardarConfiguracionGeminiAdmin()" style="margin-top:7px;background:#7950f2;color:#fff">💾 GUARDAR CONFIGURACIÓN IA</button>
+        <div id="estadoConfiguracionGeminiAdmin" class="admin-msg">Cargando configuración IA...</div>
+        <div style="font-size:10px;color:#777">La clave se entrega a los clientes para consultas Gemini; limita su uso y restringe la clave en Google Cloud.</div>
+      </div>
+    </section>
+
     <section class="acc-box" style="border-color:#ff922b">
       <button type="button" class="acc-head" onclick="vibrar();toggleSeccionAdmin(this,'adminAccesoLocal')" aria-expanded="false" aria-controls="adminAccesoLocal"><b style="color:#ff922b">🛡️ ACCESO DE ADMIN EN ESTE DISPOSITIVO</b><span aria-hidden="true">▶</span></button>
       <div id="adminAccesoLocal" class="acc-body" style="display:none">
@@ -235,6 +253,6 @@
 <script src="mx-auth.js?v=202611301300"></script>
 <script src="mx-monitor.js?v=202612012100"></script>
 <script src="mx-director-admin.js?v=202611292100"></script>
-<script src="mx-admin.js?v=202612012100"></script>
+<script src="mx-admin.js?v=202612031200"></script>
 </body>
 </html>

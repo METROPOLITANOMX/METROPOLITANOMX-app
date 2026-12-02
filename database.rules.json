@@ -36,6 +36,23 @@
           }
         }
       },
+      "configuracionGlobal": {
+        ".read": false,
+        ".write": false,
+        "geminiApiKey": {
+          ".read": true,
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+          ".validate": "newData.isString() && newData.val().length <= 256"
+        },
+        "geminiLimiteDiario": {
+          ".read": true,
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 500 && newData.val() % 1 === 0"
+        },
+        "$other": {
+          ".write": false
+        }
+      },
       "circuitos_lista": {
         ".read": true,
         "$cid": {

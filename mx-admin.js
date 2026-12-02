@@ -38,6 +38,7 @@ function entrarAdmin() {
     cargarPruebasGratisAdmin();
     cargarModoDescargaAdmin();
     cargarPreciosLicenciaAdmin();
+    cargarConfiguracionGeminiAdmin();
     solicitarRecalculoBoteAdmin();
     cargarSectoresAdmin();
   }).catch(function(err) {
@@ -632,6 +633,47 @@ function guardarPreciosLicenciaAdmin() {
     msg.style.color = "#ff6b6b";
     msg.textContent = "No se pudieron guardar los precios: " + (err.message || "error");
   });
+}
+function cargarConfiguracionGeminiAdmin() {
+  var msg=document.getElementById("estadoConfiguracionGeminiAdmin");
+  var cache="?t="+Date.now();
+  Promise.all([
+    fbAdminJson(FB_ROOT+"/configuracionGlobal/geminiApiKey.json"+cache),
+    fbAdminJson(FB_ROOT+"/configuracionGlobal/geminiLimiteDiario.json"+cache)
+  ]).then(function(config){
+    document.getElementById("geminiApiKeyAdmin").value=typeof config[0]==="string"?config[0]:"";
+    var limite=config[1]==null?15:Number(config[1]);
+    document.getElementById("geminiLimiteDiarioAdmin").value=Number.isInteger(limite)&&limite>=0&&limite<=500?limite:15;
+    msg.style.color="#20c997";msg.textContent="Configuración IA cargada.";
+  }).catch(function(err){
+    msg.style.color="#ff6b6b";msg.textContent="No se pudo cargar la configuración IA: "+(err.message||"error");
+  });
+}
+function alternarVisibilidadClaveGeminiAdmin(boton) {
+  var campo=document.getElementById("geminiApiKeyAdmin");
+  var mostrar=campo.type==="password";
+  campo.type=mostrar?"text":"password";boton.textContent=mostrar?"OCULTAR":"VER";
+}
+function guardarConfiguracionGeminiAdmin() {
+  var clave=document.getElementById("geminiApiKeyAdmin").value.trim();
+  var valor=document.getElementById("geminiLimiteDiarioAdmin").value;
+  var limite=Number(valor), msg=document.getElementById("estadoConfiguracionGeminiAdmin");
+  if(clave.length>256) {
+    msg.style.color="#ff6b6b";msg.textContent="La clave API no puede superar 256 caracteres.";return;
+  }
+  if(!valor || !Number.isInteger(limite) || limite<0 || limite>500) {
+    msg.style.color="#ff6b6b";msg.textContent="El límite debe ser un entero entre 0 y 500 consultas diarias.";return;
+  }
+  msg.style.color="#0dcaf0";msg.textContent="Guardando configuración IA...";
+  Promise.all([
+    fbAdminJson(FB_ROOT+"/configuracionGlobal/geminiApiKey.json",{method:"PUT",body:JSON.stringify(clave)}),
+    fbAdminJson(FB_ROOT+"/configuracionGlobal/geminiLimiteDiario.json",{method:"PUT",body:JSON.stringify(limite)})
+  ])
+    .then(function(){
+      msg.style.color="#20c997";msg.textContent="Configuración IA guardada.";
+    }).catch(function(err){
+      msg.style.color="#ff6b6b";msg.textContent="No se pudo guardar la configuración IA: "+(err.message||"error");
+    });
 }
 function resumenBoteAdmin(codigos, ahora) {
   var centimos = 0, proxima = 0;

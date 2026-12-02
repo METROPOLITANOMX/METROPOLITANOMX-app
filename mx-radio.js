@@ -11,13 +11,9 @@ var mxRadio = (function() {
       { canal:"pique", prefijo:"pique" }
     ];
     if (nombre && !/^(director|pilotos|boxes|pique)(?:\s|$)/.test(nombre)) palabras.push({ canal:"ingeniero", prefijo:nombre });
-    (Array.isArray(alias) ? alias : []).map(normalizar).filter(function(a){
-      return a && !/^(director|pilotos|boxes|pique)(?:\s|$)/.test(a) && a!==nombre && a!=="ingeniero";
-    }).sort(function(a,b){return b.length-a.length;}).forEach(function(a){palabras.push({canal:"ingeniero",prefijo:a});});
-    if (nombre !== "ingeniero") palabras.push({ canal:"ingeniero", prefijo:"ingeniero" });
     for (var i = 0; i < palabras.length; i++) {
       var p = palabras[i];
-      var indice=p.canal==="ingeniero" ? t.indexOf(p.prefijo) : 0;
+      var indice=p.canal==="ingeniero" ? (t.indexOf(p.prefijo)===0?0:-1) : 0;
       while(indice>=0) {
         if ((!indice || /[\s,]/.test(t.charAt(indice-1))) &&
             t.slice(indice,indice+p.prefijo.length)===p.prefijo &&
@@ -33,7 +29,8 @@ var mxRadio = (function() {
   function analizar(texto, ingeniero, alias) {
     var comando = separar(texto, ingeniero, alias);
     if (!comando) return null;
-    var t = comando.texto, m;
+    var t = comando.texto, m, activarIngeniero=comando.canal==="ingeniero" ||
+      (comando.canal==="boxes" && normalizar(ingeniero)==="boxes");
     if (comando.canal === "director") {
       if (/\b(revisar vuelta|revisar toque|revisar incidencia|toque)\b/.test(t)) return { tipo:"revision", texto:t };
       if (/\b(pista libre|bandera verde|todo despejado|pista limpia)\b/.test(t)) return { tipo:"verde" };
@@ -45,7 +42,7 @@ var mxRadio = (function() {
     else if (comando.canal === "pique") return { tipo:"pique", texto:t.slice(0, 120) };
     else if (comando.canal === "boxes" && !/^(?:nota|anota|apunta|recuerda|lee|que anote|notas de hoy)(?:[\s,]|$)/.test(t) && /\b(entro|cambio de bateria)\b/.test(t)) return /\bcambio de bateria\b/.test(t) ? { tipo:"boxes", bateria:true } : { tipo:"boxes" };
     else if (comando.canal === "ingeniero" || comando.canal === "boxes") {
-      if (/\b(me recibes|prueba de radio|prueba radio|comprobar microfono|comprobar micro)\b/.test(t)) return {tipo:"prueba_radio"};
+      if (activarIngeniero && /\b(me recibes|prueba de radio|prueba radio|comprobar microfono|comprobar micro)\b/.test(t)) return {tipo:"prueba_radio"};
       if (/^(?:lee(?:me)? mis notas|que anote|notas de hoy)(?:\s|$)/.test(t)) return {tipo:"leer_notas"};
       if (/^(?:nota|anota|apunta|recuerda)(?:[\s,]|$)/.test(t)) {
         var original=String(texto || ""), patron=/\b(?:nota|anota|apunta|recuerda)\b/gi, coincidencia, comentario="";
@@ -76,7 +73,7 @@ var mxRadio = (function() {
       if (/\b(bateria|tiempo restante)\b/.test(t)) return { tipo:"bateria" };
       if (/\b(gaps|diferencias)\b/.test(t)) return { tipo:"gaps" };
       if (/\b(como voy|posicion|resumen)\b/.test(t)) return { tipo:"resumen" };
-      return { tipo:"consulta", texto:t };
+      return activarIngeniero ? { tipo:"consulta", texto:t } : {tipo:"desconocido"};
     }
     return { tipo:"desconocido" };
   }
