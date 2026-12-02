@@ -518,7 +518,7 @@ test("descubre modelos paginados, reintenta un 404 y conserva el modelo que resp
     if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
     if(url.includes("generateContent")){
       generaciones.push({url,body:JSON.parse(opt.body)});
-      if(url.includes("gemini-2.5-flash:"))return {ok:false,status:404};
+      if(url.includes("gemini-flash-latest:"))return {ok:false,status:404};
       return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Ajusta el ritmo."}'}]}}]})};
     }
     throw new Error("URL inesperada");
@@ -527,18 +527,18 @@ test("descubre modelos paginados, reintenta un 404 y conserva el modelo que resp
   await new Promise(resolve=>setImmediate(resolve));
   e.texto("la moto rebota");await new Promise(resolve=>setTimeout(resolve,20));
   assert.equal(listas.length,2);assert.match(listas[1],/pageToken=otra%20pagina/);
-  assert.match(generaciones[0].url,/gemini-2\.5-flash:generateContent/);
-  assert.match(generaciones[1].url,/gemini-2\.0-flash:generateContent/);
-  assert.deepEqual(generaciones[0].body.generationConfig.thinkingConfig,{thinkingBudget:0});
-  assert.equal(generaciones[1].body.generationConfig.thinkingConfig,undefined);
+  assert.match(generaciones[0].url,/gemini-flash-latest:generateContent/);
+  assert.match(generaciones[1].url,/gemini-2\.5-flash:generateContent/);
+  assert.equal(generaciones[0].body.generationConfig.thinkingConfig,undefined);
+  assert.deepEqual(generaciones[1].body.generationConfig.thinkingConfig,{thinkingBudget:0});
   assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
   e.texto("la moto no gira");await new Promise(resolve=>setTimeout(resolve,20));
   assert.equal(listas.length,2);assert.equal(generaciones.length,3);
-  assert.match(generaciones[2].url,/gemini-2\.0-flash:generateContent/);
+  assert.match(generaciones[2].url,/gemini-2\.5-flash:generateContent/);
 });
 test("rota por modelos estables: 503 y 404 consecutivos y éxito en el tercero, que queda como preferido",async()=>{
   const usados=[],esperas=[];
-  const nombres=["gemini-2.5-flash-preview-05-20","gemini-2.5-pro-exp","gemini-flash-latest","gemini-2.0-flash-lite","gemini-2.0-flash","gemini-2.5-flash"];
+  const nombres=["gemini-2.5-flash-preview-05-20","gemini-2.5-pro-exp","gemini-2.5-flash","gemini-3.1-flash-lite","gemini-flash-lite-latest","gemini-flash-latest"];
   const modelosFetch=async()=>({ok:true,json:async()=>({models:nombres.map(name=>({name:"models/"+name,supportedGenerationMethods:["generateContent"]}))})});
   const fetch=async(url)=>{
     if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
@@ -546,8 +546,8 @@ test("rota por modelos estables: 503 y 404 consecutivos y éxito en el tercero, 
     if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
     if(url.includes("generateContent")){
       usados.push(url);
-      if(url.includes("gemini-2.5-flash:"))return {ok:false,status:503};
-      if(url.includes("gemini-2.0-flash:"))return {ok:false,status:404};
+      if(url.includes("gemini-flash-lite-latest:"))return {ok:false,status:503};
+      if(url.includes("gemini-3.1-flash-lite:"))return {ok:false,status:404};
       return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Revisa el ajuste."}'}]}}]})};
     }
     throw new Error("URL inesperada");
@@ -556,7 +556,7 @@ test("rota por modelos estables: 503 y 404 consecutivos y éxito en el tercero, 
   await new Promise(resolve=>setImmediate(resolve));
   e.texto("la moto rebota");await new Promise(resolve=>setTimeout(resolve,20));
   assert.equal(usados.length,3);assert.deepEqual(esperas,[400,400]);
-  assert.match(usados[0],/gemini-2\.5-flash:/);assert.match(usados[1],/gemini-2\.0-flash:/);assert.match(usados[2],/gemini-flash-latest:/);
+  assert.match(usados[0],/gemini-flash-lite-latest:/);assert.match(usados[1],/gemini-3\.1-flash-lite:/);assert.match(usados[2],/gemini-flash-latest:/);
   assert.ok(!usados.some(u=>/preview|exp:/.test(u)));
   assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
   e.texto("la moto no gira");await new Promise(resolve=>setTimeout(resolve,20));
@@ -576,7 +576,7 @@ test("si fallan tres modelos distintos cae al local con el último motivo y no p
   const e=entorno(null,{fetch,modelosFetch,console:{warn(){},error(){},log(){}}});
   await new Promise(resolve=>setImmediate(resolve));
   e.texto("la moto rebota");await new Promise(resolve=>setTimeout(resolve,20));
-  assert.equal(usados.length,3);assert.match(e.el.ingenieroRespuesta.textContent,/📴 Local.*Gemini error HTTP 503/);
+  assert.equal(usados.length,3);assert.match(e.el.ingenieroRespuesta.textContent,/⚠️ Radio.*Gemini error HTTP 503.*problemas con la radio/);
 });test("un fallo al listar modelos informa el HTTP y no intenta generar contenido",async()=>{
   let generaciones=0;
   const fetch=async(url)=>{
@@ -713,8 +713,8 @@ test("HTTP 429 de Gemini muestra el motivo solo en pantalla y usa reglas locales
   };
   const e=entorno(null,{fetch,console:{warn:(...args)=>warnings.push(args),error(){},log(){}}});await new Promise(resolve=>setImmediate(resolve));
   e.texto("la moto rebota al frenar");await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(consultas,1);assert.match(e.el.ingenieroRespuesta.textContent,/Diagnóstico:/);
-  assert.match(e.el.ingenieroRespuesta.textContent,/📴 Local/);
+  assert.equal(consultas,1);assert.match(e.el.ingenieroRespuesta.textContent,/problemas con la radio, estamos arreglándolo en el equipo/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/⚠️ Radio/);
   assert.equal(warnings.length,1);assert.match(warnings[0][0],/HTTP/);assert.equal(warnings[0][1],429);
   assert.equal(e.voces[0].o.pitch,0.86);assert.equal(e.voces[0].o.rate,0.96);
   assert.match(e.el.ingenieroRespuesta.textContent,/Gemini error HTTP 429/);

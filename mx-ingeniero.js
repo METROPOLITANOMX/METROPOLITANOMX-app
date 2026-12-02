@@ -258,11 +258,12 @@ var mxIngeniero = (function() {
           tokens[siguiente]=true;return pagina(siguiente);
         }
         function prioridad(nombre) {
-          if(nombre==="models/gemini-2.5-flash")return 0;
-          if(nombre==="models/gemini-2.0-flash")return 1;
-          if(nombre==="models/gemini-flash-latest")return 2;
-          if(nombre==="models/gemini-2.0-flash-lite")return 3;
-          return /flash/i.test(nombre)?4:5;
+          var orden=["models/gemini-flash-lite-latest","models/gemini-3.1-flash-lite","models/gemini-3.5-flash-lite",
+            "models/gemini-flash-latest","models/gemini-2.5-flash-lite","models/gemini-2.5-flash","models/gemini-2.0-flash",
+            "models/gemini-2.0-flash-lite"];
+          var i=orden.indexOf(nombre);
+          if(i>=0)return i;
+          return /flash/i.test(nombre)?orden.length:orden.length+1;
         }
         modelos.sort(function(a,b){return prioridad(a)-prioridad(b) || a.localeCompare(b);});
         if(_geminiClaveModelos===clave && _geminiModelos!==null)modelos=_geminiModelos.slice();
@@ -292,7 +293,7 @@ var mxIngeniero = (function() {
     return carga.promesa;
   }
   function colaModelosGemini(modelos) {
-    var excluidos=/-(?:exp|preview|tts|image|live)|native-audio|thinking/i;
+    var excluidos=/-(?:exp|preview|tts|image|live)|native-audio|thinking|omni|transcribe|robotics|computer-use|antigravity|deep-research|lyria|nano-banana|customtools|embedding|gemma/i;
     var estables=modelos.filter(function(m){return !excluidos.test(m);});
     return estables.length?estables:modelos.slice();
   }
@@ -1010,6 +1011,15 @@ var mxIngeniero = (function() {
   function prepararLocucionUnica(vozPermitida) {
     if(vozPermitida!==false && cfg.vozSegura() && "speechSynthesis" in window && typeof mxCancelarVoz==="function")mxCancelarVoz();
   }
+  function esFalloGemini(motivo) {
+    return /^(?:Gemini |tiempo agotado|error de red|error al preparar)/.test(String(motivo||""));
+  }
+  function avisarProblemasRadio(vozPermitida, desdeRadio, motivo) {
+    var texto="Ahora mismo hay problemas con la radio, estamos arreglándolo en el equipo.", etiqueta="⚠️ Radio (motivo: "+motivo+")";
+    prepararLocucionUnica(vozPermitida);
+    responder(texto,vozPermitida,false,null,null,etiqueta);
+    notificarEstadoRadio(desdeRadio,texto,etiqueta);
+  }
   function responderConsultaGemini(texto, vozPermitida, nombre, desdeRadio) {
     var motoConsulta=cfg.moto(), fichaConsulta=fichaActual(), fichaJson=JSON.stringify(fichaConsulta);
     estado("Consultando al Ingeniero...");
@@ -1017,7 +1027,8 @@ var mxIngeniero = (function() {
     var motivoFallback="Gemini no disponible";
     consultarIA(texto,{onFallback:function(motivo){motivoFallback=motivo;}}).then(function(ia){
       if(!ia) {
-        responderConsultaLocalVisible(texto,vozPermitida,nombre,desdeRadio,motivoFallback);
+        if(esFalloGemini(motivoFallback))avisarProblemasRadio(vozPermitida,desdeRadio,motivoFallback);
+        else responderConsultaLocalVisible(texto,vozPermitida,nombre,desdeRadio,motivoFallback);
         return;
       }
       ultima={moto:motoConsulta,recomendacion:{campos:ia.campos,disc:fichaConsulta.disc,actual:fichaJson,
