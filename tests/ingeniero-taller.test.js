@@ -12,7 +12,7 @@ function entorno(procesarNotaVoz, opciones={}) {
   const document={visibilityState:"visible",getElementById:id=>elementos[id]||null,addEventListener:(k,f)=>listeners[k]=f};
   class SR {constructor(){rec=this;} start(){this.iniciado=true;} stop(){this.onend();} abort(){this.abortado=true;} }
   const ctx={console:opciones.console||console,document,window:{speechSynthesis:{},SpeechRecognition:SR,addEventListener:(k,f)=>ventana[k]=f},
-    setTimeout:opciones.setTimeout||(()=>1),clearTimeout:opciones.clearTimeout||(()=>{}),desbloquearAudioCore(){},mxCancelarIngeniero(){},_mxSpeechActive:null,
+    setTimeout:opciones.setTimeout||((fn,ms)=>{if(ms===400)setImmediate(fn);return 1;}),clearTimeout:opciones.clearTimeout||(()=>{}),desbloquearAudioCore(){},mxCancelarIngeniero(){},_mxSpeechActive:null,
     hablarEnCola:(t,p,o)=>voces.push({t,p,o}),Number,Object,Array,String,Math,RegExp,Error,
     FB_ROOT:opciones.fbRoot||"/mx_pro",navigator:opciones.navigator||{onLine:true},
     fetch:opciones.fetch && ((url,opt)=>url.includes("/v1beta/models?") ?
@@ -525,19 +525,20 @@ test("descubre modelos paginados, reintenta un 404 y conserva el modelo que resp
   };
   const e=entorno(null,{fetch,modelosFetch,console:{warn(){},error(){},log(){}}});
   await new Promise(resolve=>setImmediate(resolve));
-  e.texto("la moto rebota");await new Promise(resolve=>setImmediate(resolve));
+  e.texto("la moto rebota");await new Promise(resolve=>setTimeout(resolve,20));
   assert.equal(listas.length,2);assert.match(listas[1],/pageToken=otra%20pagina/);
   assert.match(generaciones[0].url,/gemini-2\.5-flash:generateContent/);
   assert.match(generaciones[1].url,/gemini-2\.0-flash:generateContent/);
   assert.deepEqual(generaciones[0].body.generationConfig.thinkingConfig,{thinkingBudget:0});
   assert.equal(generaciones[1].body.generationConfig.thinkingConfig,undefined);
   assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
-  e.texto("la moto no gira");await new Promise(resolve=>setImmediate(resolve));
+  e.texto("la moto no gira");await new Promise(resolve=>setTimeout(resolve,20));
   assert.equal(listas.length,2);assert.equal(generaciones.length,3);
   assert.match(generaciones[2].url,/gemini-2\.0-flash:generateContent/);
 });
-test("dos HTTP 404 agotan el único reintento y eliminan los modelos fallidos",async()=>{
-  const usados=[],nombres=["gemini-2.5-flash","gemini-2.0-flash","gemini-flash-latest"];
+test("rota por modelos estables: 503 y 404 consecutivos y éxito en el tercero, que queda como preferido",async()=>{
+  const usados=[],esperas=[];
+  const nombres=["gemini-2.5-flash-preview-05-20","gemini-2.5-pro-exp","gemini-flash-latest","gemini-2.0-flash-lite","gemini-2.0-flash","gemini-2.5-flash"];
   const modelosFetch=async()=>({ok:true,json:async()=>({models:nombres.map(name=>({name:"models/"+name,supportedGenerationMethods:["generateContent"]}))})});
   const fetch=async(url)=>{
     if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
@@ -545,19 +546,38 @@ test("dos HTTP 404 agotan el único reintento y eliminan los modelos fallidos",a
     if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
     if(url.includes("generateContent")){
       usados.push(url);
-      return url.includes("gemini-flash-latest:") ? {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Revisa el ajuste."}'}]}}]})} : {ok:false,status:404};
+      if(url.includes("gemini-2.5-flash:"))return {ok:false,status:503};
+      if(url.includes("gemini-2.0-flash:"))return {ok:false,status:404};
+      return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Revisa el ajuste."}'}]}}]})};
     }
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,modelosFetch,setTimeout:(fn,ms)=>{if(ms===400){esperas.push(ms);setImmediate(fn);}return 1;},console:{warn(){},error(){},log(){}}});
+  await new Promise(resolve=>setImmediate(resolve));
+  e.texto("la moto rebota");await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(usados.length,3);assert.deepEqual(esperas,[400,400]);
+  assert.match(usados[0],/gemini-2\.5-flash:/);assert.match(usados[1],/gemini-2\.0-flash:/);assert.match(usados[2],/gemini-flash-latest:/);
+  assert.ok(!usados.some(u=>/preview|exp:/.test(u)));
+  assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
+  e.texto("la moto no gira");await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(usados.length,4);assert.match(usados[3],/gemini-flash-latest:/);
+});
+test("si fallan tres modelos distintos cae al local con el último motivo y no prueba un cuarto",async()=>{
+  const usados=[];
+  const nombres=["gemini-2.5-flash","gemini-2.0-flash","gemini-flash-latest","gemini-2.0-flash-lite"];
+  const modelosFetch=async()=>({ok:true,json:async()=>({models:nombres.map(name=>({name:"models/"+name,supportedGenerationMethods:["generateContent"]}))})});
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent")){usados.push(url);return {ok:false,status:usados.length===3?503:429};}
     throw new Error("URL inesperada");
   };
   const e=entorno(null,{fetch,modelosFetch,console:{warn(){},error(){},log(){}}});
   await new Promise(resolve=>setImmediate(resolve));
-  e.texto("la moto rebota");await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(usados.length,2);assert.match(e.el.ingenieroRespuesta.textContent,/Gemini error HTTP 404/);
-  e.texto("la moto no gira");await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(usados.length,3);assert.match(usados[2],/gemini-flash-latest:generateContent/);
-  assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
-});
-test("un fallo al listar modelos informa el HTTP y no intenta generar contenido",async()=>{
+  e.texto("la moto rebota");await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(usados.length,3);assert.match(e.el.ingenieroRespuesta.textContent,/📴 Local.*Gemini error HTTP 503/);
+});test("un fallo al listar modelos informa el HTTP y no intenta generar contenido",async()=>{
   let generaciones=0;
   const fetch=async(url)=>{
     if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};

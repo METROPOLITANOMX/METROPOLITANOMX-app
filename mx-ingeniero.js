@@ -261,7 +261,8 @@ var mxIngeniero = (function() {
           if(nombre==="models/gemini-2.5-flash")return 0;
           if(nombre==="models/gemini-2.0-flash")return 1;
           if(nombre==="models/gemini-flash-latest")return 2;
-          return /flash/i.test(nombre)?3:4;
+          if(nombre==="models/gemini-2.0-flash-lite")return 3;
+          return /flash/i.test(nombre)?4:5;
         }
         modelos.sort(function(a,b){return prioridad(a)-prioridad(b) || a.localeCompare(b);});
         if(_geminiClaveModelos===clave && _geminiModelos!==null)modelos=_geminiModelos.slice();
@@ -290,6 +291,11 @@ var mxIngeniero = (function() {
     });
     return carga.promesa;
   }
+  function colaModelosGemini(modelos) {
+    var excluidos=/-(?:exp|preview|tts|image|live)|native-audio|thinking/i;
+    var estables=modelos.filter(function(m){return !excluidos.test(m);});
+    return estables.length?estables:modelos.slice();
+  }
   function consultarIA(textoPregunta, opciones) {
     opciones=opciones||{};
     function fallback(motivo) {
@@ -309,43 +315,35 @@ var mxIngeniero = (function() {
       var sistema=opciones.sistema||("Eres "+nombreIng+", Jefa de Equipo, Telemetrista e Ingeniera Mecánica de Metropolitano MX, especialista en estrategia de carrera y gestión de manga, análisis de vueltas, sectores, regularidad y gaps con rivales, y reglajes, mantenimiento, desgaste y clima para motos RC Losi Promoto-MX (tierra) y Losi Promoto-SM (supermoto asfalto). Responde en español natural, directo y cercano: máximo "+(enPista?"2 frases cortas si el piloto está en pista":"3 frases si está en boxes o en el garaje")+", sin asteriscos ni listas markdown, optimizado para ser leído por voz. Usa todos los datos reales de carrera, gaps, moto, desgaste y clima adjuntos. Devuelve únicamente un objeto JSON con las propiedades respuesta (texto hablado) y ajustes (objeto opcional con claves de ficha y valores exactamente permitidos). Los valores válidos son: "+JSON.stringify(opcionesFichaGemini())+". No inventes ajustes si no son necesarios.");
       var clave=_geminiApiKey;
       return asegurarModelosGemini(clave).then(function(modelos){
-      var controlador=typeof AbortController==="function"?new AbortController():null, signal=controlador?controlador.signal:undefined;
-      var timer, agotado=false;
-      function vigente(){return !agotado;}
-      function generar(modelo, restantes, reintento) {
-        if(!vigente())throw new Error("Timeout Gemini");
+      var cola=colaModelosGemini(modelos);
+      if(_geminiClaveModelos===clave && cola.indexOf(_geminiModelo)>0)cola=[_geminiModelo].concat(cola.filter(function(m){return m!==_geminiModelo;}));
+      var intentos=cola.slice(0,3);
+      if(!intentos.length)throw new Error("Gemini sin modelos compatibles");
+      function pedir(modelo) {
+        var controlador=typeof AbortController==="function"?new AbortController():null, signal=controlador?controlador.signal:undefined;
+        var timer, agotado=false;
+        function vigente(){return !agotado;}
         var generacion={temperature:0.35,maxOutputTokens:350,responseMimeType:"application/json"};
         if(/^models\/gemini-2\.5-flash(?:-|$)/.test(modelo))generacion.thinkingConfig={thinkingBudget:0};
-        return fetch("https://generativelanguage.googleapis.com/v1beta/"+modelo+":generateContent?key="+encodeURIComponent(clave),
-          {method:"POST",headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({systemInstruction:{parts:[{text:sistema}]},
-            contents:[{role:"user",parts:[{text:"Contexto real (JSON): "+JSON.stringify(contexto)+"\nPregunta del piloto: "+String(textoPregunta||"")}] }],
-            generationConfig:generacion}),signal:signal}).then(function(res){
+        var peticion=Promise.resolve().then(function(){
+          return fetch("https://generativelanguage.googleapis.com/v1beta/"+modelo+":generateContent?key="+encodeURIComponent(clave),
+            {method:"POST",headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({systemInstruction:{parts:[{text:sistema}]},
+              contents:[{role:"user",parts:[{text:"Contexto real (JSON): "+JSON.stringify(contexto)+"\nPregunta del piloto: "+String(textoPregunta||"")}] }],
+              generationConfig:generacion}),signal:signal});
+        }).then(function(res){
           if(!vigente())throw new Error("Timeout Gemini");
           if(!res.ok) {
             console.warn("Gemini devolvió un error HTTP:",res.status);
             if(res.status===404 && _geminiClaveModelos===clave) {
               if(_geminiModelo===modelo)_geminiModelo="";
               if(_geminiModelos)_geminiModelos=_geminiModelos.filter(function(m){return m!==modelo;});
-              restantes=restantes.filter(function(m){return _geminiModelos && _geminiModelos.indexOf(m)>=0;});
             }
-            if(res.status===404 && !reintento && restantes.length)
-              return generar(restantes[0],restantes.slice(1),true);
             throw new Error("HTTP "+res.status);
           }
-          if(_geminiClaveModelos===clave)_geminiModelo=modelo;
           return res.json();
-        });
-      }
-      var peticion=Promise.resolve().then(function(){
-        var elegido=_geminiClaveModelos===clave && modelos.indexOf(_geminiModelo)>=0?_geminiModelo:modelos[0];
-        return generar(elegido,modelos.filter(function(m){return m!==elegido;}),false);
-      });
-      var timeout=new Promise(function(_,reject){timer=setTimeout(function(){agotado=true;reject(new Error("Timeout Gemini"));if(controlador)controlador.abort();},15000);});
-      return Promise.race([peticion,timeout])
-        .finally(function(){if(timer)clearTimeout(timer);});
-      })
-        .then(function(datos){
+        }).then(function(datos){
+          if(!vigente())throw new Error("Timeout Gemini");
           var texto=datos&&datos.candidates&&datos.candidates[0]&&datos.candidates[0].content&&
             datos.candidates[0].content.parts&&datos.candidates[0].content.parts.map(function(p){return p.text||"";}).join("");
           if(!texto) {
@@ -355,7 +353,22 @@ var mxIngeniero = (function() {
           var extraida=extraerRespuestaGemini(texto);
           if(!extraida.respuesta)throw new Error("Gemini sin respuesta");
           return extraida;
-        }).catch(function(err){
+        });
+        var timeout=new Promise(function(_,reject){timer=setTimeout(function(){agotado=true;reject(new Error("Timeout Gemini"));if(controlador)controlador.abort();},15000);});
+        return Promise.race([peticion,timeout]).finally(function(){if(timer)clearTimeout(timer);});
+      }
+      function intentar(i) {
+        var modelo=intentos[i];
+        return pedir(modelo).then(function(respuesta){
+          if(_geminiClaveModelos===clave)_geminiModelo=modelo;
+          return respuesta;
+        },function(err){
+          if(i+1>=intentos.length)throw err;
+          return new Promise(function(resolve){setTimeout(resolve,400);}).then(function(){return intentar(i+1);});
+        });
+      }
+      return intentar(0);
+      })        .catch(function(err){
           var mensaje=err&&err.message||"";
           return fallback(/^HTTP \d{3}$/.test(mensaje)?"Gemini error "+mensaje:
             mensaje==="Timeout Gemini"?"tiempo agotado en Gemini":
