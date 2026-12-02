@@ -23,6 +23,7 @@ var _amColaPasos = [], _amProcesandoPaso = false;
 var _amWarmupCapturas = {};
 var _vozAmistosaSesion = "", _vozAmistosaVueltas = 0, _vozAmistosaPaso = 0;
 var _soloIndividual = null;
+var _entradaPushSesion = "", _entradaPushIntento = 0, _entradaPushPendiente = false;
 var _modoOfflineP = localStorage.getItem("mxp_modo_offline_" + circId + "_" + uid) === "1", _soloHeartbeatP = null;
 var _resultadoIndividualPendiente = null;
 var _presenciaPiloto = null;
@@ -38,6 +39,26 @@ var _mantenimientoReintentoP = 0;
 var _lipoP = {ms:0,vueltas:0,avisada:false}, _pilotoCerrandoP = false;
 var nombreIngenieroP = localStorage.getItem("nombreIngeniero") || localStorage.getItem("mxp_nombre_ingeniero_" + uid) || "Boxes";
 function conexionDisponiblePiloto() { return typeof navigator === "undefined" || navigator.onLine !== false; }
+function avisarEntradaPistaP(sesion) {
+  if (!sesion || sesion === _entradaPushSesion || _entradaPushPendiente || Date.now() - _entradaPushIntento < 60000 ||
+      typeof mxPush === "undefined" || typeof mxPush.entradaPista !== "function" || _modoOfflineP) return;
+  _entradaPushPendiente = true; _entradaPushIntento = Date.now();
+  mxPush.entradaPista().then(function(enviado) {
+    if (enviado) _entradaPushSesion = sesion;
+  }).finally(function() { _entradaPushPendiente = false; });
+}
+function comprobarEntradaPushP() {
+  if (_tabAct !== "sala" || _soloIndividual) return;
+  var amistosa = usarSalaAmistosa();
+  var sala = amistosa ? (amistosaCache.sala || {}) : (rootCache.sala || {});
+  var piloto = amistosa ? (amistosaCache.pilotos || {})[uid] :
+    sala.monitor ? (sala.monitor.participantes || {})[uid] : (rootCache.pilotos || {})[uid];
+  if (sala.estado !== "EN_CURSO" || !piloto || piloto.enPista === false ||
+      (sala.monitor && sala.monitor.estado !== "ACTIVO") ||
+      (piloto.situacion && piloto.situacion !== "ACTIVO") || piloto.detencionTs || piloto.eliminado) return;
+  var inicio = (sala.monitor && sala.monitor.id) || sala.heatId || sala.tsInicio;
+  if (inicio) avisarEntradaPistaP((amistosa ? "amistosa:" + amistosaId + ":" : "oficial:") + String(inicio));
+}
 var _consultaClimaP = 0;
 function cerrarClimaP() {
   _consultaClimaP++;
@@ -1137,6 +1158,7 @@ function verTab(t) {
     mxGar.pintarTiempos();
   }
   if (t === "showroom") pintarShowroom();
+  if (entradaSala) comprobarEntradaPushP();
   if (entradaSala && vozP) hablarEnCola("Pista abierta, " + getTratoPiloto() + ", radio operativa.", 2,{trato:"siempre"});
 }
 
@@ -2333,6 +2355,7 @@ function actualizarSalidaIndividual() {
     if (s.calibrada && camaraIndividualLista(s, ahora)) {
       if(s.modoSolo==="LIBRE") {
         s.fase="en_curso";s.inicio=0;s.ultimoPaso=0;
+        avisarEntradaPistaP("solo:" + s.sessionId);
         document.getElementById("vallaIndividual").style.display="none";
         s.iframe.contentWindow.postMessage({tipo:"mx-solo-piloto",accion:"iniciar"},location.origin);
         texto.textContent="ENTRENAMIENTO LIBRE · ESPERANDO EL PRIMER PASO";
@@ -2360,6 +2383,7 @@ function actualizarSalidaIndividual() {
     if (ahora >= s.limite) {
       if (!camaraIndividualLista(s, ahora) || !s.calibrada) { detenerSalidaIndividual("Cámara no disponible. Salida cancelada."); return; }
       s.fase = "en_curso"; s.inicio = 0; s.ultimoPaso = 0; s.hora_inicio=ahoraSrv();
+      avisarEntradaPistaP("solo:" + s.sessionId);
       registrarUsoMantenimientoP(s.sessionId,0);
       document.getElementById("barraVallaIndividual").classList.add("drop");
       s.iframe.contentWindow.postMessage({ tipo: "mx-solo-piloto", accion: "iniciar" }, location.origin);
@@ -2958,6 +2982,7 @@ function pintarSalaUI() {
   var usaAmistosa = usarSalaAmistosa();
   var s = usaAmistosa ? (amistosaCache.sala || {}) : (rootCache.sala || {});
   var usoPiloto=usaAmistosa?(amistosaCache.pilotos||{})[uid]:s.monitor?(s.monitor.participantes||{})[uid]:(rootCache.pilotos||{})[uid];
+  comprobarEntradaPushP();
   if (s.estado==="EN_CURSO" && usoPiloto) registrarUsoMantenimientoP(mxRadio.sesion(s,usaAmistosa?amistosaId:"oficial"),Number(usoPiloto.vueltas)||0);
   actualizarBotonParadaPersonalP();
   if(typeof radioActualizarP==="function")radioActualizarP(s,usaAmistosa);

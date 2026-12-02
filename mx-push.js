@@ -198,7 +198,7 @@ var mxPush = (function() {
         estado.textContent = "Guardando la suscripción en Firebase...";
         return guardar({endpoint:datos.endpoint, keys:datos.keys, control:secreto, piloto:miNom, updatedAt:ahoraSrv(), activo:true}).then(function() {
           localStorage.setItem(claveRegistrada, "1");
-          pintar(true); estado.textContent = "Suscripción guardada. El envío automático aún no está disponible.";
+          pintar(true); estado.textContent = "Suscripción guardada.";
         });
       });
     }).catch(function(err) {
@@ -206,10 +206,55 @@ var mxPush = (function() {
       estado.textContent = "No se pudieron cambiar los avisos: " + (err.message || "error");
     }).finally(function() { ocupado = false; boton.disabled = !disponible() || !habilitado || !claveVapid; });
   }
+  function entradaPista() {
+    if (!disponible()) return Promise.resolve(false);
+    return Promise.all(["pushHabilitado", "pushEndpointUrl", "fcmVapidKey"].map(function(nombre) {
+      return leer(FB_ROOT + "/configuracionGlobal/" + nombre + ".json");
+    })).then(function(config) {
+      var endpoint = typeof config[1] === "string" ? config[1].trim() : "";
+      if (config[0] !== true || !endpoint || typeof config[2] !== "string" || !config[2].trim() || !disponible()) return false;
+      ruta();
+      var url = FB + "/sala/pushEntradas/" + encodeURIComponent(uid) + ".json";
+      function reservar(intento) {
+        if (intento >= 10) throw new Error("No se pudo reservar el aviso por cambios simultáneos.");
+        return fetchFirebase(url, {headers:{"X-Firebase-ETag":"true"}, cache:"no-store"}).then(function(res) {
+          if (!res.ok) throw new Error("Firebase HTTP " + res.status + " al consultar el límite de avisos.");
+          var etag = res.headers.get("ETag");
+          if (!etag) throw new Error("Firebase no devolvió ETag para el aviso.");
+          return res.json().then(function(anterior) {
+            var ahora = ahoraSrv();
+            if (Number(anterior) > ahora - 7200000) return false;
+            return fetchFirebase(url, {method:"PUT", headers:{"if-match":etag, "Content-Type":"application/json"}, body:JSON.stringify(ahora)}).then(function(r) {
+              if (r.status === 412) return reservar(intento + 1);
+              if (!r.ok) throw new Error("Firebase HTTP " + r.status + " al guardar el límite de avisos.");
+              return ahora;
+            });
+          });
+        });
+      }
+      return reservar(0).then(function(timestamp) {
+        if (!timestamp) return true;
+        var evento = {
+          tipo:"entrada_pista", titulo:"🏍️ Entrada a pista",
+          mensaje:"🏍️ " + miNom + " acaba de entrar en Metropolitano Circuit, ¿te animas a rodar?",
+          pilotoId:uid, timestamp:timestamp
+        };
+        return esperarPush(fetch(endpoint, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(evento)}),
+          "El endpoint Push no respondió a tiempo.").then(function(res) {
+          if (!res.ok) throw new Error("Endpoint Push HTTP " + res.status);
+          return true;
+        });
+      });
+    }).catch(function(err) {
+      console.error("No se pudo confirmar el aviso de entrada:", err);
+      estado.textContent = "No se pudo confirmar el aviso de entrada: " + (err.message || "error de red o CORS");
+      return false;
+    });
+  }
   window.addEventListener("online", inicializar);
   document.addEventListener("visibilitychange", function() {
     if (document.visibilityState === "visible" && !ocupado) inicializar();
   });
   inicializar();
-  return {inicializar:inicializar, alternar:alternar};
+  return {inicializar:inicializar, alternar:alternar, entradaPista:entradaPista};
 })();

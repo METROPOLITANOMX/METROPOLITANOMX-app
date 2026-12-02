@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612050100-avisos";
+var CACHE_NAME = "mxp-cache-v202612060100-avisos";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
@@ -43,7 +43,8 @@ var ESSENTIAL_SHELL = [
 var OPTIONAL_SHELL = [
   "./manifest.json",
   "./manifest_director.json",
-  "./logo.png"
+  "./logo.png",
+  "./icon-192.png"
 ];
 
 function cargarRecurso(cache, url) {
@@ -136,26 +137,20 @@ self.addEventListener("fetch", function(e) {
 });
 
 self.addEventListener("push", function(e) {
-  e.waitUntil(Promise.all([
-    fetch("https://metropolitano-mx-circuit-default-rtdb.firebaseio.com/mx_pro/configuracionGlobal/pushHabilitado.json", {cache:"no-store"}),
-    fetch("https://metropolitano-mx-circuit-default-rtdb.firebaseio.com/mx_pro/configuracionGlobal/fcmVapidKey.json", {cache:"no-store"})
-  ]).then(function(respuestas) {
-    if (!respuestas[0].ok || !respuestas[1].ok) throw new Error("No se pudo comprobar la configuración Push.");
-    return Promise.all(respuestas.map(function(res) { return res.json(); }));
-  }).then(function(config) {
-    if (config[0] !== true || typeof config[1] !== "string" || !config[1].trim()) return;
-    if (!e.data) throw new Error("Notificación Push sin contenido.");
-    var payload = e.data.json();
-    var datos = payload.notification || payload.data || payload;
-    var destino = new URL(datos.url || "./piloto.html", self.registration.scope);
-    if (destino.origin !== self.location.origin) destino = new URL("./piloto.html", self.registration.scope);
-    return self.registration.showNotification(String(datos.title || "Metropolitano MX"), {
-      body:String(datos.body || ""),
-      icon:new URL("./logo.png", self.registration.scope).href,
-      data:{url:destino.href}
-    });
-  }).catch(function(err) {
-    console.error("No se pudo mostrar la notificación Push:", err);
+  var payload = {};
+  if (e.data) {
+    try { payload = e.data.json(); }
+    catch (err) { payload = {mensaje:e.data.text()}; }
+  }
+  var datos = payload && typeof payload === "object" ? (payload.notification || payload.data || payload) : {mensaje:String(payload || "")};
+  var destino;
+  try { destino = new URL(datos.url || "./piloto.html", self.registration.scope); }
+  catch (err) { destino = new URL("./piloto.html", self.registration.scope); }
+  if (destino.origin !== self.location.origin) destino = new URL("./piloto.html", self.registration.scope);
+  e.waitUntil(self.registration.showNotification(String(datos.titulo || datos.title || "Metropolitano MX"), {
+    body:String(datos.mensaje || datos.body || "Nuevo aviso en circuito"),
+    icon:"./icon-192.png", badge:"./icon-192.png",
+    tag:String(datos.tipo || "aviso"), renotify:true, data:{url:destino.href}
   }));
 });
 
