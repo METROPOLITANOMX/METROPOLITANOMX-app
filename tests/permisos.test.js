@@ -41,11 +41,13 @@ function preparar(config, iniciales, opciones = {}) {
       return permisos[name];
     }},
     mediaDevices:{getUserMedia:async tipo => {
-      const nombre = tipo.video ? "camera" : "microphone";
+      const nombre = tipo.video && tipo.audio ? "camera+microphone" : tipo.video ? "camera" : "microphone";
       llamadas.push(nombre);
-      if (opciones.denegar === nombre) throw Object.assign(new Error("rechazado"), {name:"NotAllowedError"});
-      if (permisos[nombre]) permisos[nombre].state = "granted";
-      return {getTracks:() => [{stop:() => tracks.push(nombre)}]};
+      if (opciones.denegar === nombre || (nombre === "camera+microphone" && opciones.denegar))
+        throw Object.assign(new Error("rechazado"), {name:"NotAllowedError"});
+      const nombres = nombre === "camera+microphone" ? ["camera","microphone"] : [nombre];
+      nombres.forEach(n => { if (permisos[n]) permisos[n].state = "granted"; });
+      return {getTracks:() => nombres.map(n => ({stop:() => tracks.push(n)}))};
     }},
     geolocation:{getCurrentPosition(ok) {
       llamadas.push("geolocation");
@@ -63,13 +65,13 @@ function preparar(config, iniciales, opciones = {}) {
     }
   };
   const context = {
-    navigator, document, Notification, Promise, FB_ROOT:"https://firebase.test/mx_pro", _modoOfflineP:false,
+    navigator, document, window:{Notification}, Notification, Promise, FB_ROOT:"https://firebase.test/mx_pro", _modoOfflineP:false,
     console:{warn() {}}, setTimeout, clearTimeout,
     fetch:async url => ({ok:true, json:async () => url.includes("pushHabilitado") ? config.enabled : config.key})
   };
   vm.createContext(context);
   vm.runInContext(source, context);
-  return {context, elementos, permisos, llamadas, tracks};
+  return {context, elementos, permisos, llamadas, tracks, navigator, Notification};
 }
 
 test("muestra estados, observa cambios y solicita solo pendientes liberando las pistas", async () => {
@@ -78,7 +80,7 @@ test("muestra estados, observa cambios y solicita solo pendientes liberando las 
   assert.match(e.elementos.permisoMicroP.textContent, /Bloqueado/);
   assert.equal(e.elementos.guiaPermisosP.style.display, "block");
   await e.context.mxPermisos.solicitar();
-  assert.deepEqual(e.llamadas, ["notifications","camera","geolocation"]);
+  assert.deepEqual(e.llamadas, ["camera","geolocation","notifications"]);
   assert.deepEqual(e.tracks, ["camera"]);
   assert.match(e.elementos.permisoCamaraP.textContent, /Permitido/);
   e.permisos.microphone.state = "granted";
@@ -126,4 +128,107 @@ test("no solicita la cámara mientras hay una sesión Solo activa", async () => 
   await e.context.mxPermisos.solicitar();
   assert.deepEqual(e.llamadas, []);
   assert.match(e.elementos.estadoPermisosP.textContent, /detén la sesión Solo/);
+});
+
+test("solicita secuencialmente y libera ambas pistas antes del GPS y las notificaciones", async () => {
+  const e = preparar({enabled:true,key:"clave"}, {camera:"prompt",microphone:"prompt",geolocation:"prompt",notifications:"prompt"});
+  const eventos = [];
+  let terminarMedia, terminarGps, terminarAvisos;
+  e.navigator.mediaDevices.getUserMedia = opciones => {
+    assert.equal(opciones.video, true); assert.equal(opciones.audio, true);
+    eventos.push("media");
+    return new Promise(resolve => { terminarMedia = () => resolve({getTracks:()=>[
+      {stop:()=>eventos.push("parar cámara")},{stop:()=>eventos.push("parar micro")}
+    ]}); });
+  };
+  e.navigator.geolocation.getCurrentPosition = ok => { eventos.push("gps"); terminarGps = ok; };
+  e.Notification.requestPermission = () => {
+    eventos.push("avisos");
+    return new Promise(resolve => { terminarAvisos = resolve; });
+  };
+  await e.context.mxPermisos.abrir();
+  const solicitud = e.context.mxPermisos.solicitar();
+  assert.equal(e.elementos.solicitarPermisosP.disabled, true);
+  assert.equal(e.elementos.solicitarPermisosP.textContent, "Solicitando...");
+  assert.deepEqual(eventos, ["media"]);
+  terminarMedia(); await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(eventos, ["media","parar cámara","parar micro","gps"]);
+  assert.match(e.elementos.permisoCamaraP.textContent, /Permitido/);
+  terminarGps({}); await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(eventos, ["media","parar cámara","parar micro","gps","avisos"]);
+  terminarAvisos("granted"); await solicitud;
+  assert.equal(e.elementos.solicitarPermisosP.disabled, false);
+  assert.equal(e.elementos.solicitarPermisosP.textContent, "Solicitar permisos pendientes");
+  assert.match(e.elementos.permisoNotificacionesP.textContent, /Permitido/);
+});
+
+test("si falla la petición conjunta, prueba micro y cámara por separado en ese orden", async () => {
+  const e = preparar({enabled:true,key:"clave"}, {camera:"prompt",microphone:"prompt",geolocation:"prompt",notifications:"prompt"}, {denegar:"camera"});
+  await e.context.mxPermisos.abrir();
+  await e.context.mxPermisos.solicitar();
+  assert.deepEqual(e.llamadas, ["camera+microphone","microphone","camera","geolocation","notifications"]);
+  assert.deepEqual(e.tracks, ["microphone"]);
+  assert.match(e.elementos.permisoCamaraP.textContent, /Bloqueado/);
+  assert.match(e.elementos.permisoMicroP.textContent, /Permitido/);
+  assert.equal(e.elementos.guiaPermisosP.style.display, "block");
+  const html = fs.readFileSync(path.join(__dirname, "..", "piloto.html"), "utf8");
+  assert.match(html, /El navegador tiene bloqueado este permiso\..*Activar manualmente y pulsa Recargar/);
+});
+
+test("si el navegador no muestra notificaciones, mantiene Pendiente y ofrece usar Avisos", async () => {
+  const e = preparar({enabled:true,key:"clave"}, {camera:"granted",microphone:"granted",geolocation:"granted",notifications:"prompt"});
+  e.Notification.requestPermission = () => Promise.resolve("default");
+  await e.context.mxPermisos.abrir();
+  await e.context.mxPermisos.solicitar();
+  assert.match(e.elementos.permisoNotificacionesP.textContent, /Pendiente/);
+  assert.match(e.elementos.estadoPermisosP.textContent, /no mostró.*Avisos/);
+  assert.equal(e.elementos.solicitarPermisosP.disabled, false);
+});
+
+test("una notificación denegada con error muestra la guía y reactiva el botón", async () => {
+  const e = preparar({enabled:true,key:"clave"}, {camera:"granted",microphone:"granted",geolocation:"granted",notifications:"prompt"});
+  e.Notification.requestPermission = () => {
+    e.Notification.permission = "denied";
+    return Promise.reject(new Error("bloqueado"));
+  };
+  await e.context.mxPermisos.abrir();
+  await e.context.mxPermisos.solicitar();
+  assert.match(e.elementos.permisoNotificacionesP.textContent, /Bloqueado/);
+  assert.equal(e.elementos.guiaPermisosP.style.display, "block");
+  assert.match(e.elementos.estadoPermisosP.textContent, /Notificaciones: bloqueado/);
+  assert.equal(e.elementos.solicitarPermisosP.disabled, false);
+});
+
+test("un rechazo de GPS no impide solicitar las notificaciones restantes", async () => {
+  const e = preparar({enabled:true,key:"clave"}, {camera:"granted",microphone:"granted",geolocation:"prompt",notifications:"prompt"});
+  e.navigator.geolocation.getCurrentPosition = (_, error) => {
+    e.llamadas.push("geolocation");
+    error({code:1,message:"rechazado"});
+  };
+  await e.context.mxPermisos.abrir();
+  await e.context.mxPermisos.solicitar();
+  assert.deepEqual(e.llamadas, ["geolocation","notifications"]);
+  assert.match(e.elementos.permisoUbicacionP.textContent, /Bloqueado/);
+  assert.match(e.elementos.permisoNotificacionesP.textContent, /Permitido/);
+  assert.equal(e.elementos.guiaPermisosP.style.display, "block");
+});
+
+test("cerrar y reabrir durante una solicitud no inicia más diálogos y conserva el resultado", async () => {
+  const e = preparar({enabled:true,key:"clave"}, {camera:"prompt",microphone:"prompt",geolocation:"prompt",notifications:"prompt"}, {queryError:true});
+  let terminar;
+  e.navigator.mediaDevices.getUserMedia = () => {
+    e.llamadas.push("camera+microphone");
+    return new Promise(resolve => { terminar = resolve; });
+  };
+  await e.context.mxPermisos.abrir();
+  const solicitud = e.context.mxPermisos.solicitar();
+  e.context.mxPermisos.cerrar();
+  await e.context.mxPermisos.abrir();
+  assert.equal(e.elementos.solicitarPermisosP.disabled, true);
+  terminar({getTracks:()=>[{stop(){}}]});
+  await solicitud;
+  assert.deepEqual(e.llamadas, ["camera+microphone"]);
+  assert.equal(e.elementos.solicitarPermisosP.disabled, false);
+  assert.match(e.elementos.permisoCamaraP.textContent, /Permitido/);
+  assert.match(e.elementos.permisoMicroP.textContent, /Permitido/);
 });

@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612042100-voces-radio";
+var CACHE_NAME = "mxp-cache-v202612042200-permisos";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",

@@ -6,7 +6,7 @@ var mxPermisos = (function() {
     {nombre:"notifications", id:"permisoNotificacionesP", etiqueta:"Notificaciones"}
   ];
   var estados = {}, denegadosDetectados = {}, observadores = [], generacion = 0, pushDisponible = false;
-  var ocupado = false;
+  var ocupado = false, comprobando = false, estadoPush = "";
 
   function texto(estado) {
     if (estado === "granted") return "✅ Permitido";
@@ -74,6 +74,7 @@ var mxPermisos = (function() {
     var actual = ++generacion;
     limpiarObservadores();
     estados = {}; pushDisponible = false;
+    comprobando = true;
     document.getElementById("modalPermisosP").style.display = "flex";
     var boton = document.getElementById("solicitarPermisosP");
     boton.disabled = true;
@@ -87,6 +88,7 @@ var mxPermisos = (function() {
     }).then(function(mensaje) {
       if (actual !== generacion) return;
       pushDisponible = !mensaje;
+      estadoPush = mensaje;
       document.getElementById("estadoPermisosP").textContent = mensaje;
     });
     return Promise.all([config].concat(tipos.map(function(tipo) { return consultar(tipo, actual); }))).then(function() {
@@ -95,19 +97,20 @@ var mxPermisos = (function() {
         if (!estados[tipo.nombre] && denegadosDetectados[tipo.nombre]) estados[tipo.nombre] = "denied";
       });
       pintar();
+      comprobando = false;
       boton.disabled = ocupado;
     });
   }
   function cerrar() {
     generacion++;
+    comprobando = false;
     limpiarObservadores();
     document.getElementById("modalPermisosP").style.display = "none";
   }
-  function solicitarMedia(tipo) {
+  function solicitarMedia(opciones) {
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
-      return Promise.reject(new Error(tipo.etiqueta + " no disponible en este navegador."));
+      return Promise.reject(new Error("Cámara o micrófono no disponible en este navegador."));
     }
-    var opciones = {video:tipo.nombre === "camera", audio:tipo.nombre === "microphone"};
     return navigator.mediaDevices.getUserMedia(opciones).then(function(stream) {
       stream.getTracks().forEach(function(track) { track.stop(); });
     });
@@ -120,44 +123,84 @@ var mxPermisos = (function() {
       navigator.geolocation.getCurrentPosition(resolve, reject, {timeout:8000, maximumAge:0});
     });
   }
-  function solicitar() {
+  async function solicitar() {
     if (ocupado) return;
     ocupado = true;
-    document.getElementById("solicitarPermisosP").disabled = true;
-    var errores = [], aviso = Promise.resolve();
-    if (pushDisponible && !(typeof _modoOfflineP !== "undefined" && _modoOfflineP) && navigator.onLine !== false &&
-        estados.notifications === "prompt" && typeof Notification !== "undefined") {
+    var actual = generacion, boton = document.getElementById("solicitarPermisosP"), errores = [];
+    boton.disabled = true;
+    boton.textContent = "Solicitando...";
+    document.getElementById("estadoPermisosP").textContent = "Solicitando permisos...";
+    function vigente() { return actual === generacion; }
+    function actualizar(nombre, estado) {
+      estados[nombre] = estado;
+      if (estado === "denied") denegadosDetectados[nombre] = true;
+      else if (estado === "granted") delete denegadosDetectados[nombre];
+      if (document.getElementById("modalPermisosP").style.display !== "none") pintar();
+    }
+    function pendiente(nombre) { return estados[nombre] !== "granted" && estados[nombre] !== "denied"; }
+    async function pedirMedia(nombre, etiqueta, opciones) {
       try {
-        aviso = Promise.resolve(Notification.requestPermission()).catch(function(err) {
-          errores.push("Notificaciones: " + (err.message || "no se pudo solicitar"));
-        });
+        await solicitarMedia(opciones);
+        actualizar(nombre, "granted");
       } catch (err) {
-        errores.push("Notificaciones: " + (err.message || "no se pudo solicitar"));
+        if (err.name === "NotAllowedError") actualizar(nombre, "denied");
+        errores.push(etiqueta + ": " + (err.message || "no se pudo solicitar"));
       }
     }
-    var cadena = aviso;
-    tipos.slice(0, 3).forEach(function(tipo) {
-      if (estados[tipo.nombre] === "granted" || estados[tipo.nombre] === "denied") return;
-      if (tipo.nombre === "camera" && typeof _soloIndividual !== "undefined" && _soloIndividual) {
+    try {
+      var camara = pendiente("camera"), microfono = pendiente("microphone");
+      if (camara && typeof _soloIndividual !== "undefined" && _soloIndividual) {
         errores.push("Cámara: detén la sesión Solo antes de solicitar el permiso.");
-        return;
+        camara = false;
       }
-      cadena = cadena.then(function() {
-        return tipo.nombre === "geolocation" ? solicitarUbicacion() : solicitarMedia(tipo);
-      }).then(function() {
-        delete denegadosDetectados[tipo.nombre];
-      }).catch(function(err) {
-        if (err.name === "NotAllowedError" || (tipo.nombre === "geolocation" && err.code === 1)) denegadosDetectados[tipo.nombre] = true;
-        errores.push(tipo.etiqueta + ": " + (err.message || "no se pudo solicitar"));
-      });
-    });
-    return cadena.then(function() {
+      if (camara && microfono) {
+        try {
+          await solicitarMedia({video:true, audio:true});
+          actualizar("camera", "granted"); actualizar("microphone", "granted");
+          camara = false; microfono = false;
+        } catch (err) {
+          console.warn("No se pudieron solicitar cámara y micrófono juntos; se intentará por separado:", err);
+        }
+      }
+      if (vigente() && microfono) await pedirMedia("microphone", "Micrófono", {audio:true});
+      if (vigente() && camara) await pedirMedia("camera", "Cámara", {video:true});
+      if (vigente() && pendiente("geolocation")) {
+        try {
+          await solicitarUbicacion();
+          actualizar("geolocation", "granted");
+        } catch (err) {
+          if (err.code === 1) actualizar("geolocation", "denied");
+          errores.push("Ubicación: " + (err.message || "no se pudo solicitar"));
+        }
+      }
+      if (vigente() && pushDisponible && !(typeof _modoOfflineP !== "undefined" && _modoOfflineP) &&
+          navigator.onLine !== false && estados.notifications === "prompt" && "Notification" in window) {
+        if (typeof window.Notification.requestPermission !== "function") {
+          errores.push("Notificaciones: este navegador no permite solicitar el permiso.");
+        } else {
+          try {
+            var permiso = await window.Notification.requestPermission();
+            actualizar("notifications", permiso === "default" ? "prompt" : permiso);
+            if (permiso === "default") errores.push("Notificaciones: el navegador no mostró o no completó la solicitud; prueba con 🔔 Avisos.");
+          } catch (err) {
+            if (window.Notification.permission === "denied" || window.Notification.permission === "granted")
+              actualizar("notifications", window.Notification.permission);
+            errores.push("Notificaciones: " + (err.message || "no se pudo solicitar") + "; prueba con 🔔 Avisos.");
+          }
+        }
+      }
+    } finally {
       ocupado = false;
-      if (document.getElementById("modalPermisosP").style.display === "none") return;
-      return abrir().then(function() {
-        if (errores.length) document.getElementById("estadoPermisosP").textContent += " " + errores.join(" · ");
-      });
-    });
+      boton.textContent = "Solicitar permisos pendientes";
+      boton.disabled = comprobando;
+      if (vigente()) {
+        var mensaje = estadoPush;
+        if (pushDisponible && ((typeof _modoOfflineP !== "undefined" && _modoOfflineP) || navigator.onLine === false))
+          mensaje = "Sin conexión o Modo Offline; no se solicitará permiso de notificaciones.";
+        document.getElementById("estadoPermisosP").textContent = [mensaje].concat(errores).filter(Boolean).join(" · ");
+        pintar();
+      }
+    }
   }
   document.addEventListener("visibilitychange", function() {
     if (document.visibilityState === "visible" && document.getElementById("modalPermisosP").style.display !== "none" && !ocupado) abrir();
