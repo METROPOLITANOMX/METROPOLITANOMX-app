@@ -48,7 +48,7 @@ test("la ficha guarda los ocho bloques por moto sin perder ajustes anteriores ni
   const {ctx,elementos,writes,almacen,compartidas} = entorno();
   for (const grupo of ctx.MX_FICHA_GRUPOS) for (const campo of grupo.campos) {
     const el = elementos[campo.id || "setup_" + campo.key];
-    el.value = campo.key === "disc" ? "MIXTO" : campo.opciones ? (Array.isArray(campo.opciones[0]) ? campo.opciones[0][0] : campo.opciones[0]) : campo.tipo === "porcentaje" ? "0" : campo.key === "notas" ? "Curvas y saltos" : "dato";
+    el.value = campo.key === "disc" ? "MIXTO" : campo.opciones ? (Array.isArray(campo.opciones[0]) ? campo.opciones[0][0] : campo.opciones[0]) : campo.tipo === "porcentaje" ? "0" : campo.tipo === "numero" ? "3650" : campo.key === "notas" ? "Curvas y saltos" : "dato";
   }
   assert.equal(ctx.mxGar.guardarMoto(), true);
   await new Promise(resolve => setImmediate(resolve));
@@ -81,7 +81,7 @@ test("los reglajes antiguos se conservan sin convertir y el contenido público s
   const {ctx} = entorno();
   const antiguo = {disc:"MX",setup:{gyro:"60% / Dirt",des:"12T/40T",terr:"<img src=x onerror=alert(1)>"}};
   const bloques = ctx.mxFichaBloques(antiguo);
-  assert.equal(bloques.length,9);
+  assert.equal(bloques.length,10);
   assert.equal(bloques[1].campos.find(x=>x.label.includes("MS6X Gain")).valor,"50");
   const publico = {disc:"MX",setup:ctx.mxFichaPublica(antiguo.setup)};
   const html = ctx.mxFichaHtml(publico);
@@ -90,6 +90,46 @@ test("los reglajes antiguos se conservan sin convertir y el contenido público s
   assert.match(html,/&lt;img/);
   assert.doesNotMatch(html,/<img/);
   assert.match(ctx.mxFichaHtml({setupTxt:"<script>antiguo</script>"}),/&lt;script&gt;antiguo/);
+});
+
+test("peso, lean bars y piezas se validan y persisten en la ficha local y pública", async () => {
+  const {ctx,elementos,almacen,writes} = entorno();
+  elementos.gDisc.value="MX";
+  elementos.setup_pesoMoto.value="3650";
+  elementos.setup_alturaLean.value="Alta (Máxima inclinación)";
+  elementos.setup_grosorLean.value="Carbono";
+  elementos.setup_chasisAftermarket.value="Aluminio 7075";
+  elementos.setup_tijasAftermarket.value="Cartuchos mejorados";
+  elementos.setup_basculanteAftermarket.value="Bieletas regulables";
+  elementos.setup_frenoAftermarket.value="Hidráulico / Sobredimensionado";
+  elementos.setup_pesoFlywheel.value="Pesado";
+  elementos.setup_notasPiezas.value="Tornillos de titanio";
+  assert.equal(ctx.mxGar.guardarMoto(),true);
+  await new Promise(resolve=>setImmediate(resolve));
+  const ficha=JSON.parse(almacen.mxp_gar_ana)[0].setup.ficha, publica=writes[0].data.setup.ficha;
+  for(const key of ["pesoMoto","alturaLean","grosorLean","chasisAftermarket","tijasAftermarket","basculanteAftermarket","frenoAftermarket","pesoFlywheel","notasPiezas"]) {
+    assert.equal(publica[key],ficha[key],key);
+    assert.ok(ficha[key],key);
+  }
+  elementos.setup_pesoMoto.value="-2";
+  assert.equal(ctx.mxGar.guardarMoto(),false);
+  assert.equal(JSON.parse(almacen.mxp_gar_ana)[0].setup.ficha.pesoMoto,"3650");
+});
+
+test("ingeniero y comparativa reciben las piezas y el peso de cada moto", () => {
+  const {ctx,elementos}=entorno();
+  const propia=ctx.mxGar._s.motos[0];propia.setup.ficha={pesoMoto:"3650",grosorLean:"Carbono",chasisAftermarket:"Aluminio 7075"};
+  ctx.cfg={moto:()=>propia,enGaraje:()=>false};
+  const ingeniero=leer("mx-ingeniero.js");
+  vm.runInContext(ingeniero.slice(ingeniero.indexOf("  function fichaActual()"),ingeniero.indexOf("  function cargarConfigGemini()")),ctx);
+  assert.equal(ctx.fichaActual().pesoMoto,"3650");
+  assert.equal(ctx.fichaActual().grosorLean,"Carbono");
+  elementos.selRivalDuelo={value:"rival"};elementos.boxDuelo={};
+  ctx.mxGar._s.cfg.getRoot=()=>({pilotos:{rival:{nombre:"Rival"}},garaje:{rival:{setup:{ficha:{pesoMoto:"3800",chasisAftermarket:"Fibra de Carbono"}}}}});
+  ctx.fmt=()=>"--";
+  vm.runInContext(leer("mx-tiempos.js"),ctx);
+  ctx.mxGar.pintarDuelo();
+  for(const valor of ["3650","Carbono","Aluminio 7075","3800","Fibra de Carbono"]) assert.ok(elementos.boxDuelo.innerHTML.includes(valor),valor);
 });
 
 test("migración idempotente conserva datos y campos actuales incluso vacíos", () => {

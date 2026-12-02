@@ -30,14 +30,53 @@ test("el garaje presenta juntos fotos y controles originales sin categorías ocu
 });
 
 test("los accesos rápidos abren el garaje y despliegan el reglaje solicitado", () => {
-  const grupo={open:false}, el={closest:s=>s==="details"?grupo:null,scrollIntoView(){this.visible=true;}};
+  const exterior={open:false}, grupo={open:false,parentElement:{closest:()=>exterior}}, el={closest:s=>s==="details"?grupo:null,scrollIntoView(){this.visible=true;}};
   const ctx={_tabAct:"showroom",verTab(t){ctx._tabAct=t;},document:{getElementById:id=>id==="gGyro"?el:null}};
   const codigo=leer("mx-piloto.js"), inicio=codigo.indexOf("function abrirAccesoGaraje("), fin=codigo.indexOf("function pintarShowroom()");
   vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
   ctx.abrirAccesoGaraje("gGyro");
   assert.equal(ctx._tabAct,"garaje");
   assert.equal(grupo.open,true);
+  assert.equal(exterior.open,true);
   assert.equal(el.visible,true);
+});
+
+test("las acciones compartidas apuntan a la foto elegida y deshabilitan operaciones sin foto", () => {
+  const miniaturas=Array.from({length:4},()=>({setAttribute(k,v){this[k]=v;}}));
+  const nombres=["abrirCamFoto","abrirGaleriaFoto","quitarFondoIA","abrirEditorFoto","restaurarFotoOriginal","borrarFoto"];
+  const acciones=nombres.map(n=>({getAttribute:()=>n,disabled:false}));
+  const ctx={document:{querySelectorAll:s=>s.includes("#gridFotosGar")?miniaturas:acciones},console};
+  vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+  ctx.mxGar._s.motos=[{fotos:["foto","","otra",""],fotosRecortadas:["recorte","","",""]}];
+  ctx.mxGar.seleccionarFoto(1);
+  assert.deepEqual(miniaturas.map(x=>x["aria-pressed"]),["false","true","false","false"]);
+  assert.deepEqual(acciones.map(x=>x.disabled),[false,false,true,true,true,true]);
+  let slot;
+  ctx.mxGar.abrirGaleriaFoto=i=>{slot=i;};
+  ctx.mxGar.accionFotoSeleccionada("abrirGaleriaFoto");
+  assert.equal(slot,1);
+  ctx.mxGar.seleccionarFoto(0);
+  assert.deepEqual(acciones.map(x=>x.disabled),[false,false,false,false,false,false]);
+  ctx.mxGar.seleccionarFoto(2);
+  assert.equal(acciones[4].disabled,true);
+  assert.throws(()=>ctx.mxGar.accionFotoSeleccionada("accion-invalida"),/no válida/);
+});
+
+test("la radio en Solo conserva activa la vista de pista y permite volver sin cerrar la cámara", () => {
+  const ids={};for(const id of ["sec_showroom","sec_sala","sec_garaje","sec_ingeniero","sec_tiempos"]) ids[id]={style:{}};
+  for(const id of ["tShow","tSala","tGar","tIng","tTmp"]) ids[id]={};
+  const clases=new Set(),ctx={_soloIndividual:{},_tabAct:"sala",_vistaPiloto:"sala",vozP:false,
+    document:{getElementById:id=>ids[id],body:{classList:{toggle:(k,on)=>on?clases.add(k):clases.delete(k)}}},
+    mxGar:{cerrarCamaras(){},pintarGaraje(){},pintarTiempos(){}},actualizarLipoP(){},activarWakeLock(){},
+    mxCancelarVoz(){},alert(){throw Error("La radio debería estar disponible");}};
+  const codigo=leer("mx-piloto.js"), inicio=codigo.indexOf("function verTab("),fin=codigo.indexOf("function abrirAccesoGaraje(");
+  vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
+  ctx.verTab("ingeniero");
+  assert.equal(ctx._tabAct,"sala");assert.equal(ids.sec_sala.style.display,"block");
+  assert.equal(ids.sec_ingeniero.style.display,"block");assert.equal(clases.has("radio-en-solo"),true);
+  ctx.verTab("ingeniero");
+  assert.equal(ctx._tabAct,"sala");assert.equal(ids.sec_sala.style.display,"block");
+  assert.equal(ids.sec_ingeniero.style.display,"none");assert.equal(clases.has("radio-en-solo"),false);
 });
 
 test("el acabado limpia halos, añade margen incluso en bordes y limita el ancho", () => {
@@ -47,10 +86,74 @@ test("el acabado limpia halos, añade margen incluso en bordes y limita el ancho
   const source={width:1200,height:1,getContext:()=>({getImageData:()=>({data:raw}),putImageData:i=>{limpiado=i.data;}})};
   const ctx={document:{createElement:()=>salida={width:0,height:0,getContext:()=>({drawImage(){},getImageData:()=>({data:new Uint8ClampedArray(salida.width*salida.height*4)}),putImageData(){}}),toDataURL:()=>"png"}},Uint8ClampedArray,Math,Error};
   vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+  ctx.mxOptimizarFoto=()=>"png";
   assert.equal(ctx.mxAcabadoFoto(source,true),"png");
   assert.equal(limpiado[3],0); assert.equal(limpiado[7],255);
-  assert.equal(salida.width,950); assert.ok(salida.height>1);
+  assert.equal(salida.width,900); assert.ok(salida.height>1);
   raw.fill(0); assert.throws(()=>ctx.mxAcabadoFoto(source,true),/No queda imagen visible/);
+});
+
+test("la compresión respeta dimensiones, tamaño y transparencia incluso sin WebP", () => {
+  for (const transparente of [false,true]) for (const webp of [false,true]) {
+    let canvas, llamadas=[];
+    const ctx={document:{createElement:()=>canvas={
+      width:0,height:0,
+      getContext:()=>({drawImage(){},getImageData(){return {data:new Uint8ClampedArray([0,0,0,transparente?0:255])};}}),
+      toDataURL(tipo,calidad){
+        llamadas.push({tipo,calidad,w:this.width,h:this.height});
+        const formato=tipo==="image/webp"&&!webp?"image/png":tipo;
+        return "data:"+formato+";base64,"+"A".repeat(Math.ceil(this.width*this.height*0.7));
+      }
+    }},Uint8ClampedArray,Math,Error};
+    vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+    const salida=ctx.mxOptimizarFoto({},4000,3000);
+    assert.ok(salida.length<250*1024);
+    assert.ok(Math.max(canvas.width,canvas.height)<=(transparente?900:1080));
+    assert.match(salida,webp?/^data:image\/webp/:transparente?/^data:image\/png/:/^data:image\/jpeg/);
+    assert.equal(llamadas[0].calidad,0.82);
+    assert.ok(llamadas.length>1);
+  }
+});
+
+test("si falla la cuota al guardar una foto se conserva la imagen anterior", () => {
+  const nodos={fotoGaleria:{click(){}},estadoFotosGar:{}}, avisos=[];
+  class Imagen {constructor(){this.naturalWidth=20;this.naturalHeight=20;} set src(v){this.onload();}}
+  class Lector {readAsDataURL(f){this.result=f.data;this.onload();}}
+  const ctx={Image:Imagen,FileReader:Lector,console:{error(){}},document:{getElementById:id=>nodos[id]},
+    localStorage:{setItem(){throw Object.assign(new Error("quota"),{name:"QuotaExceededError"});}},alert:msg=>avisos.push(msg)};
+  vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);ctx.mxOptimizarFoto=()=>"foto-comprimida";
+  const moto={fotos:["anterior"],fotosRecortadas:["recorte"],fotoShowroomSlot:0};
+  ctx.mxGar._s.motos=[moto];ctx.mxGar._s.cfg={uid:"ana"};
+  ctx.mxGar.abrirGaleriaFoto(0);ctx.mxGar.recibirFoto({files:[{type:"image/jpeg",data:"foto"}]});
+  assert.equal(moto.fotos[0],"anterior");assert.equal(moto.fotosRecortadas[0],"recorte");
+  assert.match(avisos[0],/almacenamiento de esta aplicación/);
+  assert.match(nodos.estadoFotosGar.textContent,/No se pudo guardar/);
+});
+
+test("clima solicita coordenadas y previsión solo bajo demanda y respeta modo offline", async () => {
+  const nodos={modalClimaP:{style:{}},estadoClimaP:{},contenidoClimaP:{}}, urls=[];
+  const datos={current:{time:"2026-12-02T15:15",temperature_2m:18,relative_humidity_2m:60,wind_speed_10m:12,weather_code:2},
+    hourly:{time:["2026-12-02T15:00"],precipitation_probability:[70]},
+    daily:{time:["2026-12-02","2026-12-03","2026-12-04","2026-12-05","2026-12-06","2026-12-07"],
+      weather_code:[0,1,2,3,61,0],temperature_2m_min:[1,2,3,4,5,6],temperature_2m_max:[10,11,12,13,14,15],
+      precipitation_probability_max:[0,10,20,30,40,50],wind_speed_10m_max:[1,2,3,4,5,6]}};
+  const ctx={document:{getElementById:id=>nodos[id]},circMeta:{gps:{lat:40.5,lng:-3.8}},circNom:"Circuito",_modoOfflineP:false,
+    navigator:{onLine:true},fetch:url=>{urls.push(url);return Promise.resolve({ok:true,json:()=>Promise.resolve(datos)});},
+    esc:String,console,setTimeout,clearTimeout,Date,Number,Promise,encodeURIComponent};
+  const codigo=leer("mx-piloto.js");vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function conexionDisponiblePiloto()"),codigo.indexOf("function getTratoPiloto()")),ctx);
+  assert.equal(urls.length,0);ctx.abrirClimaP();await new Promise(r=>setImmediate(r));
+  assert.match(urls[0],/latitude=40\.5&longitude=-3\.8/);
+  assert.match(urls[0],/hourly=precipitation_probability/);
+  assert.match(nodos.contenidoClimaP.innerHTML,/Humedad 60 %/);
+  assert.match(nodos.contenidoClimaP.innerHTML,/Lluvia 70 %/);
+  assert.equal((nodos.contenidoClimaP.innerHTML.match(/class="clima-dia"/g)||[]).length,5);
+  ctx._modoOfflineP=true;ctx.abrirClimaP();assert.equal(urls.length,1);assert.match(nodos.estadoClimaP.textContent,/Offline/);
+  ctx._modoOfflineP=false;ctx.circMeta.gps=null;
+  ctx.fetch=url=>{urls.push(url);return Promise.resolve({ok:false,status:503});};
+  ctx.abrirClimaP();await new Promise(r=>setImmediate(r));
+  assert.match(urls[1],/latitude=40\.4168&longitude=-3\.7038/);
+  assert.match(nodos.estadoClimaP.textContent,/HTTP 503/);
 });
 
 test("cámara y galería guardan la misma ranura sin perder el original, y el pincel se deshace", () => {
@@ -58,12 +161,13 @@ test("cámara y galería guardan la misma ranura sin perder el original, y el pi
   const ctx2d={drawImage(){},getImageData:()=>({data:new Uint8ClampedArray(400*4)}),putImageData(){restauraciones++;},save(){},restore(){},beginPath(){},arc(){},fill(){borrados++;},moveTo(){},lineTo(){},stroke(){}};
   const canvas={width:20,height:20,getContext:()=>ctx2d,getBoundingClientRect:()=>({left:0,top:0,width:20,height:20}),setPointerCapture(){}};
   const elementos={canvasRecorteFoto:canvas,modalRecorteFoto:{style:{}},estadoRecorteFoto:{},estadoFotosGar:{},pincelFoto:{value:"5"},escenaGaraje:{},gridFotosGar:{},fotoCamaraNativa:{click(){this.clicked=true;}},fotoGaleria:{click(){this.clicked=true;}}};
-  class Imagen { constructor(){this.naturalWidth=20;this.naturalHeight=20;} set src(v){this.onload();} }
+  class Imagen { constructor(){this.naturalWidth=20;this.naturalHeight=20;} set src(v){this.fuente=v;this.onload();} }
   class Lector { readAsDataURL(f){this.result=f.data;this.onload();} }
   const context={console,Image:Imagen,FileReader:Lector,Uint8ClampedArray,Math,
     document:{getElementById:id=>elementos[id]}, localStorage:{setItem:(k,v)=>{guardado=JSON.parse(v);}},
     alert:msg=>{throw Error(msg);},mxHangarHtml:()=>"",mxFotoHangar:()=>"",mxFotoDataValida:()=>true,esc:String};
   vm.createContext(context);vm.runInContext(leer("mx-garaje.js"),context);
+  context.mxOptimizarFoto=img=>img.fuente;
   const m={fotos:[""],colores:[]};context.mxGar._s.motos=[m];context.mxGar._s.cfg={uid:"ana"};
   const foto="data:image/jpeg;base64,b3JpZ2luYWw=";
   context.mxGar.abrirCamFoto(0);assert.equal(elementos.fotoCamaraNativa.clicked,true);
@@ -106,12 +210,13 @@ test("IA se carga al solicitarla, conserva el original y descarta resultados obs
 });
 
 test("Paddock recibe una copia reducida sin alterar la foto de alta calidad", async () => {
-  let salida, calidad;
+  let salida, limite;
   class Imagen {constructor(){this.naturalWidth=4000;this.naturalHeight=3000;}set src(v){this.onload();}}
-  const ctx={Image:Imagen,Promise,Math,Error,document:{createElement:()=>salida={getContext:()=>({drawImage(){}}),toDataURL:(tipo,q)=>{assert.equal(tipo,"image/jpeg");calidad=q;return "data:image/jpeg;base64,YQ==";}}}};
+  const ctx={Image:Imagen,Promise,Math,Error,document:{createElement:()=>salida={getContext:()=>({drawImage(){}})}}};
   vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
-  assert.equal(await ctx.mxFotoPaddock("original"),"data:image/jpeg;base64,YQ==");
-  assert.equal(salida.width,427);assert.equal(salida.height,320);assert.equal(calidad,0.7);
+  ctx.mxOptimizarFoto=(cv,w,h,max)=>{assert.equal(cv,salida);assert.equal(w,427);assert.equal(h,320);limite=max;return "data:image/webp;base64,YQ==";};
+  assert.equal(await ctx.mxFotoPaddock("original"),"data:image/webp;base64,YQ==");
+  assert.equal(salida.width,427);assert.equal(salida.height,320);assert.equal(limite,220000);
 });
 
 test("el showroom prioriza el último recorte sin modificar fotos originales", () => {

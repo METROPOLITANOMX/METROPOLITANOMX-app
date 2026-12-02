@@ -110,6 +110,7 @@ var MX_FICHA_GRUPOS = [
     { key:"holguraCadena", label:"Holgura de cadena (mm)" },
     { key:"slipper", label:"Slipper Clutch", defecto:"4mm rosca visible (Serie)" },
     { key:"alturaLean", label:"Altura Lean Bars", opciones:["Baja (Tope rápido)","Media (Serie)","Alta (Máxima inclinación)"], defecto:"Media (Serie)" },
+    { key:"grosorLean", label:"Grosor / rigidez Lean Bars", opciones:["Fina / Flexible","Serie","Gruesa / Rígida","Carbono"] },
     { key:"materialLean", label:"Material Lean Bars", opciones:["Plástico Serie","Rodamientos / Goma","Aluminio CNC"] }
   ]},
   { titulo:"Suspensiones · horquilla y amortiguador", campos:[
@@ -138,8 +139,17 @@ var MX_FICHA_GRUPOS = [
     { key:"neumaticoTras", label:"Neumático trasero · modelo y compuesto" },
     { key:"estadoNeumaticoTras", label:"Estado neumático trasero", opciones:["🟢 Nuevo","🟡 Medio uso","🔴 Usado"], defecto:"Sin especificar" },
     { key:"insertoTras", label:"Inserto trasero" },
+    { key:"pesoMoto", label:"Peso lista para rodar (g)", tipo:"numero", ejemplo:"3650" },
     { key:"lastre", label:"Lastre / posición de batería" },
     { key:"notas", label:"Notas técnicas y sensaciones", tipo:"textarea", max:600 }
+  ]},
+  { titulo:"Piezas aftermarket instaladas", campos:[
+    { key:"chasisAftermarket", label:"Chasis", opciones:["Serie","Aluminio 7075","Fibra de Carbono"] },
+    { key:"tijasAftermarket", label:"Tijas / Horquilla", opciones:["Serie","Aluminio CNC","Cartuchos mejorados"] },
+    { key:"basculanteAftermarket", label:"Basculante / Bieletas", opciones:["Serie","Aluminio CNC","Bieletas regulables"] },
+    { key:"frenoAftermarket", label:"Freno delantero", opciones:["Serie (Cable)","Hidráulico / Sobredimensionado"] },
+    { key:"pesoFlywheel", label:"Volante de inercia (Flywheel)", opciones:["Ligero","Serie","Pesado"] },
+    { key:"notasPiezas", label:"Notas de piezas extra", max:120, defecto:"" }
   ]}
 ];
 var MX_FICHA_LEGACY = [["direccion","Dual Rate dirección (%)"],["expo","Expo dirección"],["bieleta","Posición en bieleta"],["dibujoDel","Dibujo delantero"],["compuestoDel","Compuesto delantero"],["dibujoTras","Dibujo trasero"],["compuestoTras","Compuesto trasero"]];
@@ -151,7 +161,7 @@ function migrarReglajesLosi(moto) {
   if (sinFicha && moto.setupTxt && !st.resumenAnterior) st.resumenAnterior = moto.setupTxt;
   if (!st.ficha || typeof st.ficha !== "object" || Array.isArray(st.ficha)) st.ficha = st.ficha == null ? {} : { valorAnterior:st.ficha };
   MX_FICHA_GRUPOS.forEach(function(g){ g.campos.forEach(function(c){
-    if (c.key !== "disc" && !Object.prototype.hasOwnProperty.call(st.ficha, c.key)) st.ficha[c.key] = c.defecto !== undefined ? c.defecto : (c.tipo === "textarea" || c.opciones ? "" : "Sin especificar");
+    if (c.key !== "disc" && !Object.prototype.hasOwnProperty.call(st.ficha, c.key)) st.ficha[c.key] = c.defecto !== undefined ? c.defecto : (c.tipo === "textarea" || c.tipo === "numero" || c.opciones ? "" : "Sin especificar");
   }); });
   if (!Number.isInteger(st.version) || st.version < 2) st.version = 2;
   return moto;
@@ -173,8 +183,8 @@ function mxFichaFormulario() {
           return '<option value="' + esc(valor) + '">' + esc(texto) + '</option>';
         }).join("") + '</select>';
       } else if (c.tipo === "textarea") control = '<textarea id="' + id + '" maxlength="' + c.max + '" rows="4"></textarea>';
-      else control = (c.tipo === "porcentaje" ? '<input id="' + id + '_slider" type="range" min="0" max="100" step="1" oninput="document.getElementById(\'' + id + '\').value=this.value">' : '') + '<input id="' + id + '" type="' + (c.tipo === "porcentaje" ? "number" : "text") + '"' +
-        (c.tipo === "porcentaje" ? ' min="0" max="100" step="1" inputmode="numeric"' : ' maxlength="120"') +
+      else control = (c.tipo === "porcentaje" ? '<input id="' + id + '_slider" type="range" min="0" max="100" step="1" oninput="document.getElementById(\'' + id + '\').value=this.value">' : '') + '<input id="' + id + '" type="' + (c.tipo === "porcentaje" || c.tipo === "numero" ? "number" : "text") + '"' +
+        (c.tipo === "porcentaje" ? ' min="0" max="100" step="1" inputmode="numeric"' : c.tipo === "numero" ? ' min="1" step="1" inputmode="numeric"' : ' maxlength="' + (c.max || 120) + '"') +
         (c.tipo === "porcentaje" ? ' oninput="if(this.value!==\'\')document.getElementById(\'' + id + '_slider\').value=this.value"' : '') +
         (c.ejemplo ? ' placeholder="' + esc(c.ejemplo) + '"' : '') + '>';
       return '<label class="setup-field' + (c.tipo === "textarea" ? ' setup-field-wide' : '') + '" for="' + id + '"><span>' + esc(c.label) + '</span>' + control + '</label>';
@@ -196,16 +206,17 @@ function mxFichaPintar(moto) {
   }); });
 }
 function mxFichaLeer() {
-  var datos = {}, error = null;
+  var datos = {}, error = null, mensajeError = "";
   MX_FICHA_GRUPOS.forEach(function(grupo) { grupo.campos.forEach(function(c) {
     if (c.key === "disc") return;
     var el = document.getElementById(c.id || "setup_" + c.key), valor = el.value.trim();
-    if (c.tipo === "porcentaje" && ((el.validity && el.validity.badInput) || (valor && (!/^\d+$/.test(valor) || Number(valor) > 100)))) error = error || el;
+    if (!error && c.tipo === "porcentaje" && ((el.validity && el.validity.badInput) || (valor && (!/^\d+$/.test(valor) || Number(valor) > 100)))) { error = el; mensajeError = "Introduce un porcentaje entero entre 0 y 100."; }
+    if (!error && c.tipo === "numero" && ((el.validity && el.validity.badInput) || (valor && (!/^\d+$/.test(valor) || Number(valor) < 1)))) { error = el; mensajeError = "Introduce un peso entero positivo en gramos."; }
     datos[c.key] = valor;
   }); });
   if (error) {
-    var grupoError = error.closest("details"); if (grupoError) grupoError.open = true;
-    error.focus(); alert("Introduce un porcentaje entero entre 0 y 100."); return null;
+    for (var grupoError = error.closest("details"); grupoError; grupoError = grupoError.parentElement && grupoError.parentElement.closest("details")) grupoError.open = true;
+    error.focus(); alert(mensajeError); return null;
   }
   return datos;
 }

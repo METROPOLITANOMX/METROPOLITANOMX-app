@@ -517,12 +517,25 @@
       }
       if (!rk || !pAll[rk]) { bx.innerHTML=tabla || "Entra en Sala Pista con amigos para comparar tiempos y setups."; return; }
       var rv = pAll[rk], gR = gAll[rk] || {}, yo = pAll[_s.cfg.uid] || {}, difHtml = "";
+      function detallesMoto(moto) {
+        var ficha = moto && moto.setup && moto.setup.ficha || {};
+        var campos = ["pesoMoto","alturaLean","grosorLean","chasisAftermarket","tijasAftermarket","basculanteAftermarket","frenoAftermarket","pesoFlywheel","notasPiezas"];
+        return MX_FICHA_GRUPOS.reduce(function(lista, grupo) {
+          grupo.campos.forEach(function(c) {
+            var valor = ficha[c.key];
+            if (campos.indexOf(c.key) >= 0 && valor && valor !== "Sin especificar") lista.push(esc(c.label) + ": " + esc(valor));
+          });
+          return lista;
+        }, []).join(" · ");
+      }
+      var detallesPropios = detallesMoto(_s.motos[_s.idx]), detallesRival = detallesMoto(gR);
       if (yo.mejorMs && rv.mejorMs) {
         var df = yo.mejorMs - rv.mejorMs;
         difHtml = df <= 0 ? "<span class='tv-rp'> (" + formatearDiferenciaMS(df) + " por delante)</span>" : "<span style='color:#ff4d5e'> (" + formatearDiferenciaMS(df) + " detras)</span>";
       }
       bx.innerHTML = tabla + "<div style='background:#101218;padding:9px;border-radius:8px;margin-top:6px'><b>" + esc(_s.cfg.getNom()) + ":</b> " + fmt(yo.mejorMs) + " vs <b>" + esc(rv.nombre) + ":</b> " + fmt(rv.mejorMs) + difHtml +
-        "<br><span style='color:#0dcaf0;font-size:11px'>Moto rival (" + esc(gR.disc || "MX") + "): " + esc(gR.modelo || "Losi Promoto-MX") + "<br>Setup: " + esc(gR.setupTxt || "Serie") + "</span></div>";
+        "<br><span style='color:#0dcaf0;font-size:11px'>Moto rival (" + esc(gR.disc || "MX") + "): " + esc(gR.modelo || "Losi Promoto-MX") + "<br>Setup: " + esc(gR.setupTxt || "Serie") +
+        (detallesPropios ? "<br>Tu moto: " + detallesPropios : "") + (detallesRival ? "<br>Piezas rival: " + detallesRival : "") + "</span></div>";
     },
     podioPng: function() {
       descargarPodioPngCore("cnvPng", _s.cfg.circNom, _s.cfg.circId, (_s.cfg.getRoot().campeonato || {}));

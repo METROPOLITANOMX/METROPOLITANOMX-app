@@ -625,40 +625,111 @@ body.piloto-hud,body.piloto-hud.sol{
   background:#090a0c url("garaje-hud-fondo.png") center center/cover no-repeat fixed;color:#fff
 }
 body.piloto-hud .top,body.piloto-hud.sol .top{
-  position:relative;z-index:5;max-width:760px;margin:0 auto 5px;padding:6px 8px;
-  background:rgba(7,15,25,.82);border:1px solid rgba(98,181,255,.55);border-radius:8px
+  position:relative;z-index:5;width:100%;max-width:760px;flex-wrap:nowrap;gap:4px;margin:0 auto 4px;padding:4px 6px;
+  background:rgba(7,15,25,.58);backdrop-filter:blur(8px);border:1px solid rgba(98,181,255,.4);border-radius:8px
 }
+body.piloto-hud .piloto-identidad{min-width:0;flex:1}
+body.piloto-hud .piloto-identidad>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.piloto-hud .piloto-acciones-top{flex-wrap:nowrap!important;align-items:center;gap:2px!important}
+body.piloto-hud .piloto-acciones-top button{min-height:36px;white-space:nowrap;padding:4px 3px!important;font-size:9px!important}
+body.piloto-hud .clima-piloto{width:min(100%,480px);max-height:85dvh;overflow-y:auto;text-align:left}
+body.piloto-hud .clima-cabecera{display:flex;align-items:center;justify-content:space-between;gap:8px}
+body.piloto-hud .clima-cabecera button{width:auto;margin:0;padding:5px 9px}
+body.piloto-hud .clima-dia{display:grid;grid-template-columns:42px 32px 1fr auto auto;gap:5px;align-items:center;padding:6px 0;border-bottom:1px solid #45535d;font-size:11px}
 body.piloto-hud .tabs,body.piloto-hud.sol .tabs{
   position:sticky;z-index:20;bottom:0;order:1;flex:none;
-  width:max-content;max-width:100%;margin:5px auto 0;padding:4px;gap:5px;overflow-x:auto;
-  background:rgba(7,15,25,.78);border:1px solid rgba(98,181,255,.55);border-radius:10px
+  width:min(100%,360px);max-width:100%;margin:auto auto 0;padding:4px;gap:5px;
+  background:rgba(7,15,25,.62);backdrop-filter:blur(8px);border:1px solid rgba(98,181,255,.45);border-radius:10px
 }
 body.piloto-hud .tabs .tab{
-  flex:0 0 70px;width:70px;min-height:70px;padding:4px;display:flex;flex-direction:column;
+  flex:1 1 0;width:auto;min-width:0;min-height:64px;padding:4px;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:3px;font-size:10px;line-height:1.15;
   background:rgba(15,42,76,.9);color:#fff;border:1px solid #6fa4ce;overflow-wrap:normal
 }
 body.piloto-hud .tabs .tab span:first-child{font-size:23px}
 body.piloto-hud .tabs .tab.act{background:#ffcf39;color:#111;border-color:#fff}
+body.piloto-hud #tShow,body.piloto-hud #sec_showroom{display:none!important}
+body.piloto-hud #showroomEscena{position:fixed;inset:0;z-index:0;pointer-events:none}
+body.piloto-hud #showroomEscena .mx-hangar{height:100%;margin:0;background:transparent;border:0}
+body.piloto-hud #showroomEscena .mx-hangar-bike{bottom:15%;left:10%;width:80%;height:55%}
+body.piloto-hud #showroomEscena .mx-hangar-logo{left:32%;width:36%}
 body.piloto-hud #presenciaPiloto,body.piloto-hud #estadoMicroRadioP:not(:empty),body.piloto-hud .piloto-aviso-audio{
   position:relative;z-index:5;max-width:760px;margin:0 auto 5px;padding:5px 8px;
-  background:rgba(7,15,25,.78);border:0;border-radius:6px;text-align:left;color:#fff
+  background:rgba(7,15,25,.55);backdrop-filter:blur(6px);border:0;border-radius:6px;text-align:left;color:#fff
 }
+body.piloto-hud .piloto-aviso-audio{font-size:9px!important;line-height:1.15;padding:2px 6px}
 body.piloto-hud #estadoMicroRadioP:empty{display:none}
-body.piloto-hud #sec_showroom,body.piloto-hud #sec_sala,body.piloto-hud #sec_garaje,body.piloto-hud #sec_tiempos{
-  flex:1 0 160px;width:100%;max-width:760px;min-height:160px;margin:0 auto;
+body.piloto-hud #sec_sala,body.piloto-hud #sec_garaje,body.piloto-hud #sec_ingeniero,body.piloto-hud #sec_tiempos{
+  position:relative;z-index:1;flex:1 1 160px;width:100%;max-width:760px;min-height:120px;margin:0 auto;
   padding:10px;overflow-y:auto;overscroll-behavior:contain;
-  background:rgba(7,15,25,.78);border:1px solid rgba(98,181,255,.48);border-radius:10px;text-align:left
+  background:rgba(7,15,25,.65);backdrop-filter:blur(8px);border:1px solid rgba(98,181,255,.4);border-radius:10px;text-align:left
 }
-body.piloto-hud #showroomEscena .mx-hangar{background:transparent;border:0}
 body.piloto-hud #showroomEscena .mx-hangar::before,body.piloto-hud #showroomEscena .mx-hangar-platform{display:none}
 body.piloto-hud #sec_garaje #slotGaraje>.card,body.piloto-hud.sol #sec_garaje #slotGaraje>.card{
-  max-width:none;padding:0;margin:8px 0 0;border:0;background:transparent;box-shadow:none
+  display:flex;flex-direction:column;max-width:none;padding:0;margin:8px 0 0;border:0;background:transparent;box-shadow:none
 }
-body.piloto-hud #escenaGaraje .mx-hangar{background:transparent;border:0}
-body.piloto-hud #escenaGaraje .mx-hangar::before,body.piloto-hud #escenaGaraje .mx-hangar-platform{display:none}
+body.piloto-hud.sol #sec_garaje #slotGaraje>.card{color:#fff}
+body.piloto-hud #barraRadioIngenieroP{background:rgba(7,15,25,.6)!important;border-color:rgba(98,181,255,.4)!important;backdrop-filter:blur(8px)}
+body.piloto-hud #escenaGaraje,body.piloto-hud #sec_garaje>button{display:none}
+body.piloto-hud .garaje-paddock{order:1}
+body.piloto-hud .garaje-guardar{order:2}
+body.piloto-hud .garaje-acordeon{margin:5px 0;padding:6px;border:1px solid #6298bd;border-radius:8px;background:rgba(7,15,25,.7)}
+body.piloto-hud .garaje-acordeon>summary,body.piloto-hud .tiempos-section>summary{cursor:pointer;padding:7px;color:#a8edf4;font-weight:bold}
+body.piloto-hud #gridFotosGar{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+body.piloto-hud #gridFotosGar .foto-card{padding:3px}
+body.piloto-hud #gridFotosGar .foto-slot{height:76px;cursor:pointer}
+body.piloto-hud #gridFotosGar .foto-slot[aria-pressed="true"]{outline:2px solid #ffdc47;outline-offset:1px}
+body.piloto-hud #gridFotosGar .foto-actions{display:none}
+body.piloto-hud .foto-acciones-compartidas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:5px 0}
+body.piloto-hud .foto-acciones-compartidas button{min-height:40px;padding:4px;font-size:9px;overflow-wrap:anywhere}
+body.piloto-hud #cardSalaOficial,body.piloto-hud #cardClasificacionOficial,body.piloto-hud .pista-lipo{
+  max-width:none;margin-bottom:5px!important;padding:6px!important;background:rgba(7,15,25,.55);backdrop-filter:blur(5px);color:#fff
+}
+body.piloto-hud #sec_sala{padding:5px}
+body.piloto-hud .pista-operativa{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;align-items:start}
+body.piloto-hud #cardSalaOficial{grid-column:1 / -1}
+body.piloto-hud .pista-operativa>.card{width:100%;margin:0!important}
+body.piloto-hud .pista-modo-ayuda>summary{font-size:9px;color:#a8edf4;cursor:pointer}
+body.piloto-hud .pista-lipo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+body.piloto-hud .pista-lipo>div{grid-column:1 / -1}
+body.piloto-hud .pista-lipo>div:first-child{flex-wrap:wrap;font-size:9px!important}
+body.piloto-hud .pista-lipo>button{min-width:0;min-height:36px;margin:0!important;padding:4px;font-size:9px!important;overflow-wrap:anywhere}
+body.piloto-hud #cardSalaOficial .stat{padding:4px}
+body.piloto-hud #cardSalaOficial>label{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+body.piloto-hud #selModoSolo{min-height:36px;font-size:10px}
+body.piloto-hud #vivoPos,body.piloto-hud #vivoReloj{font-size:16px!important}
+body.piloto-hud .pista-ultimas{display:flex;flex-wrap:wrap;justify-content:center;gap:3px 8px}
+body.piloto-hud .pista-ultimas>div{margin:0!important;font-size:10px!important}
+body.piloto-hud #cardSalaOficial .grid2,body.piloto-hud #cardSalaOficial .grid3{margin-top:4px!important}
+body.piloto-hud #cardSalaOficial .grid3{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+body.piloto-hud #cardSalaOficial .grid3 button{min-width:0;min-height:40px;padding:5px!important;font-size:9px!important;line-height:1.1}
+body.piloto-hud #listaSala{max-height:90px;overflow-y:auto;overscroll-behavior:contain}
+body.piloto-hud .tiempos-section{min-width:0}
+body.piloto-hud #boxDuelo{min-width:0;overflow-wrap:anywhere}
+body.piloto-hud.radio-en-solo #sec_ingeniero{position:fixed;z-index:10;inset:80px 8px auto;max-height:60dvh;margin:0 auto}
+@media (max-width:560px){
+  body.piloto-hud #boxDuelo table,body.piloto-hud #boxDuelo tbody,body.piloto-hud #boxDuelo tr,body.piloto-hud #boxDuelo td{display:block;width:100%}
+  body.piloto-hud #boxDuelo thead{display:none}
+  body.piloto-hud #boxDuelo tr{margin:8px 0;padding:5px;border:1px solid #31515e;border-radius:6px}
+  body.piloto-hud #boxDuelo td{display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
+  body.piloto-hud #boxDuelo td::before{font-weight:bold;text-align:left}
+  body.piloto-hud #boxDuelo td:nth-child(1)::before{content:"Piloto"}
+  body.piloto-hud #boxDuelo td:nth-child(2)::before{content:"Posición / dorsal"}
+  body.piloto-hud #boxDuelo td:nth-child(3)::before{content:"Mejor"}
+  body.piloto-hud #boxDuelo td:nth-child(4)::before{content:"Dif. líder"}
+  body.piloto-hud #boxDuelo td:nth-child(5)::before{content:"Media"}
+  body.piloto-hud #boxDuelo td:nth-child(6)::before{content:"Dif. ritmo líder"}
+  body.piloto-hud #boxDuelo td:nth-child(7)::before{content:"Regularidad"}
+  body.piloto-hud #boxDuelo td:nth-child(8)::before{content:"Vueltas válidas"}
+  body.piloto-hud #boxDuelo td:nth-child(9)::before{content:"Récord"}
+}
+@media (min-width:600px) and (max-height:550px){
+  body.piloto-hud .pista-operativa{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+  body.piloto-hud #cardSalaOficial{grid-column:1;grid-row:1 / span 2}
+  body.piloto-hud #cardSalaOficial .grid3{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
 @media (max-height:550px){
-  body.piloto-hud .tabs .tab{flex-basis:68px;width:68px;min-height:48px;font-size:9px}
+  body.piloto-hud .tabs .tab{min-height:48px;font-size:9px}
   body.piloto-hud .tabs .tab span:first-child{font-size:16px}
 }
 #estadoFotosGar{font-size:11px;color:#a8edf4;overflow-wrap:anywhere;margin:6px 0}

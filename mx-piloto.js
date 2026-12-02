@@ -9,7 +9,7 @@ if (!uid) location.href = "index.html";
 document.getElementById("txtNomTop").textContent = miNom.toUpperCase();
 document.getElementById("txtCircTop").textContent = "🏁 " + circNom;
 
-var vozP = true, _tabAct = "showroom", rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {}, radioControl: {} };
+var vozP = true, _tabAct = "showroom", _vistaPiloto = "showroom", rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {}, radioControl: {} };
 var circMeta = { metros: 200, factor: 1.0, metrosConocidos:false, gps:null }, _ultEvP = {}, _lockVtaLocal = {}, ultSegSemP = -99, _ultSecWuP = -1, _wuFinAvisoP = false, _salidaShowHasta = 0;
 var avisoLipoP = false, avisoFinManga = false, _ultVtasSinc = -1, _ultLapSinc = 0, _tCal10 = null;
 var _bombaExplotada = false, _ultRondaElim = 0, _ultRondaRuleta = 0;
@@ -38,6 +38,71 @@ var _mantenimientoReintentoP = 0;
 var _lipoP = {ms:0,vueltas:0,avisada:false}, _pilotoCerrandoP = false;
 var nombreIngenieroP = localStorage.getItem("nombreIngeniero") || localStorage.getItem("mxp_nombre_ingeniero_" + uid) || "Boxes";
 function conexionDisponiblePiloto() { return typeof navigator === "undefined" || navigator.onLine !== false; }
+var _consultaClimaP = 0;
+function cerrarClimaP() {
+  _consultaClimaP++;
+  document.getElementById("modalClimaP").style.display = "none";
+}
+function iconoClimaP(codigo) {
+  if (!Number.isFinite(codigo)) return "—";
+  if (codigo === 0) return "☀️";
+  if (codigo <= 3) return "🌤️";
+  if (codigo <= 48) return "🌫️";
+  if (codigo >= 95) return "⛈️";
+  if ((codigo >= 71 && codigo <= 77) || codigo >= 85 && codigo <= 86) return "❄️";
+  return "🌧️";
+}
+function abrirClimaP() {
+  var modal = document.getElementById("modalClimaP"), estado = document.getElementById("estadoClimaP"), contenido = document.getElementById("contenidoClimaP");
+  var consulta = ++_consultaClimaP;
+  modal.style.display = "flex"; contenido.innerHTML = "";
+  if (_modoOfflineP || !conexionDisponiblePiloto()) {
+    estado.textContent = "Clima no disponible: desactiva el Modo Offline y comprueba la conexión.";
+    return;
+  }
+  estado.textContent = "Consultando el clima del circuito…";
+  var gps = circMeta.gps || {}, lon = gps.lon != null ? gps.lon : gps.lng;
+  var lat = gps.lat != null && gps.lat !== "" ? Number(gps.lat) : NaN;
+  lon = lon != null && lon !== "" ? Number(lon) : NaN;
+  var referenciaMadrid = !Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180;
+  if (referenciaMadrid) { lat = 40.4168; lon = -3.7038; }
+  var url = "https://api.open-meteo.com/v1/forecast?latitude=" + encodeURIComponent(lat) + "&longitude=" + encodeURIComponent(lon) +
+    "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&hourly=precipitation_probability" +
+    "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,weather_code&forecast_days=6&timezone=auto";
+  var controlador = typeof AbortController === "function" ? new AbortController() : null, timer;
+  var limite = new Promise(function(_, reject) { timer = setTimeout(function() { if (controlador) controlador.abort(); reject(new Error("Tiempo de espera agotado")); }, 10000); });
+  var peticion = fetch(url, controlador ? {signal:controlador.signal} : {}).then(function(r) {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  });
+  Promise.race([peticion, limite]).then(function(datos) {
+    if (consulta !== _consultaClimaP) return;
+    if (_modoOfflineP || !conexionDisponiblePiloto()) { estado.textContent = "Clima no disponible en Modo Offline o sin conexión."; return; }
+    var actual = datos.current, diario = datos.daily, horas = datos.hourly;
+    if (!actual || !diario || !Array.isArray(diario.time) || diario.time.length < 6) throw new Error("Previsión incompleta");
+    var hora = horas && Array.isArray(horas.time) ? horas.time.indexOf(String(actual.time).slice(0,13) + ":00") : -1;
+    var lluvia = hora >= 0 && horas.precipitation_probability ? horas.precipitation_probability[hora] : null;
+    function valor(n, unidad) { return n != null && Number.isFinite(Number(n)) ? esc(String(n)) + unidad : "—"; }
+    var aviso = lluvia != null && Number(lluvia) >= 50 ? "Posible pista húmeda: revisa agarre y neumáticos antes de rodar." :
+      "Comprueba el agarre real antes de rodar.";
+    aviso += " Los aceites dependen de la temperatura y del reglaje; verifica el comportamiento antes de cambiarlos.";
+    var html = "<p><b>Ahora " + iconoClimaP(actual.weather_code == null ? NaN : Number(actual.weather_code)) + "</b> · " + valor(actual.temperature_2m," °C") +
+      " · Humedad " + valor(actual.relative_humidity_2m," %") + " · Viento " + valor(actual.wind_speed_10m," km/h") +
+      " · Lluvia " + valor(lluvia," %") + "</p><p>" + esc(aviso) + "</p><b>Próximos 5 días</b>";
+    for (var i = 1; i <= 5; i++) {
+      var fecha = new Date(diario.time[i] + "T12:00:00"), dia = fecha.toLocaleDateString("es-ES",{weekday:"short"});
+      var codigo = (diario.weather_code || [])[i];
+      html += '<div class="clima-dia"><b>' + esc(dia) + '</b><span>' + iconoClimaP(codigo == null ? NaN : Number(codigo)) +
+        '</span><span>' + valor((diario.temperature_2m_min || [])[i],"°") + ' / ' + valor((diario.temperature_2m_max || [])[i]," °C") +
+        '</span><span>💧 ' + valor((diario.precipitation_probability_max || [])[i],"%") + '</span><span>💨 ' + valor((diario.wind_speed_10m_max || [])[i]," km/h") + '</span></div>';
+    }
+    contenido.innerHTML = html; estado.textContent = referenciaMadrid ? "Datos de Madrid como referencia: el circuito no tiene coordenadas válidas." : "Datos de Open-Meteo para " + circNom + ".";
+  }).catch(function(err) {
+    if (consulta !== _consultaClimaP) return;
+    console.warn("No se pudo consultar el clima:", err);
+    estado.textContent = "No se pudo consultar el clima: " + err.message + ". Comprueba la conexión y vuelve a intentarlo.";
+  }).finally(function() { clearTimeout(timer); });
+}
 function getTratoPiloto() {
   return String(localStorage.getItem("apodoIngeniero") || "").trim() || String(miNom || "Piloto").trim() || "Piloto";
 }
@@ -474,8 +539,11 @@ function prepararConfigIngenieroP() {
   var barra=document.createElement("div");
   barra.id="barraRadioIngenieroP";barra.setAttribute("role","group");barra.setAttribute("aria-label","Radio del Ingeniero");
   barra.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-width:560px;margin:0 auto 8px;padding:8px;background:#202428;border:1px solid #444;border-radius:10px";
-  sala.insertBefore(barra,ingeniero);
-  consulta.id="btnConsultarIngenieroP";consulta.classList.remove("ingeniero-nombre");consulta.textContent="🗣️ Consultar";
+  var panelIngeniero=document.getElementById("sec_ingeniero");
+  panelIngeniero.appendChild(document.getElementById("btnUnlockAudioP"));
+  panelIngeniero.appendChild(barra);
+  panelIngeniero.appendChild(document.getElementById("notaRadioP"));
+  consulta.id="btnConsultarIngenieroP";consulta.textContent="🗣️ Consultar";
   var ajustes=document.createElement("button");ajustes.type="button";ajustes.textContent="⚙️ Configurar";ajustes.addEventListener("click",abrirConfigIngenieroP);
   [ingeniero,micro,consulta,ajustes].forEach(function(b){
     b.style.cssText="width:100%;min-width:0;max-width:none;min-height:44px;margin:0;padding:7px 5px;font-size:11px;line-height:1.2;overflow-wrap:anywhere";
@@ -955,20 +1023,27 @@ function ayudaTab() {
   alert(g[_tabAct] || g.sala);
 }
 function verTab(t) {
-  if (_soloIndividual && t !== "sala") { alert("Detén la sesión individual antes de cambiar de pestaña."); return; }
-  var entradaSala = t === "sala" && _tabAct !== "sala";
+  if (t === _vistaPiloto && t !== "showroom") t = (_soloIndividual && t === "ingeniero") ? "sala" : "showroom";
+  if (_soloIndividual && t !== "sala" && t !== "ingeniero") { alert("Detén la sesión individual antes de cambiar de pestaña."); return; }
+  var anterior = _tabAct, siguiente = t === "ingeniero" && anterior === "sala" ? "sala" : t;
+  var entradaSala = siguiente === "sala" && anterior !== "sala";
   if (entradaSala) activarWakeLock();
-  if (_tabAct === "sala" && t !== "sala") {
+  if (anterior === "sala" && siguiente !== "sala") {
     actualizarLipoP();
     if (typeof _radioMicroP!=="undefined") _radioMicroP.apagar("Micrófono detenido al salir de pista.");
     mxCancelarVoz();
   }
-  _tabAct = t; if (t !== "garaje") mxGar.cerrarCamaras();
+  _tabAct = siguiente; _vistaPiloto = t; if (t !== "garaje") mxGar.cerrarCamaras();
   actualizarLipoP();
-  ["showroom", "sala", "garaje", "tiempos"].forEach(function(x){ document.getElementById("sec_" + x).style.display = (x === t) ? "block" : "none"; });
+  var radioEnSolo = !!_soloIndividual && t === "ingeniero";
+  document.body.classList.toggle("radio-en-solo", radioEnSolo);
+  ["showroom", "sala", "garaje", "ingeniero", "tiempos"].forEach(function(x){
+    document.getElementById("sec_" + x).style.display = ((x === t && x !== "showroom") || (radioEnSolo && x === "sala")) ? "block" : "none";
+  });
   document.getElementById("tShow").className = "tab" + (t === "showroom" ? " act" : "");
   document.getElementById("tSala").className = "tab" + (t === "sala" ? " act" : "");
   document.getElementById("tGar").className = "tab" + (t === "garaje" ? " act" : "");
+  document.getElementById("tIng").className = "tab" + (t === "ingeniero" ? " act" : "");
   document.getElementById("tTmp").className = "tab" + (t === "tiempos" ? " act" : "");
   if (t === "garaje") mxGar.pintarGaraje();
   if (t === "tiempos") {
@@ -984,7 +1059,7 @@ function abrirAccesoGaraje(id) {
   verTab("garaje");
   if (_tabAct !== "garaje") return;
   var el = document.getElementById(id);
-  if (el) { var grupo = el.closest("details"); if (grupo) grupo.open = true; el.scrollIntoView({ behavior:"smooth", block:"center" }); }
+  if (el) { for (var grupo = el.closest("details"); grupo; grupo = grupo.parentElement && grupo.parentElement.closest("details")) grupo.open = true; el.scrollIntoView({ behavior:"smooth", block:"center" }); }
 }
 function pintarShowroom() {
   var moto = mxGar._s.motos[mxGar._s.idx] || {}, vueltas = Number(moto.vtas) || 0;
@@ -2084,6 +2159,8 @@ function prepararSalidaIndividual() {
     modoOffline:_modoOfflineP||!conexionDisponiblePiloto(),
     monitorIdInicio:(rootCache.sala&&rootCache.sala.monitor&&rootCache.sala.monitor.id)||""
   };
+  document.getElementById("btnPrepararIndividual").disabled = true;
+  document.getElementById("selModoSolo").disabled = true;
   publicarEstadoSoloP(true);
   if(_soloHeartbeatP)clearInterval(_soloHeartbeatP);
   _soloHeartbeatP=setInterval(function(){if(_soloIndividual)publicarEstadoSoloP(true);},5000);
@@ -2239,6 +2316,14 @@ function detenerSalidaIndividual(motivo, solicitada) {
   }
   s.iframe.remove();
   _soloIndividual = null;
+  if (_vistaPiloto === "ingeniero") {
+    document.body.classList.remove("radio-en-solo");
+    document.getElementById("sec_sala").style.display = "none";
+  }
+  var prepararSolo = document.getElementById("btnPrepararIndividual"), selectorSolo = document.getElementById("selModoSolo");
+  if (prepararSolo) prepararSolo.disabled = false;
+  if (selectorSolo) selectorSolo.disabled = false;
+  document.getElementById("btnSalidaIndividual").style.display = "none";
   publicarEstadoSoloP(false);
   if(_soloHeartbeatP){clearInterval(_soloHeartbeatP);_soloHeartbeatP=null;}
   _lastSalaSig = "";
@@ -3038,7 +3123,7 @@ mxIngeniero.init({nombre:function(){return nombreIngenieroP;},trato:getTratoPilo
 mxGar.init({
   uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: false,
   motoInicial:_pilotoEnDireccion ? window.parent.mxGar._s.idx : 0,
-  ingeniero:true,
+  ingeniero:true, galeriaUnificada:true,
   onGarageChange: pintarShowroom,
   onGarageSynced: function(g) {
     if (!usarSalaAmistosa() || !(amistosaCache.pilotos || {})[uid]) return;

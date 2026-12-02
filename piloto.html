@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Piloto Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202612040100">
+<link rel="stylesheet" href="mx.css?v=202612040300">
 <style>
   #vivoReloj,#vivoPos,#relBol,#lblDeltaVivo,#lblUltimaVivo,#lblMejorVivo{font-variant-numeric:tabular-nums}
 </style>
@@ -49,15 +49,23 @@
   <div id="avisoRadioP" class="card" role="status" style="display:none"></div>
 
   <div class="top">
-    <div style="text-align:left">
+    <div class="piloto-identidad" style="text-align:left">
       <div><span id="badgeDor" class="mx-plate">#--</span><b id="txtNomTop" style="color:#ffc107;font-size:15px;margin-left:4px">PILOTO</b><span id="badgeRango" style="background:#20c997;color:#000;font-size:10px;padding:2px 6px;border-radius:5px;margin-left:5px;font-weight:bold">ROOKIE</span></div>
       <div id="txtCircTop" style="font-size:10px;color:#0dcaf0;margin-top:3px">🏁 METROPOLITANO</div>
     </div>
-    <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">
+    <div class="piloto-acciones-top" style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">
       <button onclick="vibrar();ayudaTab()" style="background:#0dcaf0;color:#000;padding:6px 8px;font-size:10px">? GUIA</button>
       <button onclick="vibrar();document.body.classList.toggle('sol')" style="background:#eee;color:#000;padding:6px 7px;font-size:10px">☀️</button>
+      <button onclick="vibrar();abrirClimaP()" style="background:#b8e4fa;color:#000;padding:6px 7px;font-size:10px">🌤️ Clima</button>
       <button id="btnVozP" onclick="vibrar();toggleVozP()" style="background:#20c997;color:#000;padding:6px 8px;font-size:10px">Voz ON</button>
       <button onclick="vibrar();salirPiloto()" style="background:#dc3545;color:#fff;padding:6px 8px;font-size:10px">Salir</button>
+    </div>
+  </div>
+  <div id="modalClimaP" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloClimaP" onclick="if(event.target===this)cerrarClimaP()">
+    <div class="modal-box clima-piloto">
+      <div class="clima-cabecera"><b id="tituloClimaP">🌤️ Clima del circuito</b><button type="button" aria-label="Cerrar clima" onclick="cerrarClimaP()">✕</button></div>
+      <div id="estadoClimaP" role="status" aria-live="polite"></div>
+      <div id="contenidoClimaP"></div>
     </div>
   </div>
 
@@ -65,16 +73,17 @@
     <button id="tShow" class="tab act" onclick="vibrar();verTab('showroom')"><span aria-hidden="true">🏍️</span><span>Showroom</span></button>
     <button id="tSala" class="tab" onclick="vibrar();verTab('sala')"><span aria-hidden="true">🏁</span><span>Pista</span></button>
     <button id="tGar" class="tab" onclick="vibrar();verTab('garaje')"><span aria-hidden="true">🔧</span><span>Garaje</span></button>
+    <button id="tIng" class="tab" onclick="vibrar();verTab('ingeniero')"><span aria-hidden="true">🎙️</span><span>Ingeniero</span></button>
     <button id="tTmp" class="tab" onclick="vibrar();verTab('tiempos')"><span aria-hidden="true">⏱️</span><span>Tiempos</span></button>
   </div>
   <div id="presenciaPiloto" class="card" style="font-size:11px"></div>
   <div id="estadoMicroRadioP" role="status" aria-live="polite"></div>
   <div class="card piloto-aviso-audio" style="font-size:11px;color:#ffc107">Mantén esta pantalla abierta: si sales de la aplicación o se apaga la pantalla, el audio puede detenerse.</div>
 
-  <section id="sec_showroom" class="card showroom">
+  <div id="showroomEscena"></div>
+  <section id="sec_showroom" class="card showroom" style="display:none">
     <div class="showroom-kicker">MXPRO · TU HANGAR</div>
     <div id="showroomHud"></div>
-    <div id="showroomEscena"></div>
     <details id="configIngenieroP" class="box-sub" ontoggle="if(this.open)cargarConfigIngenieroP()">
       <summary>🎙️ Configurar Ingeniero</summary>
       <label for="nombreIngenieroP">Nombre de tu Ingeniero Virtual</label>
@@ -107,40 +116,52 @@
     <button id="btnIngenieroP" class="ingeniero-toggle" onclick="vibrar();toggleIngenieroP()" aria-pressed="true">🎙️ Ingeniero: ON</button>
     <button id="btnMicroRadioP" class="ingeniero-toggle" onclick="vibrar();toggleMicroRadioP()" aria-pressed="false">🎤 Micrófono Boxes: OFF</button>
     <button class="ingeniero-hablar ingeniero-nombre" onclick="vibrar();mxIngeniero.abrir(true)">🎙️ Hablar con Ingeniero MX</button>
-    <button id="btnModoOfflineP" type="button" onclick="vibrar();alternarModoOfflineP()" style="width:100%;max-width:560px;margin:0 auto 5px;background:#25303b;color:#fff;padding:11px">☁️ MODO OFFLINE: DESACTIVADO</button>
-    <div id="estadoModoOfflineP" role="status" aria-live="polite" style="max-width:560px;margin:0 auto 7px;font-size:10px;color:#ffc107"></div>
+    <div class="pista-operativa">
     <div id="cardSalaOficial" class="card" style="border-color:#0dcaf0;text-align:center">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <span id="lblAntVivo" style="font-size:11px;font-weight:bold;color:#ff4d5e">📡 ANTENAS: BUSCANDO...</span>
         <span id="lblEstadoSala" style="font-size:14px;font-weight:bold;color:#20c997">ESPERA</span>
       </div>
       <div id="lblModoSala" style="font-size:11px;color:#ffc107;margin-top:4px;font-weight:bold">MODO: CARRERA NORMAL</div>
+      <label for="selModoSolo" style="display:block;font-size:10px">Tipo de sesión Modo Solo</label>
+      <select id="selModoSolo" aria-label="Tipo de sesión Modo Solo" onchange="actualizarDescripcionModoSoloP()" style="width:100%;padding:5px;background:#20232b;color:#fff;border:1px solid #596273;border-radius:7px">
+        <option value="CARRERA" selected>Carrera · salida con valla y tiempo de manga</option>
+        <option value="LIBRE">Entrenamiento Libre · sin valla, vueltas hasta Parar</option>
+      </select>
+      <details class="pista-modo-ayuda"><summary>Información del modo Solo</summary><div id="descripcionModoSolo" role="status" style="font-size:10px;color:#0dcaf0">Carrera: tras calibrar, da la salida por voz o con el botón para iniciar la cuenta atrás de valla.</div></details>
       <div id="banRuleta" style="display:none;background:#321142;border:1px solid #d63384;border-radius:8px;padding:8px;margin-top:6px;font-size:12px;color:#ffc107;font-weight:bold;text-align:left"></div>
       <div id="banReacVivo" style="display:none;background:#192817;border:1px solid #20c997;border-radius:8px;padding:6px;margin-top:6px;font-size:11px;color:#20c997;font-weight:bold"></div>
       <div class="grid2" style="margin-top:8px">
         <div class="stat"><div id="titPosPiloto" style="font-size:10px;color:#888">POSICION / SALA</div><div id="vivoPos" style="font-size:19px;font-weight:bold;color:#ffc107">--</div></div>
         <div class="stat"><div style="font-size:10px;color:#888">VUELTA EN CURSO</div><div id="vivoReloj" style="font-size:19px;font-weight:bold;color:#20c997">00:00.000</div></div>
       </div>
-      <div id="lblDeltaVivo" style="font-size:12px;font-weight:bold;color:#aaa;margin-top:6px">Ultima: --</div>
-      <div style="font-size:12px;font-weight:bold;color:#20c997;margin-top:3px"><span id="lblUltimaVivo">Última: --</span> · <span id="lblMejorVivo">Mejor: --</span></div>
+      <div class="pista-ultimas">
+        <div id="lblDeltaVivo" style="font-size:12px;font-weight:bold;color:#aaa;margin-top:6px">Ultima: --</div>
+        <div style="font-size:12px;font-weight:bold;color:#20c997;margin-top:3px"><span id="lblUltimaVivo">Última: --</span> · <span id="lblMejorVivo">Mejor: --</span></div>
+      </div>
       <div class="grid3" style="margin-top:8px">
+        <button id="btnPrepararIndividual" onclick="vibrar();prepararSalidaIndividual()" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;padding:10px">📱 PREPARAR SOLO</button>
+        <button id="btnSalidaIndividual" type="button" onclick="vibrar();iniciarSalidaIndividualManual()" style="display:none;background:#12b886;color:#000;padding:10px">🚧 DAR SALIDA</button>
         <button onclick="vibrar();abrirBolsillo()" style="background:linear-gradient(180deg,#2a2e38,#191c22);color:#ffc107;font-size:10px;padding:11px 4px">🔒 BOLSILLO</button>
         <button id="btnFinalizarTandaP" class="mx-stop-action" type="button" onclick="vibrar();confirmarParadaPersonalP()" disabled style="grid-column:auto;min-height:44px;background:#c92a2a;color:#fff;font-size:10px;padding:11px 4px">⏹️ PARAR MANGA</button>
         <button onclick="vibrar(25);sumarVueltaManual()" class="btn-shine" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;font-size:10px;padding:11px 4px;box-shadow:0 4px 0 #087f5b">+ VUELTA</button>
+        <button id="btnModoOfflineP" type="button" onclick="vibrar();alternarModoOfflineP()" style="background:#25303b;color:#fff;padding:10px">☁️ MODO OFFLINE: DESACTIVADO</button>
       </div>
+      <div id="estadoModoOfflineP" role="status" aria-live="polite" style="font-size:10px;color:#ffc107"></div>
     </div>
 
     <div id="cardClasificacionOficial" class="card">
       <div style="margin-bottom:6px"><b id="titListaPiloto" style="color:#ffc107;font-size:12px">CLASIFICACION EN VIVO</b><div id="lblPistaStatus" style="font-size:11px;color:#20c997;font-weight:bold">Comprobando pista...</div></div>
       <div id="listaSala">Inscribiendo piloto...</div>
     </div>
-    <div class="card" style="max-width:560px;margin:0 auto 8px;padding:8px">
+    <div class="card pista-lipo" style="max-width:560px;margin:0 auto 8px;padding:8px">
       <div style="font-size:10px;color:#888;display:flex;justify-content:space-between"><span>🔋 BATERÍA LIPO:</span><b id="lblLipoP">00:00.000 / 12:00.000 · 0 vueltas</b></div>
       <div class="lipo-wrap"><div id="barLipoP" class="lipo-fill"></div></div>
       <div style="font-size:10px;color:#aaa">Tiempo activo estimado; no detecta paradas de la moto en pista.</div>
       <button type="button" onclick="vibrar();reiniciarLipoP()" style="font-size:10px;margin-top:5px">🔋 Nueva Batería (Reset)</button>
       <button type="button" onclick="vibrar();verFotoFinish()" style="font-size:10px;margin-top:5px">📸 FOTO-FINISH</button>
       <div id="estadoLipoP" role="status" aria-live="polite"></div>
+    </div>
     </div>
 
     <div id="resultadoIndividual" role="status" style="max-width:560px;margin:0 auto 7px;color:#0dcaf0;font-size:11px"></div>
@@ -228,13 +249,6 @@
       </div>
       <div id="amLegacyControls" class="box-sub" style="margin-top:8px">
         <b style="font-size:10px;color:#aaa">MODO LIBRE SIN SALA</b>
-        <label for="selModoSolo" style="display:block;margin-top:8px;font-size:12px;color:#ddd;font-weight:bold">Tipo de sesión Modo Solo</label>
-        <select id="selModoSolo" aria-label="Tipo de sesión Modo Solo" onchange="actualizarDescripcionModoSoloP()" style="width:100%;margin-top:4px;padding:9px;background:#20232b;color:#fff;border:1px solid #596273;border-radius:7px">
-          <option value="CARRERA" selected>Carrera · salida con valla y tiempo de manga</option>
-          <option value="LIBRE">Entrenamiento Libre · sin valla, vueltas hasta Parar</option>
-        </select>
-        <div id="descripcionModoSolo" role="status" style="min-height:30px;margin-top:5px;font-size:11px;color:#0dcaf0">Carrera: tras calibrar, da la salida por voz o con el botón para iniciar la cuenta atrás de valla.</div>
-      <button onclick="vibrar();prepararSalidaIndividual()" style="width:100%;margin-top:7px;background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;padding:12px">📱 PREPARAR SALIDA INDIVIDUAL</button>
       <div class="grid2" style="margin-top:7px">
         <button id="btnCalAmistosa" onclick="vibrar();calibrarConCuenta10()" style="grid-column:span 2;background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000;padding:12px">📍 CALIBRAR ANTENA EXTERNA (10s)</button>
         <button onclick="vibrar();cmdSalaAmistosa('VALLA_MX')" style="grid-column:span 2;background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff;padding:12px">🚧 VALLA MX</button>
@@ -244,7 +258,6 @@
       <div id="panelIndividual" class="box-sub" style="display:none;margin-top:8px">
         <b style="color:#20c997">📱 PILOTO + ANTENA · MODO SOLO</b>
         <div id="estadoIndividual" role="status" aria-live="polite" style="margin:8px 0;color:#ffc107;font-weight:bold">Preparando cámara...</div>
-        <button id="btnSalidaIndividual" type="button" onclick="vibrar();iniciarSalidaIndividualManual()" style="display:none;width:100%;margin-bottom:8px;background:#12b886;color:#000;padding:12px">🚧 DAR SALIDA</button>
         <div id="vallaIndividual" class="gate-box" style="display:none"><div id="barraVallaIndividual" class="gate-bar"></div></div>
         <div id="visorIndividual"></div>
         <div id="tiemposIndividual" style="margin:8px 0;color:#0dcaf0">Vueltas: 0 · Última: -- · Mejor: --</div>
@@ -257,6 +270,7 @@
   </div>
 
   <div id="sec_garaje" style="display:none"><button type="button" onclick="abrirConfigIngenieroP()">🎙️ Configurar Ingeniero</button><div id="slotGaraje"></div></div>
+  <div id="sec_ingeniero" style="display:none"></div>
   <div id="sec_tiempos" style="display:none"><div id="slotTiempos"></div></div>
 
   <div id="ingenieroModal" class="ingeniero-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="ingenieroTitulo">
@@ -272,16 +286,16 @@
     </div>
   </div>
 
-<script src="mx-core.js?v=202612031300"></script>
+<script src="mx-core.js?v=202612040300"></script>
 <script src="mx-ficha.js?v=202611302000"></script>
 <script src="mx-ingeniero.js?v=202612031900"></script>
 <script src="mx-radio.js?v=202612031500"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
 <script src="mx-monitor.js?v=202612022000"></script>
-<script src="mx-garaje.js?v=202612040100"></script>
+<script src="mx-garaje.js?v=202612040300"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
-<script src="mx-tiempos.js?v=202612022100"></script>
-<script src="mx-piloto.js?v=202612040100"></script>
+<script src="mx-tiempos.js?v=202612040300"></script>
+<script src="mx-piloto.js?v=202612040300"></script>
 <script src="mx-radio-piloto.js?v=202612031500"></script>
 </body>
 </html>

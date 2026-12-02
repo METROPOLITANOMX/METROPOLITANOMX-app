@@ -13,6 +13,33 @@ function mxBorrarRegionFoto(raw, mask, ancho, alto, sx, sy, tolerancia) {
     if (y < alto - 1 && !visitado[p + ancho]) { visitado[p + ancho] = 1; cola[fin++] = p + ancho; }
   }
 }
+function mxOptimizarFoto(origen, ancho, alto, maxCaracteres) {
+  if (!(ancho > 0 && alto > 0)) throw new Error("La imagen no tiene dimensiones válidas.");
+  var limite = maxCaracteres || 250 * 1024;
+  var escala = Math.min(1, 1080 / Math.max(ancho, alto)), cv = document.createElement("canvas");
+  function dibujar(factor) {
+    cv.width = Math.max(1, Math.round(ancho * factor));
+    cv.height = Math.max(1, Math.round(alto * factor));
+    cv.getContext("2d").drawImage(origen, 0, 0, cv.width, cv.height);
+  }
+  dibujar(escala);
+  var pixeles = cv.getContext("2d", {willReadFrequently:true}).getImageData(0, 0, cv.width, cv.height).data;
+  var transparente = false;
+  for (var i = 3; i < pixeles.length; i += 4) if (pixeles[i] < 255) { transparente = true; break; }
+  if (transparente && Math.max(cv.width, cv.height) > 900) {
+    escala = Math.min(escala, 900 / Math.max(ancho, alto)); dibujar(escala);
+  }
+  for (;;) {
+    var resultado = cv.toDataURL("image/webp", 0.82);
+    if (!/^data:image\/webp;base64,/i.test(resultado))
+      resultado = cv.toDataURL(transparente ? "image/png" : "image/jpeg", 0.82);
+    if (!/^data:image\/(?:webp|png|jpeg);base64,/i.test(resultado)) throw new Error("El navegador no pudo comprimir la imagen.");
+    if (resultado.length < limite) return resultado;
+    if (cv.width === 1 && cv.height === 1) throw new Error("No se pudo reducir la foto a menos de 250 KB.");
+    escala *= Math.min(0.9, Math.sqrt((limite - 1) / resultado.length) * 0.95);
+    dibujar(escala);
+  }
+}
 function mxAcabadoFoto(canvas, realzar) {
   var ctx = canvas.getContext("2d", { willReadFrequently:true });
   var imagen = ctx.getImageData(0, 0, canvas.width, canvas.height), datos = imagen.data;
@@ -24,7 +51,7 @@ function mxAcabadoFoto(canvas, realzar) {
   }
   if (maxX < 0) throw new Error("No queda imagen visible. Deshaz el último cambio.");
   ctx.putImageData(imagen, 0, 0);
-  var w = maxX - minX + 21, h = maxY - minY + 21, escala = Math.min(1,950/w);
+  var w = maxX - minX + 21, h = maxY - minY + 21, escala = Math.min(1,900/Math.max(w,h));
   var salida = document.createElement("canvas");
   salida.width = Math.max(1,Math.round(w*escala)); salida.height = Math.max(1,Math.round(h*escala));
   var sc = salida.getContext("2d");
@@ -33,7 +60,7 @@ function mxAcabadoFoto(canvas, realzar) {
   var finales = sc.getImageData(0,0,salida.width,salida.height);
   for (var p = 3; p < finales.data.length; p += 4) if (finales.data[p] < 25) finales.data[p] = 0;
   sc.putImageData(finales,0,0);
-  return salida.toDataURL("image/png");
+  return mxOptimizarFoto(salida, salida.width, salida.height);
 }
 function mxCargarModeloFoto() {
   return import("https://cdn.jsdelivr.net/npm/@imgly/background-removal/+esm");
@@ -47,8 +74,7 @@ function mxFotoPaddock(foto) {
         var escala = Math.min(1,480/img.naturalWidth,320/img.naturalHeight), cv = document.createElement("canvas");
         cv.width = Math.max(1,Math.round(img.naturalWidth*escala)); cv.height = Math.max(1,Math.round(img.naturalHeight*escala));
         cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);
-        var reducida = cv.toDataURL("image/jpeg",0.7);
-        if (reducida.length > 220000) throw new Error("La foto es demasiado grande para Paddock.");
+        var reducida = mxOptimizarFoto(cv, cv.width, cv.height, 220000);
         resolve(reducida);
       } catch (err) { reject(err); }
     };
@@ -57,7 +83,7 @@ function mxFotoPaddock(foto) {
 }
 var mxGar = (function() {
   var _s = { cfg: {}, motos: [], idx: 0, cols: [], hist: [] };
-  var _seleccionFoto = null, _edicionFoto = null, _tareaIA = null, _syncSetup = 0, _colaNube = Promise.resolve(), _estadoSetup = "";
+  var _seleccionFoto = null, _fotoSeleccionada = 0, _edicionFoto = null, _tareaIA = null, _syncSetup = 0, _colaNube = Promise.resolve(), _estadoSetup = "";
 
   function loadLocal() {
     try { _s.motos = JSON.parse(localStorage.getItem("mxp_gar_" + _s.cfg.uid) || "[]"); } catch (e) { _s.motos = []; }
@@ -69,7 +95,13 @@ var mxGar = (function() {
   }
   function saveMotos() {
     try { localStorage.setItem("mxp_gar_" + _s.cfg.uid, JSON.stringify(_s.motos)); return true; }
-    catch (e) { alert("Memoria del movil llena. Borra alguna foto para poder guardar."); return false; }
+    catch (e) {
+      console.error("No se pudo guardar el garaje en el almacenamiento del navegador:", e);
+      alert(e && e.name === "QuotaExceededError" ?
+        "No queda espacio en el almacenamiento de esta aplicación. Libera espacio del navegador y vuelve a intentarlo." :
+        "No se pudo guardar el garaje en este navegador. Revisa sus permisos y vuelve a intentarlo.");
+      return false;
+    }
   }
   var componentesMantenimiento = {
     cadena:{nombre:"Cadena y piñón / corona",limite:150},
@@ -120,11 +152,21 @@ var mxGar = (function() {
           '<div class="grid2"><div><label style="font-size:10px;color:#aaa">MODELO</label><input id="gMod" placeholder="Losi Promoto-MX"></div><div><label style="font-size:10px;color:#aaa">DORSAL</label><input id="gDor" placeholder="46"></div></div>' +
           '<div style="font-size:11px;color:#0dcaf0;font-weight:bold;margin:4px 0 6px">📸 FOTOS DE TU MOTO</div>' +
           '<div id="gridFotosGar" class="foto-grid"></div><div id="estadoFotosGar" role="status" aria-live="polite"></div>' +
+          (_s.cfg.galeriaUnificada ? '<div class="foto-acciones-compartidas" role="group" aria-label="Acciones de la foto seleccionada">' +
+            '<button type="button" data-foto-accion="abrirCamFoto" onclick="mxGar.accionFotoSeleccionada(\'abrirCamFoto\')">📷 Hacer foto</button>' +
+            '<button type="button" data-foto-accion="abrirGaleriaFoto" onclick="mxGar.accionFotoSeleccionada(\'abrirGaleriaFoto\')">🖼️ Galería</button>' +
+            '<button type="button" data-foto-accion="quitarFondoIA" onclick="mxGar.accionFotoSeleccionada(\'quitarFondoIA\')">✂️ Quitar fondo IA</button>' +
+            '<button type="button" data-foto-accion="abrirEditorFoto" onclick="mxGar.accionFotoSeleccionada(\'abrirEditorFoto\')">🧹 Borrar caballete</button>' +
+            '<button type="button" data-foto-accion="restaurarFotoOriginal" onclick="mxGar.accionFotoSeleccionada(\'restaurarFotoOriginal\')">↩️ Restaurar</button>' +
+            '<button type="button" data-foto-accion="borrarFoto" onclick="mxGar.accionFotoSeleccionada(\'borrarFoto\')">✕ Eliminar</button></div>' : '') +
           '<input id="fotoCamaraNativa" type="file" accept="image/*" capture="environment" hidden onchange="mxGar.recibirFoto(this)">' +
           '<input id="fotoGaleria" type="file" accept="image/*" hidden onchange="mxGar.recibirFoto(this)">' +
+          '<details class="garaje-acordeon garaje-paddock"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '><summary>🌍 PADDOCK Y PODIOS</summary>' +
           '<div class="box-sub" style="font-size:11px">La foto de tu moto es privada hasta que la publiques para podios. Al publicarla será visible para Dirección y quienes consulten los datos del circuito; una imagen ya descargada no se puede retirar.' +
             '<div class="grid2"><button id="btnFotoPodio" onclick="mxGar.publicarFotoPodio()" style="font-size:10px">AUTORIZAR FOTO PARA PODIOS</button><button id="btnRetirarFotoPodio" onclick="mxGar.retirarFotoPodio()" style="font-size:10px;background:#333;color:#fff">RETIRAR FOTO PUBLICADA</button></div><div id="estadoFotoPodio"></div></div>' +
-          '<div class="box-sub" style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
+          '<button onclick="vibrar();mxGar.compartirWa()" class="setup-share-button">📲 COMPARTIR FICHA EN WHATSAPP</button>' +
+          '<button onclick="vibrar(25);mxGar.publicarPaddock()" style="width:100%;background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff;font-size:11px">🌍 PUBLICAR EN PADDOCK MUNDIAL</button></details>' +
+          '<div class="box-sub garaje-firma" style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
             '<div style="font-size:11px">Firma Antena: <b id="lblFirmaGar" style="color:#ff4d5e">PENDIENTE</b><div id="muestrasGar" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px"></div></div>' +
             '<button onclick="vibrar();mxGar.abrirCapColor()" style="background:linear-gradient(180deg,#339af0,#1c7ed6);color:#fff;font-size:10px;white-space:nowrap">📷 CAPTURAR COLORES</button>' +
           '</div>' +
@@ -153,6 +195,7 @@ var mxGar = (function() {
             '</div>' +
             '<button onclick="vibrar(25);mxGar.guardarFirma()" style="width:100%;background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;font-size:11px">💾 GUARDAR FIRMA EN NUBE</button>' +
           '</div>' +
+          '<details class="garaje-acordeon garaje-setup"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '><summary>🔧 SETUP</summary>' +
           '<b style="color:#0dcaf0;font-size:11px">🔧 FICHA TÉCNICA DE REGLAJES</b>' +
           '<p class="setup-notice">Los valores iniciales son una plantilla de referencia: comprueba tu moto y ESC. La app no los mide ni programa. Al guardar, reglajes y notas son visibles en el circuito. Guarda antes de compartir o publicar.</p>' +
           (_s.cfg.ingeniero ? mxIngeniero.formulario() : '') +
@@ -161,14 +204,21 @@ var mxGar = (function() {
             '<input id="gTerr" placeholder="Terreno (Seco / Agarre)"><input id="gHorq" placeholder="Horquilla (ej. 50wt)">' +
             '<input id="gAmort" placeholder="Amortiguador (ej. 35wt)"><input id="gDes" placeholder="Piñon/Corona (12T/40T)">' +
             '<input id="gNeum" placeholder="Neumaticos (MX53)"><input id="gGyroLegacy" placeholder="MS6X (ej. 60% / Dirt)">' +
-          '</div></details><div id="gEstadoSetup" role="status" aria-live="polite"></div>' +
-          '<div style="display:flex;gap:6px;margin-bottom:6px">' +
+          '</div></details></details><div id="gEstadoSetup" role="status" aria-live="polite"></div>' +
+          '<details class="garaje-acordeon garaje-mantenimiento"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '><summary>🛠️ MANTENIMIENTO</summary>' +
+          '<div id="infoDesgasteGar" style="margin-top:8px;font-size:11px;color:#aaa;background:#101218;padding:7px;border-radius:7px"></div></details>' +
+          '<div class="garaje-guardar" style="display:flex;gap:6px;margin-bottom:6px">' +
             '<button onclick="vibrar(25);mxGar.guardarMoto()" style="flex:2;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">💾 GUARDAR MOTO</button>' +
           '</div>' +
-          '<button onclick="vibrar();mxGar.compartirWa()" class="setup-share-button">📲 COMPARTIR FICHA EN WHATSAPP</button>' +
-          '<button onclick="vibrar(25);mxGar.publicarPaddock()" style="width:100%;background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff;font-size:11px">🌍 PUBLICAR EN PADDOCK MUNDIAL</button>' +
-          '<div id="infoDesgasteGar" style="margin-top:8px;font-size:11px;color:#aaa;background:#101218;padding:7px;border-radius:7px"></div>' +
         '</div>';
+      if (_s.cfg.galeriaUnificada) {
+        var firma = sg.querySelector(".garaje-firma"), captura = document.getElementById("boxCapGar");
+        var tituloFotos = document.getElementById("gridFotosGar").previousElementSibling;
+        tituloFotos.parentNode.insertBefore(firma, tituloFotos);
+        tituloFotos.parentNode.insertBefore(captura, tituloFotos);
+        var paddock = sg.querySelector(".garaje-paddock"), guardar = sg.querySelector(".garaje-guardar");
+        guardar.parentNode.insertBefore(paddock, guardar);
+      }
     }
     var st = document.getElementById(_s.cfg.tiemposId || "slotTiempos");
     if (st) {
@@ -188,18 +238,13 @@ var mxGar = (function() {
             '<div id="boxCampDia" class="tiempos-list"></div>' +
             '<button onclick="mxGar.podioManga()">📸 COMPARTIR CLASIFICACIÓN / PODIO DE MANGA</button><div id="podioMangaTiempos" role="status"></div>' +
           '</section>' +
-          '<section class="tiempos-section">' +
-            '<h3>⚔️ COMPARAR CON OTRO PILOTO</h3>' +
-            '<select id="selRivalDuelo" aria-label="Elegir piloto para comparar" onchange="mxGar.pintarDuelo()"></select>' +
-            '<div id="boxDuelo" class="tiempos-duelo"></div>' +
-          '</section>' +
-          '<section class="tiempos-section">' +
-            '<h3>📅 HISTORIAL DE VUELTAS</h3>' +
+          '<details class="tiempos-section"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '>' +
+            '<summary>📅 HISTORIAL DE VUELTAS</summary>' +
             '<div id="listaDiasHist" class="tiempos-list"></div>' +
             '<button id="btnUnirTandasCoincidentes" class="setup-share-button" onclick="mxGar.unirTandasCoincidentes()">🏁 UNIR TANDAS COINCIDENTES</button>' +
             '<div id="resultadoTandasCoincidentes" role="status" aria-live="polite"></div>' +
-          '</section>' +
-          '<details id="evolucionDiaPanel" class="tiempos-section evolucion-dia" open>' +
+          '</details>' +
+          '<details id="evolucionDiaPanel" class="tiempos-section evolucion-dia"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '>' +
             '<summary>📈 EVOLUCIÓN DEL DÍA Y TELEMETRÍA</summary>' +
             '<label for="evolucionFecha">Día seleccionado</label><select id="evolucionFecha" onchange="mxGar.pintarEvolucionDia()"></select>' +
             '<div class="evolucion-leyenda"><span>━━ Mejor vuelta</span><span>━━ Vuelta media</span><span>· Regularidad por tanda</span></div>' +
@@ -208,6 +253,11 @@ var mxGar = (function() {
             '<div id="evolucionComparativa" class="tiempos-duelo"></div>' +
             '<div class="evolucion-telemetria"><div id="evolucionTop3" class="evolucion-indicador"></div><div id="evolucionFatiga" class="evolucion-indicador"></div></div>' +
             '<div id="evolucionDiagnostico" class="evolucion-diagnostico"></div>' +
+          '</details>' +
+          '<details class="tiempos-section"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '>' +
+            '<summary>⚔️ COMPARAR CON OTRO PILOTO</summary>' +
+            '<select id="selRivalDuelo" aria-label="Elegir piloto para comparar" onchange="mxGar.pintarDuelo()"></select>' +
+            '<div id="boxDuelo" class="tiempos-duelo"></div>' +
           '</details>' +
         '</div>';
     }
@@ -231,13 +281,25 @@ var mxGar = (function() {
     if (_s.cfg.onGarageChange) _s.cfg.onGarageChange();
     document.getElementById("gridFotosGar").innerHTML = [0, 1, 2, 3].map(function(i) {
       var recorte = Array.isArray(m.fotosRecortadas) && m.fotosRecortadas[i];
-      return '<div class="foto-card"><b>' + nom[i] + '</b><div class="foto-slot checker">' +
+      var seleccion = _s.cfg.galeriaUnificada ? ' role="button" tabindex="0" aria-label="Seleccionar foto ' + nom[i] + '" aria-pressed="' + (i === _fotoSeleccionada) + '" onclick="mxGar.seleccionarFoto(' + i + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();mxGar.seleccionarFoto(' + i + ')}"' : '';
+      return '<div class="foto-card"><b>' + nom[i] + '</b><div class="foto-slot checker"' + seleccion + '>' +
         (fts[i] ? '<img src="' + esc(recorte || fts[i]) + '" alt="Foto ' + nom[i] + '">' : '<span>Sin foto</span>') + '</div>' +
         '<div class="foto-actions"><button onclick="mxGar.abrirCamFoto(' + i + ')">📷 Hacer Foto</button><button onclick="mxGar.abrirGaleriaFoto(' + i + ')">🖼️ Galería</button>' +
         (fts[i] ? '<button onclick="mxGar.quitarFondoIA(' + i + ')">✂️ Quitar Fondo IA</button><button onclick="mxGar.abrirEditorFoto(' + i + ')">🧹 Borrar Caballete / Retocar</button>' +
           (recorte ? '<button onclick="mxGar.restaurarFotoOriginal(' + i + ')">↩️ Restaurar foto original</button>' : '') +
           '<button onclick="mxGar.borrarFoto(' + i + ')">✕ Eliminar foto</button>' : '') + '</div></div>';
     }).join("");
+    if (_s.cfg.galeriaUnificada) actualizarSeleccionFoto();
+  }
+
+  function actualizarSeleccionFoto() {
+    var m = _s.motos[_s.idx] || _s.motos[0], foto = m.fotos && m.fotos[_fotoSeleccionada];
+    var recorte = m.fotosRecortadas && m.fotosRecortadas[_fotoSeleccionada];
+    document.querySelectorAll("#gridFotosGar .foto-slot").forEach(function(el,i){ el.setAttribute("aria-pressed", i === _fotoSeleccionada ? "true" : "false"); });
+    document.querySelectorAll(".foto-acciones-compartidas [data-foto-accion]").forEach(function(el){
+      var accion = el.getAttribute("data-foto-accion");
+      el.disabled = accion === "restaurarFotoOriginal" ? !recorte : ["quitarFondoIA","abrirEditorFoto","borrarFoto"].indexOf(accion) >= 0 && !foto;
+    });
   }
 
   function pintarMuestras() {
@@ -259,6 +321,15 @@ var mxGar = (function() {
 
   return {
     _s: _s, _setupTxt: setupTxt, _pintarMuestras: pintarMuestras, _saveMotos: saveMotos, _saveHist: saveHist,
+    seleccionarFoto: function(indice) {
+      if (!Number.isInteger(indice) || indice < 0 || indice > 3) throw new RangeError("Foto no válida.");
+      _fotoSeleccionada = indice;
+      actualizarSeleccionFoto();
+    },
+    accionFotoSeleccionada: function(accion) {
+      if (["abrirCamFoto","abrirGaleriaFoto","quitarFondoIA","abrirEditorFoto","restaurarFotoOriginal","borrarFoto"].indexOf(accion) < 0) throw new Error("Acción de foto no válida.");
+      return this[accion](_fotoSeleccionada);
+    },
     init: function(cfg) {
       _s.cfg = cfg || {};
       loadLocal();
@@ -415,8 +486,7 @@ var mxGar = (function() {
           var cv = document.createElement("canvas"), factor = Math.min(1, 480 / img.width, 320 / img.height);
           cv.width = Math.max(1, Math.round(img.width * factor)); cv.height = Math.max(1, Math.round(img.height * factor));
           cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
-          var datos = { motoId:m.podioMotoId, img:cv.toDataURL("image/jpeg", 0.7), autorizada:true, ts:ahoraSrv() };
-          if (datos.img.length > 250000) throw new Error("La foto es demasiado grande para publicarla.");
+          var datos = { motoId:m.podioMotoId, img:mxOptimizarFoto(cv, cv.width, cv.height, 250000), autorizada:true, ts:ahoraSrv() };
           fetch(_s.cfg.fbCirc + "/garaje/" + encodeURIComponent(_s.cfg.uid) + ".json", { method:"PATCH", body:JSON.stringify({ motoId:m.podioMotoId }) }).then(function(r) {
             if (!r.ok) throw new Error("HTTP " + r.status);
             if (_s.motos[_s.idx] !== m) throw new Error("La moto activa ha cambiado; vuelve a autorizar su foto.");
@@ -466,8 +536,10 @@ var mxGar = (function() {
           if (!Array.isArray(m.fotos)) m.fotos = ["", "", "", ""];
           if (!Array.isArray(m.fotosRecortadas)) m.fotosRecortadas = ["", "", "", ""];
           var anterior = m.fotos[slot], recorteAnterior = m.fotosRecortadas[slot], preferida = m.fotoShowroomSlot;
-          m.fotos[slot] = foto; m.fotosRecortadas[slot] = ""; m.fotoShowroomSlot = slot;
-          if (!saveMotos()) { m.fotos[slot] = anterior; m.fotosRecortadas[slot] = recorteAnterior; m.fotoShowroomSlot = preferida; estado.textContent = "No se guardó la foto original por falta de espacio."; return; }
+          try { m.fotos[slot] = mxOptimizarFoto(img, img.naturalWidth, img.naturalHeight); }
+          catch (err) { console.error("No se pudo preparar la foto:", err); estado.textContent = "No se pudo preparar la foto: " + err.message; return; }
+          m.fotosRecortadas[slot] = ""; m.fotoShowroomSlot = slot;
+          if (!saveMotos()) { m.fotos[slot] = anterior; m.fotosRecortadas[slot] = recorteAnterior; m.fotoShowroomSlot = preferida; estado.textContent = "No se pudo guardar la foto en el navegador."; return; }
           pintarFotos(); estado.textContent = "Foto original guardada. Puedes quitar el fondo con IA o retocarla.";
         };
         img.src = foto;
@@ -500,7 +572,7 @@ var mxGar = (function() {
           if (!Array.isArray(m.fotosRecortadas)) m.fotosRecortadas = ["", "", "", ""];
           var anterior = m.fotosRecortadas[slot], preferida = m.fotoShowroomSlot;
           m.fotosRecortadas[slot] = resultado; m.fotoShowroomSlot = slot;
-          if (!saveMotos()) { m.fotosRecortadas[slot] = anterior; m.fotoShowroomSlot = preferida; throw new Error("No hay espacio para guardar el recorte."); }
+          if (!saveMotos()) { m.fotosRecortadas[slot] = anterior; m.fotoShowroomSlot = preferida; estado.textContent = "No se pudo guardar el recorte en el navegador."; return; }
           pintarFotos(); estado.textContent = "Recorte guardado. Revisa moto y piloto y retoca si es necesario.";
         }).catch(function(err) {
           console.error("No se pudo quitar el fondo con IA:",err);
