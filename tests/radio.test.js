@@ -49,6 +49,13 @@ test("el ingeniero reconoce una prueba de recepción de radio",()=>{
   assert.deepEqual(analizar("Boxes, me recibes","Boxes"),{tipo:"prueba_radio"});
   assert.equal(analizar("Director, prueba de radio","Jarvis").tipo,"desconocido");
 });
+test("solo el nombre del ingeniero reconoce las órdenes directas de salida individual",()=>{
+  for(const frase of ["salida","dar salida","dar la salida","iniciar tanda","empezar carrera"])
+    assert.equal(analizar("Jarvis "+frase).tipo,"salida_solo");
+  assert.notEqual(analizar("Director salida").tipo,"salida_solo");
+  assert.equal(analizar("Jarvis cómo se da la salida").tipo,"consulta");
+  assert.equal(analizar("salida"),null);
+});
 test("las notas conservan texto y tienen prioridad sobre comandos dentro del comentario",()=>{
   assert.deepEqual(analizar("Yiyi anota revisar holgura del freno delantero","Yiyi"),{tipo:"guardar_nota_voz",texto:"revisar holgura del freno delantero"});
   assert.deepEqual(analizar("Yiyi apunta: revisar Dirección y batería","Yiyi"),{tipo:"guardar_nota_voz",texto:"revisar Dirección y batería"});

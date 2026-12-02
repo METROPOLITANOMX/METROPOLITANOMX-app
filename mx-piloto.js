@@ -2052,7 +2052,7 @@ function actualizarDescripcionModoSoloP() {
   if(!selector||!descripcion)return;
   descripcion.textContent=selector.value==="LIBRE"?
     "Entrenamiento Libre: sin valla de carrera; el cronómetro arranca al primer paso por meta y registra vueltas hasta Parar.":
-    "Carrera: conserva la salida con valla y el tiempo de manga.";
+    "Carrera: tras calibrar, da la salida por voz o con el botón para iniciar la cuenta atrás de valla.";
 }
 function prepararSalidaIndividual() {
   if (_soloIndividual) return;
@@ -2104,6 +2104,7 @@ function prepararSalidaIndividual() {
   document.getElementById("panelIndividual").style.display = "block";
   document.getElementById("btnFinalizarTandaP").disabled=false;
   document.getElementById("vallaIndividual").style.display = "none";
+  document.getElementById("btnSalidaIndividual").style.display = "none";
   document.getElementById("barraVallaIndividual").classList.remove("drop");
   iframe.title = "Cámara de meta individual";
   iframe.setAttribute("allow", "camera");
@@ -2121,6 +2122,27 @@ function prepararSalidaIndividual() {
 }
 function camaraIndividualLista(s, ahora) {
   return s.camOk && s.frameVisto > 0 && ahora - s.frameVisto < 4000;
+}
+function iniciarSalidaIndividual() {
+  var s=_soloIndividual, ahora=performance.now();
+  if(!s)return "Prepara primero una sesión de Modo Solo.";
+  if(s.fase==="preparando" || s.fase==="calibrando")return "Espera a que termine la calibración de la cámara.";
+  if(document.visibilityState!=="visible" || !s.calibrada || !camaraIndividualLista(s,ahora))
+    return "La cámara no está lista o ha perdido la calibración. Compruébala antes de dar la salida.";
+  if(s.modoSolo==="LIBRE" && s.fase==="en_curso")
+    return s.ultimoPaso ? "El entrenamiento libre ya está en marcha." : "Entrenamiento libre listo, esperando el primer paso por meta.";
+  if(s.fase==="valla")return "La cuenta atrás de valla ya está en marcha.";
+  if(s.fase!=="esperando_salida")return "La tanda ya está en marcha.";
+  s.fase="valla";s.cuenta=ahora+30000;s.limite=s.cuenta-4000+Math.floor(Math.random()*5000);s.ultimoAviso=-1;
+  document.getElementById("btnSalidaIndividual").style.display="none";
+  document.getElementById("vallaIndividual").style.display="block";
+  document.getElementById("estadoIndividual").textContent="🚧 VALLA MX · 30 s";
+  return "Atención piloto, treinta segundos para la salida de valla.";
+}
+function iniciarSalidaIndividualManual() {
+  var mensaje=iniciarSalidaIndividual();
+  document.getElementById("estadoIndividual").textContent=mensaje;
+  mxHablar(mensaje,vozP);
 }
 function actualizarSalidaIndividual() {
   var s = _soloIndividual;
@@ -2154,11 +2176,16 @@ function actualizarSalidaIndividual() {
         texto.textContent="ENTRENAMIENTO LIBRE · ESPERANDO EL PRIMER PASO";
         mxHablar("Entrenamiento libre listo. El cronometro arranca al primer paso por meta",vozP);
       } else {
-        s.fase = "valla"; s.cuenta = ahora + 30000; s.limite = s.cuenta - 4000 + Math.floor(Math.random() * 5000); s.ultimoAviso = -1;
-        document.getElementById("vallaIndividual").style.display = "block";
-        mxHablar("Camara calibrada. Atencion piloto, treinta segundos para la salida de valla", vozP);
+        s.fase="esperando_salida";
+        document.getElementById("vallaIndividual").style.display="none";
+        document.getElementById("btnSalidaIndividual").style.display="block";
+        texto.textContent="Cámara lista · Esperando salida";
+        mxHablar("Camara lista, esperando salida",vozP);
       }
     } else if (ahora >= s.limite) detenerSalidaIndividual("No se ha confirmado la calibración. La salida queda bloqueada.");
+  } else if (s.fase === "esperando_salida") {
+    if (!s.calibrada) { detenerSalidaIndividual("La cámara perdió la calibración. Salida cancelada."); return; }
+    texto.textContent="Cámara lista · Esperando salida";
   } else if (s.fase === "valla") {
     if (!s.calibrada) { detenerSalidaIndividual("La cámara perdió la calibración. Salida cancelada."); return; }
     var cuenta = Math.max(0, Math.ceil((s.cuenta - ahora) / 1000));

@@ -74,23 +74,61 @@ test("Modo Solo distingue Entrenamiento Libre sin valla de Carrera",()=>{
   modoCtx.document.getElementById=()=>({value:"CARRERA"});
   assert.equal(modoCtx.modoSalidaIndividualP(),"CARRERA");
 
-  const inicio=piloto.indexOf("function actualizarSalidaIndividual");
+  const inicio=piloto.indexOf("function camaraIndividualLista");
   const fin=piloto.indexOf("function detenerSalidaIndividual",inicio);
-  function transicionar(modo) {
-    const texto={textContent:""},valla={style:{display:"none"}},mensajes=[],avisos=[];
-    const sesion={fase:"calibrando",calibrada:true,frameVisto:5000,limite:10000,modoSolo:modo,
+  function entorno(modo) {
+    let ahora=1000;
+    const texto={textContent:""},valla={style:{display:"none"}},barra={classList:{add(){}}},boton={style:{display:"none"}},mensajes=[],avisos=[],respuestas=[];
+    const sesion={fase:"preparando",inicioEspera:1000,camOk:true,calibrada:false,frameVisto:1000,limite:31000,modoSolo:modo,pasoRecibido:0,
       iframe:{contentWindow:{postMessage:m=>mensajes.push(m)}}};
-    const ctx={_soloIndividual:sesion,performance:{now:()=>5000},document:{visibilityState:"visible",getElementById:id=>id==="estadoIndividual"?texto:valla},
-      camaraIndividualLista:()=>true,detenerSalidaIndividual:motivo=>{throw Error(motivo);},location:{origin:"https://test"},
-      mxHablar:m=>avisos.push(m),vozP:false};
+    const elementos={estadoIndividual:texto,vallaIndividual:valla,barraVallaIndividual:barra,btnSalidaIndividual:boton};
+    const ctx={_soloIndividual:sesion,performance:{now:()=>ahora},document:{visibilityState:"visible",getElementById:id=>elementos[id]},
+      detenerSalidaIndividual:motivo=>{throw Error(motivo);},location:{origin:"https://test"},
+      mxHablar:m=>avisos.push(m),vozP:false,radioContextoP:()=>({solo:true}),ahoraSrv:()=>1000000+ahora,
+      registrarUsoMantenimientoP(){},guardarResultadoIndividual(){},sincronizarHistorialIndividual(){},mxBeep(){},
+      radioResponderP:m=>respuestas.push(m)};
     vm.createContext(ctx);vm.runInContext(piloto.slice(inicio,fin),ctx);
-    ctx.actualizarSalidaIndividual();
-    return {sesion,texto,valla,mensajes,avisos};
+    vm.runInContext(leer("mx-radio.js"),ctx);
+    const radio=leer("mx-radio-piloto.js");
+    vm.runInContext(radio.slice(radio.indexOf("function radioComandoP"),radio.indexOf("function radioRecibirP")),ctx);
+    return {sesion,texto,valla,boton,mensajes,avisos,respuestas,ctx,
+      tick(t){ahora=t;sesion.frameVisto=t;ctx.actualizarSalidaIndividual();}};
   }
-  const libre=transicionar("LIBRE");
+  function calibrar(e){
+    e.tick(31000);
+    assert.equal(e.sesion.fase,"calibrando");
+    assert.equal(e.mensajes[0].accion,"calibrar");
+    e.sesion.calibrada=true;e.tick(32500);
+  }
+  const libre=entorno("LIBRE");calibrar(libre);
   assert.equal(libre.sesion.fase,"en_curso");assert.equal(libre.valla.style.display,"none");
-  assert.equal(libre.mensajes[0].accion,"iniciar");assert.match(libre.texto.textContent,/ESPERANDO EL PRIMER PASO/);
-  const carrera=transicionar("CARRERA");
+  assert.equal(libre.mensajes[1].accion,"iniciar");assert.match(libre.texto.textContent,/ESPERANDO EL PRIMER PASO/);
+  libre.ctx.radioComandoP(libre.ctx.mxRadio.analizar("Jarvis salida","Jarvis"));
+  assert.match(libre.respuestas[0],/esperando el primer paso/);assert.equal(libre.mensajes.length,2);
+  let alMensaje;
+  libre.ctx.window={addEventListener:(tipo,fn)=>{if(tipo==="message")alMensaje=fn;}};
+  const inicioMensaje=piloto.indexOf('window.addEventListener("message"');
+  vm.runInContext(piloto.slice(inicioMensaje,piloto.indexOf('document.addEventListener("visibilitychange"',inicioMensaje)),libre.ctx);
+  alMensaje({origin:"https://test",source:libre.sesion.iframe.contentWindow,data:{tipo:"mx-solo-antena",paso:1}});
+  assert.equal(libre.sesion.ultimoPaso,32500);assert.equal(libre.sesion.inicio,32500);
+  const carrera=entorno("CARRERA");calibrar(carrera);
+  assert.equal(carrera.sesion.fase,"esperando_salida");assert.equal(carrera.valla.style.display,"none");
+  assert.equal(carrera.boton.style.display,"block");assert.equal(carrera.mensajes.length,1);
+  carrera.tick(100000);assert.equal(carrera.sesion.fase,"esperando_salida");
+  assert.match(carrera.texto.textContent,/Cámara lista · Esperando salida/);
+  carrera.ctx.radioComandoP(carrera.ctx.mxRadio.analizar("Jarvis dar salida","Jarvis"));
   assert.equal(carrera.sesion.fase,"valla");assert.equal(carrera.valla.style.display,"block");
-  assert.equal(carrera.mensajes.length,0);assert.match(carrera.avisos[0],/treinta segundos/);
+  assert.equal(carrera.sesion.cuenta,130000);assert.match(carrera.respuestas[0],/treinta segundos/);
+  carrera.ctx.radioComandoP(carrera.ctx.mxRadio.analizar("Jarvis salida","Jarvis"));
+  assert.match(carrera.respuestas[1],/ya está en marcha/);assert.equal(carrera.sesion.cuenta,130000);
+  carrera.tick(carrera.sesion.limite);
+  assert.equal(carrera.sesion.fase,"en_curso");assert.equal(carrera.mensajes[1].accion,"iniciar");
+  const manual=entorno("CARRERA");calibrar(manual);manual.ctx.iniciarSalidaIndividualManual();
+  assert.equal(manual.sesion.fase,"valla");assert.equal(manual.boton.style.display,"none");
+  const prematuro=entorno("CARRERA");
+  prematuro.ctx.radioComandoP(prematuro.ctx.mxRadio.analizar("Jarvis iniciar tanda","Jarvis"));
+  assert.match(prematuro.respuestas[0],/Espera.*calibración/);assert.equal(prematuro.sesion.fase,"preparando");
+  const noLista=entorno("CARRERA");calibrar(noLista);noLista.sesion.camOk=false;
+  assert.match(noLista.ctx.iniciarSalidaIndividual(),/cámara no está lista/);
+  assert.equal(noLista.sesion.fase,"esperando_salida");
 });

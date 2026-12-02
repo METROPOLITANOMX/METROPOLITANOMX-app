@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612031400-gemini-diagnostico";
+var CACHE_NAME = "mxp-cache-v202612031500-solo-salida";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",

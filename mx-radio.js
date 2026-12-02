@@ -54,6 +54,8 @@ var mxRadio = (function() {
         }
         return comentario ? {tipo:"guardar_nota_voz",texto:comentario} : {tipo:"invalido",texto:"Indica el contenido de la nota."};
       }
+      if (activarIngeniero && /^(?:salida|dar salida|da(?:r)? la salida|iniciar (?:la )?tanda|inicia (?:la )?tanda|empezar (?:la )?carrera|empieza (?:la )?carrera)(?:\s+por favor)?$/.test(t))
+        return {tipo:"salida_solo"};
       if (activarIngeniero && /^(?:que|como|por que|cuando|donde|cual|cuanto|cuanta|debo|deberia|puedo|puedes|conviene|recomienda|recomiendas|recomiendame|explica|explicame|analiza|analizame)(?:\s|$)/.test(t) &&
           !/^como voy(?:\s|$)/.test(t) &&
           !/^puedes\s+(?:por favor\s+)?(?:parar|detener|finalizar)\s+(?:la\s+)?(?:manga|tanda)\b/.test(t))
