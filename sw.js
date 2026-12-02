@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612041100-permisos";
+var CACHE_NAME = "mxp-cache-v202612041200-push-nativo";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
@@ -26,6 +26,7 @@ var ESSENTIAL_SHELL = [
   "./mx-antena.js",
   "./mx-piloto.js",
   "./mx-permisos.js",
+  "./mx-push.js",
   "./mx-vivo.js",
   "./mx-garaje.js",
   "./mx-garaje-color.js",

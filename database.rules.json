@@ -68,6 +68,13 @@
           ".write": false
         }
       },
+      "pilotosNotificaciones": {
+        ".read": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+        "$pilotoKey": {
+          ".write": "(auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2') || (newData.exists() && newData.child('control').isString() && newData.child('control').val().matches(/^[a-f0-9]{64}$/) && ((!data.exists() && newData.child('activo').val() === true) || (data.exists() && newData.child('control').val() === data.child('control').val())))",
+          ".validate": "newData.hasChildren(['control', 'piloto', 'updatedAt', 'activo']) && newData.child('piloto').isString() && newData.child('piloto').val().length <= 40 && newData.child('updatedAt').isNumber() && newData.child('activo').isBoolean() && (newData.child('activo').val() === false || (root.child('mx_pro/configuracionGlobal/pushHabilitado').val() === true && root.child('mx_pro/configuracionGlobal/fcmVapidKey').isString() && root.child('mx_pro/configuracionGlobal/fcmVapidKey').val() !== '' && newData.child('endpoint').isString() && newData.child('endpoint').val().matches(/^https:\\/\\/.{1,2039}$/) && newData.child('keys/p256dh').isString() && newData.child('keys/p256dh').val().length <= 512 && newData.child('keys/auth').isString() && newData.child('keys/auth').val().length <= 512))"
+        }
+      },
       "circuitos_lista": {
         ".read": true,
         "$cid": {

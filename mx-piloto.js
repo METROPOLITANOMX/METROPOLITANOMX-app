@@ -916,6 +916,7 @@ function claveColaOfflineP() { return "mxp_offline_outbox_" + encodeURIComponent
     try { localStorage.setItem("mxp_modo_offline_"+circId+"_"+uid,_modoOfflineP?"1":"0"); }
     catch(err){_modoOfflineP=!_modoOfflineP;console.error("No se pudo guardar el modo offline:",err);document.getElementById("estadoModoOfflineP").textContent="No se pudo cambiar el modo offline: "+err.message;return;}
     actualizarModoOfflineUIP();
+    if(typeof mxPush!=="undefined")mxPush.inicializar();
     if(_modoOfflineP) {
       if(!_soloIndividual)prepararSalidaIndividual();
     } else sincronizarColaOfflineP();
@@ -1039,6 +1040,7 @@ function verTab(t) {
   document.getElementById("tGar").className = "tab" + (t === "garaje" ? " act" : "");
   document.getElementById("tIng").className = "tab" + (t === "ingeniero" ? " act" : "");
   document.getElementById("tTmp").className = "tab" + (t === "tiempos" ? " act" : "");
+  if (t === "ingeniero" && typeof mxPush !== "undefined") mxPush.inicializar();
   if (t === "garaje") mxGar.pintarGaraje();
   if (t === "tiempos") {
     try { reconciliarNotasVozP(); }

@@ -290,7 +290,7 @@
   </div>
 
   <div id="sec_garaje" style="display:none"><button type="button" onclick="abrirConfigIngenieroP()">🎙️ Configurar Ingeniero</button><div id="slotGaraje"></div></div>
-  <div id="sec_ingeniero" style="display:none"><button type="button" onclick="mxPermisos.abrir()">🔐 Permisos</button></div>
+  <div id="sec_ingeniero" style="display:none"><button type="button" onclick="mxPermisos.abrir()">🔐 Permisos</button><button id="btnAvisosP" type="button" onclick="mxPush.alternar()" style="display:none">🔔 Avisos: OFF</button><div id="estadoAvisosP" role="status" aria-live="polite"></div></div>
   <div id="sec_tiempos" style="display:none"><div id="slotTiempos"></div></div>
 
   <div id="ingenieroModal" class="ingeniero-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="ingenieroTitulo">
@@ -315,8 +315,9 @@
 <script src="mx-garaje.js?v=202612040500"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
 <script src="mx-tiempos.js?v=202612040300"></script>
-<script src="mx-piloto.js?v=202612040500"></script>
+<script src="mx-piloto.js?v=202612041200"></script>
 <script src="mx-radio-piloto.js?v=202612031500"></script>
 <script src="mx-permisos.js?v=202612041100"></script>
+<script src="mx-push.js?v=202612041200"></script>
 </body>
 </html>
