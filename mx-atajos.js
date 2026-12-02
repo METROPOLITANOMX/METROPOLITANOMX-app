@@ -28,6 +28,13 @@ var mxAtajosP = (function() {
     ["repetir","🔁 Repetir último mensaje"]
   ];
   var captura = null;
+  var categorias = [
+    ["catalogoCarreraP",["salida","boxes","pausa","caida","marcha","vuelta","anular"]],
+    ["catalogoModosP",["oficial","amistosa","solo_carrera","solo_libre","moto"]],
+    ["catalogoTelemetriaP",["resumen","gaps","regularidad","desgaste","clima"]],
+    ["catalogoMantenimientoP",["setup","lipo","aplicar","ms_mas","ms_menos"]],
+    ["catalogoRadioP",["bolsillo","silencio","avisos","repetir"]]
+  ];
   function normalizar(texto) {
     return String(texto || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
       .replace(/[^a-z0-9ñ]+/g," ").replace(/\s+/g," ").trim();
@@ -63,6 +70,7 @@ var mxAtajosP = (function() {
     lista.textContent=""; guia.textContent="";
     try { atajos=leer(); }
     catch(err) { console.error("No se pudieron leer los atajos:",err); estado("No se pudieron leer los atajos: "+err.message); return; }
+    document.getElementById("sinAtajosGuiaP").hidden=atajos.length>0;
     atajos.forEach(function(a) {
       var etiqueta=acciones.find(function(x){return x[0]===a.accion;})[1], item=document.createElement("li"), texto=document.createElement("span");
       texto.textContent="«"+a.frase+"» → "+etiqueta+" ";
@@ -263,6 +271,16 @@ var mxAtajosP = (function() {
   function iniciar() {
     var selector=document.getElementById("accionAtajoP");
     acciones.forEach(function(a){var op=document.createElement("option");op.value=a[0];op.textContent=a[1];selector.appendChild(op);});
+    categorias.forEach(function(grupo) {
+      var lista=document.getElementById(grupo[0]);
+      grupo[1].forEach(function(id) {
+        var etiqueta=acciones.find(function(a){return a[0]===id;})[1], separador=etiqueta.indexOf(" ");
+        var item=document.createElement("li"), icono=document.createElement("span"), nombre=document.createElement("span");
+        icono.className="comandos-icono"; icono.setAttribute("aria-hidden","true"); icono.textContent=etiqueta.slice(0,separador);
+        nombre.textContent=etiqueta.slice(separador+1);
+        item.appendChild(icono); item.appendChild(nombre); lista.appendChild(item);
+      });
+    });
     document.getElementById("agregarAtajoP").addEventListener("click",agregar);
     document.getElementById("capturarAtajoP").addEventListener("click",capturar);
     document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible")detenerCaptura();});

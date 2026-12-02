@@ -9,7 +9,7 @@ const leer=nombre=>fs.readFileSync(path.join(__dirname,"..",nombre),"utf8");
 function preparar() {
   const datos={}, elementos={}, respuestas=[], comandos=[], eventos={};
   function elemento() {
-    return {value:"",textContent:"",disabled:false,children:[],listeners:{},
+    return {value:"",textContent:"",disabled:false,children:[],listeners:{},setAttribute(){},
       appendChild(el){this.children.push(el); if(el.value && !this.value)this.value=el.value;},
       addEventListener(tipo,fn){this.listeners[tipo]=fn;},
       click(){if(this.listeners.click)this.listeners.click();}};
@@ -36,6 +36,7 @@ test("guarda y elimina frases normalizadas por piloto y actualiza la guía",()=>
   elementos.agregarAtajoP.click();
   assert.deepEqual(JSON.parse(datos.mxp_atajos_voz_ana),[{frase:"cafe ya",accion:"boxes"}]);
   assert.match(elementos.guiaAtajosP.children[0].textContent,/cafe ya/);
+  assert.equal(elementos.sinAtajosGuiaP.hidden,true);
   assert.equal(ctx.mxAtajosP.identificar("Yigi, café ya").accion,"boxes");
   assert.equal(ctx.mxAtajosP.identificar("director café ya"),null);
   assert.equal(ctx.mxAtajosP.identificar("boxes café ya"),null);
@@ -44,6 +45,15 @@ test("guarda y elimina frases normalizadas por piloto y actualiza la guía",()=>
   assert.match(elementos.estadoAtajosP.textContent,/ya tiene/);
   elementos.listaAtajosP.children[0].children[1].click();
   assert.deepEqual(JSON.parse(datos.mxp_atajos_voz_ana),[]);
+  assert.equal(elementos.sinAtajosGuiaP.hidden,false);
+});
+
+test("el catálogo agrupado contiene todas las acciones que se pueden asignar",()=>{
+  const {elementos}=preparar();
+  const grupos=["catalogoCarreraP","catalogoModosP","catalogoTelemetriaP","catalogoMantenimientoP","catalogoRadioP"];
+  const catalogo=grupos.flatMap(id=>elementos[id].children.map(item=>item.children.map(x=>x.textContent).join(" ")));
+  assert.equal(catalogo.length,26);
+  assert.deepEqual([...catalogo].sort(),elementos.accionAtajoP.children.map(x=>x.textContent).sort());
 });
 
 test("el atajo precede a la consulta y une nombre entrenado y frase separados",async()=>{

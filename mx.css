@@ -672,19 +672,26 @@ body.piloto-hud #sec_garaje #slotGaraje>.card,body.piloto-hud.sol #sec_garaje #s
 }
 body.piloto-hud.sol #sec_garaje #slotGaraje>.card{color:#fff}
 body.piloto-hud #barraRadioIngenieroP{background:rgba(7,15,25,.6)!important;border-color:rgba(98,181,255,.4)!important;backdrop-filter:blur(8px)}
+body.piloto-hud #sec_ingeniero{padding-bottom:calc(24px + env(safe-area-inset-bottom, 0px))}
+body.piloto-hud .ingeniero-radio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+body.piloto-hud .ingeniero-radio button,body.piloto-hud .ingeniero-herramientas button{
+  width:100%;min-width:0;max-width:none;min-height:44px;margin:0;padding:8px 6px;font-size:11px;line-height:1.25;overflow-wrap:anywhere
+}
+body.piloto-hud .ingeniero-radio #btnConsultarIngenieroP{grid-column:1 / -1;font-size:14px}
+body.piloto-hud .ingeniero-radio #btnUnlockAudioP{grid-column:1 / -1;margin:0!important;padding:8px!important;font-size:10px!important}
+body.piloto-hud .ingeniero-herramientas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 body.piloto-hud #btnAvisosP:disabled{opacity:1;color:#cbd5df;background:#323d49;border:1px solid #6c7d8c}
 body.piloto-hud .ingeniero-tarjeta{
   max-width:560px;margin:8px auto;padding:10px;border:1px solid rgba(98,181,255,.35);border-radius:10px;
   background:rgba(7,15,25,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#fff
 }
 body.piloto-hud .ingeniero-tarjeta h3{margin:0 0 8px;color:#b8e4fa;font-size:13px}
-body.piloto-hud .ingeniero-rapidas{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px}
+body.piloto-hud .ingeniero-rapidas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 body.piloto-hud .ingeniero-rapidas button{min-width:0;min-height:44px;margin:0;padding:7px;font-size:11px}
 body.piloto-hud .ingeniero-consola-cabecera{display:flex;align-items:center;justify-content:space-between;gap:8px}
 body.piloto-hud .ingeniero-consola-cabecera button{width:auto;min-width:85px;margin:0;padding:7px;font-size:11px}
 body.piloto-hud #ultimaRespuestaIngenieroP,body.piloto-hud #estadoConsolaIngenieroP,body.piloto-hud #estadoAvisosP{font-size:12px;line-height:1.45;overflow-wrap:anywhere}
-body.piloto-hud .ingeniero-comandos summary{cursor:pointer;font-weight:bold}
-body.piloto-hud .ingeniero-comandos p,body.piloto-hud .ingeniero-comandos li{font-size:11px;line-height:1.5}
+@media (max-width:480px){body.piloto-hud .ingeniero-rapidas{grid-template-columns:1fr}}
 body.piloto-hud #escenaGaraje,body.piloto-hud #sec_garaje>button{display:none}
 body.piloto-hud #sec_garaje #selMotoGar,body.piloto-hud #sec_garaje .setup-tools>button:first-child{display:none}
 body.piloto-hud .garaje-carrusel{
@@ -850,3 +857,20 @@ body.sol .setup-tools label{color:#152f3a}
 .ingeniero-dialogo-cabecera { display:flex; justify-content:space-between; align-items:center; gap:8px; }
 .ingeniero-dialogo-cabecera h2 { margin:0; color:#00e5ff; font-size:20px; }
 .ingeniero-dialogo input { width:100%; }
+#configIngenieroP label{display:block;width:100%;box-sizing:border-box;clear:both;margin:12px 0 5px;color:#a8edf4;line-height:1.35}
+#configIngenieroP input,#configIngenieroP select{max-width:100%;box-sizing:border-box}
+body.sol #configIngenieroP .box-sub label{color:#152f3a}
+.comandos-modal{z-index:10000}
+.comandos-dialogo{display:flex;flex-direction:column;width:100%;max-width:620px;height:90vh;height:90dvh;min-height:0;border:1px solid #5b97b1;border-radius:12px;background:#101a23;color:#fff;box-shadow:0 10px 40px #000}
+.comandos-cabecera{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none;padding:12px 14px;border-bottom:1px solid #385260}
+.comandos-cabecera h2{margin:0;color:#a8edf4;font-size:18px}
+.comandos-cabecera button{width:auto;min-width:44px;min-height:44px;margin:0;padding:8px}
+.comandos-contenido{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 14px calc(18px + env(safe-area-inset-bottom, 0px));line-height:1.45}
+.comandos-contenido p{font-size:13px;color:#d4e5e9}
+.comandos-grupo{margin:12px 0;padding:10px;background:#152733;border:1px solid #385260;border-radius:9px}
+.comandos-grupo h3{margin:0 0 8px;color:#a8edf4;font-size:15px}
+.comandos-personales{border-color:#e5bc45;background:#293021}
+.comandos-lista{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:7px;list-style:none;padding:0;margin:0}
+.comandos-lista li{display:flex;align-items:center;gap:9px;min-width:0;padding:9px;background:#203641;border-radius:7px;color:#fff;font-size:13px;overflow-wrap:anywhere}
+.comandos-icono{flex:none;font-size:24px;line-height:1}
+.comandos-personales .comandos-lista li::before{content:"🎙️";flex:none;font-size:24px;line-height:1}

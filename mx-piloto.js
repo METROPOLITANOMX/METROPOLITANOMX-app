@@ -458,6 +458,24 @@ function cerrarConfigIngenieroP() {
   if(_configIngenieroFocoP && typeof _configIngenieroFocoP.focus==="function")_configIngenieroFocoP.focus();
   _configIngenieroFocoP=null;
 }
+var _comandosIngenieroFocoP = null;
+function abrirComandosIngenieroP() {
+  _comandosIngenieroFocoP=document.activeElement;
+  document.getElementById("modalComandosIngenieroP").style.display="flex";
+  document.getElementById("btnCerrarComandosP").focus();
+}
+function cerrarComandosIngenieroP() {
+  document.getElementById("modalComandosIngenieroP").style.display="none";
+  if(_comandosIngenieroFocoP && typeof _comandosIngenieroFocoP.focus==="function")_comandosIngenieroFocoP.focus();
+  _comandosIngenieroFocoP=null;
+}
+function teclasComandosIngenieroP(ev) {
+  if(ev.key==="Escape"){ev.preventDefault();cerrarComandosIngenieroP();return;}
+  if(ev.key!=="Tab")return;
+  var cerrar=document.getElementById("btnCerrarComandosP"), contenido=document.getElementById("contenidoComandosP");
+  if(ev.shiftKey && document.activeElement===cerrar){ev.preventDefault();contenido.focus();}
+  else if(!ev.shiftKey && document.activeElement===contenido){ev.preventDefault();cerrar.focus();}
+}
 function guardarNombreIngenieroP() {
   var input = document.getElementById("nombreIngenieroP"), estado = document.getElementById("estadoNombreIngenieroP");
   var nombre = input.value.trim().replace(/\s+/g, " ");
@@ -541,17 +559,15 @@ function prepararConfigIngenieroP() {
   var micro=document.getElementById("btnMicroRadioP"), consulta=sala.querySelector(".ingeniero-nombre");
   var barra=document.createElement("div");
   barra.id="barraRadioIngenieroP";barra.setAttribute("role","group");barra.setAttribute("aria-label","Radio del Ingeniero");
-  barra.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-width:560px;margin:0 auto 8px;padding:8px;background:#202428;border:1px solid #444;border-radius:10px";
+  barra.className="ingeniero-tarjeta ingeniero-radio";
   var panelIngeniero=document.getElementById("sec_ingeniero");
-  panelIngeniero.insertBefore(document.getElementById("btnUnlockAudioP"),panelIngeniero.firstChild);
-  panelIngeniero.insertBefore(barra,document.getElementById("estadoAvisosP"));
+  panelIngeniero.insertBefore(barra,panelIngeniero.firstChild);
   panelIngeniero.appendChild(document.getElementById("notaRadioP"));
-  consulta.id="btnConsultarIngenieroP";consulta.textContent="🗣️ Consultar";
-  var ajustes=document.createElement("button");ajustes.type="button";ajustes.textContent="⚙️ Configurar";ajustes.addEventListener("click",abrirConfigIngenieroP);
-  [ingeniero,micro,consulta,ajustes,document.getElementById("btnPermisosP"),document.getElementById("btnAvisosP")].forEach(function(b){
-    b.style.cssText="width:100%;min-width:0;max-width:none;min-height:44px;margin:0;padding:7px 5px;font-size:11px;line-height:1.2;overflow-wrap:anywhere";
+  consulta.id="btnConsultarIngenieroP";
+  [ingeniero,micro,consulta].forEach(function(b){
     barra.appendChild(b);
   });
+  barra.appendChild(document.getElementById("btnUnlockAudioP"));
   function pintarMicroCompacto() {
     var texto="🎤 Micrófono: "+(micro.getAttribute("aria-pressed")==="true"?"ON":"OFF");
     if(micro.textContent!==texto)micro.textContent=texto;

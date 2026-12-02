@@ -67,3 +67,20 @@ test("clima muestra datos reales y una consulta posterior no es pisada por una r
   await new Promise(resolve=>setImmediate(resolve));
   assert.match(e.nodes.ultimaRespuestaIngenieroP.textContent,/LiPo y desgaste/);
 });
+
+test("el modal de comandos abre, mantiene el foco y vuelve al botón al cerrar",()=>{
+  const nodos={modalComandosIngenieroP:{style:{}},btnCerrarComandosP:{},contenidoComandosP:{}}, origen={};
+  const document={activeElement:origen,getElementById:id=>nodos[id]};
+  [origen,nodos.btnCerrarComandosP,nodos.contenidoComandosP].forEach(el=>{el.focus=()=>{document.activeElement=el;};});
+  const ctx={document};vm.createContext(ctx);
+  vm.runInContext(pilot.slice(pilot.indexOf("var _comandosIngenieroFocoP"),pilot.indexOf("function guardarNombreIngenieroP()")),ctx);
+  ctx.abrirComandosIngenieroP();
+  assert.equal(nodos.modalComandosIngenieroP.style.display,"flex");
+  assert.equal(document.activeElement,nodos.btnCerrarComandosP);
+  let impedido=false;
+  ctx.teclasComandosIngenieroP({key:"Tab",shiftKey:true,preventDefault(){impedido=true;}});
+  assert.equal(impedido,true);assert.equal(document.activeElement,nodos.contenidoComandosP);
+  ctx.teclasComandosIngenieroP({key:"Escape",preventDefault(){}});
+  assert.equal(nodos.modalComandosIngenieroP.style.display,"none");
+  assert.equal(document.activeElement,origen);
+});

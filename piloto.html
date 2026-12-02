@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Piloto Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202612041400">
+<link rel="stylesheet" href="mx.css?v=202612042000">
 <style>
   #vivoReloj,#vivoPos,#relBol,#lblDeltaVivo,#lblUltimaVivo,#lblMejorVivo{font-variant-numeric:tabular-nums}
 </style>
@@ -303,9 +303,6 @@
 
   <div id="sec_garaje" style="display:none"><button type="button" onclick="abrirConfigIngenieroP()">🎙️ Configurar Ingeniero</button><div id="slotGaraje"></div></div>
   <div id="sec_ingeniero" style="display:none">
-    <button id="btnPermisosP" type="button" onclick="mxPermisos.abrir()">🔐 Permisos</button>
-    <button id="btnAvisosP" type="button" onclick="mxPush.alternar()" disabled>🔔 Avisos: no disponibles</button>
-    <div id="estadoAvisosP" role="status" aria-live="polite"></div>
     <section class="ingeniero-tarjeta">
       <h3>Consultas rápidas</h3>
       <div class="ingeniero-rapidas">
@@ -319,14 +316,58 @@
       <div id="ultimaRespuestaIngenieroP" role="status" aria-live="polite">Aún no hay respuestas.</div>
       <div id="estadoConsolaIngenieroP" role="status" aria-live="polite"></div>
     </section>
-    <details class="ingeniero-tarjeta ingeniero-comandos">
-      <summary>🎙️ Ver comandos de voz</summary>
-      <p>Di primero <b id="nombreIngenieroGuiaP">el nombre de tu ingeniero</b> y después:</p>
-      <ul><li>«caída» · anota una caída.</li><li>«cambio de batería» · reinicia el contador cuando corresponda.</li><li>«salida» · da la salida en Modo Solo cuando la cámara está lista.</li><li>«parar» · detiene la tanda.</li><li>«me recibes» · comprueba la radio.</li><li>«levanta» · no tiene una acción directa configurada.</li></ul>
-      <ul id="guiaAtajosP"></ul>
-    </details>
+    <section class="ingeniero-tarjeta">
+      <h3>Herramientas y ajustes</h3>
+      <div class="ingeniero-herramientas">
+        <button id="btnComandosIngenieroP" type="button" onclick="abrirComandosIngenieroP()">📋 Ver comandos</button>
+        <button type="button" onclick="vibrar();abrirConfigIngenieroP()">⚙️ Configurar</button>
+        <button id="btnPermisosP" type="button" onclick="mxPermisos.abrir()">🔐 Permisos</button>
+        <button id="btnAvisosP" type="button" onclick="mxPush.alternar()" disabled>🔔 Avisos: no disponibles</button>
+      </div>
+      <div id="estadoAvisosP" role="status" aria-live="polite"></div>
+    </section>
   </div>
   <div id="sec_tiempos" style="display:none"><div id="slotTiempos"></div></div>
+
+  <div id="modalComandosIngenieroP" class="ingeniero-modal comandos-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="tituloComandosIngenieroP" onclick="if(event.target===this)cerrarComandosIngenieroP()" onkeydown="teclasComandosIngenieroP(event)">
+    <div class="comandos-dialogo">
+      <div class="comandos-cabecera">
+        <h2 id="tituloComandosIngenieroP">📋 Comandos de voz</h2>
+        <button id="btnCerrarComandosP" type="button" aria-label="Cerrar comandos" onclick="cerrarComandosIngenieroP()">✕</button>
+      </div>
+      <div id="contenidoComandosP" class="comandos-contenido" tabindex="0">
+        <p>Di primero <b id="nombreIngenieroGuiaP">el nombre de tu ingeniero</b> y después el comando.</p>
+        <section class="comandos-grupo comandos-personales">
+          <h3>⭐ Mis Atajos Personalizados</h3>
+          <p id="sinAtajosGuiaP">Todavía no tienes atajos. Puedes añadirlos en Configurar.</p>
+          <ul id="guiaAtajosP" class="comandos-lista"></ul>
+        </section>
+        <section class="comandos-grupo">
+          <h3>🎙️ Órdenes directas</h3>
+          <ul class="comandos-lista">
+            <li>🏁 «salida» · salida en Solo con la cámara lista.</li>
+            <li>⏹️ «parar» · detiene la tanda; en una manga compartida la detiene para todos.</li>
+            <li>💥 «caída» o «tráfico» · anota un incidente en la vuelta.</li>
+            <li>🔋 «cambio de batería» · reinicia el contador LiPo.</li>
+            <li>📊 «cómo voy», «gaps», «batería» o «tiempo restante» · consulta la radio.</li>
+            <li>🎯 «objetivo 30», «modo ataque» o «gestionar» · configura la radio.</li>
+            <li>📝 «anota ...» o «lee mis notas» · guarda o consulta notas.</li>
+            <li>📻 «me recibes» · comprueba la radio.</li>
+            <li>🤝 «Boxes, entro» · comunica la entrada a boxes; depende de la radio de la sala.</li>
+            <li>📢 «Pilotos, ...» · envía un aviso; «Pique, ...» solo funciona en amistosa.</li>
+            <li>🚩 «Director, caída en ...», «pista libre» o «revisar vuelta» · comunica incidencias o banderas según la radio de la sala.</li>
+            <li>🚫 «levanta» no tiene una acción directa; puedes asignarle un atajo.</li>
+          </ul>
+        </section>
+        <p>Para estas acciones, asigna primero tu propia frase en Configurar. Algunas requieren estar en Solo, en boxes o en Garaje.</p>
+        <section class="comandos-grupo"><h3>🏁 Carrera y Tanda</h3><ul id="catalogoCarreraP" class="comandos-lista"></ul></section>
+        <section class="comandos-grupo"><h3>🏟️ Modos de Pista</h3><ul id="catalogoModosP" class="comandos-lista"></ul></section>
+        <section class="comandos-grupo"><h3>📊 Consultas de Telemetría</h3><ul id="catalogoTelemetriaP" class="comandos-lista"></ul></section>
+        <section class="comandos-grupo"><h3>🔧 Mantenimiento y Ajustes</h3><ul id="catalogoMantenimientoP" class="comandos-lista"></ul></section>
+        <section class="comandos-grupo"><h3>📱 Pantalla y Radio</h3><ul id="catalogoRadioP" class="comandos-lista"></ul></section>
+      </div>
+    </div>
+  </div>
 
   <div id="ingenieroModal" class="ingeniero-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="ingenieroTitulo">
     <div class="ingeniero-dialogo">
@@ -350,9 +391,9 @@
 <script src="mx-garaje.js?v=202612040500"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
 <script src="mx-tiempos.js?v=202612040300"></script>
-<script src="mx-piloto.js?v=202612041500"></script>
+<script src="mx-piloto.js?v=202612042000"></script>
 <script src="mx-radio-piloto.js?v=202612041500"></script>
-<script src="mx-atajos.js?v=202612041500"></script>
+<script src="mx-atajos.js?v=202612042000"></script>
 <script src="mx-permisos.js?v=202612041100"></script>
 <script src="mx-push.js?v=202612041300"></script>
 </body>
