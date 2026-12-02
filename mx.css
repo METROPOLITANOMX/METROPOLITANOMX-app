@@ -659,6 +659,7 @@ body.piloto-hud #presenciaPiloto,body.piloto-hud #estadoMicroRadioP:not(:empty),
 }
 body.piloto-hud .piloto-aviso-audio{font-size:9px!important;line-height:1.15;padding:2px 6px}
 body.piloto-hud #estadoMicroRadioP:empty{display:none}
+body.piloto-hud #estadoMicroRadioP:not(:empty){order:-1;align-self:center;width:fit-content;max-width:95%;text-align:center}
 body.piloto-hud #sec_sala,body.piloto-hud #sec_garaje,body.piloto-hud #sec_ingeniero,body.piloto-hud #sec_tiempos{
   position:relative;z-index:1;flex:1 1 160px;width:100%;max-width:760px;min-height:120px;margin:0 auto;
   padding:10px;overflow-y:auto;overscroll-behavior:contain;

@@ -79,6 +79,33 @@ test("la radio en Solo conserva activa la vista de pista y permite volver sin ce
   assert.equal(ids.sec_ingeniero.style.display,"none");assert.equal(clases.has("radio-en-solo"),false);
 });
 
+test("la radio escucha al cambiar de Pista a Garaje, Ingeniero y Tiempos hasta apagarla", async () => {
+  const ids={};for(const id of ["sec_showroom","sec_sala","sec_garaje","sec_ingeniero","sec_tiempos"]) ids[id]={style:{}};
+  for(const id of ["tShow","tSala","tGar","tIng","tTmp"]) ids[id]={};
+  const instancias=[],comandos=[],estados=[];
+  class Reconocimiento {constructor(){instancias.push(this);} start(){} abort(){this.abortado=true;}}
+  const doc={visibilityState:"visible",addEventListener(){},getElementById:id=>ids[id],body:{classList:{toggle(){}}}};
+  const ctx={_soloIndividual:null,_tabAct:"sala",_vistaPiloto:"sala",vozP:false,document:doc,
+    window:{SpeechRecognition:Reconocimiento,addEventListener(){}},console,setTimeout,clearTimeout,Promise,
+    mxGar:{cerrarCamaras(){},pintarGaraje(){},pintarTiempos(){}},actualizarLipoP(){},activarWakeLock(){},
+    reconciliarNotasVozP(){},pintarShowroom(){},mxCancelarVoz(){throw Error("No debe cancelar la voz al cambiar de pestaña.");},
+    alert(){throw Error("Cambio de pestaña inesperadamente bloqueado.");}};
+  vm.createContext(ctx);vm.runInContext(leer("mx-radio.js"),ctx);
+  ctx._radioMicroP=ctx.mxRadio.crearMicrofono({nombre:()=>"Gigi",estado:(texto,activo)=>estados.push(activo),procesar:c=>comandos.push(c.tipo)});
+  const codigo=leer("mx-piloto.js");vm.runInContext(codigo.slice(codigo.indexOf("function verTab("),codigo.indexOf("function abrirAccesoGaraje(")),ctx);
+  ctx._radioMicroP.alternar();
+  for (const [indice,tab] of ["garaje","ingeniero","tiempos"].entries()) {
+    ctx.verTab(tab);
+    assert.equal(instancias[0].abortado,undefined,tab);
+    const results=[];results[indice]={0:{transcript:"Gigi, me recibes"},isFinal:true};
+    instancias[0].onresult({resultIndex:indice,results});
+    await Promise.resolve();
+    assert.equal(comandos[indice],"prueba_radio",tab);
+  }
+  ctx._radioMicroP.alternar();assert.equal(instancias[0].abortado,true);
+  assert.equal(estados[estados.length-1],false);
+});
+
 test("el acabado limpia halos, añade margen incluso en bordes y limita el ancho", () => {
   const raw=new Uint8ClampedArray(1200*4);
   raw[3]=24; raw[4*1+3]=255; raw[4*1199+3]=255;
@@ -130,7 +157,7 @@ test("si falla la cuota al guardar una foto se conserva la imagen anterior", () 
   assert.match(nodos.estadoFotosGar.textContent,/No se pudo guardar/);
 });
 
-test("clima solicita coordenadas y previsión solo bajo demanda y respeta modo offline", async () => {
+test("clima usa las coordenadas del circuito y respeta modo offline", async () => {
   const nodos={modalClimaP:{style:{}},estadoClimaP:{},contenidoClimaP:{}}, urls=[];
   const datos={current:{time:"2026-12-02T15:15",temperature_2m:18,relative_humidity_2m:60,wind_speed_10m:12,weather_code:2},
     hourly:{time:["2026-12-02T15:00"],precipitation_probability:[70]},
@@ -143,7 +170,7 @@ test("clima solicita coordenadas y previsión solo bajo demanda y respeta modo o
   const codigo=leer("mx-piloto.js");vm.createContext(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("function conexionDisponiblePiloto()"),codigo.indexOf("function getTratoPiloto()")),ctx);
   assert.equal(urls.length,0);ctx.abrirClimaP();await new Promise(r=>setImmediate(r));
-  assert.match(urls[0],/latitude=40\.5&longitude=-3\.8/);
+  assert.match(urls[0],/latitude=40\.433056&longitude=-3\.596111/);
   assert.match(urls[0],/hourly=precipitation_probability/);
   assert.match(nodos.contenidoClimaP.innerHTML,/Humedad 60 %/);
   assert.match(nodos.contenidoClimaP.innerHTML,/Lluvia 70 %/);
@@ -152,7 +179,7 @@ test("clima solicita coordenadas y previsión solo bajo demanda y respeta modo o
   ctx._modoOfflineP=false;ctx.circMeta.gps=null;
   ctx.fetch=url=>{urls.push(url);return Promise.resolve({ok:false,status:503});};
   ctx.abrirClimaP();await new Promise(r=>setImmediate(r));
-  assert.match(urls[1],/latitude=40\.4168&longitude=-3\.7038/);
+  assert.match(urls[1],/latitude=40\.433056&longitude=-3\.596111/);
   assert.match(nodos.estadoClimaP.textContent,/HTTP 503/);
 });
 

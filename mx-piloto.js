@@ -61,11 +61,7 @@ function abrirClimaP() {
     return;
   }
   estado.textContent = "Consultando el clima del circuito…";
-  var gps = circMeta.gps || {}, lon = gps.lon != null ? gps.lon : gps.lng;
-  var lat = gps.lat != null && gps.lat !== "" ? Number(gps.lat) : NaN;
-  lon = lon != null && lon !== "" ? Number(lon) : NaN;
-  var referenciaMadrid = !Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lon) || Math.abs(lon) > 180;
-  if (referenciaMadrid) { lat = 40.4168; lon = -3.7038; }
+  var lat = 40.433056, lon = -3.596111;
   var url = "https://api.open-meteo.com/v1/forecast?latitude=" + encodeURIComponent(lat) + "&longitude=" + encodeURIComponent(lon) +
     "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&hourly=precipitation_probability" +
     "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,weather_code&forecast_days=6&timezone=auto";
@@ -96,7 +92,7 @@ function abrirClimaP() {
         '</span><span>' + valor((diario.temperature_2m_min || [])[i],"°") + ' / ' + valor((diario.temperature_2m_max || [])[i]," °C") +
         '</span><span>💧 ' + valor((diario.precipitation_probability_max || [])[i],"%") + '</span><span>💨 ' + valor((diario.wind_speed_10m_max || [])[i]," km/h") + '</span></div>';
     }
-    contenido.innerHTML = html; estado.textContent = referenciaMadrid ? "Datos de Madrid como referencia: el circuito no tiene coordenadas válidas." : "Datos de Open-Meteo para " + circNom + ".";
+    contenido.innerHTML = html; estado.textContent = "Datos de Open-Meteo para el circuito Metropolitano.";
   }).catch(function(err) {
     if (consulta !== _consultaClimaP) return;
     console.warn("No se pudo consultar el clima:", err);
@@ -1030,8 +1026,6 @@ function verTab(t) {
   if (entradaSala) activarWakeLock();
   if (anterior === "sala" && siguiente !== "sala") {
     actualizarLipoP();
-    if (typeof _radioMicroP!=="undefined") _radioMicroP.apagar("Micrófono detenido al salir de pista.");
-    mxCancelarVoz();
   }
   _tabAct = siguiente; _vistaPiloto = t; if (t !== "garaje") mxGar.cerrarCamaras();
   actualizarLipoP();

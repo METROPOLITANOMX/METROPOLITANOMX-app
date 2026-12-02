@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612040300-fotos-clima-setup";
+var CACHE_NAME = "mxp-cache-v202612040400-clima-radio";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
