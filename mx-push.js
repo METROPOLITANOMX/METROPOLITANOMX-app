@@ -1,5 +1,5 @@
 var mxPush = (function() {
-  var habilitado = false, claveVapid = "", registro = null, ocupado = false, consulta = 0;
+  var habilitado = false, claveVapid = "", registro = null, ocupado = false, consulta = 0, errorConsulta = false;
   var boton = document.getElementById("btnAvisosP"), estado = document.getElementById("estadoAvisosP");
   var claveControl = "mxp_push_control_" + uid, clavePropietario = "mxp_push_propietario";
   var claveRegistrada = "mxp_push_registrado_" + uid;
@@ -36,7 +36,7 @@ var mxPush = (function() {
   function inicializar() {
     if (ocupado) return Promise.resolve();
     var actual = ++consulta;
-    habilitado = false; claveVapid = "";
+    habilitado = false; claveVapid = ""; errorConsulta = false;
     boton.disabled = true;
     boton.textContent = "🔔 Avisos: no disponibles";
     if (!disponible()) {
@@ -54,25 +54,35 @@ var mxPush = (function() {
         estado.textContent = "Avisos desactivados o sin configurar por administración.";
         return;
       }
-      if (!("serviceWorker" in navigator) || typeof Notification === "undefined" || typeof PushManager === "undefined") {
+      if (!("serviceWorker" in navigator) || typeof Notification === "undefined") {
         boton.disabled = true;
         estado.textContent = "Este navegador no admite notificaciones Push. En iPhone, instala la app en la pantalla de inicio.";
         return;
       }
+      var propietario = localStorage.getItem(clavePropietario);
+      pintar(propietario === uid && localStorage.getItem(claveRegistrada) === "1" && Notification.permission === "granted");
+      boton.disabled = false;
+      estado.textContent = "Comprobando la suscripción del navegador...";
       return navigator.serviceWorker.getRegistration().then(function(r) {
+        if (actual !== consulta) return null;
         registro = r || null;
+        if (registro && !registro.pushManager) throw new Error("Este navegador no admite suscripciones Push.");
         return registro ? registro.pushManager.getSubscription() : null;
       }).then(function(suscripcion) {
         if (actual !== consulta || !disponible()) return;
-        var propietario = localStorage.getItem(clavePropietario);
+        propietario = localStorage.getItem(clavePropietario);
         pintar(!!suscripcion && propietario === uid && localStorage.getItem(claveRegistrada) === "1" && Notification.permission === "granted");
-        boton.disabled = false;
         estado.textContent = suscripcion && propietario && propietario !== uid ? "Los avisos de este dispositivo pertenecen a otro piloto. Desactívalos desde esa cuenta." : "";
       });
     }).catch(function(err) {
       if (actual !== consulta) return;
       console.error("No se pudo comprobar el estado de avisos:", err);
-      estado.textContent = "No se pudo comprobar el estado de avisos: " + (err.message || "error");
+      if (!habilitado || !claveVapid) {
+        errorConsulta = true;
+        boton.textContent = "🔔 Reintentar avisos";
+      }
+      boton.disabled = !disponible();
+      estado.textContent = "No se pudo comprobar el estado de avisos: " + (err.message || "error") + ". Pulsa el botón para reintentar.";
     });
   }
   function bytesVapid(valor) {
@@ -111,15 +121,23 @@ var mxPush = (function() {
     if (bytes.length !== llave.length || bytes.some(function(b, i) { return b !== llave[i]; }))
       throw new Error("La suscripción usa una clave Push anterior. Desactiva avisos y vuelve a activarlos; si no puedes, pide al administrador que revise el registro.");
   }
+  function esperarPush(promesa, mensaje) {
+    if (typeof setTimeout !== "function" || typeof clearTimeout !== "function") return Promise.resolve(promesa);
+    var timer;
+    return Promise.race([
+      promesa,
+      new Promise(function(_, reject) { timer = setTimeout(function() { reject(new Error(mensaje)); }, 15000); })
+    ]).finally(function() { clearTimeout(timer); });
+  }
   function registroListo() {
-    var obtener = registro ? Promise.resolve(registro) : navigator.serviceWorker.register("sw.js");
+    var mensaje = "El Service Worker no está listo. Recarga la app e inténtalo de nuevo.";
+    var obtener = registro ? Promise.resolve(registro) : esperarPush(navigator.serviceWorker.register("sw.js"), mensaje);
     return obtener.then(function(r) {
-      if (r.active || (!r.installing && !r.waiting)) return r;
-      var timer;
-      return Promise.race([
-        navigator.serviceWorker.ready,
-        new Promise(function(_, reject) { timer = setTimeout(function() { reject(new Error("El Service Worker no está listo. Recarga la app e inténtalo de nuevo.")); }, 15000); })
-      ]).finally(function() { clearTimeout(timer); });
+      if (r.active || !("ready" in navigator.serviceWorker)) return r;
+      return esperarPush(navigator.serviceWorker.ready, mensaje).then(function(listo) {
+        if (r.scope && listo.scope !== r.scope) throw new Error("El Service Worker activo no corresponde a esta aplicación. Recarga e inténtalo de nuevo.");
+        return listo;
+      });
     }).then(function(r) {
       if (!r || !r.pushManager) throw new Error("El Service Worker no permite suscripciones Push en este navegador.");
       return r;
@@ -127,6 +145,7 @@ var mxPush = (function() {
   }
   function alternar() {
     if (ocupado) return;
+    if (errorConsulta) return inicializar();
     if (!habilitado || !claveVapid) { estado.textContent = "Los avisos están desactivados o falta la clave pública Push en administración."; return; }
     if (!disponible()) { estado.textContent = "Los avisos requieren conexión y Modo Offline desactivado."; return; }
     var propietario, secreto, llave;
@@ -144,7 +163,7 @@ var mxPush = (function() {
     estado.textContent = activado ? "Desactivando avisos..." : "Esperando permiso de notificaciones...";
     var permiso;
     try {
-      permiso = activado ? Promise.resolve("granted") : Promise.resolve(Notification.requestPermission());
+      permiso = activado || Notification.permission === "granted" ? Promise.resolve("granted") : Promise.resolve(Notification.requestPermission());
     } catch (err) {
       permiso = Promise.reject(err);
     }
@@ -156,7 +175,7 @@ var mxPush = (function() {
       return registroListo();
     }).then(function(r) {
       registro = r;
-      return registro.pushManager.getSubscription();
+      return esperarPush(registro.pushManager.getSubscription(), "El navegador no respondió al comprobar la suscripción. Inténtalo de nuevo.");
     }).then(function(actual) {
       if (activado) {
         return guardar({control:secreto, piloto:miNom, updatedAt:ahoraSrv(), activo:false}).then(function() {
@@ -170,7 +189,9 @@ var mxPush = (function() {
         });
       }
       comprobarClaveSuscripcion(actual, llave);
-      return (actual ? Promise.resolve(actual) : registro.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:llave})).then(function(suscripcion) {
+      estado.textContent = "Preparando la suscripción Push...";
+      return (actual ? Promise.resolve(actual) : esperarPush(registro.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:llave}),
+        "El navegador no respondió al crear la suscripción. Comprueba la conexión y vuelve a intentarlo.")).then(function(suscripcion) {
         var datos = suscripcion.toJSON();
         if (!datos.endpoint || !datos.keys || !datos.keys.p256dh || !datos.keys.auth) throw new Error("El navegador devolvió una suscripción incompleta.");
         localStorage.setItem(clavePropietario, uid);
