@@ -17,6 +17,7 @@ var mxIngeniero = (function() {
   var cfg = null, reconocimiento = null, temporizador = null, secuencia = 0, ultima = null, esperandoRadio = false, disciplinaVisual = "";
   var _geminiApiKey = "", _geminiLimiteDiario = 15, _geminiConfigPromise = Promise.resolve();
   var _geminiConfigCargada = false, _geminiConfigEnCurso = false, _geminiConfigError = "";
+  var _geminiClaveModelos = "", _geminiModelos = null, _geminiModelo = "";
   var _geminiUsosMemoria = {}, _climaCache = null, _climaCacheTs = 0, _climaPeticion = null;
   var fuentes = [
     ["MX33","https://www.losi.com/product/pro-line-racing-1-4-dunlop-geomax-mx33-cr4-front-tire-mtd-black-promoto-mx/PRO1022910.html"],
@@ -222,6 +223,44 @@ var mxIngeniero = (function() {
   function puedeConsultarGemini() {
     return !motivoBloqueoGemini();
   }
+  function listarModelosGemini(clave, signal, vigente) {
+    if(_geminiClaveModelos!==clave){_geminiClaveModelos=clave;_geminiModelos=null;_geminiModelo="";}
+    if(_geminiModelos && _geminiModelos.length)return Promise.resolve(_geminiModelos.slice());
+    var modelos=[], tokens=Object.create(null);
+    function pagina(token) {
+      var url="https://generativelanguage.googleapis.com/v1beta/models?key="+encodeURIComponent(clave)+"&pageSize=1000"+
+        (token?"&pageToken="+encodeURIComponent(token):"");
+      return fetch(url,{signal:signal}).then(function(res){
+        if(!res.ok){console.warn("Gemini devolvió un error HTTP:",res.status);throw new Error("HTTP "+res.status);}
+        return res.json();
+      }).then(function(datos){
+        if(!vigente())throw new Error("Timeout Gemini");
+        if(!datos || (datos.models!=null && !Array.isArray(datos.models)))throw new Error("Respuesta inválida de modelos Gemini");
+        (datos.models||[]).forEach(function(modelo){
+          if(modelo && typeof modelo.name==="string" && /^models\/gemini-[a-z0-9._-]+$/i.test(modelo.name) &&
+            Array.isArray(modelo.supportedGenerationMethods) && modelo.supportedGenerationMethods.indexOf("generateContent")>=0 &&
+            modelos.indexOf(modelo.name)<0)modelos.push(modelo.name);
+        });
+        var siguiente=datos.nextPageToken;
+        if(siguiente!=null && siguiente!=="") {
+          if(typeof siguiente!=="string" || tokens[siguiente])throw new Error("Respuesta inválida de modelos Gemini");
+          tokens[siguiente]=true;return pagina(siguiente);
+        }
+        function prioridad(nombre) {
+          if(nombre==="models/gemini-2.5-flash")return 0;
+          if(nombre==="models/gemini-2.0-flash")return 1;
+          if(nombre==="models/gemini-flash-latest")return 2;
+          return /flash/i.test(nombre)?3:4;
+        }
+        modelos.sort(function(a,b){return prioridad(a)-prioridad(b) || a.localeCompare(b);});
+        if(_geminiClaveModelos===clave && _geminiModelos!==null)modelos=_geminiModelos.slice();
+        if(!modelos.length)throw new Error("Gemini sin modelos compatibles");
+        if(_geminiClaveModelos===clave)_geminiModelos=modelos.slice();
+        return modelos;
+      });
+    }
+    return pagina("");
+  }
   function consultarIA(textoPregunta, opciones) {
     opciones=opciones||{};
     function fallback(motivo) {
@@ -239,20 +278,39 @@ var mxIngeniero = (function() {
       var enPista=!!(cfg.enPista&&cfg.enPista()), nombreIng=String((cfg.nombre&&cfg.nombre())||"Ingeniero");
       return recopilarContextoPista().then(function(contexto){
       var sistema=opciones.sistema||("Eres "+nombreIng+", Jefa de Equipo, Telemetrista e Ingeniera Mecánica de Metropolitano MX, especialista en estrategia de carrera y gestión de manga, análisis de vueltas, sectores, regularidad y gaps con rivales, y reglajes, mantenimiento, desgaste y clima para motos RC Losi Promoto-MX (tierra) y Losi Promoto-SM (supermoto asfalto). Responde en español natural, directo y cercano: máximo "+(enPista?"2 frases cortas si el piloto está en pista":"3 frases si está en boxes o en el garaje")+", sin asteriscos ni listas markdown, optimizado para ser leído por voz. Usa todos los datos reales de carrera, gaps, moto, desgaste y clima adjuntos. Devuelve únicamente un objeto JSON con las propiedades respuesta (texto hablado) y ajustes (objeto opcional con claves de ficha y valores exactamente permitidos). Los valores válidos son: "+JSON.stringify(opcionesFichaGemini())+". No inventes ajustes si no son necesarios.");
-      var controlador=typeof AbortController==="function"?new AbortController():null;
-      var timer, url="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+encodeURIComponent(_geminiApiKey);
-      var peticion=Promise.resolve().then(function(){return fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({systemInstruction:{parts:[{text:sistema}]},
-          contents:[{role:"user",parts:[{text:"Contexto real (JSON): "+JSON.stringify(contexto)+"\nPregunta del piloto: "+String(textoPregunta||"")}] }],
-          generationConfig:{temperature:0.35,maxOutputTokens:350,responseMimeType:"application/json",thinkingConfig:{thinkingBudget:0}}}),
-        signal:controlador?controlador.signal:undefined});}).then(function(res){
+      var controlador=typeof AbortController==="function"?new AbortController():null, signal=controlador?controlador.signal:undefined;
+      var timer, agotado=false, clave=_geminiApiKey;
+      function vigente(){return !agotado;}
+      function generar(modelo, restantes, reintento) {
+        if(!vigente())throw new Error("Timeout Gemini");
+        var generacion={temperature:0.35,maxOutputTokens:350,responseMimeType:"application/json"};
+        if(/^models\/gemini-2\.5-flash(?:-|$)/.test(modelo))generacion.thinkingConfig={thinkingBudget:0};
+        return fetch("https://generativelanguage.googleapis.com/v1beta/"+modelo+":generateContent?key="+encodeURIComponent(clave),
+          {method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({systemInstruction:{parts:[{text:sistema}]},
+            contents:[{role:"user",parts:[{text:"Contexto real (JSON): "+JSON.stringify(contexto)+"\nPregunta del piloto: "+String(textoPregunta||"")}] }],
+            generationConfig:generacion}),signal:signal}).then(function(res){
+          if(!vigente())throw new Error("Timeout Gemini");
           if(!res.ok) {
             console.warn("Gemini devolvió un error HTTP:",res.status);
+            if(res.status===404 && _geminiClaveModelos===clave) {
+              if(_geminiModelo===modelo)_geminiModelo="";
+              if(_geminiModelos)_geminiModelos=_geminiModelos.filter(function(m){return m!==modelo;});
+              restantes=restantes.filter(function(m){return _geminiModelos && _geminiModelos.indexOf(m)>=0;});
+            }
+            if(res.status===404 && !reintento && restantes.length)
+              return generar(restantes[0],restantes.slice(1),true);
             throw new Error("HTTP "+res.status);
           }
+          if(_geminiClaveModelos===clave)_geminiModelo=modelo;
           return res.json();
         });
-      var timeout=new Promise(function(_,reject){timer=setTimeout(function(){reject(new Error("Timeout Gemini"));if(controlador)controlador.abort();},8000);});
+      }
+      var peticion=Promise.resolve().then(function(){return listarModelosGemini(clave,signal,vigente);}).then(function(modelos){
+        var elegido=_geminiClaveModelos===clave && modelos.indexOf(_geminiModelo)>=0?_geminiModelo:modelos[0];
+        return generar(elegido,modelos.filter(function(m){return m!==elegido;}),false);
+      });
+      var timeout=new Promise(function(_,reject){timer=setTimeout(function(){agotado=true;reject(new Error("Timeout Gemini"));if(controlador)controlador.abort();},8000);});
       return Promise.race([peticion,timeout])
         .then(function(datos){
           var texto=datos&&datos.candidates&&datos.candidates[0]&&datos.candidates[0].content&&
@@ -268,7 +326,7 @@ var mxIngeniero = (function() {
           var mensaje=err&&err.message||"";
           return fallback(/^HTTP \d{3}$/.test(mensaje)?"Gemini error "+mensaje:
             mensaje==="Timeout Gemini"?"tiempo agotado en Gemini":
-            /^Gemini sin respuesta(?: \([A-Z_]{1,40}\))?$/.test(mensaje)?mensaje:"error de red o respuesta inválida de Gemini");
+            /^(?:Gemini sin modelos compatibles|Gemini sin respuesta(?: \([A-Z_]{1,40}\))?)$/.test(mensaje)?mensaje:"error de red o respuesta inválida de Gemini");
         })
         .finally(function(){if(timer)clearTimeout(timer);});
       });

@@ -14,7 +14,11 @@ function entorno(procesarNotaVoz, opciones={}) {
   const ctx={console:opciones.console||console,document,window:{speechSynthesis:{},SpeechRecognition:SR,addEventListener:(k,f)=>ventana[k]=f},
     setTimeout:opciones.setTimeout||(()=>1),clearTimeout(){},desbloquearAudioCore(){},mxCancelarIngeniero(){},_mxSpeechActive:null,
     hablarEnCola:(t,p,o)=>voces.push({t,p,o}),Number,Object,Array,String,Math,RegExp,Error,
-    FB_ROOT:opciones.fbRoot||"/mx_pro",navigator:opciones.navigator||{onLine:true},fetch:opciones.fetch,
+    FB_ROOT:opciones.fbRoot||"/mx_pro",navigator:opciones.navigator||{onLine:true},
+    fetch:opciones.fetch && ((url,opt)=>url.includes("/v1beta/models?") ?
+      (opciones.modelosFetch ? opciones.modelosFetch(url,opt) : Promise.resolve({ok:true,json:async()=>({models:[
+        {name:"models/gemini-2.5-flash",supportedGenerationMethods:["generateContent"]}
+      ]})})) : opciones.fetch(url,opt)),
     localStorage:opciones.localStorage||{_data:{},getItem(k){return this._data[k]||null;},setItem(k,v){this._data[k]=String(v);}}};
   vm.createContext(ctx);
   const core=leer("mx-core.js");
@@ -429,6 +433,114 @@ test("una clave guardada después de iniciar se vuelve a leer sin recargar la ap
   e.texto("la moto rebota al frenar");
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(peticiones,1);assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
+});
+test("descubre modelos paginados, reintenta un 404 y conserva el modelo que respondió",async()=>{
+  const listas=[],generaciones=[];
+  const modelosFetch=async url=>{
+    listas.push(url);
+    if(url.includes("pageToken="))return {ok:true,json:async()=>({models:[
+      {name:"models/gemini-2.5-flash",supportedGenerationMethods:["generateContent"]},
+      {name:"models/gemini-2.0-flash",supportedGenerationMethods:["generateContent"]}
+    ]})};
+    return {ok:true,json:async()=>({models:[
+      {name:"models/gemini-flash-latest",supportedGenerationMethods:["generateContent"]},
+      {name:"models/gemini-2.5-flash-embedding",supportedGenerationMethods:["embedContent"]},
+      {name:"models/gemini-pro",supportedGenerationMethods:["generateContent"]}
+    ],nextPageToken:"otra pagina"})};
+  };
+  const fetch=async(url,opt)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent")){
+      generaciones.push({url,body:JSON.parse(opt.body)});
+      if(url.includes("gemini-2.5-flash:"))return {ok:false,status:404};
+      return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Ajusta el ritmo."}'}]}}]})};
+    }
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,modelosFetch,console:{warn(){},error(){},log(){}}});
+  await new Promise(resolve=>setImmediate(resolve));
+  e.texto("la moto rebota");await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(listas.length,2);assert.match(listas[1],/pageToken=otra%20pagina/);
+  assert.match(generaciones[0].url,/gemini-2\.5-flash:generateContent/);
+  assert.match(generaciones[1].url,/gemini-2\.0-flash:generateContent/);
+  assert.deepEqual(generaciones[0].body.generationConfig.thinkingConfig,{thinkingBudget:0});
+  assert.equal(generaciones[1].body.generationConfig.thinkingConfig,undefined);
+  assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
+  e.texto("la moto no gira");await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(listas.length,2);assert.equal(generaciones.length,3);
+  assert.match(generaciones[2].url,/gemini-2\.0-flash:generateContent/);
+});
+test("dos HTTP 404 agotan el único reintento y eliminan los modelos fallidos",async()=>{
+  const usados=[],nombres=["gemini-2.5-flash","gemini-2.0-flash","gemini-flash-latest"];
+  const modelosFetch=async()=>({ok:true,json:async()=>({models:nombres.map(name=>({name:"models/"+name,supportedGenerationMethods:["generateContent"]}))})});
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent")){
+      usados.push(url);
+      return url.includes("gemini-flash-latest:") ? {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Revisa el ajuste."}'}]}}]})} : {ok:false,status:404};
+    }
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,modelosFetch,console:{warn(){},error(){},log(){}}});
+  await new Promise(resolve=>setImmediate(resolve));
+  e.texto("la moto rebota");await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(usados.length,2);assert.match(e.el.ingenieroRespuesta.textContent,/Gemini error HTTP 404/);
+  e.texto("la moto no gira");await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(usados.length,3);assert.match(usados[2],/gemini-flash-latest:generateContent/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
+});
+test("un fallo al listar modelos informa el HTTP y no intenta generar contenido",async()=>{
+  let generaciones=0;
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent"))generaciones++;
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,modelosFetch:async()=>({ok:false,status:403}),console:{warn(){},error(){},log(){}}});
+  await new Promise(resolve=>setImmediate(resolve));
+  e.texto("la moto rebota");await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(generaciones,0);assert.match(e.el.ingenieroRespuesta.textContent,/Gemini error HTTP 403/);
+  assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/clave-prueba/);
+});
+test("sin modelos compatibles se conserva el respaldo local y se vuelve a consultar el catálogo",async()=>{
+  let listas=0;
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    throw new Error("No debe generarse contenido");
+  };
+  const e=entorno(null,{fetch,modelosFetch:async()=>{listas++;return {ok:true,json:async()=>({models:[
+    {name:"models/gemini-embedding",supportedGenerationMethods:["embedContent"]}
+  ]})};}});
+  await new Promise(resolve=>setImmediate(resolve));
+  e.texto("la moto rebota");await new Promise(resolve=>setImmediate(resolve));
+  assert.match(e.el.ingenieroRespuesta.textContent,/Gemini sin modelos compatibles/);
+  e.texto("la moto no gira");await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(listas,2);
+});
+test("el plazo incluye el listado de modelos y no genera contenido si llega tarde",async()=>{
+  let vencer,liberar,generaciones=0;
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent"))generaciones++;
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,modelosFetch:()=>new Promise(resolve=>{liberar=resolve;}),setTimeout:(fn,ms)=>{if(ms===8000)vencer=fn;return 1;}});
+  await new Promise(resolve=>setImmediate(resolve));
+  e.texto("la moto rebota");await new Promise(resolve=>setImmediate(resolve));
+  vencer();await new Promise(resolve=>setImmediate(resolve));
+  liberar({ok:true,json:async()=>({models:[{name:"models/gemini-2.5-flash",supportedGenerationMethods:["generateContent"]}]})});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(generaciones,0);assert.match(e.el.ingenieroRespuesta.textContent,/tiempo agotado en Gemini/);
 });
 test("los errores de lectura Firebase identifican el nodo y código sin exponer claves",async()=>{
   const fetch=async(url)=>url.includes("geminiApiKey.json")
