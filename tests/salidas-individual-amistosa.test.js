@@ -153,7 +153,7 @@ test("una amistosa guarda ambas copias y finaliza en una sola operación, con re
     let fallando = true, errores = 0;
     const rutas = [], sala = {estado:"EN_CURSO",heatId:"h",diaKey:"dia",cierreTs:1000};
     const ctx = {
-      Promise, _amUltFin:"", _amColaPasos:[], amistosaId:"1234", circId:"c", FB_ROOT:"/root", uid:"ana", ahoraSrv:() => 61000,
+      Promise, _amUltFin:"", _amFinAuthIdP:"", _amColaPasos:[], amistosaId:"1234", circId:"c", FB_ROOT:"/root", uid:"ana", ahoraSrv:() => 61000,
       amistosaCache:{sala,hostUid:"ana",status:"ACTIVE"}, asegurarOrganizadorAmistoso:() => true, usarSalaAmistosa:() => true,
       fbJson:async()=>ctx.amistosaCache, mxEventosOrdenados:()=>[], manejarEventoSalaAmistosa(){},
       construirResultadoAmistoso:() => ({final:100,res:[{nombre:"Ana"}]}), claveDiaAmistosa:() => "dia",
@@ -427,7 +427,7 @@ test("el cierre automático amistoso reintenta con pausa y sin alertas repetidas
   let llamadas=0,ahora=71000;
   const sala={estado:"EN_CURSO",tsInicio:1000,esperarPrimerPaso:false,duracionMin:0,cierreTs:11000};
   const ctx={usarSalaAmistosa:()=>true,amistosaCache:{sala,hostUid:"ana"},uid:"ana",ahoraSrv:()=>ahora,
-    _amFinReintento:0,Date:{now:()=>ahora},finalizarMangaAmistosa:(motivo,piloto,automatico)=>{llamadas++;assert.equal(automatico,true);},
+    _amFinReintento:0,_amFinAuthIdP:"",Date:{now:()=>ahora},finalizarMangaAmistosa:(motivo,piloto,automatico)=>{llamadas++;assert.equal(automatico,true);},
     rootCache:{sala:{}},document:{getElementById:()=>({})}};
   vm.createContext(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("function actualizarCuentaMangaP()"),codigo.indexOf("function pintarSalaUI()")),ctx);
@@ -457,8 +457,81 @@ test("la cola offline conserva cada tanda hasta que Firebase confirma la subida"
   ctx.ponerEnColaOfflineP(tanda,true);
   await ctx.sincronizarColaOfflineP();
   assert.equal(peticiones.filter(x=>x.opt&&x.opt.method==="PUT").length,1);
+  assert.equal(peticiones.length,1);
   assert.match(peticiones.find(x=>x.opt&&x.opt.method==="PUT").url,/salidas_offline\/ana\/individual%3Aana%3A1\.json$/);
   assert.equal(JSON.parse(datos[ctx.claveColaOfflineP()]).length,0);
+  await ctx.sincronizarColaOfflineP();
+  assert.equal(peticiones.length,1);
+});
+
+test("HTTP 401/403 marca la tanda offline como procesada y detiene nuevos reintentos",async()=>{
+  for(const status of [401,403]) {
+    const datos={},estado={textContent:""},peticiones=[];
+    const ctx={console,Promise,Date,JSON,Number,Array,String,Object,encodeURIComponent,uid:"ana",circId:"c",FB:"/circuito",
+      window:{addEventListener(){}},navigator:{onLine:true},
+      localStorage:{getItem:k=>datos[k]||null,setItem:(k,v)=>{datos[k]=v;}},
+      document:{getElementById:()=>estado},actualizarModoOfflineUIP(){},
+      datosResultadoIndividual:s=>({sessionId:s.sessionId,fecha:s.fecha,vueltas:s.vueltas,tiempos:s.tiempos}),
+      fetch:async(url,opt)=>{peticiones.push({url,opt});return {ok:false,status:status};}};
+    vm.createContext(ctx);
+    const inicio=codigo.indexOf("function claveColaOfflineP()");
+    const fin=codigo.indexOf("function publicarEstadoSoloP(activo)");
+    ctx.conexionDisponiblePiloto=()=>true;
+    vm.runInContext(codigo.slice(inicio,fin),ctx);
+    const tanda={sessionId:"individual:ana:"+status,fecha:1,vueltas:1,tiempos:[12000]};
+    ctx.ponerEnColaOfflineP(tanda,true);
+    assert.equal(await ctx.sincronizarColaOfflineP(),false);
+    const cola=JSON.parse(datos[ctx.claveColaOfflineP()]);
+    assert.equal(cola.length,1);assert.equal(cola[0].procesada,true);
+    assert.equal(cola[0].errorSincronizacion,"HTTP "+status);
+    assert.match(estado.textContent,/no se reintentará automáticamente/i);
+    await ctx.sincronizarColaOfflineP();
+    assert.equal(peticiones.length,1);
+  }
+});
+
+test("el estado de sincronización de manga se limpia al finalizar y no parpadea por el cierre guardado",()=>{
+  const estado={textContent:"⏳ MANGA DETENIDA · SINCRONIZANDO"};
+  const ctx={usarSalaAmistosa:()=>false,rootCache:{sala:{estado:"FINISHED",monitor:{id:"m1",estado:"FINALIZADO",cierreTs:1000}}},
+    amistosaCache:{},uid:"ana",ahoraSrv:()=>2000,Date:{now:()=>2000},_monitorFinP:false,_monitorFinReintentoP:0,
+    _monitorFinAuthIdP:"",_amFinReintento:0,mxMonitor:{limite:()=>0,inicioCrono:()=>0},
+    document:{getElementById:()=>estado}};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function actualizarCuentaMangaP()"),codigo.indexOf("function pintarSalaUI()")),ctx);
+  ctx.actualizarCuentaMangaP();
+  assert.equal(estado.textContent,"MANGA FINALIZADA");
+});
+
+test("HTTP 401 al cerrar una manga detiene el reintento automático y deja un estado estable",async()=>{
+  const estado={textContent:""},sala={estado:"EN_CURSO",monitor:{id:"m1",estado:"ACTIVO",cierreTs:1000}};
+  let recuperaciones=0;
+  const ctx={usarSalaAmistosa:()=>false,rootCache:{sala},amistosaCache:{},uid:"ana",FB:"/circuito",
+    ahoraSrv:()=>62000,Date:{now:()=>62000},_monitorFinP:false,_monitorFinReintentoP:0,_monitorFinAuthIdP:"",
+    _amFinReintento:0,mxMonitor:{limite:()=>1000,inicioCrono:()=>0},
+    mxRecuperarPasosAntesDeCerrar:()=>{recuperaciones++;return Promise.reject(new Error("HTTP 401"));},
+    manejarEventoAntena(){},pintarSalaUI(){},document:{getElementById:()=>estado},console};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function actualizarCuentaMangaP()"),codigo.indexOf("function pintarSalaUI()")),ctx);
+  ctx.actualizarCuentaMangaP();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(recuperaciones,1);assert.equal(ctx._monitorFinAuthIdP,"m1");
+  assert.match(estado.textContent,/HTTP 401.*DETENIDO/);
+  ctx.actualizarCuentaMangaP();
+  assert.equal(recuperaciones,1);
+  assert.match(estado.textContent,/HTTP 401\/403.*DETENIDO/);
+});
+
+test("el reloj no vuelve a mostrar sincronización después de finalizar la manga",()=>{
+  const reloj={textContent:""},relBol={textContent:""};
+  const ctx={_soloIndividual:null,_offSrv:0,_anclaRelojPiloto:{offset:0,epoch:2000,mono:50},performance:{now:()=>50},
+    Date:{now:()=>2000},usarSalaAmistosa:()=>false,amistosaCache:{},uid:"ana",
+    rootCache:{sala:{estado:"FINISHED",monitor:{id:"m1",estado:"FINALIZADO",cierreTs:1000,participantes:{ana:{}}}},pilotos:{}},
+    _deteniendoTandaP:false,_monitorFinAuthIdP:"",mxMonitor:{caducada:()=>false,maximoVuelta:()=>0,inicioCrono:()=>0},
+    document:{getElementById:id=>id==="vivoReloj"?reloj:relBol},fmt(){return "00:00"},fmtCrono:String};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function actualizarRelojFluidoP()"),codigo.indexOf("function iniciarRelojFluidoP()")),ctx);
+  ctx.actualizarRelojFluidoP();
+  assert.equal(relBol.textContent,"MANGA FINALIZADA");
 });
 
 test("una manga oficial nueva detiene Solo, pero la sesión oficial que ya existía no",()=>{
