@@ -194,6 +194,7 @@ function actualizarLipoP() {
     if(desdeInicio&&edadSala>=0&&edadSala<120000){pasoKey=id+":"+paso;pasoMono=ahora-edadSala;pasoReciente=true;}
   }
   var activo=!_pilotoCerrandoP && document.visibilityState==="visible" && _tabAct==="sala" && !_lipoBoxesP &&
+    !(ctx && ctx.solo && ctx.piloto.pausado) &&
     pasoReciente && typeof ingenieroEnPistaP==="function" && ingenieroEnPistaP();
   var pasoNuevo=!!pasoKey&&pasoKey!==_lipoUltimoPasoP;
   if(anterior) {
@@ -218,7 +219,8 @@ function actualizarLipoP() {
 }
 function marcarBoxesLipoP(ctx) {
   actualizarLipoP();
-  _lipoBoxesP={id:ctx.id,paso:ctx.piloto?(ctx.solo?Number(ctx.piloto.ultimoPaso)||0:Number(ctx.piloto.tsUltimoPaso)||0):0};
+  _lipoBoxesP={id:ctx.id,paso:ctx.piloto?(ctx.solo?Number(ctx.piloto.ultimoPaso)||0:Number(ctx.piloto.tsUltimoPaso)||0):0,
+    vueltas:ctx.piloto?Number(ctx.piloto.vueltas)||0:0};
   actualizarLipoP();
 }
 function reiniciarLipoP(sinAviso) {
@@ -451,6 +453,7 @@ function abrirConfigIngenieroP() {
 var _configIngenieroFocoP = null;
 function cerrarConfigIngenieroP() {
   detenerEntrenamientoIngenieroP();
+  if(typeof mxAtajosP!=="undefined")mxAtajosP.detenerCaptura();
   document.getElementById("modalConfigIngenieroP").style.display="none";
   if(_configIngenieroFocoP && typeof _configIngenieroFocoP.focus==="function")_configIngenieroFocoP.focus();
   _configIngenieroFocoP=null;
@@ -670,7 +673,7 @@ function textoRespaldoBriefingIngenieroP(datos) {
   if(caidas)texto+=", "+caidas+" caída"+(caidas===1?" anotada":"s anotadas");
   return texto+". LiPo: "+String(datos.minutosLipo).replace(".",",")+" minutos.";
 }
-function cerrarTandaIngeniero(id, valores, motivo, fuente) {
+function cerrarTandaIngeniero(id, valores, motivo, fuente, sinGemini) {
   var laps=vueltasValidasIngeniero(valores), clave=id+":"+motivo;
   if(!id)return false;
   if(laps.length>=2 && typeof mxIngeniero!=="undefined" && mxIngeniero.briefingPostManga) {
@@ -679,6 +682,13 @@ function cerrarTandaIngeniero(id, valores, motivo, fuente) {
     _cierresIngeniero[briefingClave]=true;
     if(motivo==="detenida")_cierresIngeniero[id+":fin"]=true;
     var datos=prepararDatosBriefingIngenieroP(id,valores,motivo,fuente,laps);
+    if(sinGemini) {
+      var local=textoRespaldoBriefingIngenieroP(datos);
+      var destinoLocal=String(id).indexOf("individual:")===0?document.getElementById("resultadoIndividual"):document.getElementById("lblDeltaVivo");
+      if(destinoLocal)destinoLocal.textContent="📴 Local · "+local;
+      if(typeof radioResponderP==="function")radioResponderP(local);
+      return true;
+    }
     mxIngeniero.briefingPostManga(datos,textoRespaldoBriefingIngenieroP(datos),vozP,function(texto,gemini){
       var destino=String(id).indexOf("individual:")===0?document.getElementById("resultadoIndividual"):document.getElementById("lblDeltaVivo");
       if(destino)destino.textContent=(gemini?"✨ IA · ":"📴 Local · ")+texto;
@@ -692,7 +702,7 @@ function cerrarTandaIngeniero(id, valores, motivo, fuente) {
   return false;
 }
 function tandaIngenieroActiva(id,paso) {
-  if(_soloIndividual)return id===_soloIndividual.sessionId && _soloIndividual.fase==="en_curso" && !_soloIndividual.vueltaInvalidada && _soloIndividual.ultimoPaso===paso && (!_soloIndividual.maxLapMs || performance.now()-paso<=_soloIndividual.maxLapMs);
+  if(_soloIndividual)return id===_soloIndividual.sessionId && _soloIndividual.fase==="en_curso" && !_soloIndividual.pausado && !_soloIndividual.vueltaInvalidada && _soloIndividual.ultimoPaso===paso && (!_soloIndividual.maxLapMs || performance.now()-paso<=_soloIndividual.maxLapMs);
   var amistosa=usarSalaAmistosa(), sala=amistosa?(amistosaCache.sala||{}):(rootCache.sala||{}), monitor=!amistosa&&sala.monitor;
   var p=monitor?(monitor.participantes||{})[uid]:((amistosa?amistosaCache.pilotos:rootCache.pilotos)||{})[uid];
   var clave=monitor?"monitor:"+monitor.id:amistosa?"amistosa:"+amistosaId+":"+(sala.heatId||sala.tsInicio):"salida:"+sala.tsInicio;
@@ -2286,6 +2296,7 @@ function actualizarSalidaIndividual() {
     }
   } else if (s.fase === "en_curso") {
     if (!s.calibrada) { detenerSalidaIndividual("Sesión detenida: la cámara perdió la calibración."); return; }
+    if (s.pausado) { texto.textContent="⏸️ CRONÓMETRO PAUSADO · MODO SOLO"; return; }
     if (s.ultimoPaso && s.maxLapMs && ahora - s.ultimoPaso > s.maxLapMs && !s.vueltaInvalidada) {
       s.vueltaInvalidada = true;
       mxCancelarIngeniero(); hablarVueltaP("Vuelta anulada por tiempo máximo, pasa por meta para reiniciar");
@@ -2423,7 +2434,7 @@ window.addEventListener("message", function(ev) {
       var captura = d.monoTs - performance.timeOrigin;
       if (captura >= 0 && captura <= recepcion) ahora = captura;
     }
-    if (s.fase !== "en_curso" || !camaraIndividualLista(s, recepcion) || !s.calibrada) return;
+    if (s.fase !== "en_curso" || s.pausado || (s.reanudadoMono && ahora < s.reanudadoMono) || !camaraIndividualLista(s, recepcion) || !s.calibrada) return;
     if (!s.ultimoPaso) {
       s.inicio = ahora; s.hora_inicio=ahoraSrv(); s.ultimoPaso = ahora; guardarResultadoIndividual(s);
       mxHablar("Primer paso detectado, cronómetro iniciado", vozP); return;
@@ -2437,7 +2448,8 @@ window.addEventListener("message", function(ev) {
     var salaIndividual = usarSalaAmistosa() ? (amistosaCache.sala || {}) : (rootCache.sala || {});
     if (lap < (Number(salaIndividual.minLapSec) > 0 ? Number(salaIndividual.minLapSec) : 5) * 1000) return;
     s.ultimoPaso = ahora; s.vueltas++; s.ultima = lap;
-    registrarUsoMantenimientoP(s.sessionId,s.vueltas);
+    if (s.vueltasFisicas !== undefined) s.vueltasFisicas++;
+    registrarUsoMantenimientoP(s.sessionId,s.vueltasFisicas === undefined ? s.vueltas : s.vueltasFisicas);
     var record=!s.baseManual && s.mejor>0 && lap<s.mejor;
     if(s.baseManual){s.tiempos.push({ms:lap,manual:true});s.baseManual=false;}
     else {s.mejor = s.mejor ? Math.min(s.mejor, lap) : lap;s.tiempos.push(lap);}
@@ -2586,6 +2598,10 @@ function minimoManualP(sala) {
 }
 function sumarVueltaManual() {
   desbloquearAudioP(false);
+  if (_soloIndividual && _soloIndividual.pausado) {
+    document.getElementById("estadoIndividual").textContent="Reanuda el cronómetro antes de anotar una vuelta.";
+    return;
+  }
   var sala=usarSalaAmistosa()?(amistosaCache.sala||{}):(rootCache.sala||{}), ahora=ahoraSrv();
   var p=_soloIndividual || (usarSalaAmistosa()?(amistosaCache.pilotos||{})[uid]:
     sala.monitor?(sala.monitor.participantes||{})[uid]:(rootCache.pilotos||{})[uid]);
@@ -2605,7 +2621,8 @@ function sumarVueltaManual() {
     }
     var lap=Math.round(transcurrido);
     p.ultimoPaso=performance.now();p.vueltas++;p.ultima=lap;p.tiempos.push({ms:lap,manual:true});p.baseManual=true;
-    registrarUsoMantenimientoP(p.sessionId,p.vueltas);
+    if (p.vueltasFisicas !== undefined) p.vueltasFisicas++;
+    registrarUsoMantenimientoP(p.sessionId,p.vueltasFisicas === undefined ? p.vueltas : p.vueltasFisicas);
     document.getElementById("tiemposIndividual").textContent=textoTiemposIndividual(p);
     guardarResultadoIndividual(p);sincronizarHistorialIndividual(p);
     document.getElementById("estadoIndividual").textContent="Vuelta manual anotada; tiempo aproximado.";
@@ -3123,7 +3140,7 @@ function consultaRapidaIngenieroP(tipo) {
 function tandaActualParaCompartir() {
   if (_soloIndividual) {
     var individual=_soloIndividual, base=Number(individual.ultimoPaso) || 0;
-    return { vueltaActiva:individual.fase==="en_curso" && !!base && !individual.vueltaInvalidada && !(individual.maxLapMs && performance.now()-base>individual.maxLapMs),
+    return { vueltaActiva:individual.fase==="en_curso" && !individual.pausado && !!base && !individual.vueltaInvalidada && !(individual.maxLapMs && performance.now()-base>individual.maxLapMs),
       vueltas:typeof mxRadio!=="undefined"?mxRadio.vueltasConIncidentes(individual.tiempos,individual.incidentesRadio,true):individual.tiempos || [], inicio:individual.hora_inicio||individual.fecha,fin:individual.hora_fin||0,
       hora_inicio:horaLocalTanda(individual.hora_inicio),hora_fin:horaLocalTanda(individual.hora_fin),
       id:individual.sessionId,moto:individual.moto_snapshot,setup_snapshot:individual.setup_snapshot,circuito:circNom };
@@ -3258,7 +3275,8 @@ function actualizarRelojFluidoP() {
     document.getElementById("lblUltimaVivo").textContent="Última: "+fmt(solo.ultima);
     document.getElementById("lblMejorVivo").textContent="Mejor: "+fmt(solo.mejor);
     if(solo.fase==="en_curso" && solo.ultimoPaso) {
-      if(solo.vueltaInvalidada || (solo.maxLapMs && ahora-solo.ultimoPaso>solo.maxLapMs)) bolsillo="VUELTA ANULADA · ESPERANDO META";
+      if(solo.pausado) { texto=fmtCrono(Math.max(0,solo.pausaInicio-solo.ultimoPaso)/1000);bolsillo="CRONÓMETRO PAUSADO"; }
+      else if(solo.vueltaInvalidada || (solo.maxLapMs && ahora-solo.ultimoPaso>solo.maxLapMs)) bolsillo="VUELTA ANULADA · ESPERANDO META";
       else { texto=fmtCrono((ahora-solo.ultimoPaso)/1000);bolsillo=texto; }
     }
   } else {

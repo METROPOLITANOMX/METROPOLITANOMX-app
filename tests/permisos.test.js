@@ -7,6 +7,26 @@ const path = require("node:path");
 const vm = require("node:vm");
 const source = fs.readFileSync(path.join(__dirname, "..", "mx-permisos.js"), "utf8");
 
+test("el botón abre el modal de permisos fuera del modal de clima oculto", async () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "piloto.html"), "utf8");
+  const zona = html.slice(html.indexOf('<div id="modalClimaP"'), html.indexOf('<div class="tabs">'));
+  const pila = [], padres = {};
+  for (const etiqueta of zona.matchAll(/<\/?div\b[^>]*>/g)) {
+    if (etiqueta[0].startsWith("</")) pila.pop();
+    else {
+      const id = etiqueta[0].match(/\bid="([^"]+)"/);
+      if (id) padres[id[1]] = pila[pila.length - 1] || null;
+      pila.push(id ? id[1] : "");
+    }
+  }
+  assert.equal(padres.modalPermisosP, padres.modalClimaP);
+  assert.match(html, /id="btnPermisosP"[^>]*onclick="mxPermisos\.abrir\(\)"/);
+  const e = preparar({enabled:false,key:""}, {camera:"prompt",microphone:"prompt",geolocation:"prompt",notifications:"prompt"});
+  const abierto = e.context.mxPermisos.abrir();
+  assert.equal(e.elementos.modalPermisosP.style.display, "flex");
+  await abierto;
+});
+
 function preparar(config, iniciales, opciones = {}) {
   const ids = ["modalPermisosP", "permisoCamaraP", "permisoMicroP", "permisoUbicacionP",
     "permisoNotificacionesP", "guiaPermisosP", "solicitarPermisosP", "estadoPermisosP"];

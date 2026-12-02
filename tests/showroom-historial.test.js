@@ -574,7 +574,8 @@ test("LiPo cuenta solo pista visible, pausa en boxes y persiste el reset",()=>{
   piloto.tsUltimoPaso=ahora;ctx.actualizarLipoP();
   ahora+=60000;piloto.tsUltimoPaso=ahora;piloto.vueltas=1;ctx.actualizarLipoP();
   assert.equal(ctx._lipoP.ms,60000);assert.equal(ctx._lipoP.vueltas,1);
-  ctx.marcarBoxesLipoP({id:"tanda",piloto});ahora+=500000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,60000);
+  ctx.marcarBoxesLipoP({id:"tanda",piloto});assert.equal(ctx._lipoBoxesP.vueltas,piloto.vueltas);
+  ahora+=500000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,60000);
   piloto.vueltas=2;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,60000);
   piloto.tsUltimoPaso=ahora;ctx.actualizarLipoP();ahora+=30000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,90000);
   ctx._lipoP.ms=719000;ahora+=1000;ctx.actualizarLipoP();

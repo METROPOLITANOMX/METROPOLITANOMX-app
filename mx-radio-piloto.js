@@ -12,6 +12,8 @@ var _radioFeedP = mxRadio.crearFeed(FB_ROOT + "/radio/" + encodeURIComponent(cir
 var _radioMicroP = mxRadio.crearMicrofono({
   nombre:function(){ return nombreIngenieroP; },
   alias:function(){ return cargarAliasIngenieroP(); },
+  atajo:function(texto){ return typeof mxAtajosP !== "undefined" ? mxAtajosP.identificar(texto) : null; },
+  nombreAtajo:function(texto){ return typeof mxAtajosP !== "undefined" && mxAtajosP.esNombre(texto); },
   procesar:radioComandoP,
   estado:function(texto, activo) {
     var b = document.getElementById("btnMicroRadioP");
@@ -97,7 +99,7 @@ function radioEnviarEventoP(c,ctx) {
     if(!c.bateria)radioResponderP(c.tipo==="revision"?"Incidencia anotada para revisión de Dirección.":c.tipo==="boxes"?"Marcado en boxes.":"Mensaje enviado.");
     if(c.tipo==="boxes" && typeof cerrarTandaIngeniero==="function") {
       var tanda=tandaActualParaCompartir();
-      if(tanda)cerrarTandaIngeniero(tanda.id,tanda.vueltas,"boxes:"+ev.vuelta);
+      if(tanda)cerrarTandaIngeniero(tanda.id,tanda.vueltas,"boxes:"+ev.vuelta,undefined,c.sinGemini===true);
     }
   });
 }
@@ -120,7 +122,7 @@ function radioMarcarIncidenteP(ctx, incidente) {
     _radioCaidasP[ctx.id]=Object.values(ctx.piloto && ctx.piloto.incidentesRadio || {}).filter(function(v){return v==="caida";}).length;
   var promesa;
   if(ctx.solo){
-    if(ctx.piloto.fase!=="en_curso"||!ctx.piloto.ultimoPaso||ctx.piloto.vueltaInvalidada||
+    if(ctx.piloto.fase!=="en_curso"||ctx.piloto.pausado||!ctx.piloto.ultimoPaso||ctx.piloto.vueltaInvalidada||
       (ctx.piloto.maxLapMs&&performance.now()-ctx.piloto.ultimoPaso>ctx.piloto.maxLapMs))throw new Error("No hay una vuelta válida en curso.");
     var marcas=ctx.piloto.incidentesRadio||(ctx.piloto.incidentesRadio={}), clave=String(ctx.piloto.vueltas), anterior=marcas[clave];
     marcas[clave]=incidente;
@@ -176,6 +178,7 @@ function radioCaidaDirectorP(c,ctx) {
   });
 }
 function radioComandoP(c) {
+  if(c.tipo==="atajo") return mxAtajosP.ejecutar(c.accion);
   var ctx=radioContextoP();
   if(c.tipo==="guardar_nota_voz") { radioResponderP(guardarNotaVozP(c.texto),1); return; }
   if(c.tipo==="leer_notas") { radioResponderP(leerNotasVozP(),undefined,undefined,"siempre",lecturaNotasPermitidaP()?lecturaNotasPermitidaP:null); return; }

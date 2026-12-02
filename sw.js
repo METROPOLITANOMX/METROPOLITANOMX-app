@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612041300-panel-ingeniero";
+var CACHE_NAME = "mxp-cache-v202612041500-atajos-voz";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
@@ -19,6 +19,7 @@ var ESSENTIAL_SHELL = [
   "./mx-ingeniero.js",
   "./mx-radio.js",
   "./mx-radio-piloto.js",
+  "./mx-atajos.js",
   "./mx-radio-vistas.js",
   "./mx-monitor.js",
   "./mx-presencia.js",

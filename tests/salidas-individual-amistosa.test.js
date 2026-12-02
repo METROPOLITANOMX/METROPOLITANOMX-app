@@ -39,6 +39,28 @@ test("salida individual espera primer paso y descarta vueltas que superan el lí
   assert.equal(sesion.vueltas,3); assert.equal(sesion.ultima,7000);
 });
 
+test("Solo ignora pasos durante la pausa y descarta la vuelta interrumpida al reanudar", () => {
+  let ahora=10000, mensaje;
+  const iframe={contentWindow:{}}, elementos={};
+  const sesion={fase:"en_curso",inicio:1000,ultimoPaso:1000,pasoRecibido:1,maxLapMs:60000,
+    pausado:true,vueltas:0,tiempos:[],mejor:0,iframe,calibrada:true};
+  const ctx={_soloIndividual:sesion,performance:{now:()=>ahora,timeOrigin:100000},
+    window:{addEventListener:(n,fn)=>{if(n==="message")mensaje=fn;}},location:{origin:"https://local"},
+    rootCache:{sala:{minLapSec:5}},usarSalaAmistosa:()=>false,camaraIndividualLista:()=>true,
+    mxHablar(){},hablarVueltaP(){},mxCancelarIngeniero(){},evaluarIngeniero(){},vozP:true,
+    ahoraSrv:()=>1,sincronizarHistorialIndividual(){},guardarResultadoIndividual(){},registrarUsoMantenimientoP(){},mxBeep(){},textoTiemposIndividual:()=>"",fmtVoz:String,
+    document:{getElementById:id=>elementos[id] ||= {}}};
+  vm.createContext(ctx);
+  const inicio=codigo.indexOf('window.addEventListener("message", function(ev)');
+  vm.runInContext(codigo.slice(inicio,codigo.indexOf('document.addEventListener("visibilitychange"',inicio)),ctx);
+  const paso=(n,monoTs)=>mensaje({origin:"https://local",source:iframe.contentWindow,data:{tipo:"mx-solo-antena",paso:n,monoTs}});
+  paso(2,110000); assert.equal(sesion.ultimoPaso,1000);
+  sesion.pausado=false;sesion.reanudadoMono=15000;sesion.vueltaInvalidada=true;ahora=16000;
+  paso(3,114000); assert.equal(sesion.ultimoPaso,1000);
+  paso(4,116000); assert.equal(sesion.vueltas,0); assert.equal(sesion.ultimoPaso,16000);
+  ahora=22000; paso(5,122000); assert.equal(sesion.vueltas,1); assert.equal(sesion.mejor,6000);
+});
+
 test("salida amistosa usa el primer paso como base y no como vuelta", async () => {
   const p = { nombre:"Ana", dorsal:"5", tsUltimoPaso:0, vueltas:0 };
   const sala = { estado:"EN_CURSO", tsInicio:1000, inicioCrono:0, esperarPrimerPaso:true, heatId:"h", minLapSec:5 };

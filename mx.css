@@ -186,6 +186,7 @@ input[type=range]{padding:0;margin:0;accent-color:#0dcaf0;touch-action:pan-y;box
 .foto-lbl{position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,0.72);color:#fff;font-size:10px;padding:2px;text-align:center}
 
 .modal,.cam-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.93);z-index:9997;flex-direction:column;justify-content:center;align-items:center;padding:14px}
+#modalPermisosP{z-index:10001}
 .modal-box,.cam-box{
   width:100%;max-width:420px;background:linear-gradient(180deg,#1f232c,#12141a);
   border:2px solid #0dcaf0;border-radius:15px;padding:16px;text-align:left;

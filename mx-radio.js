@@ -84,9 +84,10 @@ var mxRadio = (function() {
     return { tipo:"desconocido" };
   }
   function crearMicrofono(cfg) {
-    var activo = false, pausadoVoz = false, pausadoTaller = false, rec = null, timer = null, esperando = [];
+    var activo = false, pausadoVoz = false, pausadoTaller = false, rec = null, timer = null, esperando = [], nombrePendiente = "", nombreHasta = 0;
     function estado(texto) { cfg.estado(texto, activo); }
     function detenerReconocimiento() {
+      nombrePendiente = ""; nombreHasta = 0;
       if (!rec || rec.invalidado) return;
       rec.invalidado = true;
       try { rec.abort(); } catch (e) { console.warn("No se pudo detener el micrófono:", e); }
@@ -110,7 +111,13 @@ var mxRadio = (function() {
           var resultado = ev.results[i];
           if (!resultado || !resultado.isFinal || !resultado[0] || procesados[i]) continue;
           procesados[i] = true;
-          var comando = analizar(resultado[0].transcript, cfg.nombre(), cfg.alias ? cfg.alias() : []);
+          var texto = resultado[0].transcript, combinado = nombrePendiente && Date.now() <= nombreHasta ? nombrePendiente + " " + texto : "";
+          var comando = cfg.atajo && (cfg.atajo(texto) || (combinado && cfg.atajo(combinado)));
+          if (!comando && cfg.nombreAtajo && cfg.nombreAtajo(texto)) {
+            nombrePendiente = texto; nombreHasta = Date.now() + 3000; continue;
+          }
+          nombrePendiente = ""; nombreHasta = 0;
+          if (!comando) comando = analizar(texto, cfg.nombre(), cfg.alias ? cfg.alias() : []);
           if (comando) {
             Promise.resolve().then(function(c){ return function(){ return cfg.procesar(c); }; }(comando))
               .catch(function(e){ console.error("Error procesando radio:", e); estado("No se pudo procesar el comando: " + e.message); });
