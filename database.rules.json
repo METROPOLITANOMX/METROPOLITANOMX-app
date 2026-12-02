@@ -49,6 +49,21 @@
           ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
           ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 500 && newData.val() % 1 === 0"
         },
+        "pushHabilitado": {
+          ".read": true,
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+          ".validate": "newData.isBoolean()"
+        },
+        "fcmVapidKey": {
+          ".read": true,
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+          ".validate": "newData.isString() && newData.val().length <= 512"
+        },
+        "pushEndpointUrl": {
+          ".read": true,
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+          ".validate": "newData.isString() && newData.val().length <= 2048"
+        },
         "$other": {
           ".write": false
         }

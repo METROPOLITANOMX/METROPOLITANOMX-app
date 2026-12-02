@@ -230,6 +230,23 @@
       </div>
     </section>
 
+    <section class="acc-box" style="border-color:#0dcaf0">
+      <button type="button" class="acc-head" onclick="vibrar();toggleSeccionAdmin(this,'adminPush')" aria-expanded="false" aria-controls="adminPush"><b style="color:#0dcaf0">🔔 NOTIFICACIONES PUSH DEL CIRCUITO</b><span aria-hidden="true">▶</span></button>
+      <div id="adminPush" class="acc-body" style="display:none">
+        <div id="estadoPushAdmin" role="status" aria-live="polite">Cargando estado...</div>
+        <button id="btnPushAdmin" type="button" onclick="alternarPushAdmin()" disabled>HABILITAR NOTIFICACIONES PUSH</button>
+        <label style="display:block;margin-top:8px;font-size:11px;color:#bbb">Clave pública VAPID
+          <input id="fcmVapidKeyAdmin" type="text" maxlength="512" autocomplete="off" style="margin-top:4px">
+        </label>
+        <label style="display:block;margin-top:8px;font-size:11px;color:#bbb">URL HTTPS del endpoint de envío (opcional)
+          <input id="pushEndpointUrlAdmin" type="url" maxlength="2048" autocomplete="off" style="margin-top:4px">
+        </label>
+        <button type="button" onclick="guardarConfiguracionPushAdmin()" style="margin-top:7px;background:#0dcaf0;color:#000">💾 GUARDAR CONFIGURACIÓN PUSH</button>
+        <div id="msgPushAdmin" class="admin-msg" role="status" aria-live="polite"></div>
+        <div style="font-size:10px;color:#aaa">La clave y la URL son públicas: no incluyas credenciales. La configuración por sí sola no activa el envío: falta integrar un servicio de envío y la suscripción del piloto.</div>
+      </div>
+    </section>
+
     <section class="acc-box" style="border-color:#ff922b">
       <button type="button" class="acc-head" onclick="vibrar();toggleSeccionAdmin(this,'adminAccesoLocal')" aria-expanded="false" aria-controls="adminAccesoLocal"><b style="color:#ff922b">🛡️ ACCESO DE ADMIN EN ESTE DISPOSITIVO</b><span aria-hidden="true">▶</span></button>
       <div id="adminAccesoLocal" class="acc-body" style="display:none">
@@ -253,6 +270,6 @@
 <script src="mx-auth.js?v=202611301300"></script>
 <script src="mx-monitor.js?v=202612012100"></script>
 <script src="mx-director-admin.js?v=202611292100"></script>
-<script src="mx-admin.js?v=202612031200"></script>
+<script src="mx-admin.js?v=202612041000"></script>
 </body>
 </html>

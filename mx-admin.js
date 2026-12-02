@@ -39,6 +39,7 @@ function entrarAdmin() {
     cargarModoDescargaAdmin();
     cargarPreciosLicenciaAdmin();
     cargarConfiguracionGeminiAdmin();
+    cargarConfiguracionPushAdmin();
     solicitarRecalculoBoteAdmin();
     cargarSectoresAdmin();
   }).catch(function(err) {
@@ -674,6 +675,68 @@ function guardarConfiguracionGeminiAdmin() {
     }).catch(function(err){
       msg.style.color="#ff6b6b";msg.textContent="No se pudo guardar la configuración IA: "+(err.message||"error");
     });
+}
+var estadoPushAdmin = null;
+function pintarEstadoPushAdmin() {
+  var boton = document.getElementById("btnPushAdmin");
+  boton.disabled = estadoPushAdmin === null;
+  boton.textContent = estadoPushAdmin ? "DESACTIVAR NOTIFICACIONES PUSH" : "HABILITAR NOTIFICACIONES PUSH";
+  document.getElementById("estadoPushAdmin").textContent = estadoPushAdmin === null ? "Estado desconocido" : (estadoPushAdmin ? "ACTIVADAS" : "DESACTIVADAS");
+}
+function cargarConfiguracionPushAdmin() {
+  var base = FB_ROOT + "/configuracionGlobal/", cache = "?t=" + Date.now();
+  return Promise.all(["pushHabilitado", "fcmVapidKey", "pushEndpointUrl"].map(function(nombre) {
+    return fbAdminJson(base + nombre + ".json" + cache);
+  })).then(function(config) {
+    estadoPushAdmin = config[0] === true;
+    document.getElementById("fcmVapidKeyAdmin").value = typeof config[1] === "string" ? config[1] : "";
+    document.getElementById("pushEndpointUrlAdmin").value = typeof config[2] === "string" ? config[2] : "";
+    pintarEstadoPushAdmin();
+    document.getElementById("msgPushAdmin").textContent = "Configuración cargada.";
+  }).catch(function(err) {
+    estadoPushAdmin = null;
+    pintarEstadoPushAdmin();
+    document.getElementById("msgPushAdmin").textContent = "No se pudo cargar la configuración Push: " + (err.message || "error");
+  });
+}
+function alternarPushAdmin() {
+  if (estadoPushAdmin === null) return;
+  var siguiente = !estadoPushAdmin, boton = document.getElementById("btnPushAdmin");
+  boton.disabled = true;
+  return fbAdminJson(FB_ROOT + "/configuracionGlobal/pushHabilitado.json", {method:"PUT", body:JSON.stringify(siguiente)}).then(function() {
+    estadoPushAdmin = siguiente;
+    pintarEstadoPushAdmin();
+    document.getElementById("msgPushAdmin").textContent = "Estado Push guardado.";
+  }).catch(function(err) {
+    estadoPushAdmin = null;
+    pintarEstadoPushAdmin();
+    document.getElementById("msgPushAdmin").textContent = "No se pudo cambiar el estado Push: " + (err.message || "error") + ". Vuelve a cargar la página.";
+  });
+}
+function guardarConfiguracionPushAdmin() {
+  var clave = document.getElementById("fcmVapidKeyAdmin").value.trim();
+  var endpoint = document.getElementById("pushEndpointUrlAdmin").value.trim();
+  var msg = document.getElementById("msgPushAdmin");
+  if (clave.length > 512 || endpoint.length > 2048) {
+    msg.textContent = "La configuración Push supera la longitud permitida."; return;
+  }
+  if (endpoint) {
+    try {
+      var url = new URL(endpoint);
+      if (url.protocol !== "https:" || url.username || url.password) throw new Error("URL no válida");
+    } catch (err) {
+      msg.textContent = "El endpoint debe ser una URL HTTPS válida sin credenciales."; return;
+    }
+  }
+  msg.textContent = "Guardando configuración Push...";
+  return Promise.all([
+    fbAdminJson(FB_ROOT + "/configuracionGlobal/fcmVapidKey.json", {method:"PUT", body:JSON.stringify(clave)}),
+    fbAdminJson(FB_ROOT + "/configuracionGlobal/pushEndpointUrl.json", {method:"PUT", body:JSON.stringify(endpoint)})
+  ]).then(function() {
+    msg.textContent = "Configuración Push guardada.";
+  }).catch(function(err) {
+    msg.textContent = "No se pudo guardar toda la configuración Push; algún campo puede haberse guardado: " + (err.message || "error");
+  });
 }
 function resumenBoteAdmin(codigos, ahora) {
   var centimos = 0, proxima = 0;

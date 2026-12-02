@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612040500-carrusel-garaje";
+var CACHE_NAME = "mxp-cache-v202612041000-push";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
@@ -130,4 +130,40 @@ self.addEventListener("fetch", function(e) {
       });
     })
   );
+});
+
+self.addEventListener("push", function(e) {
+  e.waitUntil(Promise.all([
+    fetch("https://metropolitano-mx-circuit-default-rtdb.firebaseio.com/mx_pro/configuracionGlobal/pushHabilitado.json", {cache:"no-store"}),
+    fetch("https://metropolitano-mx-circuit-default-rtdb.firebaseio.com/mx_pro/configuracionGlobal/fcmVapidKey.json", {cache:"no-store"})
+  ]).then(function(respuestas) {
+    if (!respuestas[0].ok || !respuestas[1].ok) throw new Error("No se pudo comprobar la configuración Push.");
+    return Promise.all(respuestas.map(function(res) { return res.json(); }));
+  }).then(function(config) {
+    if (config[0] !== true || typeof config[1] !== "string" || !config[1].trim()) return;
+    if (!e.data) throw new Error("Notificación Push sin contenido.");
+    var payload = e.data.json();
+    var datos = payload.notification || payload.data || payload;
+    var destino = new URL(datos.url || "./piloto.html", self.registration.scope);
+    if (destino.origin !== self.location.origin) destino = new URL("./piloto.html", self.registration.scope);
+    return self.registration.showNotification(String(datos.title || "Metropolitano MX"), {
+      body:String(datos.body || ""),
+      icon:new URL("./logo.png", self.registration.scope).href,
+      data:{url:destino.href}
+    });
+  }).catch(function(err) {
+    console.error("No se pudo mostrar la notificación Push:", err);
+  }));
+});
+
+self.addEventListener("notificationclick", function(e) {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({type:"window", includeUncontrolled:true}).then(function(ventanas) {
+    var destino = new URL((e.notification.data || {}).url || "./piloto.html", self.registration.scope);
+    if (destino.origin !== self.location.origin) destino = new URL("./piloto.html", self.registration.scope);
+    for (var i = 0; i < ventanas.length; i++) {
+      if (ventanas[i].url === destino.href) return ventanas[i].focus();
+    }
+    return self.clients.openWindow(destino.href);
+  }));
 });

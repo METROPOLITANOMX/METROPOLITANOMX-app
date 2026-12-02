@@ -40,6 +40,7 @@
       </ul>
 
       <h3>2. Circuito, cuentas y claves de instalación</h3>
+      <p>En Administración, «Notificaciones Push del circuito» guarda el interruptor maestro, la clave pública VAPID y una URL HTTPS opcional. La clave y la URL son públicas: no incluyas credenciales en ellas. Esta configuración y el receptor del Service Worker son una preparación: todavía no hay suscripción de pilotos, registro de eventos ni integración de envío, por lo que activar el interruptor no envía notificaciones. El receptor consulta el interruptor y la clave antes de mostrar cada aviso; sin conexión a Firebase no puede comprobarlos y no muestra el aviso.</p>
       <ul>
         <li>En Inicio selecciona el circuito disponible. Si vas a competir en otro trazado, entra como piloto y usa «Crear circuito local»: indica nombre, ciudad o país, superficie, longitud y tipo de trazado.</li>
         <li>La cuenta de piloto se crea con nombre, contraseña y un PIN de recuperación de cuatro cifras. Si olvidas la contraseña, usa el nombre y el PIN.</li>
