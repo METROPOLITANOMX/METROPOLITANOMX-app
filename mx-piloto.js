@@ -984,7 +984,7 @@ function abrirAccesoGaraje(id) {
   verTab("garaje");
   if (_tabAct !== "garaje") return;
   var el = document.getElementById(id);
-  if (el) { var grupo = el.closest("details"); if (grupo) grupo.open = true; el.scrollIntoView({ behavior:"smooth", block:"center" }); }
+  if (el) { mxGar.mostrarCategoriaDe(el); var grupo = el.closest("details"); if (grupo) grupo.open = true; el.scrollIntoView({ behavior:"smooth", block:"center" }); }
 }
 function pintarShowroom() {
   var moto = mxGar._s.motos[mxGar._s.idx] || {}, vueltas = Number(moto.vtas) || 0;
@@ -3038,7 +3038,7 @@ mxIngeniero.init({nombre:function(){return nombreIngenieroP;},trato:getTratoPilo
 mxGar.init({
   uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: false,
   motoInicial:_pilotoEnDireccion ? window.parent.mxGar._s.idx : 0,
-  ingeniero:true,
+  ingeniero:true, hudGaraje:true,
   onGarageChange: pintarShowroom,
   onGarageSynced: function(g) {
     if (!usarSalaAmistosa() || !(amistosaCache.pilotos || {})[uid]) return;
