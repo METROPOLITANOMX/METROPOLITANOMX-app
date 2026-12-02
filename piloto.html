@@ -7,12 +7,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Piloto Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202612032200">
+<link rel="stylesheet" href="mx.css?v=202612032300">
 <style>
   #vivoReloj,#vivoPos,#relBol,#lblDeltaVivo,#lblUltimaVivo,#lblMejorVivo{font-variant-numeric:tabular-nums}
 </style>
 </head>
-<body>
+<body class="piloto-hud">
   <div id="modalSetupP" class="modal" onclick="if(event.target===this)this.style.display='none'">
     <div class="modal-box setup-modal">
       <div id="mSetTitP" class="setup-modal-title"></div>
@@ -62,14 +62,14 @@
   </div>
 
   <div class="tabs">
-    <button id="tShow" class="tab act" onclick="vibrar();verTab('showroom')">🏍️ SHOWROOM</button>
-    <button id="tSala" class="tab" onclick="vibrar();verTab('sala')">🏁 SALA PISTA</button>
-    <button id="tGar" class="tab" onclick="vibrar();verTab('garaje')">🔧 GARAJE</button>
-    <button id="tTmp" class="tab" onclick="vibrar();verTab('tiempos')">⏱️ TIEMPOS</button>
+    <button id="tShow" class="tab act" onclick="vibrar();verTab('showroom')"><span aria-hidden="true">🏍️</span><span>Showroom</span></button>
+    <button id="tSala" class="tab" onclick="vibrar();verTab('sala')"><span aria-hidden="true">🏁</span><span>Pista</span></button>
+    <button id="tGar" class="tab" onclick="vibrar();verTab('garaje')"><span aria-hidden="true">🔧</span><span>Garaje</span></button>
+    <button id="tTmp" class="tab" onclick="vibrar();verTab('tiempos')"><span aria-hidden="true">⏱️</span><span>Tiempos</span></button>
   </div>
   <div id="presenciaPiloto" class="card" style="font-size:11px"></div>
   <div id="estadoMicroRadioP" role="status" aria-live="polite"></div>
-  <div class="card" style="font-size:11px;color:#ffc107">Mantén esta pantalla abierta: si sales de la aplicación o se apaga la pantalla, el audio puede detenerse.</div>
+  <div class="card piloto-aviso-audio" style="font-size:11px;color:#ffc107">Mantén esta pantalla abierta: si sales de la aplicación o se apaga la pantalla, el audio puede detenerse.</div>
 
   <section id="sec_showroom" class="card showroom">
     <div class="showroom-kicker">MXPRO · TU HANGAR</div>

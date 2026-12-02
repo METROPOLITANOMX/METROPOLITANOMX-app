@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612032200-garaje-real";
+var CACHE_NAME = "mxp-cache-v202612032300-piloto-hud";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
@@ -12,7 +12,7 @@ var ESSENTIAL_SHELL = [
   "./piloto.html",
   "./vivo.html",
   "./mx.css",
-  "./garaje-taller.jpg",
+  "./garaje-hud-fondo.png",
   "./mx-core.js",
   "./mx-auth.js",
   "./mx-ficha.js",
