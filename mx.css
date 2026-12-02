@@ -618,44 +618,6 @@ body.sol .showroom-info{color:#243b49}body.sol .showroom-kicker{color:#087f8c}bo
 .foto-card .foto-slot img{object-fit:contain}
 .foto-actions{display:grid;gap:4px;margin-top:6px}
 .foto-actions button{width:100%;min-height:36px;padding:5px;font-size:10px;overflow-wrap:anywhere}
-#sec_garaje .garaje-hud-card{padding:0;border:2px solid #25313a;border-radius:6px;overflow:hidden;background:#171b20}
-#sec_garaje .garaje-hud{position:relative;isolation:isolate;height:clamp(280px,calc(100dvh - 225px),720px);overflow:hidden}
-#sec_garaje #escenaGaraje{position:absolute;inset:0;z-index:0}
-#sec_garaje #escenaGaraje .mx-hangar{height:100%;margin:0;border:0;border-radius:0;background:transparent}
-#sec_garaje #escenaGaraje .mx-hangar::before{display:none}
-#sec_garaje #escenaGaraje .mx-hangar-platform{display:none}
-#sec_garaje #escenaGaraje .mx-hangar-bike{z-index:2;bottom:25%;left:5%;width:90%;height:64%;filter:drop-shadow(0 12px 7px #000a)}
-#sec_garaje #escenaGaraje .mx-hangar-logo{left:29%;width:42%;opacity:.85}
-#sec_garaje .garaje-hud-superior{position:absolute;z-index:3;top:8px;right:8px;left:8px;display:flex;justify-content:flex-end;align-items:flex-start;gap:7px}
-#sec_garaje .garaje-hud-camara button{width:44px;height:44px;padding:0;background:#171b20;color:#fff;border:2px solid #fff;border-radius:50%;font-size:0}
-#sec_garaje .garaje-hud-camara button::before{content:"📷";font-size:20px}
-#sec_garaje .garaje-hud-firma{margin:0;padding:5px 7px;max-width:70%;gap:5px!important;background:rgba(15,20,24,.92);color:#fff;border-color:#65717a}
-#sec_garaje .garaje-hud-firma button{white-space:normal!important}
-#sec_garaje #estadoFotosGar{position:absolute;z-index:3;top:60px;left:8px;max-width:60%;margin:0;padding:5px;background:#101820e8;color:#fff;border-radius:4px}
-#sec_garaje #estadoFotosGar:empty{display:none}
-#sec_garaje .garaje-hud-zona{position:absolute;inset:0;z-index:3;pointer-events:none}
-#sec_garaje .garaje-hud-navegacion{position:absolute;left:8px;bottom:8px;display:flex;gap:4px;max-width:calc(100% - 115px);overflow-x:auto;overscroll-behavior:contain;pointer-events:auto}
-#sec_garaje .garaje-hud-navegacion button{display:flex;flex:0 0 48px;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:48px;height:52px;padding:3px;background:linear-gradient(#124c92,#0b2b61);color:#fff;border:2px solid #dae7f8;border-radius:5px;font-size:7px;line-height:1.05;overflow-wrap:anywhere}
-#sec_garaje .garaje-hud-navegacion button span:first-child{font-size:19px}
-#sec_garaje .garaje-hud-navegacion button[aria-pressed="true"]{background:linear-gradient(#ffd948,#f6a900);color:#101010;border-color:#fff}
-#sec_garaje .garaje-hud-paneles{position:absolute;right:8px;bottom:68px;display:flex;flex-direction:column;width:min(78%,300px);height:min(45%,280px);min-height:180px;border:1px solid #8da1aa;border-radius:6px;background:rgba(12,21,28,.94);overflow:hidden;pointer-events:auto;box-shadow:0 5px 20px #0009}
-#sec_garaje .garaje-hud-paneles[hidden]{display:none}
-#sec_garaje .garaje-hud-paneles::before{content:"DESLIZA PARA VER MÁS ↔";padding:5px 7px 0;color:#c2dfe5;font-size:9px}
-#sec_garaje .garaje-hud-panel{display:flex;flex:1;gap:7px;min-height:0;min-width:0;padding:7px;overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;scroll-snap-type:x proximity}
-#sec_garaje .garaje-hud-panel[hidden]{display:none}
-#sec_garaje .garaje-hud-tarjeta,#sec_garaje #boxCapGar{flex:0 0 min(100%,280px);min-width:0;height:100%;overflow-y:auto;overscroll-behavior:contain;scroll-snap-align:start}
-#sec_garaje .garaje-hud-panel .foto-grid{display:flex;overflow-x:auto;gap:8px}
-#sec_garaje .garaje-hud-panel .foto-card{flex:0 0 145px}
-#sec_garaje .garaje-hud-acciones{position:absolute;z-index:4;right:8px;bottom:8px;width:100px}
-#sec_garaje .garaje-hud-acciones>div{margin:0!important}
-#sec_garaje .garaje-hud-acciones button{width:100%;min-height:52px;padding:5px;font-size:10px}
-#sec_garaje .garaje-hud-acciones #gEstadoSetup:not(:empty){position:absolute;right:0;bottom:58px;width:200px;padding:5px;background:#101820e8;border-radius:4px;color:#fff}
-body.sol #sec_garaje .garaje-hud-paneles{background:#e8f1f3;border-color:#789}
-body.sol #sec_garaje .garaje-hud-paneles::before{color:#264c59}
-body.sol #sec_garaje .garaje-hud-navegacion button{background:linear-gradient(#124c92,#0b2b61);color:#fff;border-color:#dae7f8}
-body.sol #sec_garaje .garaje-hud-navegacion button[aria-pressed="true"]{background:#ffd000;color:#101010;border-color:#fff}
-@media (max-height:550px){#sec_garaje .garaje-hud-paneles{height:calc(100% - 130px);min-height:110px}}
-
 /* La escena del piloto ocupa la pantalla; las opciones permanecen en paneles flotantes. */
 body.piloto-hud,body.piloto-hud.sol{
   display:flex;flex-direction:column;height:100vh;height:100dvh;min-height:0;overflow-y:auto;
@@ -683,39 +645,21 @@ body.piloto-hud #presenciaPiloto,body.piloto-hud #estadoMicroRadioP:not(:empty),
   background:rgba(7,15,25,.78);border:0;border-radius:6px;text-align:left;color:#fff
 }
 body.piloto-hud #estadoMicroRadioP:empty{display:none}
-body.piloto-hud #sec_showroom,body.piloto-hud #sec_sala,body.piloto-hud #sec_tiempos{
+body.piloto-hud #sec_showroom,body.piloto-hud #sec_sala,body.piloto-hud #sec_garaje,body.piloto-hud #sec_tiempos{
   flex:1 0 160px;width:100%;max-width:760px;min-height:160px;margin:0 auto;
   padding:10px;overflow-y:auto;overscroll-behavior:contain;
   background:rgba(7,15,25,.78);border:1px solid rgba(98,181,255,.48);border-radius:10px;text-align:left
 }
 body.piloto-hud #showroomEscena .mx-hangar{background:transparent;border:0}
 body.piloto-hud #showroomEscena .mx-hangar::before,body.piloto-hud #showroomEscena .mx-hangar-platform{display:none}
-body.piloto-hud #sec_garaje{flex:1 0 240px;min-height:240px}
-body.piloto-hud #slotGaraje,body.piloto-hud #sec_garaje .garaje-hud-card{height:100%}
-body.piloto-hud #sec_garaje .garaje-hud-card,body.piloto-hud.sol #sec_garaje .garaje-hud-card{
-  max-width:none;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none
+body.piloto-hud #sec_garaje #slotGaraje>.card,body.piloto-hud.sol #sec_garaje #slotGaraje>.card{
+  max-width:none;padding:0;margin:8px 0 0;border:0;background:transparent;box-shadow:none
 }
-body.piloto-hud #sec_garaje .garaje-hud{height:100%;overflow:visible}
-body.piloto-hud #sec_garaje .garaje-hud-navegacion{bottom:0;gap:5px;max-width:calc(100% - 125px)}
-body.piloto-hud #sec_garaje .garaje-hud-navegacion button{
-  flex-basis:82px;width:82px;height:76px;padding:4px;font-size:10px;line-height:1.1;overflow-wrap:normal
-}
-body.piloto-hud #sec_garaje .garaje-hud-navegacion button span:first-child{font-size:22px}
-body.piloto-hud #sec_garaje .garaje-hud-acciones{bottom:0}
-body.piloto-hud #sec_garaje .garaje-hud-acciones button{min-height:76px}
-body.piloto-hud #sec_garaje .garaje-hud-paneles,body.piloto-hud.sol #sec_garaje .garaje-hud-paneles{
-  top:72px;bottom:99px;width:min(94%,520px);height:auto;min-height:0;max-height:460px;
-  background:rgba(7,15,25,.88);border-color:rgba(98,181,255,.65);color:#fff
-}
-body.piloto-hud.sol #sec_garaje .garaje-hud-paneles::before{color:#c2dfe5}
-body.piloto-hud #sec_garaje .garaje-hud-tarjeta,body.piloto-hud #sec_garaje #boxCapGar{flex-basis:min(100%,360px)}
+body.piloto-hud #escenaGaraje .mx-hangar{background:transparent;border:0}
+body.piloto-hud #escenaGaraje .mx-hangar::before,body.piloto-hud #escenaGaraje .mx-hangar-platform{display:none}
 @media (max-height:550px){
   body.piloto-hud .tabs .tab{flex-basis:68px;width:68px;min-height:48px;font-size:9px}
   body.piloto-hud .tabs .tab span:first-child{font-size:16px}
-  body.piloto-hud #sec_garaje{flex-basis:200px;min-height:200px}
-  body.piloto-hud #sec_garaje .garaje-hud-navegacion button{height:66px}
-  body.piloto-hud #sec_garaje .garaje-hud-acciones button{min-height:66px}
-  body.piloto-hud #sec_garaje .garaje-hud-paneles{top:65px;bottom:74px;height:auto;min-height:0}
 }
 #estadoFotosGar{font-size:11px;color:#a8edf4;overflow-wrap:anywhere;margin:6px 0}
 body.sol .foto-card{background:#fff;border-color:#789}body.sol .foto-card>b,body.sol #estadoFotosGar{color:#164654}

@@ -104,83 +104,6 @@ var mxGar = (function() {
     try { localStorage.setItem("mxp_hist_" + _s.cfg.uid, JSON.stringify(_s.hist)); } catch (e) {}
   }
 
-  function organizarHudGaraje(sg) {
-    var tarjeta = sg.firstElementChild, seccion = document.getElementById("sec_garaje");
-    var elementos = Array.prototype.slice.call(tarjeta.children);
-    var escena = document.getElementById("escenaGaraje");
-    var firma = document.getElementById("lblFirmaGar").closest(".box-sub");
-    var captura = document.getElementById("boxCapGar");
-    var estadoFotos = document.getElementById("estadoFotosGar");
-    var configuracion = seccion.querySelector("button");
-    var hud = document.createElement("div"), superior = document.createElement("div");
-    var zona = document.createElement("div"), navegacion = document.createElement("nav");
-    var paneles = document.createElement("div"), acciones = document.createElement("div");
-    var camara = document.createElement("div"), grupos = {}, botones = {}, tarjetas = {};
-    var inicioFotos = elementos.indexOf(document.getElementById("gridFotosGar")) - 1;
-    var inicioFicha = elementos.indexOf(tarjeta.querySelector(".setup-notice")) - 1;
-    var categorias = [
-      ["moto","🏍️","Moto / MS6X"], ["suspension","⚙️","Suspensiones"],
-      ["ruedas","🛞","Ruedas / transmisión"], ["mantenimiento","🛠️","Mantenimiento"],
-      ["ingeniero","🎙️","Ingeniero / Paddock"]
-    ];
-    hud.className = "garaje-hud";
-    superior.className = "garaje-hud-superior";
-    camara.className = "garaje-hud-camara";
-    firma.classList.add("garaje-hud-firma");
-    zona.className = "garaje-hud-zona";
-    navegacion.className = "garaje-hud-navegacion";
-    navegacion.setAttribute("aria-label", "Categorías del garaje");
-    paneles.className = "garaje-hud-paneles";
-    acciones.className = "garaje-hud-acciones";
-    categorias.forEach(function(c) {
-      var boton = document.createElement("button"), panel = document.createElement("section");
-      boton.type = "button";
-      boton.innerHTML = '<span aria-hidden="true">' + c[1] + '</span><span>' + c[2] + '</span>';
-      boton.addEventListener("click", function(){ seleccionar(grupos[c[0]].hidden ? c[0] : null); });
-      panel.className = "garaje-hud-panel";
-      panel.setAttribute("data-garaje-categoria", c[0]);
-      panel.setAttribute("aria-label", c[2]);
-      navegacion.appendChild(boton); paneles.appendChild(panel);
-      botones[c[0]] = boton; grupos[c[0]] = panel;
-    });
-    function nuevaTarjeta(nombre) {
-      var el = document.createElement("div");
-      el.className = "garaje-hud-tarjeta";
-      grupos[nombre].appendChild(el);
-      tarjetas[nombre] = el;
-      return el;
-    }
-    function seleccionar(nombre) {
-      paneles.hidden = !nombre;
-      categorias.forEach(function(c) {
-        grupos[c[0]].hidden = c[0] !== nombre;
-        botones[c[0]].setAttribute("aria-pressed", c[0] === nombre ? "true" : "false");
-      });
-    }
-    elementos.forEach(function(el, indice) {
-      if (el === escena || el === firma || el === captura || el === estadoFotos) return;
-      if (el.id === "gEstadoSetup" || el.querySelector('button[onclick*="guardarMoto()"]')) {
-        acciones.appendChild(el); return;
-      }
-      var destino = "moto";
-      if (el.id === "asistenteSetup" || el.matches('button[onclick*="compartirWa()"],button[onclick*="publicarPaddock()"]')) destino = "ingeniero";
-      else if (el.id === "infoDesgasteGar") destino = "mantenimiento";
-      else if (el.querySelector("#setup_aceiteDel, #setup_salvaservos")) destino = "suspension";
-      else if (el.querySelector("#setup_pinon, #setup_neumaticoDel, #setup_freno")) destino = "ruedas";
-      if (!tarjetas[destino] || (destino === "moto" && (indice === inicioFotos || indice === inicioFicha))) nuevaTarjeta(destino);
-      tarjetas[destino].appendChild(el);
-    });
-    grupos.moto.insertBefore(captura, grupos.moto.firstChild);
-    tarjetas.ingeniero.insertBefore(configuracion, tarjetas.ingeniero.firstChild);
-    firma.querySelector("button").addEventListener("click", function(){ seleccionar("moto"); grupos.moto.scrollLeft = 0; captura.scrollTop = 0; });
-    superior.appendChild(camara); superior.appendChild(firma);
-    zona.appendChild(navegacion); zona.appendChild(paneles);
-    hud.appendChild(superior); hud.appendChild(estadoFotos); hud.appendChild(escena); hud.appendChild(zona); hud.appendChild(acciones);
-    tarjeta.appendChild(hud);
-    tarjeta.classList.add("garaje-hud-card");
-    seleccionar(null);
-  }
-
   function injectUI() {
     var sg = document.getElementById(_s.cfg.garId || "slotGaraje");
     if (sg) {
@@ -246,7 +169,6 @@ var mxGar = (function() {
           '<button onclick="vibrar(25);mxGar.publicarPaddock()" style="width:100%;background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff;font-size:11px">🌍 PUBLICAR EN PADDOCK MUNDIAL</button>' +
           '<div id="infoDesgasteGar" style="margin-top:8px;font-size:11px;color:#aaa;background:#101218;padding:7px;border-radius:7px"></div>' +
         '</div>';
-      if (_s.cfg.hudGaraje) organizarHudGaraje(sg);
     }
     var st = document.getElementById(_s.cfg.tiemposId || "slotTiempos");
     if (st) {
@@ -316,11 +238,6 @@ var mxGar = (function() {
           (recorte ? '<button onclick="mxGar.restaurarFotoOriginal(' + i + ')">↩️ Restaurar foto original</button>' : '') +
           '<button onclick="mxGar.borrarFoto(' + i + ')">✕ Eliminar foto</button>' : '') + '</div></div>';
     }).join("");
-    if (_s.cfg.hudGaraje) {
-      var camara = document.querySelector("#sec_garaje .garaje-hud-camara");
-      var boton = document.querySelector("#gridFotosGar .foto-actions button");
-      if (camara && boton) { boton.setAttribute("aria-label", "Hacer foto del lado izquierdo"); camara.textContent = ""; camara.appendChild(boton); }
-    }
   }
 
   function pintarMuestras() {
@@ -342,15 +259,6 @@ var mxGar = (function() {
 
   return {
     _s: _s, _setupTxt: setupTxt, _pintarMuestras: pintarMuestras, _saveMotos: saveMotos, _saveHist: saveHist,
-    mostrarCategoriaDe: function(el) {
-      if (!el || !_s.cfg.hudGaraje) return;
-      var panel = el.closest("[data-garaje-categoria]");
-      if (!panel) return;
-      var nombres = ["moto","suspension","ruedas","mantenimiento","ingeniero"];
-      var indice = nombres.indexOf(panel.getAttribute("data-garaje-categoria"));
-      var botones = document.querySelectorAll("#sec_garaje .garaje-hud-navegacion button");
-      if (indice >= 0 && botones[indice] && botones[indice].getAttribute("aria-pressed") !== "true") botones[indice].click();
-    },
     init: function(cfg) {
       _s.cfg = cfg || {};
       loadLocal();

@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612032300-piloto-hud";
+var CACHE_NAME = "mxp-cache-v202612040100-garaje-completo";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",

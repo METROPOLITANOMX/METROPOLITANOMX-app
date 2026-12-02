@@ -6,58 +6,38 @@ const path = require("node:path");
 const vm = require("node:vm");
 const leer = nombre => fs.readFileSync(path.join(__dirname, "..", nombre), "utf8");
 
-test("el HUD conserva los controles y cambia únicamente el panel visible", () => {
-  class Elemento {
-    constructor(id="") { this.id=id; this.children=[]; this.attrs={}; this.events={}; this.classList={add(){}}; }
-    get firstChild(){return this.children[0]||null;}
-    get firstElementChild(){return this.firstChild;}
-    appendChild(el){if(el.parentNode)el.parentNode.children.splice(el.parentNode.children.indexOf(el),1);this.children.push(el);el.parentNode=this;return el;}
-    insertBefore(el,antes){if(el.parentNode)el.parentNode.children.splice(el.parentNode.children.indexOf(el),1);const i=this.children.indexOf(antes);this.children.splice(i<0?this.children.length:i,0,el);el.parentNode=this;return el;}
-    setAttribute(k,v){this.attrs[k]=v;}
-    addEventListener(k,fn){this.events[k]=fn;}
-    querySelector(s){return (this.selectores||{})[s]||null;}
-    matches(){return !!this.compartir;}
-    closest(){return this.padreFirma;}
-    click(){this.events.click();}
-  }
-  const tarjeta=new Elemento(), slot=new Elemento(), seccion=new Elemento(), configuracion=new Elemento();
-  slot.appendChild(tarjeta); seccion.selectores={"button":configuracion};
-  const escena=new Elemento("escenaGaraje"), firma=new Elemento(), lbl=new Elemento("lblFirmaGar"), captura=new Elemento("boxCapGar");
-  const fotos=new Elemento("gridFotosGar"), estadoFotos=new Elemento("estadoFotosGar"), tituloFotos=new Elemento(), tituloFicha=new Elemento(), aviso=new Elemento(), asistente=new Elemento("asistenteSetup");
-  const suspension=new Elemento(), ruedas=new Elemento(), desgaste=new Elemento("infoDesgasteGar"), guardar=new Elemento(), estado=new Elemento("gEstadoSetup");
-  const botonColor=new Elemento();
-  lbl.padreFirma=firma; firma.selectores={"button":botonColor};
-  tarjeta.selectores={".setup-notice":aviso};
-  suspension.selectores={"#setup_aceiteDel, #setup_salvaservos":true};
-  ruedas.selectores={"#setup_pinon, #setup_neumaticoDel, #setup_freno":true};
-  guardar.selectores={'button[onclick*="guardarMoto()"]':true};
-  [new Elemento(),escena,firma,captura,tituloFotos,fotos,estadoFotos,tituloFicha,aviso,asistente,suspension,ruedas,desgaste,guardar,estado].forEach(el=>tarjeta.appendChild(el));
-  const ids={sec_garaje:seccion,escenaGaraje:escena,lblFirmaGar:lbl,boxCapGar:captura,gridFotosGar:fotos,estadoFotosGar:estadoFotos};
-  const document={getElementById:id=>ids[id],createElement:()=>new Elemento()};
-  const codigo=leer("mx-garaje.js"), inicio=codigo.indexOf("  function organizarHudGaraje("), fin=codigo.indexOf("  function injectUI()");
-  const ctx={document};vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
-  ctx.organizarHudGaraje(slot);
-  const hud=tarjeta.firstChild, zona=hud.children[3], nav=zona.children[0], paneles=zona.children[1];
-  assert.equal(paneles.children.length,5);
-  assert.equal(paneles.children[0].children[0],captura);
-  assert.equal(paneles.children[0].children.length,4);
-  assert.equal(paneles.children[1].children[0].children[0],suspension);
-  assert.equal(paneles.children[2].children[0].children[0],ruedas);
-  assert.equal(paneles.children[3].children[0].children[0],desgaste);
-  assert.ok(paneles.children[4].children[0].children.includes(asistente));
-  assert.equal(hud.children[1],estadoFotos);
-  assert.ok(hud.children[4].children.includes(guardar));
-  assert.equal(paneles.hidden,true);
-  assert.ok(paneles.children.every(p=>p.hidden));
-  nav.children[1].click();
-  assert.equal(paneles.hidden,false);
-  assert.deepEqual(paneles.children.map(p=>p.hidden),[true,false,true,true,true]);
-  assert.equal(nav.children[1].attrs["aria-pressed"],"true");
-  nav.children[1].click();
-  assert.equal(paneles.hidden,true);
-  botonColor.click();
-  assert.equal(paneles.hidden,false);
-  assert.deepEqual(paneles.children.map(p=>p.hidden),[false,true,true,true,true]);
+test("el garaje presenta juntos fotos y controles originales sin categorías ocultas", () => {
+  const slot={}, escena={}, fotos={};
+  const nodos={slotGaraje:slot,escenaGaraje:escena,gridFotosGar:fotos,modalRecorteFoto:{}};
+  const document={getElementById:id=>nodos[id]};
+  const ctx={document,_s:{cfg:{ingeniero:true},idx:0,motos:[{fotos:["moto.jpg","","",""]}]},
+    mxIngeniero:{formulario:()=>'<div id="asistenteSetup"></div>'},mxFichaFormulario:()=>'<div id="reglajes"></div>',
+    mxHangarHtml:()=>"",mxFotoHangar:()=>"",esc:s=>s};
+  const codigo=leer("mx-garaje.js"), inicio=codigo.indexOf("  function injectUI()"), fin=codigo.indexOf("  function pintarMuestras()");
+  vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
+  ctx.injectUI();
+  const orden=["selMotoGar","escenaGaraje","gridFotosGar","lblFirmaGar","reglajes","gEstadoSetup","infoDesgasteGar"];
+  const posiciones=orden.map(id=>slot.innerHTML.indexOf('id="'+id+'"'));
+  assert.ok(posiciones.every(n=>n>=0));
+  assert.deepEqual(posiciones,[...posiciones].sort((a,b)=>a-b));
+  for(const id of ["fotoCamaraNativa","fotoGaleria","btnFotoPodio","btnRetirarFotoPodio","boxCapGar"]) assert.ok(slot.innerHTML.includes('id="'+id+'"'),id);
+  assert.match(slot.innerHTML,/mxGar\.guardarMoto\(\)/);
+  ctx.pintarFotos();
+  for(const lado of ["LADO IZQ","LADO DER","FRONTAL","DETALLE"]) assert.ok(fotos.innerHTML.includes(lado));
+  assert.equal((fotos.innerHTML.match(/mxGar\.abrirCamFoto/g)||[]).length,4);
+  assert.equal((fotos.innerHTML.match(/mxGar\.abrirGaleriaFoto/g)||[]).length,4);
+  assert.match(fotos.innerHTML,/moto\.jpg/);
+});
+
+test("los accesos rápidos abren el garaje y despliegan el reglaje solicitado", () => {
+  const grupo={open:false}, el={closest:s=>s==="details"?grupo:null,scrollIntoView(){this.visible=true;}};
+  const ctx={_tabAct:"showroom",verTab(t){ctx._tabAct=t;},document:{getElementById:id=>id==="gGyro"?el:null}};
+  const codigo=leer("mx-piloto.js"), inicio=codigo.indexOf("function abrirAccesoGaraje("), fin=codigo.indexOf("function pintarShowroom()");
+  vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
+  ctx.abrirAccesoGaraje("gGyro");
+  assert.equal(ctx._tabAct,"garaje");
+  assert.equal(grupo.open,true);
+  assert.equal(el.visible,true);
 });
 
 test("el acabado limpia halos, añade margen incluso en bordes y limita el ancho", () => {
