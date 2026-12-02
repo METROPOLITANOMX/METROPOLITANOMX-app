@@ -11,8 +11,20 @@ var mxPush = (function() {
   function disponible() {
     return !(typeof _modoOfflineP !== "undefined" && _modoOfflineP) && navigator.onLine !== false;
   }
+  function fetchFirebase(url, opciones) {
+    var controlador = typeof AbortController === "function" ? new AbortController() : null, timer = null;
+    var config = Object.assign({}, opciones || {});
+    if (controlador) {
+      config.signal = controlador.signal;
+      timer = setTimeout(function() { controlador.abort(); }, 15000);
+    }
+    return fetch(url, config).catch(function(err) {
+      if (err.name === "AbortError") throw new Error("Firebase no respondió a tiempo. Comprueba la conexión e inténtalo de nuevo.");
+      throw new Error("No se pudo conectar con Firebase. Comprueba la conexión: " + (err.message || "error de red"));
+    }).finally(function() { if (timer !== null) clearTimeout(timer); });
+  }
   function leer(url) {
-    return fetch(url, {cache:"no-store"}).then(function(res) {
+    return fetchFirebase(url, {cache:"no-store"}).then(function(res) {
       if (!res.ok) throw new Error("HTTP " + res.status);
       return res.json();
     });
@@ -58,6 +70,7 @@ var mxPush = (function() {
         estado.textContent = suscripcion && propietario && propietario !== uid ? "Los avisos de este dispositivo pertenecen a otro piloto. Desactívalos desde esa cuenta." : "";
       });
     }).catch(function(err) {
+      if (actual !== consulta) return;
       console.error("No se pudo comprobar el estado de avisos:", err);
       estado.textContent = "No se pudo comprobar el estado de avisos: " + (err.message || "error");
     });
@@ -73,7 +86,10 @@ var mxPush = (function() {
   }
   function control() {
     var existente = localStorage.getItem(claveControl);
-    if (existente) return existente;
+    if (existente) {
+      if (!/^[a-f0-9]{64}$/.test(existente)) throw new Error("El control local de avisos no es válido; pide al administrador que revise el registro.");
+      return existente;
+    }
     if (!window.crypto || !window.crypto.getRandomValues) throw new Error("No se puede proteger la suscripción en este navegador.");
     var bytes = new Uint8Array(32);
     window.crypto.getRandomValues(bytes);
@@ -82,12 +98,36 @@ var mxPush = (function() {
     return nuevo;
   }
   function guardar(valor) {
-    return fetch(ruta(), {method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(valor)}).then(function(res) {
-      if (!res.ok) throw new Error("Firebase HTTP " + res.status);
+    return fetchFirebase(ruta(), {method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(valor)}).then(function(res) {
+      if (res.status === 401 || res.status === 403)
+        throw new Error("Firebase HTTP " + res.status + ": escritura rechazada. Comprueba que las reglas estén publicadas y que el registro no pertenezca a otro dispositivo; el administrador puede revisarlo.");
+      if (!res.ok) throw new Error("Firebase HTTP " + res.status + " al guardar la suscripción.");
+    });
+  }
+  function comprobarClaveSuscripcion(actual, llave) {
+    var anterior = actual && actual.options && actual.options.applicationServerKey;
+    if (!anterior) return;
+    var bytes = new Uint8Array(anterior);
+    if (bytes.length !== llave.length || bytes.some(function(b, i) { return b !== llave[i]; }))
+      throw new Error("La suscripción usa una clave Push anterior. Desactiva avisos y vuelve a activarlos; si no puedes, pide al administrador que revise el registro.");
+  }
+  function registroListo() {
+    var obtener = registro ? Promise.resolve(registro) : navigator.serviceWorker.register("sw.js");
+    return obtener.then(function(r) {
+      if (r.active || (!r.installing && !r.waiting)) return r;
+      var timer;
+      return Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise(function(_, reject) { timer = setTimeout(function() { reject(new Error("El Service Worker no está listo. Recarga la app e inténtalo de nuevo.")); }, 15000); })
+      ]).finally(function() { clearTimeout(timer); });
+    }).then(function(r) {
+      if (!r || !r.pushManager) throw new Error("El Service Worker no permite suscripciones Push en este navegador.");
+      return r;
     });
   }
   function alternar() {
-    if (ocupado || !habilitado || !claveVapid) return;
+    if (ocupado) return;
+    if (!habilitado || !claveVapid) { estado.textContent = "Los avisos están desactivados o falta la clave pública Push en administración."; return; }
     if (!disponible()) { estado.textContent = "Los avisos requieren conexión y Modo Offline desactivado."; return; }
     var propietario, secreto, llave;
     try {
@@ -99,8 +139,9 @@ var mxPush = (function() {
     } catch (err) {
       estado.textContent = "No se pueden cambiar los avisos: " + err.message; return;
     }
-    ocupado = true; boton.disabled = true;
+    ocupado = true; consulta++; boton.disabled = true;
     var activado = boton.getAttribute("aria-pressed") === "true";
+    estado.textContent = activado ? "Desactivando avisos..." : "Esperando permiso de notificaciones...";
     var permiso;
     try {
       permiso = activado ? Promise.resolve("granted") : Promise.resolve(Notification.requestPermission());
@@ -108,10 +149,11 @@ var mxPush = (function() {
       permiso = Promise.reject(err);
     }
     return permiso.then(function(resultado) {
-      if (resultado !== "granted") throw new Error("Permiso de notificaciones no concedido.");
-      return registro || navigator.serviceWorker.register("sw.js").then(function() {
-        return navigator.serviceWorker.ready;
-      });
+      if (resultado !== "granted") throw new Error(resultado === "denied" ?
+        "Notificaciones bloqueadas. Actívalas en los ajustes del navegador o del móvil y recarga." :
+        "No se concedió el permiso de notificaciones. Vuelve a intentarlo.");
+      estado.textContent = "Preparando el servicio de avisos...";
+      return registroListo();
     }).then(function(r) {
       registro = r;
       return registro.pushManager.getSubscription();
@@ -127,10 +169,12 @@ var mxPush = (function() {
           pintar(false); estado.textContent = "Avisos desactivados.";
         });
       }
+      comprobarClaveSuscripcion(actual, llave);
       return (actual ? Promise.resolve(actual) : registro.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:llave})).then(function(suscripcion) {
         var datos = suscripcion.toJSON();
         if (!datos.endpoint || !datos.keys || !datos.keys.p256dh || !datos.keys.auth) throw new Error("El navegador devolvió una suscripción incompleta.");
         localStorage.setItem(clavePropietario, uid);
+        estado.textContent = "Guardando la suscripción en Firebase...";
         return guardar({endpoint:datos.endpoint, keys:datos.keys, control:secreto, piloto:miNom, updatedAt:ahoraSrv(), activo:true}).then(function() {
           localStorage.setItem(claveRegistrada, "1");
           pintar(true); estado.textContent = "Suscripción guardada. El envío automático aún no está disponible.";
@@ -139,7 +183,7 @@ var mxPush = (function() {
     }).catch(function(err) {
       console.error("No se pudieron cambiar los avisos:", err);
       estado.textContent = "No se pudieron cambiar los avisos: " + (err.message || "error");
-    }).finally(function() { ocupado = false; boton.disabled = false; });
+    }).finally(function() { ocupado = false; boton.disabled = !disponible() || !habilitado || !claveVapid; });
   }
   window.addEventListener("online", inicializar);
   document.addEventListener("visibilitychange", function() {
