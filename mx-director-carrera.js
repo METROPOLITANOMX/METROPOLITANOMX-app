@@ -250,9 +250,12 @@ function datosActaMangaDir() {
   var banderas=Array.isArray(monitor.banderas)?monitor.banderas.slice():[];
   if(Array.isArray(sala.banderas))banderas=banderas.concat(sala.banderas);
   if(!banderas.length)banderas.push({color:sala.bandera||"VERDE",ts:Number(sala.banderaTs||monitor.fin)||0});
+  var inicioManga=Number(monitor.inicioCrono||monitor.inicio)||0,finManga=Number(monitor.fin)||0;
   Object.keys(rootCache.eventos||{}).forEach(function(id){
     var evento=rootCache.eventos[id];
-    if(evento&&(evento.tipo==="BANDERA"||evento.bandera))banderas.push({color:evento.bandera||evento.texto||evento.tipo,ts:Number(evento.ts)||0});
+    var ts=Number(evento&&evento.ts)||0;
+    if(evento&&(evento.tipo==="BANDERA"||evento.bandera)&&(!inicioManga||ts>=inicioManga)&&(!finManga||ts<=finManga))
+      banderas.push({color:evento.bandera||evento.texto||evento.tipo,ts:ts});
   });
   return {circuito:circNom,mangaId:monitor.id,modo:monitor.modo,fechaFin:Number(monitor.fin)||ahoraSrv(),
     clasificacion:clasificacion,vueltasRapidas:clasificacion.map(function(p){return {piloto:p.nombre,mejorVueltaMs:p.mejorVueltaMs};}).filter(function(p){return p.mejorVueltaMs>0;}),

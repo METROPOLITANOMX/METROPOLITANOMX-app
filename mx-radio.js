@@ -54,10 +54,14 @@ var mxRadio = (function() {
         }
         return comentario ? {tipo:"guardar_nota_voz",texto:comentario} : {tipo:"invalido",texto:"Indica el contenido de la nota."};
       }
-      if (/\b(cambio de bateria|bateria nueva|bateria cargada)\b/.test(t)) return {tipo:"reiniciar_bateria"};
-      if (/\b(stop|para|parar|finalizar|detener)\b/.test(t) && !/\b(no pares|no parar|no para)\b/.test(t)) return { tipo:"finalizar_tanda" };
-      if (/\b(caida|me he caido|suelo|golpe)\b/.test(t)) return { tipo:"incidente", incidente:"caida" };
-      if (/\b(trafico|tapado|molestado|doblado)\b/.test(t)) return { tipo:"incidente", incidente:"trafico" };
+      if (activarIngeniero && /^(?:que|como|por que|cuando|donde|cual|cuanto|cuanta|debo|deberia|puedo|puedes|conviene|recomienda|recomiendas|recomiendame|explica|explicame|analiza|analizame)(?:\s|$)/.test(t) &&
+          !/^como voy(?:\s|$)/.test(t) &&
+          !/^puedes\s+(?:por favor\s+)?(?:parar|detener|finalizar)\s+(?:la\s+)?(?:manga|tanda)\b/.test(t))
+        return {tipo:"consulta",texto:t};
+      if ((activarIngeniero ? /^(?:cambio de bateria|bateria nueva|bateria cargada)(?:\s+por favor)?$/ : /\b(cambio de bateria|bateria nueva|bateria cargada)\b/).test(t)) return {tipo:"reiniciar_bateria"};
+      if ((activarIngeniero ? /^(?:(?:puedes\s+(?:por favor\s+)?)?(?:stop|para|parar|finalizar|detener))(?:\s|$)/ : /\b(stop|para|parar|finalizar|detener)\b/).test(t) && !/\b(no pares|no parar|no para)\b/.test(t)) return { tipo:"finalizar_tanda" };
+      if ((activarIngeniero ? /^(?:caida|me he caido|me cai|he tenido una caida|suelo|golpe)(?:\s|$)/ : /\b(caida|me he caido|suelo|golpe)\b/).test(t)) return { tipo:"incidente", incidente:"caida" };
+      if ((activarIngeniero ? /^(?:tengo\s+)?(?:trafico|tapado|molestado|doblado)(?:\s|$)/ : /\b(trafico|tapado|molestado|doblado)\b/).test(t)) return { tipo:"incidente", incidente:"trafico" };
       if (/\b(patina|desliza|no agarra)\b/.test(t)) {
         if (/\b(como|que|ayuda|recomienda|recomiendas|reglaje|reglajes|ajuste|ajustar)\b/.test(t)) return { tipo:"consulta", texto:t };
         return { tipo:"nota", texto:"Falta de tracción trasera" };
@@ -70,9 +74,9 @@ var mxRadio = (function() {
         var segundos = Number(m[1] + (m[2] ? "." + m[2] : ""));
         return segundos > 0 && segundos <= 300 ? { tipo:"objetivo", ms:Math.round(segundos * 1000) } : { tipo:"invalido", texto:"Indica un objetivo entre 0 y 300 segundos." };
       }
-      if (/\b(bateria|tiempo restante)\b/.test(t)) return { tipo:"bateria" };
-      if (/\b(gaps|diferencias)\b/.test(t)) return { tipo:"gaps" };
-      if (/\b(como voy|posicion|resumen)\b/.test(t)) return { tipo:"resumen" };
+      if ((activarIngeniero ? /^(?:bateria|tiempo restante)$/ : /\b(bateria|tiempo restante)\b/).test(t)) return { tipo:"bateria" };
+      if ((activarIngeniero ? /^(?:gaps|diferencias)$/ : /\b(gaps|diferencias)\b/).test(t)) return { tipo:"gaps" };
+      if ((activarIngeniero ? /^(?:como voy|posicion|resumen)$/ : /\b(como voy|posicion|resumen)\b/).test(t)) return { tipo:"resumen" };
       return activarIngeniero ? { tipo:"consulta", texto:t } : {tipo:"desconocido"};
     }
     return { tipo:"desconocido" };

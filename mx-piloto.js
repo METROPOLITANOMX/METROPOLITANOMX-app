@@ -582,8 +582,13 @@ function prepararDatosBriefingIngenieroP(id,valores,motivo,fuente,laps) {
   var mediaFinal=ultimos.reduce(function(a,b){return a+b;},0)/ultimos.length;
   var caida=mediaInicio>0?Math.max(0,Math.round((mediaFinal-mediaInicio)/mediaInicio*1000)/10):0;
   var mejor=Number(fuente&&((fuente.mejorMs)||(fuente.mejor)))||Math.min.apply(null,laps);
+  var incidentes=fuente&&fuente.incidentesRadio||{},caidas={};
+  Object.keys(incidentes).forEach(function(k){
+    var valor=incidentes[k],tipo=typeof valor==="string"?valor:valor&&(valor.tipo||valor.incidente||valor.texto)||"";
+    if(/\bca[ií]da\b/i.test(String(tipo)))caidas[k]=valor;
+  });
   return {id:id,motivo:motivo,vueltas:tiempos,vueltasValidas:laps,sectores:fuente&&fuente.sectores||null,
-    mejorVueltaMs:mejor,caidaRitmoFinalPct:caida,caidasAnotadas:fuente&&fuente.incidentesRadio||{},
+    mejorVueltaMs:mejor,caidaRitmoFinalPct:caida,caidasAnotadas:caidas,incidentesAnotados:incidentes,
     minutosLipo:Math.round((Number(_lipoP.ms)||0)/6000)/10};
 }
 function textoRespaldoBriefingIngenieroP(datos) {
@@ -731,7 +736,8 @@ function leerNotasVozP() {
   return "Notas de hoy: "+notas.map(function(n){return n.hora+(Number.isInteger(n.vuelta)?", vuelta "+n.vuelta:"")+": "+n.texto;}).join(". ");
 }
 function procesarNotaIngenieroP(texto) {
-  var comando=mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP,[]);
+  var comando=mxRadio.analizar(texto,nombreIngenieroP,[]) ||
+    mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP,[]);
   if(!comando)return null;
   if(comando.tipo==="guardar_nota_voz")return {texto:guardarNotaVozP(comando.texto),lectura:false};
   if(comando.tipo==="leer_notas")return {texto:leerNotasVozP(),lectura:true,valido:lecturaNotasPermitidaP()?lecturaNotasPermitidaP:null};

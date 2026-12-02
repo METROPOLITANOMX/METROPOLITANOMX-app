@@ -12,7 +12,7 @@ function entorno(procesarNotaVoz, opciones={}) {
   const document={visibilityState:"visible",getElementById:id=>elementos[id]||null,addEventListener:(k,f)=>listeners[k]=f};
   class SR {constructor(){rec=this;} start(){this.iniciado=true;} stop(){this.onend();} abort(){this.abortado=true;} }
   const ctx={console:opciones.console||console,document,window:{speechSynthesis:{},SpeechRecognition:SR,addEventListener:(k,f)=>ventana[k]=f},
-    setTimeout:()=>1,clearTimeout(){},desbloquearAudioCore(){},mxCancelarIngeniero(){},_mxSpeechActive:null,
+    setTimeout:opciones.setTimeout||(()=>1),clearTimeout(){},desbloquearAudioCore(){},mxCancelarIngeniero(){},_mxSpeechActive:null,
     hablarEnCola:(t,p,o)=>voces.push({t,p,o}),Number,Object,Array,String,Math,RegExp,Error,
     FB_ROOT:opciones.fbRoot||"/mx_pro",navigator:opciones.navigator||{onLine:true},fetch:opciones.fetch,
     localStorage:opciones.localStorage||{_data:{},getItem(k){return this._data[k]||null;},setItem(k,v){this._data[k]=String(v);}}};
@@ -31,7 +31,7 @@ function entorno(procesarNotaVoz, opciones={}) {
   ctx.mxIngeniero.init({nombre:()=>"Jarvis",trato:()=>"Ana",uid:()=>"piloto-test",moto:()=>actual,
     enGaraje:()=>garaje,enPista:()=>pista,vozSegura:()=>seguro,procesarNotaVoz,
     offline:opciones.offline||(()=>false),telemetria:opciones.telemetria,
-    contextoPista:opciones.contextoPista,coordenadas:opciones.coordenadas});
+    contextoPista:opciones.contextoPista,coordenadas:opciones.coordenadas,estadoRadio:opciones.estadoRadio});
   return {ctx,el:elementos,voces,listeners,get rec(){return rec;},setMoto:m=>actual=m,setGaraje:v=>garaje=v,setSeguro:v=>seguro=v,setPista:v=>pista=v,
     texto(t){elementos.ingenieroTexto.value=t;ctx.mxIngeniero.consultarTexto();}};
 }
@@ -383,12 +383,13 @@ test("Gemini usa contexto, humaniza la respuesta y deja ajustes permitidos para 
   assert.match(prompt,/bateriaLipoMinutos/);assert.match(prompt,/gapDelanteMs/);assert.match(prompt,/meteorologia/);
   assert.match(body.systemInstruction.parts[0].text,/Jefa de Equipo, Telemetrista e Ingeniera Mecánica/);
   assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
-  assert.equal(e.voces[0].o.pitch,1.05);assert.equal(e.voces[0].o.rate,1.03);
-  assert.match(e.voces[0].t,/eme ese seis equis/);assert.doesNotMatch(e.voces[0].t,/MS6X|%/);
+  assert.equal(e.voces[e.voces.length-1].o.pitch,1.05);assert.equal(e.voces[e.voces.length-1].o.rate,1.03);
+  assert.match(e.voces[e.voces.length-1].t,/eme ese seis equis/);assert.doesNotMatch(e.voces[e.voces.length-1].t,/MS6X|%/);
   e.texto("aplica la recomendación");assert.equal(e.el.gGyro.value,"65");
   e.texto("la moto rebota al frenar");
   assert.equal(llamadas.filter(x=>x.url.includes("generateContent")).length,1);
   assert.match(e.el.ingenieroRespuesta.textContent,/Diagnóstico:/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/límite diario alcanzado/);
   assert.deepEqual(JSON.parse(storage._data["mx_gemini_uso_piloto-test"]),{fecha:new Date().getFullYear()+"-"+String(new Date().getMonth()+1).padStart(2,"0")+"-"+String(new Date().getDate()).padStart(2,"0"),consultas:1});
 });
 test("una consulta hecha antes de acabar la carga de Firebase espera la clave y no la filtra con reglas locales",async()=>{
@@ -404,10 +405,88 @@ test("una consulta hecha antes de acabar la carga de Firebase espera la clave y 
   const e=entorno(null,{fetch});
   e.texto("hoy me siento raro");
   assert.match(e.el.ingenieroRespuesta.textContent,/Consultando al Ingeniero/);
+  await Promise.resolve();
   liberarClave({ok:true,json:async()=>"clave-demorada"});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(llamadas.filter(url=>url.includes("generateContent")).length,1);
   assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
+});
+test("una clave guardada después de iniciar se vuelve a leer sin recargar la app",async()=>{
+  let clave=null,peticiones=0;
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>clave};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent")){peticiones++;return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Prueba el ajuste."}'}]}}]})};}
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch});
+  await new Promise(resolve=>setImmediate(resolve));
+  e.texto("la moto rebota al frenar");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(e.el.ingenieroRespuesta.textContent,/sin API key/);
+  clave="clave-nueva";
+  e.texto("la moto rebota al frenar");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(peticiones,1);assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
+});
+test("los errores de lectura Firebase identifican el nodo y código sin exponer claves",async()=>{
+  const fetch=async(url)=>url.includes("geminiApiKey.json")
+    ? {ok:false,status:403} : {ok:true,json:async()=>15};
+  const e=entorno(null,{fetch,console:{warn(){},error(){},log(){}}});
+  await new Promise(resolve=>setImmediate(resolve));
+  e.texto("la moto rebota al frenar");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(e.el.ingenieroRespuesta.textContent,/Firebase clave: HTTP 403/);
+  assert.doesNotMatch(e.voces[0].t,/HTTP 403/);
+});
+test("una respuesta vacía de Gemini muestra el motivo sin atribuirse al motor IA",async()=>{
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent"))return {ok:true,json:async()=>({candidates:[{finishReason:"MAX_TOKENS"}]})};
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch});
+  await new Promise(resolve=>setImmediate(resolve));
+  e.texto("la moto rebota al frenar");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(e.el.ingenieroRespuesta.textContent,/Gemini sin respuesta \(MAX_TOKENS\)/);
+});
+test("el diagnóstico de radio informa HTTP 403 sin revelar la clave ni leer el error",async()=>{
+  const estados=[];
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-secreta-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent"))return {ok:false,status:403};
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,estadoRadio:t=>estados.push(t),console:{warn(){},error(){},log(){}}});
+  await new Promise(resolve=>setImmediate(resolve));
+  e.ctx.mxIngeniero.procesarRadio("cómo mejorar el agarre");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(estados[estados.length-1],/Gemini error HTTP 403/);
+  assert.doesNotMatch(estados.join(" "),/clave-secreta-prueba/);
+  assert.doesNotMatch(e.voces[0].t,/HTTP 403/);
+});
+test("el timeout de Gemini incluye la lectura del cuerpo de la respuesta",async()=>{
+  let vencerGemini;
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent"))return {ok:true,json:()=>new Promise(()=>{})};
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,setTimeout:(fn,ms)=>{if(ms===8000)vencerGemini=fn;return 1;}});
+  await new Promise(resolve=>setImmediate(resolve));
+  e.texto("la moto rebota al frenar");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(typeof vencerGemini,"function");vencerGemini();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(e.el.ingenieroRespuesta.textContent,/tiempo agotado en Gemini/);
 });
 test("Gemini no recibe comandos operativos ni consulta cuando no hay conexión; fallback local inmediato",async()=>{
   const llamadas=[];
@@ -424,9 +503,10 @@ test("Gemini no recibe comandos operativos ni consulta cuando no hay conexión; 
   e.texto("la moto rebota al frenar");
   assert.match(e.el.ingenieroRespuesta.textContent,/Diagnóstico:/);
   assert.match(e.el.ingenieroRespuesta.textContent,/📴 Local/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/sin conexión/);
   assert.equal(llamadas.filter(url=>url.includes("generateContent")).length,0);
 });
-test("HTTP 429 de Gemini cae a reglas locales sin mostrar errores técnicos",async()=>{
+test("HTTP 429 de Gemini muestra el motivo solo en pantalla y usa reglas locales",async()=>{
   let consultas=0;const warnings=[];
   const fetch=async(url)=>{
     if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
@@ -441,7 +521,8 @@ test("HTTP 429 de Gemini cae a reglas locales sin mostrar errores técnicos",asy
   assert.match(e.el.ingenieroRespuesta.textContent,/📴 Local/);
   assert.equal(warnings.length,1);assert.match(warnings[0][0],/HTTP/);assert.equal(warnings[0][1],429);
   assert.equal(e.voces[0].o.pitch,0.86);assert.equal(e.voces[0].o.rate,0.96);
-  assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/HTTP 429|cuota|Gemini/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/Gemini error HTTP 429/);
+  assert.doesNotMatch(e.voces[0].t,/HTTP 429|cuota|Gemini/);
 });
 test("briefing post-manga Gemini usa todas las métricas y solo encola su veredicto",async()=>{
   const llamadas=[],fetch=async(url,opt)=>{
@@ -449,7 +530,7 @@ test("briefing post-manga Gemini usa todas las métricas y solo encola su veredi
     if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
     if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
     if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{temperature_2m:20,precipitation:0,wind_speed_10m:5,weather_code:1}})};
-    if(url.includes("generateContent"))return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({respuesta:"Revisa MS6X al 65% tras la manga."})}]}}]})};
+    if(url.includes("generateContent"))return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({respuesta:"Ajusta MS6X al 65%. Revisa sectores. Mantén regularidad. Cuida la LiPo."})}]}}]})};
     throw new Error("URL externa inesperada");
   };
   const e=entorno(null,{fetch});let cancelaciones=0,completado;
@@ -461,8 +542,9 @@ test("briefing post-manga Gemini usa todas las métricas y solo encola su veredi
   const peticion=llamadas.find(x=>x.url.includes("generateContent"));
   assert.ok(peticion);assert.match(peticion.opt.body,/sectores/);assert.match(peticion.opt.body,/caidasAnotadas/);
   assert.equal(resultado.gemini,true);assert.equal(completado.gemini,true);
+  assert.doesNotMatch(completado.texto,/Cuida la LiPo/);
   assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,1.05);assert.equal(e.voces[0].o.rate,1.03);
-  assert.match(e.voces[0].t,/eme ese seis equis/);assert.equal(cancelaciones,1);
+  assert.match(e.voces[0].t,/M S 6 equis/);assert.equal(cancelaciones,1);
 });
 test("briefing post-manga sin conexión usa y locuta solo el resumen local",async()=>{
   const e=entorno(null,{navigator:{onLine:false}});let completado;

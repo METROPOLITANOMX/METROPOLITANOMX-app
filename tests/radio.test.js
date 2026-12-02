@@ -173,6 +173,19 @@ test("el canal privado reconoce estrategia e incidentes sin inventar bandera azu
   assert.equal(analizar("Jarvis modo ataque").tipo,"ataque");
   assert.equal(analizar("Jarvis gaps").tipo,"gaps");
 });
+test("las preguntas sobre batería, caídas o gaps llegan al Ingeniero sin ejecutar comandos",()=>{
+  assert.equal(analizar("Jarvis qué batería recomiendas").tipo,"consulta");
+  assert.equal(analizar("Jarvis cómo evitar una caída").tipo,"consulta");
+  assert.equal(analizar("Jarvis qué significan los gaps").tipo,"consulta");
+  assert.equal(analizar("Jarvis recomiéndame una batería").tipo,"consulta");
+  assert.equal(analizar("Jarvis mi batería se calienta").tipo,"consulta");
+  assert.equal(analizar("Jarvis la batería cargada no dura").tipo,"consulta");
+  assert.equal(analizar("Jarvis es peligroso parar la manga").tipo,"consulta");
+  assert.equal(analizar("Jarvis quiero evitar una caída").tipo,"consulta");
+  assert.equal(analizar("Jarvis cómo evitar parar la manga").tipo,"consulta");
+  assert.equal(analizar("Jarvis puedes parar la manga").tipo,"finalizar_tanda");
+  assert.equal(analizar("Jarvis cómo voy").tipo,"resumen");
+});
 test("el canal sincroniza por sesión, no repite eventos y cierra la sala anterior",()=>{
   const fuentes=[], recibidos=[], errores=[];
   class Fuente {
