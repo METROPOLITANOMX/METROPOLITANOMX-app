@@ -8,7 +8,7 @@ const leer = nombre => fs.readFileSync(path.join(__dirname, "..", nombre), "utf8
 
 test("un fallo del visor conserva la foto y no bloquea la inicialización", () => {
   const errores=[],estado={hidden:true}, wrapper={addEventListener(){}}, panoramica={};
-  const nodos={"taller-escena-wrapper":wrapper,"taller-panoramica":panoramica,estadoVisor3DP:estado};
+  const nodos={"taller-escena-wrapper":wrapper,"taller-escena-canvas":panoramica,estadoVisor3DP:estado};
   const ctx={document:{getElementById:id=>nodos[id],createElement(){throw Error("visor no disponible");}},
     console:{error:(...args)=>errores.push(args)},mxHangarHtml:()=>"<img alt='foto'>",mxFotoHangar:()=>"foto"};
   const codigo=leer("mx-piloto.js");

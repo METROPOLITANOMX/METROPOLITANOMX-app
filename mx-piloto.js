@@ -1416,7 +1416,7 @@ function actualizarVistaSetup3DP() {
 }
 function actualizarVisor3DP(moto) {
   try {
-  var wrapper=document.getElementById("taller-escena-wrapper"), destino=document.getElementById("taller-panoramica");
+  var wrapper=document.getElementById("taller-escena-wrapper"), destino=document.getElementById("taller-escena-canvas");
   if (!wrapper || !destino) throw new Error("No se encontró la escena panorámica del taller.");
   if (!_visor3DP) {
     destino.innerHTML = mxHangarHtml(moto, mxFotoHangar(moto));
@@ -1428,7 +1428,7 @@ function actualizarVisor3DP(moto) {
     visor.setAttribute("auto-rotate","");
     visor.setAttribute("rotation-per-second","15deg");
     visor.setAttribute("camera-target","auto auto auto");
-    visor.setAttribute("camera-orbit","0deg 82deg 105%");
+    visor.setAttribute("camera-orbit","0deg 82deg 55%");
     visor.setAttribute("min-camera-orbit","auto 72deg auto");
     visor.setAttribute("max-camera-orbit","auto 92deg auto");
     visor.setAttribute("disable-pan","");

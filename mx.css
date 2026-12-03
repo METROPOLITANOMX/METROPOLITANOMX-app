@@ -672,21 +672,27 @@ body.piloto-hud.showroom-activo,body.piloto-hud.sol.showroom-activo{background:#
 body.piloto-hud #showroomEscena{position:fixed;inset:0;z-index:0;pointer-events:none;padding:70px 0 70px}
 body.piloto-hud.showroom-activo #showroomEscena{pointer-events:auto}
 body.piloto-hud .taller-escena-wrapper{
-  width:100%;height:100%;display:flex;align-items:flex-end;overflow:auto;
+  position:relative;width:100%;height:100%;display:flex;align-items:flex-start;
+  overflow-x:auto;overflow-y:hidden;container-type:size;scrollbar-width:none;
   overscroll-behavior:contain;touch-action:pan-x pan-y
 }
+body.piloto-hud .taller-escena-wrapper::-webkit-scrollbar{display:none}
 body.piloto-hud .taller-panoramica{
-  --taller-ancho:min(120.8889vmin,max(0px,calc(177.7778vmin - 248.8889px)),764px);
-  flex:none;position:relative;width:calc(var(--taller-ancho) * var(--taller-zoom,1));aspect-ratio:16 / 9;
-  margin:0 auto;background:#090a0c url("garaje-hud-fondo.png") center / 100% 100% no-repeat
+  flex:none;position:relative;width:auto;height:calc(100% * var(--taller-zoom,1));aspect-ratio:16 / 9;
+  margin:auto;background:#090a0c url("garaje-hud-fondo.png") center / 100% 100% no-repeat
+}
+@media (orientation:landscape){
+  body.piloto-hud .taller-panoramica{
+    width:min(calc(100% * var(--taller-zoom,1)),calc(177.7778cqh * var(--taller-zoom,1)));height:auto
+  }
 }
 body.piloto-hud .taller-panoramica .mx-hangar{width:100%;height:100%;margin:0;border:0;border-radius:0;background:transparent}
 body.piloto-hud .taller-panoramica .mx-hangar::before,body.piloto-hud .taller-panoramica .mx-hangar-platform{display:none}
-body.piloto-hud .taller-panoramica .mx-hangar-bike{bottom:17%;left:6%;width:88%;height:70%;transform:none}
+body.piloto-hud .taller-panoramica .mx-hangar-bike{bottom:5%;left:22%;width:56%;height:54%;transform:none}
 body.piloto-hud .taller-panoramica .mx-hangar-logo{left:32%;width:36%}
 body.piloto-hud .taller-panoramica .showroom-modelo3d{
-  position:absolute;left:6%;bottom:10%;width:88%;height:70%;z-index:1;
-  transform:translateY(var(--ajuste-altura-3d,0%));touch-action:none
+  position:absolute;left:50%;bottom:5%;width:56%;height:54%;z-index:1;
+  transform:translateX(-50%) translateY(var(--ajuste-altura-3d,0%));touch-action:none
 }
 .modelo3d-listo .mx-hangar-bike{visibility:hidden}
 body.piloto-hud .garaje-visor3d{
