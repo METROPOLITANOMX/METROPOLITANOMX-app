@@ -103,6 +103,22 @@ var mxGar = (function() {
         "No se pudo guardar el garaje en este navegador. Revisa sus permisos y vuelve a intentarlo.");
       return false;
     }
+    function colorHex3D(color) {
+      if (color && typeof color === "object") {
+        if ([color.r,color.g,color.b].every(function(n){return Number.isInteger(n) && n >= 0 && n <= 255;}))
+          return "#" + [color.r,color.g,color.b].map(function(n){return ("0"+n.toString(16)).slice(-2);}).join("");
+        color = color.hex || color.color;
+      }
+      if (typeof color !== "string") return "";
+      var valor=color.trim(), rgb=valor.match(/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i);
+      if (/^#[0-9a-f]{6}$/i.test(valor)) return valor.toLowerCase();
+      if (rgb) return colorHex3D({r:Number(rgb[1]),g:Number(rgb[2]),b:Number(rgb[3])});
+      return "";
+    }
+    function colorMoto3D(moto) {
+      moto=moto||{};
+      return colorHex3D(moto.color3d)||colorHex3D(moto.color)||colorHex3D(Array.isArray(moto.colores)&&moto.colores[0])||"#ffffff";
+    }
   }
   var componentesMantenimiento = {
     cadena:{nombre:"Cadena y piñón / corona",limite:150},
@@ -153,7 +169,7 @@ var mxGar = (function() {
           [["Rojo","#e52b2b"],["Azul","#1674d1"],["Verde","#35a853"],["Naranja","#ef791c"],["Amarillo","#f1cf25"],["Blanco","#ffffff"],["Negro","#181818"]].map(function(c){
             return '<button type="button" class="pintura3d-muestra" style="--pintura:'+c[1]+'" title="'+c[0]+'" aria-label="'+c[0]+'" onclick="mxGar.cambiarPintura3D(\''+c[1]+'\')"></button>';
           }).join("") + '<label for="pintura3DLibre">Color libre</label><input id="pintura3DLibre" type="color" value="#ffffff" oninput="mxGar.cambiarPintura3D(this.value)"></div>' +
-          '<small>El modelo actual tiñe toda su textura, incluidas otras piezas.</small><div id="estadoPintura3D" role="status" aria-live="polite"></div></div>' : '') +
+          '<small>En modelos con una sola textura, el tinte suave afecta también a otras piezas.</small><div id="estadoPintura3D" role="status" aria-live="polite"></div></div>' : '') +
           (_s.cfg.galeriaUnificada ? '<div class="garaje-carrusel" role="region" aria-label="Motos guardadas" onscroll="mxGar.desplazarCarrusel()"></div>' : '') +
           '<div class="setup-tools"><button onclick="mxGar.actualizarMotos()">🔄 ACTUALIZAR TODAS MIS MOTOS AL FORMATO PRO</button><label for="selClonarSetup">Copiar reglajes desde</label><select id="selClonarSetup"></select><button onclick="mxGar.clonarSetup()">📋 CLONAR SETUP DE OTRA MOTO</button></div>' +
           '<div id="escenaGaraje"></div>' +
@@ -399,6 +415,12 @@ var mxGar = (function() {
 
   return {
     _s: _s, _setupTxt: setupTxt, _pintarMuestras: pintarMuestras, _saveMotos: saveMotos, _saveHist: saveHist,
+    colorMoto3D: colorMoto3D,
+    aplicarColorCapturado3D: function(color) {
+      var hex=colorHex3D(color);
+      if (!hex) throw new Error("No se pudo interpretar el color para el visor 3D.");
+      return this.cambiarPintura3D(hex);
+    },
     actualizarFichaCarrusel: actualizarFichaCarrusel,
     seleccionarFoto: function(indice) {
       if (!Number.isInteger(indice) || indice < 0 || indice > 3) throw new RangeError("Foto no válida.");
@@ -419,7 +441,11 @@ var mxGar = (function() {
       try {
         var cx=cv.getContext("2d",{willReadFrequently:true});cx.drawImage(img,0,0);
         var pixel=cx.getImageData(x,y,1,1).data, zona=y<img.naturalHeight/2?"SUP":"INF";
-        this.addCol(pixel[0],pixel[1],pixel[2],zona);_cuentagotasActivo=false;
+        if (this.addCol(pixel[0],pixel[1],pixel[2],zona)===false) {
+          document.getElementById("estadoFotosGar").textContent="La firma está pendiente y no se pudo guardar el color 3D.";
+          return;
+        }
+        _cuentagotasActivo=false;
         document.getElementById("estadoFotosGar").textContent="Color capturado desde la foto. Pulsa Guardar firma para conservarlo.";
       } catch(err) {
         document.getElementById("estadoFotosGar").textContent="No se pudo leer ese píxel: "+err.message;
@@ -452,6 +478,7 @@ var mxGar = (function() {
         }).filter(function(c){return c.cnt>=Math.max(3,Math.floor(cv.width*cv.height*0.0007));}).sort(function(a,b){return b.cnt-a.cnt;}).slice(0,6);
         if(!arr.length){estado.textContent="El clasificador Antena no encontró colores suficientemente dominantes en el recorte.";return;}
         _s.cols=arr;self._pintarMuestras();
+        if (self.aplicarColorCapturado3D(arr[0])===false) { estado.textContent="Colores detectados, pero no se pudo guardar el color 3D."; return; }
         estado.textContent="Colores detectados en el recorte con el clasificador Antena. Revisa la firma y pulsa Guardar.";
         } catch(err) { console.error("No se pudieron analizar los colores de la foto:",err); estado.textContent="No se pudieron analizar los colores: "+err.message; }
       };
@@ -552,7 +579,7 @@ var mxGar = (function() {
       s.innerHTML = _s.motos.map(function(m, i){ return '<option value="' + i + '"' + (i === _s.idx ? ' selected' : '') + '>' + esc(m.modelo) + ' (#' + esc(m.dorsal || '--') + ')</option>'; }).join("");
       var m = migrarReglajesLosi(_s.motos[_s.idx] || _s.motos[0]), st = m.setup;
       var pintura = document.getElementById("pintura3DLibre");
-      if (pintura) pintura.value = /^#[0-9a-f]{6}$/i.test(m.color3d || "") ? m.color3d : "#ffffff";
+      if (pintura) pintura.value = colorMoto3D(m);
       var clonar = document.getElementById("selClonarSetup");
       if (clonar) clonar.innerHTML = _s.motos.map(function(b, i){ return i === _s.idx ? "" : '<option value="' + i + '">' + esc(b.modelo || "Moto") + ' (#' + esc(b.dorsal || "--") + ')</option>'; }).join("");
       if (!Array.isArray(m.fotos)) m.fotos = ["", "", "", ""];
@@ -598,12 +625,19 @@ var mxGar = (function() {
       pintarMantenimiento(m);
       return true;
     },
-    cambiarMoto: function(ix) { var indice=Number(ix) || 0; if (indice !== _s.idx) _fotoCarrusel = null; _s.idx = indice; this.pintarGaraje(); this.subirNube(); },
+    cambiarMoto: function(ix) {
+      var indice=Number(ix) || 0;
+      if (indice !== _s.idx) {
+        _fotoCarrusel=null;
+        var estado=document.getElementById("estadoPintura3D"); if (estado) estado.textContent="";
+      }
+      _s.idx=indice; this.pintarGaraje(); this.subirNube();
+    },
     cambiarPintura3D: function(color) {
       if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error("Color 3D no válido.");
       var moto = _s.motos[_s.idx], anterior = moto.color3d, estado = document.getElementById("estadoPintura3D");
       moto.color3d = color.toLowerCase();
-      if (!saveMotos()) { moto.color3d = anterior; return; }
+      if (!saveMotos()) { moto.color3d = anterior; return false; }
       var selector = document.getElementById("pintura3DLibre"); if (selector) selector.value = moto.color3d;
       if (_s.cfg.onGarageChange) _s.cfg.onGarageChange();
       if (estado) estado.textContent = "Color guardado en este móvil; sincronizando…";
@@ -613,6 +647,7 @@ var mxGar = (function() {
         if (_s.motos[_s.idx] === moto) mxGar.subirNube();
         if (estado) estado.textContent = "Color guardado en este móvil. Consulta el estado de sincronización del garaje.";
       }, 500);
+      return true;
     },
     nuevaMoto: function() {
       var mod = prompt("Modelo de la moto:", "Losi Promoto-MX"); if (!mod) return;
@@ -657,7 +692,7 @@ var mxGar = (function() {
     },
     subirNube: function() {
       var m = migrarReglajesLosi(_s.motos[_s.idx] || _s.motos[0]), secuencia = ++_syncSetup, estado = document.getElementById("gEstadoSetup");
-      var datos = { modelo: m.modelo, dorsal: this.getDorsal(), disc: m.disc || "MX", motoId: m.podioMotoId || null, colores: m.colores || [], color3d: m.color3d || "#ffffff", setupTxt: setupTxt(m).slice(0, 290), setup: mxFichaPublica(m.setup), ts: ahoraSrv() };
+      var datos = { modelo: m.modelo, dorsal: this.getDorsal(), disc: m.disc || "MX", motoId: m.podioMotoId || null, colores: m.colores || [], color3d: colorMoto3D(m), setupTxt: setupTxt(m).slice(0, 290), setup: mxFichaPublica(m.setup), ts: ahoraSrv() };
       _estadoSetup = "Sincronizando reglajes con el circuito…";
       if (estado) estado.textContent = _estadoSetup;
       _colaNube = _colaNube.then(function() { return fetch(_s.cfg.fbCirc + "/garaje/" + _s.cfg.uid + ".json", {

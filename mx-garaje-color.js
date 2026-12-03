@@ -137,14 +137,17 @@
       };
       var res = top(bS).concat(top(bI));
       if (!res.length) { alert("Solo se detecta negro/oscuro. Pulsa 'Repetir' y deja visible un color de la moto."); return; }
+      if (this.aplicarColorCapturado3D(res[0])===false) return;
       if (_s.lado === 1) { _s.cols = res; _s.lado = 2; document.getElementById("txtPasoCap").textContent = "✓ LADO 1 OK — CAPTURA LADO 2 O PULSA GUARDAR"; }
       else { _s.cols = _s.cols.concat(res).slice(-6); document.getElementById("txtPasoCap").textContent = "✅ 2 LADOS LISTOS — PULSA GUARDAR FIRMA"; }
-      mxGar._pintarMuestras(); this.volverCam();
+      mxGar._pintarMuestras();
+      this.volverCam();
     },
     addCol: function(r, g, b, zn) {
       if (_s.cols.length >= 6) _s.cols.shift();
       _s.cols.push({ r: r, g: g, b: b, zona: zn, hex: "rgb(" + r + "," + g + "," + b + ")", lab: rgbLab(r, g, b) });
       mxGar._pintarMuestras();
+      return this.aplicarColorCapturado3D(_s.cols[_s.cols.length-1]);
     },
     limpiarCols: function() { _s.cols = []; mxGar._pintarMuestras(); },
     guardarFirma: function() {

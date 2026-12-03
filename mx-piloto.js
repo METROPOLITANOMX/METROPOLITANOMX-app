@@ -1334,12 +1334,21 @@ function ubicarVisor3DP() {
   var destino = document.getElementById(_vistaPiloto === "garaje" ? "garajeVisor3D" : "showroomEscena");
   if (destino && _visor3DP.escena.parentNode !== destino) destino.appendChild(_visor3DP.escena);
 }
-function pintarMaterial3DP() {
-  if (!_visor3DP || !_visor3DP.visor.model) return;
-  var color = _visor3DP.color || "#ffffff";
-  var rgba = [parseInt(color.slice(1,3),16)/255,parseInt(color.slice(3,5),16)/255,parseInt(color.slice(5,7),16)/255,1];
-  _visor3DP.visor.model.materials.forEach(function(material) {
-    if (material.pbrMetallicRoughness) material.pbrMetallicRoughness.setBaseColorFactor(rgba);
+function aplicarColorMoto3D(hexColor) {
+  if (!_visor3DP) return;
+  if (!/^#[0-9a-f]{6}$/i.test(hexColor)) throw new Error("Color 3D no válido.");
+  _visor3DP.color=hexColor;
+  if (!_visor3DP.visor.model || !_visor3DP.materiales) return;
+  var materiales=_visor3DP.materiales, unico=materiales.length===1;
+  var esProtegido=function(nombre){return /(?:^|[^a-z])(?:tire|tyre|rubber|wheel|rim|metal|steel|chrome|chain|engine|motor|black|neumatico|goma|rueda|llanta|cadena|negro)(?=$|[^a-z])/i.test(nombre.normalize("NFD").replace(/[\u0300-\u036f]/g,""));};
+  var esCarroceria=function(nombre){return /(?:^|[^a-z])(?:body|bodywork|plastic|plastics|fairing|tank|panel|fender|carroceria|plastico|carenado|deposito|guardabarros)(?=$|[^a-z])/i.test(nombre.normalize("NFD").replace(/[\u0300-\u036f]/g,""));};
+  var tieneCarroceria=materiales.some(function(m){return esCarroceria(m.nombre)&&!esProtegido(m.nombre);});
+  var canales=[1,3,5].map(function(i){return parseInt(hexColor.slice(i,i+2),16)/255;});
+  materiales.forEach(function(m) {
+    if (!m.pbr || (!unico && (esProtegido(m.nombre) || (tieneCarroceria && !esCarroceria(m.nombre))))) return;
+    var factor=m.original.slice();
+    for (var i=0;i<3;i++) factor[i]*=unico ? 0.6+0.4*canales[i] : canales[i];
+    m.pbr.setBaseColorFactor(factor);
   });
 }
 function actualizarVistaSetup3DP() {
@@ -1369,8 +1378,12 @@ function actualizarVisor3DP(moto) {
     visor.setAttribute("camera-controls","");
     visor.setAttribute("auto-rotate","");
     visor.setAttribute("rotation-per-second","15deg");
-    visor.setAttribute("camera-orbit","30deg 75deg 75%");
-    visor.setAttribute("min-camera-orbit","auto auto 50%");
+    visor.setAttribute("camera-target","auto auto auto");
+    visor.setAttribute("camera-orbit","0deg 82deg 105%");
+    visor.setAttribute("min-camera-orbit","auto 72deg auto");
+    visor.setAttribute("max-camera-orbit","auto 92deg auto");
+    visor.setAttribute("disable-pan","");
+    visor.setAttribute("disable-zoom","");
     visor.setAttribute("shadow-intensity","1");
     visor.setAttribute("shadow-softness","0.8");
     visor.setAttribute("interaction-prompt","none");
@@ -1383,7 +1396,11 @@ function actualizarVisor3DP(moto) {
     _visor3DP = {escena:escena,visor:visor,disc:"",color:"#ffffff",webgl:!!gl};
     visor.addEventListener("load",function(){
       escena.classList.add("modelo3d-listo");
-      try { pintarMaterial3DP(); } catch(err) { console.error("No se pudo aplicar la pintura 3D:",err); }
+      _visor3DP.materiales=visor.model.materials.map(function(material){
+        var pbr=material.pbrMetallicRoughness, factor=pbr&&pbr.baseColorFactor;
+        return {nombre:String(material.name||""),pbr:pbr,original:factor?Array.from(factor):[1,1,1,1]};
+      });
+      try { aplicarColorMoto3D(_visor3DP.color); } catch(err) { console.error("No se pudo aplicar la pintura 3D:",err); }
       actualizarVistaSetup3DP();
     });
     visor.addEventListener("error",function(ev){
@@ -1404,14 +1421,14 @@ function actualizarVisor3DP(moto) {
     img.classList.toggle("mx-hangar-logo",foto === "logo.png");
     img.alt = foto === "logo.png" ? "Logo Metropolitano MX: añade una foto de la moto" : "Foto de la moto";
   }
-  _visor3DP.color = /^#[0-9a-f]{6}$/i.test(moto.color3d || "") ? moto.color3d : "#ffffff";
+  _visor3DP.color = mxGar.colorMoto3D(moto);
   var disc = String(moto.disc || "MX").toUpperCase() === "SM" ? "SM" : "MX";
   if (_visor3DP.disc !== disc) {
     _visor3DP.disc = disc;
     _visor3DP.escena.classList.remove("modelo3d-listo");
     if (_visor3DP.webgl && window.customElements && customElements.get("model-viewer")) _visor3DP.visor.setAttribute("src",disc === "SM" ? "models/promoto-sm.glb" : "models/promoto-mx.glb");
   } else {
-    try { pintarMaterial3DP(); } catch(err) { console.error("No se pudo aplicar la pintura 3D:",err); }
+    try { aplicarColorMoto3D(_visor3DP.color); } catch(err) { console.error("No se pudo aplicar la pintura 3D:",err); }
   }
   ubicarVisor3DP();
   actualizarVistaSetup3DP();
