@@ -20,6 +20,8 @@ var _radioMicroP = mxRadio.crearMicrofono({
     if(/^(?:nueva bateria|reset bateria|reiniciar bateria|cambio de bateria)$/.test(t))return {tipo:"reiniciar_bateria"};
     if(/^(?:salida|dar salida|iniciar (?:la )?tanda|empezar (?:la )?carrera)$/.test(t))return {tipo:"salida_solo"};
     if(_salidaVozLipoPendienteP&&/^(?:si|no)$/.test(t))return {tipo:"confirmacion_lipo",reiniciar:t==="si"};
+    if(/\b(?:a cuanto voy del primero|cuanto me saca el lider|como voy de bateria|cuanto me queda de (?:lipo|bateria)|cual es mi mejor vuelta|como voy de ritmo|apuntale una caida a|se ha caido|rebota de atras|se va de delante|nervios[ao] en recta|no gira en curva lenta|toca el suelo|hace tope|se cae en curvas cerradas)\b/.test(t))
+      return mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
     return null;
   },
   procesar:radioComandoP,
@@ -312,12 +314,30 @@ function radioComandoP(c) {
     }
   }
   if(c.tipo==="finalizar_tanda"){return finalizarTandaPiloto();}
+  if(c.tipo==="lider"){
+    var clas=radioClasificacionP(ctx), yo=clas.lista[clas.indice], primero=clas.lista[0];
+    var gap=radioDiferenciaP(yo,primero);
+    radioResponderP(!yo?"No tengo clasificación disponible.":clas.indice===0?"Vas primero.":gap===null?"No hay diferencia en segundos disponible; los pilotos no están en la misma vuelta o faltan pasos.":"En el último paso por meta estabas a "+(fmtVoz(gap)||"cero segundos")+" del líder.",undefined,undefined,"siempre");return;
+  }
+  if(c.tipo==="ritmo"){
+    var tanda=tandaActualParaCompartir(), valores=tanda&&tanda.vueltas||[];
+    var laps=valores.map(function(v){return v&&typeof v==="object"?(v.manual||v.invalidada?NaN:Number(v.ms)):Number(v);}).filter(function(v){return Number.isFinite(v)&&v>0;});
+    if(!laps.length){radioResponderP("No hay vueltas válidas registradas.",undefined,undefined,"siempre");return;}
+    var mejor=Math.min.apply(null,laps), disc=String((mxGar._s.motos[mxGar._s.idx]||{}).disc||"MX").toUpperCase(), umbral=disc==="SM"?500:1000;
+    var optimas=laps.filter(function(v){return v-mejor<=umbral;}).length;
+    radioResponderP("Tu mejor vuelta es "+fmtVoz(mejor)+". El "+Math.round(optimas*100/laps.length)+" por ciento de tus vueltas está en ritmo óptimo.",undefined,undefined,"siempre");return;
+  }
+  if(c.tipo==="sintoma"){
+    try { radioResponderP(mxIngeniero.diagnosticarSetupPorSintoma(c.texto),undefined,undefined,"siempre"); }
+    catch(err){radioResponderP(err.message,1);}
+    return;
+  }
   if(c.tipo==="resumen"||c.tipo==="gaps"){radioResponderP(radioResumenP(ctx,c.tipo==="gaps"),undefined,undefined,"siempre");return;}
   if(c.tipo==="azul"){radioResponderP("No puedo determinar la posición real de las motos. Bandera azul automática no disponible.");return;}
   if(c.tipo==="bateria"){
     var m=ctx.sala.monitor, inicio=m?mxMonitor.inicioCrono(m):Number(ctx.sala.inicioCrono||ctx.sala.tsInicio), duracion=Number(m?m.duracionMin:ctx.sala.duracionMin);
     actualizarLipoP();
-    var bateria="Tiempo registrado de batería: "+(fmtVoz(_lipoP.ms)||"cero minutos y cero segundos")+"; "+_lipoP.vueltas+" vueltas.";
+    var bateria="Tiempo registrado de batería: "+(fmtVoz(_lipoP.ms)||"cero minutos y cero segundos")+"; "+_lipoP.vueltas+" vueltas. Hasta el aviso orientativo de 12 minutos quedan "+(fmtVoz(Math.max(0,720000-_lipoP.ms))||"cero segundos")+". No mide la carga.";
     radioResponderP((inicio&&duracion?"Quedan "+Math.ceil(Math.max(0,inicio+duracion*60000-ahoraSrv())/60000)+" minutos de manga. ":"")+bateria,undefined,undefined,"siempre");return;
   }
   if(c.tipo==="objetivo"){_radioObjetivoP={sesion:ctx.id,ms:c.ms};radioResponderP("Objetivo fijado en "+formatearMinutosSegundos(c.ms)+".",3,"Objetivo fijado en "+fmtVoz(c.ms)+".");return;}

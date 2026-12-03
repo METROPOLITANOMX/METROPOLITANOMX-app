@@ -89,6 +89,32 @@
     var top=laps.slice().sort(function(a,b){return a-b;}).slice(0,3);
     return {vueltas:laps,mejor:mejor,media:media,regularidad:Math.max(0,100-sd/media*100),top3:top.reduce(function(a,b){return a+b;},0)/top.length};
   }
+  function analizarTanda(valores) {
+    var laps=(Array.isArray(valores)?valores:[]).map(function(v,i){
+      var n=v&&typeof v==="object"?(v.manual||v.invalidada?NaN:Number(v.ms)):Number(v);
+      var marca=v&&typeof v==="object"?v.incidente:"";
+      return {ms:n,indice:i+1,caida:/ca[ií]da/i.test(typeof marca==="string"?marca:JSON.stringify(marca||""))};
+    }).filter(function(v){return Number.isFinite(v.ms)&&v.ms>0;});
+    if(!laps.length)return "No hay vueltas válidas para analizar. No hay datos históricos de consumo LiPo.";
+    var mejor=Math.min.apply(null,laps.map(function(v){return v.ms;})), texto="Analizadas "+laps.length+" vueltas válidas; mejor "+fmt(mejor)+".";
+    if(laps.length>=6){
+      var n=Math.floor(laps.length/3), inicio=laps.slice(0,n), final=laps.slice(-n);
+      var media=function(a){return a.reduce(function(s,v){return s+v.ms;},0)/a.length;};
+      var cambio=(media(final)/media(inicio)-1)*100;
+      texto+=" En el último tercio el tiempo medio "+(cambio>3?"aumentó":"cambió")+" "+Math.abs(cambio).toFixed(1)+" % respecto al primero"+(cambio < -3?" (más rápido)":"")+".";
+      var tramos=[inicio,laps.slice(n,laps.length-n),final];
+      var variacion=function(a){var m=media(a);return Math.sqrt(a.reduce(function(s,v){return s+Math.pow(v.ms-m,2);},0)/a.length)/m;};
+      var mas=tramos.reduce(function(a,b,i){return variacion(b)<variacion(tramos[a])?i:a;},0);
+      texto+=" El tramo más constante fue el "+["inicial","central","final"][mas]+".";
+    } else texto+=" Se necesitan al menos seis vueltas para comparar tramos.";
+    var caidas=laps.filter(function(v){return v.caida;});
+    texto+=caidas.length?" Caídas registradas en "+caidas.map(function(v){return "vuelta "+v.indice;}).join(", ")+".":" No hay caídas anotadas en las vueltas válidas.";
+    if(caidas.length)texto+=caidas.some(function(v){return v.ms<=mejor*1.05;})?" Alguna ocurrió en una vuelta a menos del 5 % de la mejor; no demuestra que se estuviera forzando.":" Ninguna ocurrió a menos del 5 % de la mejor vuelta.";
+    return texto+" No hay medición histórica de carga LiPo: una pérdida de ritmo puede tener varias causas.";
+  }
+  function tarjetaAnalisis(valores, accion, analizar) {
+    return '<div class="ingeniero-informe"><b>📊 Análisis de tanda</b><p class="analisis-texto">'+esc(analizarTanda(valores))+'</p><button class="setup-share-button" onclick="'+analizar+'">📊 ANALIZAR TANDA</button><button class="setup-share-button" onclick="'+accion+'">🔊 ESCUCHAR ANÁLISIS</button></div>';
+  }
   function resumenTanda(t,d) {
     var valores=(d.vtas||[]).slice(Number(t.desde)||0,Number(t.hasta)||0).filter(function(v,i){return !(t.incidentes||[])[i];}), stats=estadisticas(valores);
     if(!stats)return null;
@@ -241,6 +267,7 @@
         }).join("")+'</div>';
       }
       if ((!t.inicio || t.fin) && numeros.length) html += '<div class="ingeniero-informe"><b>🎙️ Informe del ingeniero</b>'+mxInformeIngeniero(marcarIncidentesHistorial(tiempos,t),t.setup_snapshot,informeAnterior(t,d)).map(function(texto){return '<p>'+esc(texto)+'</p>';}).join("")+'</div>';
+      if ((!t.inicio || t.fin) && numeros.length) html += tarjetaAnalisis(marcarIncidentesHistorial(tiempos,t),'mxGar.escucharAnalisisHistorial('+indice+','+n+')','mxGar.analizarHistorial(this,'+indice+','+n+')');
       if (!numeros.length) html += '<div class="hist-nota">Sin vueltas válidas.</div>';
       html += '<div class="hist-heat-legend"><span class="heat-legend-disc">Disciplina: '+disc+'</span><span class="heat-legend-optimo">🟢 Récord / óptimo ≤ '+fmt(limiteOptimo)+'</span><span class="heat-legend-medio">🟡 Medio ≤ '+fmt(limiteMedio)+'</span><span class="heat-legend-fallo">🔴 Fallo &gt; '+fmt(limiteMedio)+'</span></div>';
       html += '<div class="hist-columnas"><span>VUELTA</span><span>TIEMPO</span><span>DIF. MEJOR</span><span>MEDIA</span></div>';
@@ -481,7 +508,7 @@
       var actual=estadoTandaActual(), informe=document.getElementById("informeIngenieroActual");
       if(informe) {
         var diaActual=actual&&_s.hist.filter(function(d){return d.fecha===new Date(Number(actual.inicio)||Date.now()).toLocaleDateString("es-ES");})[0];
-        informe.innerHTML=actual&&actual.fin&&lapsValidas(actual.vueltas).length ? '<b>🎙️ Informe de la última tanda</b>'+mxInformeIngeniero(actual.vueltas,actual.setup_snapshot,informeAnterior(actual,diaActual)).map(function(texto){return '<p>'+esc(texto)+'</p>';}).join("") : "";
+        informe.innerHTML=actual&&actual.fin&&lapsValidas(actual.vueltas).length ? '<b>🎙️ Informe de la última tanda</b>'+mxInformeIngeniero(actual.vueltas,actual.setup_snapshot,informeAnterior(actual,diaActual)).map(function(texto){return '<p>'+esc(texto)+'</p>';}).join("")+tarjetaAnalisis(actual.vueltas,'mxGar.escucharAnalisisActual()','mxGar.analizarActual(this)') : "";
         informe.style.display=informe.innerHTML?"":"none";
       }
       this.actualizarCompartirTanda();
@@ -489,6 +516,8 @@
     actualizarCompartirTanda: function() {
       var estado=estadoTandaActual(), boton=document.getElementById("compartirTandaActual");
       if(boton) boton.style.display=estado && !estado.vueltaActiva && (estado.fin || (estado.vueltas || []).some(function(v){var n=typeof v==="object" && v ? (!v.manual && !v.invalidada ? Number(v.ms) : NaN) : Number(v);return Number.isFinite(n) && n>0;})) ? "" : "none";
+      var cronica=document.getElementById("copiarCronicaActual");
+      if(cronica)cronica.style.display=_s.cfg.cronicaDisponible&&_s.cfg.cronicaDisponible()?"":"none";
       var lista=document.getElementById("listaDiasHist");
       if(lista && lista.querySelectorAll) Array.prototype.forEach.call(lista.querySelectorAll(".compartir-tanda-hist"),function(b){b.disabled=!!(estado && estado.vueltaActiva);});
       var modal=document.getElementById("mxFichaShare");
@@ -500,6 +529,30 @@
       }
     },
     pintarEvolucionDia: pintarEvolucionDia,
+    analizarActual: function(boton) {
+      var t=estadoTandaActual();
+      if(!t||!t.fin){alert("No hay una tanda finalizada disponible.");return;}
+      boton.parentNode.querySelector(".analisis-texto").textContent=analizarTanda(t.vueltas);
+    },
+    analizarHistorial: function(boton,ix,n) {
+      var d=_s.hist[ix],t=d&&agruparVueltasDia(d)[n];
+      if(!t){alert("La tanda ya no está disponible.");return;}
+      boton.parentNode.querySelector(".analisis-texto").textContent=analizarTanda(marcarIncidentesHistorial(d.vtas.slice(t.desde,t.hasta),t));
+    },
+    escucharAnalisisActual: function() {
+      var t=estadoTandaActual();
+      if(!t||!t.fin){alert("No hay una tanda finalizada disponible.");return;}
+      if(_s.cfg.onSpeak)_s.cfg.onSpeak(analizarTanda(t.vueltas),3);
+    },
+    escucharAnalisisHistorial: function(ix,n) {
+      var d=_s.hist[ix],t=d&&agruparVueltasDia(d)[n];
+      if(!t){alert("La tanda ya no está disponible.");return;}
+      if(_s.cfg.onSpeak)_s.cfg.onSpeak(analizarTanda(marcarIncidentesHistorial(d.vtas.slice(t.desde,t.hasta),t)),3);
+    },
+    copiarCronica: function() {
+      if(!_s.cfg.copiarCronica){alert("Crónica no disponible en esta vista.");return;}
+      _s.cfg.copiarCronica();
+    },
     compartirTandaHistorial: function(ix,grupo) {
       var estado=estadoTandaActual(); if(estado && estado.vueltaActiva){alert("Espera a que se detenga la vuelta actual.");return;}
       var dia=_s.hist[ix], tanda=dia && agruparVueltasDia(dia)[grupo];

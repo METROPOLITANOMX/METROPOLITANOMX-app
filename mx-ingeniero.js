@@ -58,10 +58,10 @@ var mxIngeniero = (function() {
     if(perfil==="deslizante" && terreno!=="asfalto")campos.modo="Off-Road / Dirt (Serie - 1 parpadeo)";
     return {terreno:terreno,perfil:perfil,campos:campos, texto:t.titulo+". Recomendación: "+t.principal+(p?" "+p.texto:"")};
   }
-  function fichaActual() {
+  function fichaActual(soloGuardada) {
     var moto=cfg.moto()||{}, ficha=(moto.setup&&moto.setup.ficha)||{}, valores={};
     MX_FICHA_GRUPOS.forEach(function(g){g.campos.forEach(function(c){
-      var el=cfg.enGaraje()&&document.getElementById(c.id||"setup_"+c.key);
+      var el=!soloGuardada&&cfg.enGaraje()&&document.getElementById(c.id||"setup_"+c.key);
       valores[c.key]=String((el ? el.value : c.key==="disc" ? moto.disc : ficha[c.key]) || "");
     });});
     return valores;
@@ -523,20 +523,26 @@ var mxIngeniero = (function() {
     return tipo && catalogo[tipo] && tipo!=="asfalto" ? "Neumático de referencia: "+catalogo[tipo].principal : "Para elegir neumático en tierra indica el terreno: blanda, media, dura o arena.";
   }
   var sintomas=[
+    {id:"reboteTras",re:/\brebota de atras\b/,
+      build:function(f,sm){var c={};poner(c,"aceiteTras",pasoCst(f,"aceiteTras",1,sm));
+        return {causa:"El rebote trasero puede indicar amortiguación insuficiente o un muelle inadecuado.",campos:c,claves:["aceiteTras","muelleTras","precargaTras","neumaticoTras","terreno"],desg:["aceites"],breve:"Revisa amortiguación y muelle traseros."};}},
+    {id:"tope",re:/\b(toca el suelo|hace tope)\b/,
+      build:function(f,sm){var c={};poner(c,"aceiteTras",pasoCst(f,"aceiteTras",1,sm));
+        return {causa:"Puede estar agotando el recorrido de suspensión; comprueba el punto de contacto y el estado de los muelles.",campos:c,claves:["aceiteDel","muelleDel","aceiteTras","muelleTras","precargaDel","precargaTras","alturaLean","grosorLean","terreno"],desg:["aceites"],breve:"Revisa recorrido y precarga antes de rodar."};}},
     {id:"frenaRebota",re:/\b(rebot\w*|bota|botando|salta|saltando|cabecea\w*)\b.*\b(frenar|frenada|frenando|freno)\b|\b(frenar|frenada|frenando)\b.*\b(rebot\w*|bota|botando|salta|saltando|cabecea\w*)\b/,
       build:function(f,sm){var c={};poner(c,"aceiteDel",pasoCst(f,"aceiteDel",1,sm));poner(c,"freno",pasoPct(f,"freno",-10,0,100));poner(c,"escFreno",pasoLista(FRENO_ESC,f,"escFreno",-1));
         return {causa:"La horquilla se comprime y rebota demasiado rápido al frenar, o el freno delantero muerde de golpe y la rueda pierde contacto.",campos:c,claves:["aceiteDel","muelleDel","freno","escFreno","barras"],desg:["aceites","freno"],
           breve:"Para el rebote al frenar, al parar sube el aceite de horquilla y suaviza el freno delantero."};}},
-    {id:"delCierra",re:/\b(se cierra|cierra|se mete|se me mete|tuck|se cae (?:hacia )?dentro)\b/,
+    {id:"delCierra",re:/\b(se cierra|cierra|se mete|se me mete|tuck|se cae (?:hacia )?dentro|se cae en curvas cerradas)\b/,
       build:function(f,sm){var c={};poner(c,"barras",pasoBarras(f,-2));poner(c,"ganancia",pasoPct(f,"ganancia",5,0,100));poner(c,"aceiteDel",pasoCst(f,"aceiteDel",1,sm));
         if(/^alta/i.test(f.alturaLean||""))c.alturaLean="Media (Serie)";
         return {causa:"La rueda delantera gira más de lo que pides y se cierra: suele ser exceso de inclinación, barras demasiado altas o una horquilla que se hunde.",campos:c,claves:["barras","alturaLean","ganancia","aceiteDel"],desg:["aceites"],
           breve:"Para que no se cierre, al parar baja las barras 2 milímetros y sube un poco el MS6X."};}},
-    {id:"delLava",re:/\b(lava|se abre|empuja|pierde la delantera|sin agarre delante|no agarra delante|sub ?gira|se va por fuera)\b/,
+    {id:"delLava",re:/\b(lava|se abre|empuja|pierde la delantera|sin agarre delante|no agarra delante|sub ?gira|se va por fuera|se va de delante|no gira en curva lenta)\b/,
       build:function(f,sm){var c={};poner(c,"barras",pasoBarras(f,2));poner(c,"aceiteDel",pasoCst(f,"aceiteDel",-1,sm));poner(c,"ganancia",pasoPct(f,"ganancia",-5,0,100));
         return {causa:"La delantera pierde apoyo y se abre en curva: falta carga o agarre en el neumático delantero, o la horquilla está demasiado dura para el terreno.",campos:c,claves:["barras","aceiteDel","ganancia","neumaticoDel","insertoDel","terreno"],desg:["aceites"],
           extra:textoNeumatico(f,sm),breve:"Para que la delantera no se abra, al parar sube barras 2 milímetros y revisa el neumático delantero."};}},
-    {id:"inestable",re:/\b(inestable|bambolea\w*|wobble|zigzaguea\w*|culebrea\w*|vibra\w*|vibracion\w*)\b/,
+    {id:"inestable",re:/\b(inestable|nervios[ao] en recta|bambolea\w*|wobble|zigzaguea\w*|culebrea\w*|vibra\w*|vibracion\w*)\b/,
       build:function(f,sm){var c={};poner(c,"ganancia",pasoPct(f,"ganancia",5,0,100));poner(c,"aceiteDel",pasoCst(f,"aceiteDel",1,sm));
         return {causa:"La moto oscila en recta: suele ser poca estabilización del MS6X, horquilla demasiado blanda o holguras en dirección y rodamientos.",campos:c,claves:["ganancia","aceiteDel","salvaservos","varillaje"],desg:["aceites"],
           extra:"Revisa también holguras de la dirección, rodamientos y equilibrado de las ruedas.",breve:"Para la inestabilidad, al parar sube un poco el MS6X y revisa holguras de dirección."};}},
@@ -562,8 +568,8 @@ var mxIngeniero = (function() {
           breve:"Para evitar el wheelie, al parar baja el Punch un nivel y afloja el Slipper."};}}
   ];
   var generalRe=/\b(como ves mi moto|como (?:esta|ves) mi setup|analiza (?:mi |el )?(?:setup|moto)|que me recomiendas|consejo general|revisa mi (?:moto|setup)|diagnostico (?:general|de mi moto))\b/;
-  function contextoFicha() {
-    var f=fichaActual(), disc=f.disc;
+  function contextoFicha(soloGuardada) {
+    var f=fichaActual(soloGuardada), disc=f.disc;
     if(disc!=="MX" && disc!=="SM")throw new Error("Selecciona MX Tierra o Supermoto Asfalto en la ficha antes de pedir reglajes.");
     return {f:f,disc:disc,sm:disc==="SM",nombre:disc==="SM"?"Supermoto Asfalto":"MX Tierra"};
   }
@@ -596,8 +602,8 @@ var mxIngeniero = (function() {
     else if((peor-mejor)/media(v)>0.08)s+=" Tus vueltas varían más de un 8 %: busca constancia antes de cambiar reglajes.";
     return s;
   }
-  function diagnostico(ids,pz) {
-    var c=contextoFicha(), campos=pz?Object.assign({},pz.campos):{}, causas=[], extras=[], claves=pz?pz.claves.slice():[], desg=pz?pz.desg.slice():[], breves=pz&&pz.breve?[pz.breve]:[];
+  function diagnostico(ids,pz,soloGuardada) {
+    var c=contextoFicha(soloGuardada), campos=pz?Object.assign({},pz.campos):{}, causas=[], extras=[], claves=pz?pz.claves.slice():[], desg=pz?pz.desg.slice():[], breves=pz&&pz.breve?[pz.breve]:[];
     sintomas.filter(function(s){return ids.indexOf(s.id)>=0;}).forEach(function(s){
       var r=s.build(c.f,c.sm);
       causas.push(r.causa);breves.push(r.breve);
@@ -1232,6 +1238,12 @@ var mxIngeniero = (function() {
       return texto+" Inspecciona la moto y la batería antes de rodar.";
     },
     procesarRadio:function(texto,vozPermitida){procesar(texto,cfg.moto(),cfg.enGaraje(),vozPermitida,true);},
+    diagnosticarSetupPorSintoma:function(texto){
+      var t=normalizar(texto), ids=sintomas.filter(function(s){return s.re.test(t);}).slice(0,2).map(function(s){return s.id;});
+      if(!ids.length)throw new Error("No he reconocido el síntoma; describe cuándo y dónde ocurre.");
+      var resultado=diagnostico(ids,null,true), clima=_climaCache;
+      return "Según el setup guardado. "+resultado.texto+(clima?" Clima disponible: "+clima.temperaturaC+" grados y "+clima.precipitacionMm+" milímetros de precipitación.":" Clima actual no disponible.");
+    },
     analizar:analizar,recomendacion:recomendacion,catalogo:catalogo,humanizarTextoParaVoz:humanizarTextoParaVoz,
     elegirVoz:elegirVoz,consultarIA:consultarIA,briefingPostManga:briefingPostManga,recopilarContextoPista:recopilarContextoPista};
 })();

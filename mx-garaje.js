@@ -261,6 +261,7 @@ var mxGar = (function() {
             '<div class="stat"><div>RANGO</div><b id="stRango" class="tiempos-value">ROOKIE</b></div>' +
           '</div>' +
           '<button id="compartirTandaActual" class="setup-share-button" style="display:none" onclick="mxGar.compartirTandaActual()">📲 COMPARTIR TANDA EN WHATSAPP</button>' +
+          '<button id="copiarCronicaActual" class="setup-share-button" style="display:none" onclick="mxGar.copiarCronica()">📰 COPIAR CRÓNICA WHATSAPP</button>' +
           '<div id="informeIngenieroActual" class="ingeniero-informe" style="display:none"></div>' +
           '<section class="tiempos-section">' +
             '<h3>🏆 CAMPEONATO DEL DÍA</h3>' +

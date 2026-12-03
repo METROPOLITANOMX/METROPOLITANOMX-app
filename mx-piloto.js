@@ -1355,35 +1355,32 @@ function actualizarVistaSetup3DP() {
   }
   var barras = numero(valor("setup_barras",ficha.barras)), precarga = numero(valor("setup_precargaTras",ficha.precargaTras));
   var precargaDel = numero(valor("setup_precargaDel",ficha.precargaDel));
-  var mm = valor("setup_grosorLean_mm", "");
-  if (!mm) mm = valor("setup_grosorLean",ficha.grosorLean);
-  var grosor = numero(mm), desplazamiento = Math.max(-2,Math.min(2,((precarga === null ? 8 : precarga)-8)*0.12+(precargaDel || 0)*0.12-(barras || 0)*0.12));
+  var desplazamiento = Math.max(-2,Math.min(2,((precarga === null ? 8 : precarga)-8)*0.12+(precargaDel || 0)*0.12-(barras || 0)*0.12));
   _visor3DP.visor.style.setProperty("--ajuste-altura-3d",(-desplazamiento)+"%");
-  _visor3DP.indicador.textContent = grosor === null ? "Lean Bars: sin medida en mm · vista orientativa" : "Lean Bars: " + grosor + " mm · vista orientativa";
 }
 function actualizarVisor3DP(moto) {
   var destino = document.getElementById("showroomEscena");
   if (!destino) return;
   if (!_visor3DP) {
     destino.innerHTML = mxHangarHtml(moto, mxFotoHangar(moto));
-    var escena = destino.querySelector(".mx-hangar"), visor = document.createElement("model-viewer"), indicador = document.createElement("div");
+    var escena = destino.querySelector(".mx-hangar"), visor = document.createElement("model-viewer");
     visor.className = "showroom-modelo3d";
     visor.setAttribute("aria-label","Modelo 3D de la moto, desliza para girar");
     visor.setAttribute("camera-controls","");
     visor.setAttribute("auto-rotate","");
     visor.setAttribute("rotation-per-second","15deg");
-    visor.setAttribute("camera-orbit","30deg 75deg 105%");
+    visor.setAttribute("camera-orbit","30deg 75deg 75%");
+    visor.setAttribute("min-camera-orbit","auto auto 50%");
     visor.setAttribute("shadow-intensity","1");
     visor.setAttribute("shadow-softness","0.8");
     visor.setAttribute("interaction-prompt","none");
-    indicador.className = "showroom-lean3d";
-    escena.appendChild(visor); escena.appendChild(indicador);
+    escena.appendChild(visor);
     var gl = null;
     try { var prueba = document.createElement("canvas"); gl = prueba.getContext("webgl2") || prueba.getContext("webgl"); }
     catch (err) { console.warn("WebGL no está disponible; se muestra la foto.",err); }
     if (gl) { var extension = gl.getExtension("WEBGL_lose_context"); if (extension) extension.loseContext(); }
     else console.warn("WebGL no está disponible; se muestra la foto.");
-    _visor3DP = {escena:escena,visor:visor,indicador:indicador,disc:"",color:"#ffffff",webgl:!!gl};
+    _visor3DP = {escena:escena,visor:visor,disc:"",color:"#ffffff",webgl:!!gl};
     visor.addEventListener("load",function(){
       escena.classList.add("modelo3d-listo");
       try { pintarMaterial3DP(); } catch(err) { console.error("No se pudo aplicar la pintura 3D:",err); }
@@ -3620,6 +3617,36 @@ function tandaActualParaCompartir() {
   }
   return null;
 }
+function datosCronicaP() {
+  if(_soloIndividual)return null;
+  var amistosa=usarSalaAmistosa(), sala=amistosa?(amistosaCache.sala||{}):(rootCache.sala||{}), lista, modo, participantes;
+  if(amistosa){
+    var resultado=sala.estado==="FINISHED"&&(amistosaCache.resultados||{})[sala.resultadoId];
+    if(!resultado||!Array.isArray(resultado.res))return null;
+    lista=resultado.res; participantes=resultado.pilotos||{}; modo=resultado.modo||"NORMAL";
+  } else {
+    var monitor=sala.monitor;
+    if(!monitor||monitor.estado!=="FINALIZADO"||monitor.descartado||monitor.modo==="ENTRENAMIENTO")return null;
+    lista=mxMonitor.lista({},sala); participantes=monitor.participantes||{}; modo=monitor.modo;
+  }
+  if(!lista||!lista.length)return null;
+  return {lista:lista,participantes:participantes,modo:modo,amistosa:amistosa,provisional:!amistosa&&(mxMonitor.pendientes(sala.monitor).length>0||!!sala.monitor.holeshotPendienteManual||!!(sala.monitor.holeshot&&sala.monitor.holeshot.provisional))};
+}
+function copiarCronicaP() {
+  var datos=datosCronicaP();
+  if(!datos){alert("No hay una clasificación de grupo finalizada disponible.");return;}
+  var texto="🏁 "+circNom+" · "+(datos.amistosa?"Carrera amistosa":"Sala oficial")+" · "+datos.modo+(datos.provisional?" (provisional)":"")+"\n";
+  datos.lista.slice(0,3).forEach(function(p,i){texto+=["🥇","🥈","🥉"][i]+" "+p.nombre+" · "+(Number(p.vueltasClasificacion!=null?p.vueltasClasificacion:p.vueltas)||0)+" vueltas\n";});
+  var rapidos=datos.lista.filter(function(p){return Number(p.mejorMs)>0;}).sort(function(a,b){return Number(a.mejorMs)-Number(b.mejorMs);});
+  texto+=rapidos.length?"⚡ Vuelta rápida: "+rapidos.filter(function(p){return Number(p.mejorMs)===Number(rapidos[0].mejorMs);}).map(function(p){return p.nombre;}).join(", ")+" · "+fmt(rapidos[0].mejorMs)+"\n":"⚡ Vuelta rápida no disponible\n";
+  var conCaidas=datos.lista.map(function(p){return {nombre:p.nombre,valor:(datos.participantes[p.id]||{}).caidas};});
+  if(conCaidas.length&&conCaidas.every(function(p){return p.valor!==undefined&&p.valor!==null&&Number.isFinite(Number(p.valor));})){
+    var min=Math.min.apply(null,conCaidas.map(function(p){return Number(p.valor);}));
+    texto+="🎯 Menos caídas registradas: "+conCaidas.filter(function(p){return Number(p.valor)===min;}).map(function(p){return p.nombre;}).join(", ")+" ("+min+")";
+  } else texto+="🎯 Caídas registradas: datos incompletos";
+  if(!navigator.clipboard||!navigator.clipboard.writeText){alert("No está disponible el portapapeles en este navegador.");return;}
+  navigator.clipboard.writeText(texto).then(function(){alert("Crónica copiada al portapapeles.");}).catch(function(err){console.error("No se pudo copiar la crónica:",err);alert("No se pudo copiar la crónica: "+err.message);});
+}
 function ingenieroEnPistaP() {
   if(_soloIndividual)return _soloIndividual.fase==="en_curso";
   if(typeof radioContextoP!=="function")return false;
@@ -3671,6 +3698,7 @@ mxGar.init({
     });
   },
   getNom: function(){ return miNom; }, getRoot: function(){ return rootCache; }, getTandaActual:tandaActualParaCompartir,getComparativa:comparativaActualP,
+  cronicaDisponible:function(){return !!datosCronicaP();},copiarCronica:copiarCronicaP,
   isDirSilent: function(){ return false; },
   getCircMeta: function(){ return circMeta; }, onSpeak: function(t, prioridad){
     if(vozP) {

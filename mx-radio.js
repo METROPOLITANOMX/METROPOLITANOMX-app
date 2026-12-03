@@ -43,6 +43,12 @@ var mxRadio = (function() {
     else if (comando.canal === "boxes" && !/^(?:nota|anota|apunta|recuerda|lee|que anote|notas de hoy)(?:[\s,]|$)/.test(t) && /\b(entro|cambio de bateria)\b/.test(t)) return /\bcambio de bateria\b/.test(t) ? { tipo:"boxes", bateria:true } : { tipo:"boxes" };
     else if (comando.canal === "ingeniero" || comando.canal === "boxes") {
       if (activarIngeniero && /\b(me recibes|prueba de radio|prueba radio|comprobar microfono|comprobar micro)\b/.test(t)) return {tipo:"prueba_radio"};
+      var caidaNatural=activarIngeniero && t.match(/^(?:apuntale una caida a|se ha caido)\s+(.+)$/);
+      if(caidaNatural)return {tipo:"reporte_caida",objetivo:caidaNatural[1].slice(0,80).trim()};
+      if(activarIngeniero && /\b(?:a cuanto voy del primero|cuanto me saca el lider)\b/.test(t))return {tipo:"lider"};
+      if(activarIngeniero && /\b(?:como voy de bateria|cuanto me queda de (?:lipo|bateria))\b/.test(t))return {tipo:"bateria"};
+      if(activarIngeniero && /\b(?:cual es mi mejor vuelta|como voy de ritmo)\b/.test(t))return {tipo:"ritmo"};
+      if(activarIngeniero && /\b(?:rebota de atras|se va de delante|nervios[ao] en recta|no gira en curva lenta|toca el suelo|hace tope|se cae en curvas cerradas)\b/.test(t))return {tipo:"sintoma",texto:t};
       if (/^(?:lee(?:me)? mis notas|que anote|notas de hoy)(?:\s|$)/.test(t)) return {tipo:"leer_notas"};
       if (/^(?:nota|anota|apunta|recuerda)(?:[\s,]|$)/.test(t)) {
         var original=String(texto || ""), patron=/\b(?:nota|anota|apunta|recuerda)\b/gi, coincidencia, comentario="";
