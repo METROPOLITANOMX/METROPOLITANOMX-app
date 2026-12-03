@@ -84,12 +84,12 @@ function mxFinalizarPaginas(paginas) {
     return p.terminar(1350);
   });
 }
-function mxColorVuelta(v, mejor) {
+function mxColorVuelta(v, mejor, disc) {
   var delta=Number(v)-Number(mejor);
-  if(delta===0)return {clase:"heat-record",color:"#d500f9",fondo:"rgba(213,0,249,0.12)"};
-  if(delta<300)return {clase:"heat-optimo",color:"#00e676",fondo:"rgba(0,230,118,0.12)"};
-  if(delta<=800)return {clase:"heat-medio",color:"#ffea00",fondo:"rgba(255,234,0,0.12)"};
-  return {clase:"heat-fallo",color:"#ff1744",fondo:"rgba(255,23,68,0.12)"};
+  var supermoto=String(disc||"").toUpperCase()==="SM", limiteOptimo=supermoto?500:1000, limiteMedio=supermoto?1000:2000;
+  if(delta<=limiteOptimo)return {clase:delta<=0?"heat-record":"heat-optimo",color:"#6d9d7a",fondo:"rgba(109,157,122,0.16)"};
+  if(delta<=limiteMedio)return {clase:"heat-medio",color:"#b99148",fondo:"rgba(185,145,72,0.16)"};
+  return {clase:"heat-fallo",color:"#b86d72",fondo:"rgba(184,109,114,0.16)"};
 }
 function mxPosterCabecera(p,logo,titulo,nombre,moto,detalle) {
   p.imagen(logo,40,p.getY(),120,90);
@@ -285,7 +285,7 @@ function mxGenerarTandaCanvas(datos) {
       function py(v){return graficoTop+155-(v-min)*130/rango;}
       cx.strokeStyle="#d4ff00";cx.lineWidth=2;cx.setLineDash([12,10]);cx.beginPath();cx.moveTo(60,py(stats.media));cx.lineTo(1020,py(stats.media));cx.stroke();cx.setLineDash([]);
       cx.strokeStyle="#00e5ff";cx.lineWidth=4;cx.beginPath();laps.forEach(function(v,i){if(i)cx.lineTo(px(i),py(v));else cx.moveTo(px(i),py(v));});cx.stroke();
-      laps.forEach(function(v,i){cx.beginPath();cx.fillStyle=i===stats.mejorIndice?"#d500f9":"#00e5ff";cx.arc(px(i),py(v),i===stats.mejorIndice?9:5,0,Math.PI*2);cx.fill();});
+      laps.forEach(function(v,i){cx.beginPath();cx.fillStyle=i===stats.mejorIndice?"#6d9d7a":"#00e5ff";cx.arc(px(i),py(v),i===stats.mejorIndice?9:5,0,Math.PI*2);cx.fill();});
     });
     top+=195;p.texto("DIAGNÓSTICO · INFORME DEL INGENIERO",40,top+30,28,"#00e5ff",true);top+=43;
     var fatiga=mxFatigaTanda(stats);
@@ -299,15 +299,17 @@ function mxGenerarTandaCanvas(datos) {
       let hoja=mxPosterNuevo();paginas.push(hoja);
       hoja.lineas("HOJA DE VUELTAS · "+String(datos.nombre || "PILOTO"),1000,30,true).forEach(function(l,i){hoja.texto(l,40,52+i*33,30,"#fff",true);});
       hoja.texto("MAPA DE CALOR",40,108,28,"#00e5ff",true);
-      [["RÉCORD","#d500f9"],["ÓPTIMO <00:00.300","#00e676"],["MEDIO 00:00.300–00:00.800","#ffea00"],["FALLO >00:00.800","#ff1744"]].forEach(function(item,i){
+      var disc=datos.moto&&String(datos.moto.disc||"").toUpperCase()==="SM"?"SM":"MX";
+      var limiteOptimo=disc==="SM"?500:1000,limiteMedio=disc==="SM"?1000:2000;
+      [["RÉCORD / ÓPTIMO ≤"+mxTiempoPoster(limiteOptimo),"#6d9d7a"],["MEDIO ≤"+mxTiempoPoster(limiteMedio),"#b99148"],["FALLO >"+mxTiempoPoster(limiteMedio),"#b86d72"]].forEach(function(item,i){
         var x=50+(i%2)*500,y=145+Math.floor(i/2)*38;
         hoja.ops.push(function(){hoja.ctx.fillStyle=item[1];hoja.ctx.fillRect(x,y-16,16,16);});
         hoja.texto(item[0],x+26,y,28,item[1],true);
       });
       [["VUELTA",52],["TIEMPO",190],["DIF. ANT.",395],["DIF. RÉC.",600],["ACUMULADO",800]].forEach(function(t){hoja.texto(t[0],t[1],232,26,"#d4ff00",true);});
       stats.vueltas.slice(inicio,inicio+20).forEach(function(v,n){
-        var i=inicio+n,row=250+n*50,dif=i?v-stats.vueltas[i-1]:null,record=v-stats.mejor,heat=mxColorVuelta(v,stats.mejor);acumulado+=v;
-        hoja.ops.push(function(){var cx=hoja.ctx;cx.fillStyle="#102531";cx.fillRect(40,row,1000,46);cx.fillStyle=heat.fondo;cx.fillRect(40,row,1000,46);cx.fillStyle=heat.color;cx.fillRect(40,row,8,46);cx.save();cx.shadowColor=heat.color;cx.shadowBlur=12;cx.fillRect(60,row+15,16,16);cx.restore();});
+        var i=inicio+n,row=250+n*50,dif=i?v-stats.vueltas[i-1]:null,record=v-stats.mejor,heat=mxColorVuelta(v,stats.mejor,datos.moto&&datos.moto.disc);acumulado+=v;
+        hoja.ops.push(function(){var cx=hoja.ctx;cx.fillStyle="#102531";cx.fillRect(40,row,1000,46);cx.fillStyle=heat.fondo;cx.fillRect(40,row,1000,46);cx.fillStyle=heat.color;cx.fillRect(40,row,8,46);cx.fillRect(60,row+15,16,16);});
         hoja.texto("V"+String(i+1).padStart(2,"0"),84,row+32,27,"#fff",true,true);
         hoja.texto(mxTiempoPoster(v),190,row+32,27,heat.color,true,true);
         hoja.texto(dif===null?"—":formatearDiferenciaMS(dif),395,row+32,26,"#fff",true,true);

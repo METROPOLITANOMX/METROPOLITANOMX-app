@@ -523,7 +523,11 @@ var mxGar = (function() {
     actualizarRango: function() {
       var tot = _s.hist.reduce(function(s, d){ return s + (d.vtas ? d.vtas.length : 0); }, 0);
       var rng = tot >= 400 ? "LEYENDA MX" : (tot >= 150 ? "PRO RIDER" : (tot >= 50 ? "AMATEUR" : "ROOKIE"));
-      ["badgeRango", "badgeRangoDir"].forEach(function(id){ var el = document.getElementById(id); if (el) el.textContent = rng; });
+      var nivel=tot>=400?"Leyenda":tot>=150?"Pro":tot>=50?"Amateur":"Rookie";
+      ["badgeRango", "badgeRangoDir"].forEach(function(id){
+        var el=document.getElementById(id);
+        if(el)el.textContent=id==="badgeRango"&&el.classList&&el.classList.contains("piloto-rango-badge")?nivel:rng;
+      });
       return { tot: tot, rng: rng };
     },
     pintarGaraje: function() {

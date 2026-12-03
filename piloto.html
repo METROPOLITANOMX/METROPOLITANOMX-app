@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Piloto Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202612042000">
+<link rel="stylesheet" href="mx.css?v=202612060900">
 <style>
   #vivoReloj,#vivoPos,#relBol,#lblDeltaVivo,#lblUltimaVivo,#lblMejorVivo{font-variant-numeric:tabular-nums}
 </style>
@@ -45,15 +45,8 @@
     </div>
   </div>
 
-  <div id="banBanderaAmP" class="flag-yellow" style="max-width:560px"><span>⚠️ BANDERA AMARILLA EN PISTA — PRECAUCION</span></div>
-  <div id="avisoRadioP" class="card" role="status" style="display:none"></div>
-
-  <div class="top">
-    <div class="piloto-identidad" style="text-align:left">
-      <div><span id="badgeDor" class="mx-plate">#--</span><b id="txtNomTop" style="color:#ffc107;font-size:17px;margin-left:4px">PILOTO</b><span id="badgeRango" style="background:#20c997;color:#000;font-size:14px;padding:2px 6px;border-radius:5px;margin-left:5px;font-weight:bold">ROOKIE</span></div>
-      <div id="txtCircTop" style="font-size:14px;color:#0dcaf0;margin-top:3px">🏁 METROPOLITANO</div>
-    </div>
-    <div class="piloto-acciones-top" style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">
+  <div class="top piloto-top-controls">
+    <div class="piloto-acciones-top" aria-label="Controles principales del piloto">
       <button onclick="vibrar();ayudaTab()" style="background:#0dcaf0;color:#000;padding:6px 8px;font-size:14px">? GUIA</button>
       <button onclick="vibrar();document.body.classList.toggle('sol')" style="background:#eee;color:#000;padding:6px 7px;font-size:14px">☀️</button>
       <button onclick="vibrar();abrirClimaP()" style="background:#b8e4fa;color:#000;padding:6px 7px;font-size:14px">🌤️ Clima</button>
@@ -61,6 +54,30 @@
       <button onclick="vibrar();salirPiloto()" style="background:#dc3545;color:#fff;padding:6px 8px;font-size:14px">Salir</button>
     </div>
   </div>
+  <section class="card piloto-identidad-card" aria-label="Progreso y estadísticas del piloto">
+    <div class="piloto-identidad-heading">
+      <div class="piloto-identidad-nombre">
+        <span id="badgeDor" class="mx-plate">#--</span>
+        <b id="txtNomTop">PILOTO</b>
+      </div>
+      <span id="badgeRango" class="piloto-rango-badge">Rookie</span>
+    </div>
+    <div id="motoActivaTopP" class="piloto-moto-activa">🏍️ Moto activa · MX</div>
+    <div id="txtCircTop" class="piloto-circuito-activo">🏁 METROPOLITANO</div>
+    <div class="piloto-rango-progreso">
+      <div id="barraNivelP" class="piloto-rango-track" role="progressbar" aria-label="Progreso hacia el siguiente rango" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <span id="progresoNivelFillP" class="piloto-rango-fill"></span>
+      </div>
+      <span id="progresoNivelTextoP">0 / 50 vueltas · siguiente: Amateur</span>
+    </div>
+    <div class="piloto-estadisticas">
+      <div class="piloto-estadistica"><span>🔄 Vueltas Totales</span><b id="statVueltasPilotoP">0</b></div>
+      <div class="piloto-estadistica"><span>⚡ Récord Personal</span><b id="statRecordPilotoP">—</b></div>
+      <div class="piloto-estadistica"><span>🎯 Limpieza</span><b id="statLimpiezaPilotoP">—</b></div>
+    </div>
+  </section>
+  <div id="banBanderaAmP" class="flag-yellow" style="max-width:560px"><span>⚠️ BANDERA AMARILLA EN PISTA — PRECAUCION</span></div>
+  <div id="avisoRadioP" class="card" role="status" style="display:none"></div>
   <div id="modalClimaP" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloClimaP" onclick="if(event.target===this)cerrarClimaP()">
     <div class="modal-box clima-piloto">
       <div class="clima-cabecera"><b id="tituloClimaP">🌤️ Clima del circuito</b><button type="button" aria-label="Cerrar clima" onclick="cerrarClimaP()">✕</button></div>
@@ -388,15 +405,15 @@
   </div>
 
 <script src="mx-core.js?v=202612060600"></script>
-<script src="mx-ficha.js?v=202611302000"></script>
+<script src="mx-ficha.js?v=202612060900"></script>
 <script src="mx-ingeniero.js?v=202612042100"></script>
 <script src="mx-radio.js?v=202612060600"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
 <script src="mx-monitor.js?v=202612060600"></script>
 <script src="mx-garaje.js?v=202612060600"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
-<script src="mx-tiempos.js?v=202612060200"></script>
-<script src="mx-piloto.js?v=202612060600"></script>
+<script src="mx-tiempos.js?v=202612060900"></script>
+<script src="mx-piloto.js?v=202612060900"></script>
 <script src="mx-radio-piloto.js?v=202612060600"></script>
 <script src="mx-atajos.js?v=202612042000"></script>
 <script src="mx-permisos.js?v=202612042300"></script>

@@ -1244,11 +1244,68 @@ function abrirAccesoGaraje(id) {
   var el = document.getElementById(id);
   if (el) { for (var grupo = el.closest("details"); grupo; grupo = grupo.parentElement && grupo.parentElement.closest("details")) grupo.open = true; el.scrollIntoView({ behavior:"smooth", block:"center" }); }
 }
+function estadisticasHistoricasPilotoP(disciplina) {
+  var historial=typeof mxGar!=="undefined"&&mxGar._s&&Array.isArray(mxGar._s.hist)?mxGar._s.hist:[];
+  var total=0, caidas=0, mejor=0, disc=String(disciplina||"MX").toUpperCase(), faltasCaida=/ca[ií]da/i;
+  historial.forEach(function(dia) {
+    if(!dia||typeof dia!=="object")return;
+    var vueltas=Array.isArray(dia.vtas)?dia.vtas:[], caidasDia={};
+    vueltas.forEach(function(v) {
+      var ms=v&&typeof v==="object"?Number(v.ms):Number(v);
+      if(Number.isFinite(ms)&&ms>0)total++;
+    });
+    (Array.isArray(dia.tandas)?dia.tandas:[]).forEach(function(tanda) {
+      if(!tanda||typeof tanda!=="object")return;
+      var desde=Number(tanda.desde), hasta=Number(tanda.hasta);
+      if(!Number.isInteger(desde)||!Number.isInteger(hasta)||desde<0||hasta<=desde)return;
+      var moto=tanda.moto||tanda.moto_snapshot||{}, discTanda=String(moto.disc||"MX").toUpperCase();
+      for(var i=desde;i<Math.min(hasta,vueltas.length);i++) {
+        var valor=vueltas[i], ms=valor&&typeof valor==="object"?Number(valor.ms):Number(valor);
+        if(!Number.isFinite(ms)||ms<=0)continue;
+        var incidente=Array.isArray(tanda.incidentes)?tanda.incidentes[i-desde]:null;
+        var tipo=typeof incidente==="string"?incidente:incidente&&(incidente.tipo||incidente.incidente||incidente.texto)||"";
+        if(faltasCaida.test(String(tipo)))caidasDia[i]=true;
+        if(discTanda===disc&&(!mejor||ms<mejor))mejor=ms;
+      }
+    });
+    caidas+=Object.keys(caidasDia).length;
+  });
+  return {vueltas:total,limpias:Math.max(0,total-caidas),mejor:mejor};
+}
+function actualizarCabeceraPilotoP(rango) {
+  if(typeof mxGar==="undefined"||!mxGar._s)return;
+  var moto=mxGar._s.motos[mxGar._s.idx]||mxGar._s.motos[0]||{};
+  var disciplina=String(moto.disc||"MX").toUpperCase()==="SM"?"SM":"MX";
+  var stats=estadisticasHistoricasPilotoP(disciplina);
+  rango=rango||mxGar.actualizarRango();
+  var total=Number(rango.tot)||0,nivel,siguiente,minimo,progreso;
+  if(total>=400){nivel="Leyenda";siguiente=0;minimo=400;progreso=100;}
+  else if(total>=150){nivel="Pro";siguiente=400;minimo=150;progreso=(total-minimo)/(siguiente-minimo)*100;}
+  else if(total>=50){nivel="Amateur";siguiente=150;minimo=50;progreso=(total-minimo)/(siguiente-minimo)*100;}
+  else{nivel="Rookie";siguiente=50;minimo=0;progreso=total/siguiente*100;}
+  var rangoEl=document.getElementById("badgeRango");
+  if(rangoEl)rangoEl.textContent=nivel;
+  var modelo=document.getElementById("motoActivaTopP");
+  if(modelo)modelo.textContent="🏍️ "+(moto.modelo||"Moto activa")+" · "+disciplina;
+  var vueltasEl=document.getElementById("statVueltasPilotoP");
+  if(vueltasEl)vueltasEl.textContent=total.toLocaleString("es-ES");
+  var recordEl=document.getElementById("statRecordPilotoP");
+  if(recordEl)recordEl.textContent=stats.mejor?fmt(stats.mejor):"—";
+  var limpiezaEl=document.getElementById("statLimpiezaPilotoP");
+  if(limpiezaEl)limpiezaEl.textContent=stats.vueltas?Math.round(stats.limpias/stats.vueltas*100)+"%":"—";
+  var fill=document.getElementById("progresoNivelFillP"), barra=document.getElementById("barraNivelP");
+  progreso=Math.max(0,Math.min(100,progreso||0));
+  if(fill)fill.style.width=progreso+"%";
+  if(barra)barra.setAttribute("aria-valuenow",String(Math.round(progreso)));
+  var texto=document.getElementById("progresoNivelTextoP");
+  if(texto)texto.textContent=siguiente?total.toLocaleString("es-ES")+" / "+siguiente+" vueltas · siguiente: "+(siguiente===50?"Amateur":siguiente===150?"Pro":"Leyenda"):"Rango máximo · "+total.toLocaleString("es-ES")+" vueltas";
+}
 function pintarShowroom() {
-  var moto = mxGar._s.motos[mxGar._s.idx] || {}, vueltas = Number(moto.vtas) || 0;
+  var moto = mxGar._s.motos[mxGar._s.idx] || {}, vueltas = Number(moto.vtas) || 0, rango=mxGar.actualizarRango();
+  actualizarCabeceraPilotoP(rango);
   var hud = document.getElementById("showroomHud"), escena = document.getElementById("showroomEscena");
   if (!hud || !escena) return;
-  hud.innerHTML = '<div class="showroom-pilot">' + mxPlacaTv(moto.dorsal, moto) + '<strong>' + esc(miNom) + '</strong><span>' + esc(mxGar.actualizarRango().rng) + '</span></div>' +
+  hud.innerHTML = '<div class="showroom-pilot">' + mxPlacaTv(moto.dorsal, moto) + '<strong>' + esc(miNom) + '</strong><span>' + esc(rango.rng) + '</span></div>' +
     '<div class="showroom-info">' + esc(moto.modelo || "Losi Promoto-MX") + ' · ' + esc(moto.disc || "MX") + '<br>Cadena: ' + vueltas + '/40v · MS6X: ' + vueltas + '/100v</div>';
   escena.innerHTML = mxHangarHtml(moto, mxFotoHangar(moto));
   var resumen=document.getElementById("showroomSetup"), ficha=moto.setup && moto.setup.ficha || {};
@@ -3426,6 +3483,7 @@ mxGar.init({
   motoInicial:_pilotoEnDireccion ? window.parent.mxGar._s.idx : 0,
   ingeniero:true, galeriaUnificada:true,
   onGarageChange: pintarShowroom,
+  onStatsChange: actualizarCabeceraPilotoP,
   onGarageSynced: function(g) {
     if (!usarSalaAmistosa() || !(amistosaCache.pilotos || {})[uid]) return;
     var code = amistosaId, patch = { disc:g.disc, dorsal:g.dorsal, modelo:g.modelo, colores:g.colores, setupTxt:g.setupTxt, setup:g.setup };
