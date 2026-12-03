@@ -112,6 +112,60 @@ function confirmarIncidenteRadioP(ctx, incidente) {
   }
   radioResponderP(mensaje);
 }
+function distanciaRadioP(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return 2;
+  var fila = Array.from({length:b.length + 1}, function(_, i){ return i; });
+  for (var i = 1; i <= a.length; i++) {
+    var previa = fila[0]; fila[0] = i;
+    for (var j = 1; j <= b.length; j++) {
+      var actual = fila[j];
+      fila[j] = Math.min(fila[j] + 1, fila[j - 1] + 1, previa + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+      previa = actual;
+    }
+  }
+  return fila[b.length];
+}
+function resolverObjetivoCaidaP(ctx, texto) {
+  var objetivo = mxRadio.normalizar(texto).replace(/^#/, "").trim(), candidatos = [];
+  var pilotos = ordenarPilotos(ctx.pilotos || {}, ctx.sala || {}).filter(function(p){ return p.activo && !p.eliminado; });
+  pilotos.forEach(function(p) {
+    var alias = [p.nombre, p.apodo, p.alias, p.sobrenombre, p.nombreCorto, p.dorsal, p.numero].filter(Boolean).map(function(v){ return mxRadio.normalizar(v).replace(/^#/, "").trim(); });
+    var exacto = alias.some(function(a){ return a === objetivo || (a.length > 2 && objetivo.indexOf(a) >= 0); });
+    if (!exacto) {
+      var tokens = objetivo.split(/\s+/);
+      exacto = alias.some(function(a){ return a.length > 1 && (Math.abs(objetivo.length-a.length)<=1 && distanciaRadioP(objetivo,a)<=1 ||
+        tokens.some(function(t){return Math.abs(t.length-a.length)<=1 && distanciaRadioP(t,a)<=1;})); });
+    }
+    if (exacto) candidatos.push(p);
+  });
+  if (candidatos.length !== 1) {
+    if (candidatos.length > 1) throw new Error("Hay varios pilotos que coinciden; di su nombre o dorsal completo.");
+    throw new Error("No encuentro un piloto activo con ese nombre o dorsal.");
+  }
+  return candidatos[0];
+}
+function radioReportarCaidaP(ctx, objetivo) {
+  if (ctx.solo || !ctx.sala || !ctx.pilotos) throw new Error("Este comando solo funciona en una manga compartida.");
+  var afectado = resolverObjetivoCaidaP(ctx, objetivo), promesa, monitor = ctx.sala.monitor;
+  if (ctx.salaId === "oficial" && monitor && monitor.estado === "ACTIVO") {
+    if(ahoraSrv()<Number(monitor.inicio)||mxMonitor.limite(monitor)&&ahoraSrv()>=mxMonitor.limite(monitor))throw new Error("La manga todavía no ha comenzado o ya terminó.");
+    promesa = mxMonitor.marcarCaida(FB, monitor.id, afectado.id, ahoraSrv());
+  } else {
+    if(ctx.sala.estado!=="EN_CURSO")throw new Error("No hay una manga compartida en curso.");
+    var base = ctx.salaId === "oficial" ? FB : rutaSalaAmistosa();
+    promesa = mxMonitor.marcarCaidaPiloto(base, afectado.id, ctx.sala.modoJuego || "NORMAL", ahoraSrv());
+  }
+  return promesa.then(function(res) {
+    if (!res || !res.cambiado) {
+      radioResponderP("La caída ya se registró hace unos segundos o el piloto ya no está activo.", 1);
+      return;
+    }
+    var datos = res.resultado || {}, mensaje = "Caída anotada para " + afectado.nombre;
+    if (datos.vidas !== null && datos.vidas !== undefined) mensaje += ", le quedan " + datos.vidas + " vidas";
+    if (datos.eliminado) mensaje += ". " + afectado.nombre + " queda eliminado de la manga";
+    radioResponderP(mensaje + ".", 1);
+  });
+}
 function radioBanderaPropiaP(clave) {
   if(!Object.prototype.hasOwnProperty.call(_radioBanderasPropiasP,clave))return false;
   delete _radioBanderasPropiasP[clave];
@@ -140,7 +194,28 @@ function radioMarcarIncidenteP(ctx, incidente) {
       promesa=mxMonitor.marcarIncidenteAmistoso(rutaSalaAmistosa(),uid,paso,incidente);
     }else throw new Error("No se puede asociar el incidente de forma segura a esta sesión.");
   }
-  return promesa;
+  return promesa.then(function() {
+    if (incidente !== "caida" || ctx.solo) return null;
+    var modo = ctx.sala.modoJuego || "NORMAL", monitor = ctx.sala.monitor;
+    if (ctx.salaId === "oficial" && monitor && monitor.estado === "ACTIVO")
+      return mxMonitor.marcarCaida(FB, monitor.id, uid, ahoraSrv());
+    return mxMonitor.marcarCaidaPiloto(ctx.salaId === "oficial" ? FB : rutaSalaAmistosa(), uid, modo, ahoraSrv());
+  });
+}
+function registrarCaidaManualP() {
+  var ctx = radioContextoP();
+  try {
+    radioMarcarIncidenteP(ctx, "caida").then(function(resultado) {
+      if (resultado && !resultado.cambiado) {
+        radioResponderP("La caída ya se registró hace unos segundos.",1);
+        return;
+      }
+      var datos=resultado&&resultado.resultado||{}, texto="Caída anotada";
+      if(datos.vidas!==null&&datos.vidas!==undefined)texto+=", te quedan "+datos.vidas+" vidas";
+      if(datos.eliminado)texto+=". Has quedado eliminado";
+      radioResponderP(texto+".",1);
+    }).catch(function(err){ radioResponderP("No se pudo anotar la caída: "+err.message,1); });
+  } catch(err) { radioResponderP("No se pudo anotar la caída: "+err.message,1); }
 }
 function radioEnviarBanderaP(c,ctx, silenciarPropia) {
   var base=ctx.salaId==="oficial"?FB:rutaSalaAmistosa();
@@ -231,7 +306,19 @@ function radioComandoP(c) {
   }
   if(c.tipo==="amarilla")return radioCaidaDirectorP(c,ctx);
   if(c.tipo==="incidente"){
-    return radioMarcarIncidenteP(ctx,c.incidente).then(function(){confirmarIncidenteRadioP(ctx,c.incidente);});
+    return radioMarcarIncidenteP(ctx,c.incidente).then(function(resultado){
+      if(c.incidente==="caida"&&resultado&&resultado.resultado){
+        _radioCaidasP[ctx.id]=(_radioCaidasP[ctx.id]||0)+1;
+        var caida=resultado.resultado, aviso="Caída anotada";
+        if(caida.vidas!==null&&caida.vidas!==undefined)aviso+=", te quedan "+caida.vidas+" vidas";
+        if(caida.eliminado)aviso+=". Has quedado eliminado";
+        radioResponderP(aviso+".",1);
+      }else confirmarIncidenteRadioP(ctx,c.incidente);
+    });
+  }
+  if(c.tipo==="reporte_caida") {
+    try { return radioReportarCaidaP(ctx,c.objetivo); }
+    catch (err) { radioResponderP(err.message,1); return; }
   }
   if(c.tipo==="desconocido"){radioResponderP("No he entendido el comando.");return;}
   if(ctx.solo||!ctx.piloto){radioResponderP("No hay una sala compartida disponible.");return;}

@@ -619,6 +619,10 @@ body.sol .showroom-info{color:#243b49}body.sol .showroom-kicker{color:#087f8c}bo
 .foto-card .foto-slot img{object-fit:contain}
 .foto-actions{display:grid;gap:4px;margin-top:6px}
 .foto-actions button{width:100%;min-height:36px;padding:5px;font-size:10px;overflow-wrap:anywhere}
+.foto-card{position:relative}
+.foto-card .foto-delete{position:absolute;z-index:2;right:5px;top:5px;width:30px;height:30px;padding:0;border-radius:50%;background:#a61e32;color:#fff}
+.foto-acciones-compartidas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0;padding:7px;border:1px solid #31515e;border-radius:9px;background:rgba(16,30,41,.82)}
+.foto-acciones-compartidas button{min-height:40px;padding:5px;font-size:10px;overflow-wrap:anywhere}
 /* La escena del piloto ocupa la pantalla; las opciones permanecen en paneles flotantes. */
 body.piloto-hud,body.piloto-hud.sol{
   display:flex;flex-direction:column;height:100vh;height:100dvh;min-height:0;overflow-y:auto;
@@ -723,7 +727,7 @@ body.piloto-hud #gridFotosGar .foto-card{padding:3px}
 body.piloto-hud #gridFotosGar .foto-slot{height:76px;cursor:pointer}
 body.piloto-hud #gridFotosGar .foto-slot[aria-pressed="true"]{outline:2px solid #ffdc47;outline-offset:1px}
 body.piloto-hud #gridFotosGar .foto-actions{display:none}
-body.piloto-hud .foto-acciones-compartidas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:5px 0}
+body.piloto-hud .foto-acciones-compartidas{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:5px 0}
 body.piloto-hud .foto-acciones-compartidas button{min-height:40px;padding:4px;font-size:9px;overflow-wrap:anywhere}
 body.piloto-hud #cardSalaOficial,body.piloto-hud #cardClasificacionOficial,body.piloto-hud .pista-lipo{
   max-width:none;margin-bottom:5px!important;padding:6px!important;background:rgba(7,15,25,.55);backdrop-filter:blur(5px);color:#fff
@@ -800,9 +804,9 @@ body.sol .hist-dia>details{background:#fff;border-color:#789}body.sol .hist-dia>
 body.sol .hist-tanda{background:#edf1f5}body.sol .hist-tanda>summary,body.sol .hist-nota{color:#243b49}
 .setup-notice{color:#b9d1da;font-size:11px;line-height:1.45}
 .setup-group{margin:7px 0;border:1px solid #31515e;border-radius:9px;background:#101e29;overflow:hidden}
-.setup-group>summary{padding:11px;cursor:pointer;color:#a8edf4;font-weight:bold;font-size:12px}
+.setup-group>summary{padding:11px;cursor:pointer;color:#a8edf4;font-weight:bold;font-size:0.98rem}
 .setup-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:8px;border-top:1px solid #31515e}
-.setup-field{display:block;min-width:0;font-size:11px;color:#c5dbe2}
+.setup-field{display:block;min-width:0;font-size:0.95rem;color:#c5dbe2}
 .setup-field span{display:block;margin-bottom:4px}
 .setup-field input,.setup-field select,.setup-field textarea{width:100%;margin:0}
 .setup-field-wide{grid-column:1/-1}
@@ -811,7 +815,9 @@ body.sol .hist-tanda{background:#edf1f5}body.sol .hist-tanda>summary,body.sol .h
 .setup-modal-title{font-size:16px;font-weight:bold;color:#ffc107;margin-bottom:6px}
 .setup-view-group{margin:10px 0;padding:9px;border:1px solid #31515e;border-radius:8px;background:#101e29}
 .setup-view-group>b{display:block;color:#a8edf4;font-size:12px;margin-bottom:5px}
-.setup-view-group>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:3px 0;font-size:11px;border-top:1px solid #29414b}
+.setup-view-group>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:7px 4px;font-size:0.98rem;border-top:1px solid #29414b}
+.setup-view-group{padding:11px}
+.setup-field input,.setup-field select,.setup-field textarea{min-height:40px;padding:8px;font-size:0.95rem}
 .setup-view-group span,.setup-view-group strong,.setup-legacy{overflow-wrap:anywhere;white-space:pre-wrap}
 .setup-view-group strong{text-align:right}
 .setup-legacy{margin:10px 0}

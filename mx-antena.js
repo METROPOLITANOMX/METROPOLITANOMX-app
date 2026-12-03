@@ -286,25 +286,7 @@ function mejorFotogramaColor(frames, fallback) {
 }
 
 function analizarColorVivo(r, g, b) {
-  var rn = r / 255, gn = g / 255, bn = b / 255;
-  var mx = Math.max(rn, gn, bn), mn = Math.min(rn, gn, bn), d = mx - mn, h = 0;
-  if (d > 0) {
-    if (mx === rn) h = ((gn - bn) / d) % 6;
-    else if (mx === gn) h = (bn - rn) / d + 2;
-    else h = (rn - gn) / d + 4;
-    h = h * 60;
-    if (h < 0) h += 360;
-  }
-  var s = mx ? d / mx : 0, v = mx, l = (mx + mn) / 2;
-  if (s < 0.38 || v < 0.32 || l < 0.26) return null;
-  if (h < 15 || h >= 345) return s >= 0.50 && v >= 0.40 && l >= 0.32 ? { nombre: "ROJO", h: h, s: s, v: v } : null;
-  if (h < 42) return s >= 0.48 && v >= 0.42 && l >= 0.32 ? { nombre: "NARANJA", h: h, s: s, v: v } : null;
-  if (h < 75) return v >= 0.38 && l >= 0.30 ? { nombre: "AMARILLO", h: h, s: s, v: v } : null;
-  if (h < 165) return { nombre: "VERDE", h: h, s: s, v: v };
-  if (h < 195) return { nombre: "CIAN", h: h, s: s, v: v };
-  if (h >= 195 && h < 255) return { nombre: "AZUL", h: h, s: s, v: v };
-  if (h >= 255 && h < 345) return { nombre: "MORADO", h: h, s: s, v: v };
-  return null;
+  return mxAnalizarColorVivo(r, g, b);
 }
 
 function colorDominantePorZona(dProc, x0, y0, w0, h0, diffMin, lG, stride) {

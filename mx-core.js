@@ -187,6 +187,7 @@ function mxFichaFormulario() {
         (c.tipo === "porcentaje" ? ' min="0" max="100" step="1" inputmode="numeric"' : c.tipo === "numero" ? ' min="1" step="1" inputmode="numeric"' : ' maxlength="' + (c.max || 120) + '"') +
         (c.tipo === "porcentaje" ? ' oninput="if(this.value!==\'\')document.getElementById(\'' + id + '_slider\').value=this.value"' : '') +
         (c.ejemplo ? ' placeholder="' + esc(c.ejemplo) + '"' : '') + '>';
+      if (c.key === "grosorLean") control += '<input id="setup_grosorLean_mm" type="number" step="0.1" min="0" placeholder="mm manual" inputmode="decimal" aria-label="Grosor manual Lean Bars en milímetros">';
       return '<label class="setup-field' + (c.tipo === "textarea" ? ' setup-field-wide' : '') + '" for="' + id + '"><span>' + esc(c.label) + '</span>' + control + '</label>';
     }).join("") + '</div></details>';
   }).join("");
@@ -201,6 +202,10 @@ function mxFichaPintar(moto) {
       var opcion = document.createElement("option"); opcion.value = valor; opcion.textContent = valor + " (guardado)"; opcion.setAttribute("data-guardado", ""); el.appendChild(opcion);
     }
     el.value = valor;
+    if (c.key === "grosorLean") {
+      var manual = document.getElementById("setup_grosorLean_mm"), coincidencia = /^(\d+(?:[.,]\d+)?)\s*mm$/i.exec(valor);
+      if (manual) manual.value = coincidencia ? coincidencia[1].replace(",", ".") : "";
+    }
     var slider = c.tipo === "porcentaje" && document.getElementById((c.id || "setup_" + c.key) + "_slider");
     if (slider) slider.value = valor || "0";
   }); });
@@ -210,6 +215,15 @@ function mxFichaLeer() {
   MX_FICHA_GRUPOS.forEach(function(grupo) { grupo.campos.forEach(function(c) {
     if (c.key === "disc") return;
     var el = document.getElementById(c.id || "setup_" + c.key), valor = el.value.trim();
+    if (c.key === "grosorLean") {
+      var manual = document.getElementById("setup_grosorLean_mm"), mm = manual && manual.value.trim();
+      if (mm) {
+        var medida = Number(mm);
+        if (!Number.isFinite(medida) || medida < 0 || !/^\d+(?:[.,]\d+)?$/.test(mm)) {
+          error = manual; mensajeError = "Introduce un grosor en milímetros igual o mayor que cero.";
+        } else valor = String(medida) + " mm";
+      }
+    }
     if (!error && c.tipo === "porcentaje" && ((el.validity && el.validity.badInput) || (valor && (!/^\d+$/.test(valor) || Number(valor) > 100)))) { error = el; mensajeError = "Introduce un porcentaje entero entre 0 y 100."; }
     if (!error && c.tipo === "numero" && ((el.validity && el.validity.badInput) || (valor && (!/^\d+$/.test(valor) || Number(valor) < 1)))) { error = el; mensajeError = "Introduce un peso entero positivo en gramos."; }
     datos[c.key] = valor;
@@ -747,9 +761,46 @@ function ordenarPilotos(pAll, salaObj, exigirUbicacion) {
     return !(salaObj.excluidos && salaObj.excluidos[k]) && (esPilotoActivo(p, exigirUbicacion) || (Number(p.vueltas || 0) > 0));
   }).map(function(k){ return Object.assign({ id: k, activo: esPilotoActivo(pAll[k], exigirUbicacion) }, pAll[k]); });
   var mj = salaObj.modoJuego || "NORMAL";
+  function vueltasValidas(p) {
+    return (Array.isArray(p.tiempos) ? p.tiempos : []).map(function(v) {
+      return v && typeof v === "object" ? (v.manual || v.invalidada || v.incidente ? NaN : Number(v.ms)) : Number(v);
+    }).filter(function(v) { return Number.isFinite(v) && v > 0; });
+  }
+  function indiceConsistencia(p) {
+    var vueltas = vueltasValidas(p);
+    return vueltas.length < 2 ? Infinity : Math.max.apply(null, vueltas) - Math.min.apply(null, vueltas) + (Number(p.caidas) || 0) * 15000;
+  }
   if (mj === "REY" || mj === "SUPERPOLE") pils.sort(function(a, b){ return (a.mejorMs || 9e9) - (b.mejorMs || 9e9); });
+  else if (mj === "RACHA") pils.sort(function(a,b){ return (Number(b.puntosRacha)||0)-(Number(a.puntosRacha)||0) || (Number(b.vueltas)||0)-(Number(a.vueltas)||0); });
+  else if (mj === "CONSISTENCIA") {
+    pils.forEach(function(p){p.indiceConsistenciaMs=indiceConsistencia(p);});
+    pils.sort(function(a,b){ return a.indiceConsistenciaMs-b.indiceConsistenciaMs || (Number(b.vueltas)||0)-(Number(a.vueltas)||0); });
+  }
+  else if (mj === "CAIDA10") pils.sort(function(a,b){ return (Number(b.vueltas)||0)-(Number(a.vueltas)||0) ||
+    (Number(a.tsClasificacion||a.tsUltimoPaso)+Number(a.sancionMs||0))-(Number(b.tsClasificacion||b.tsUltimoPaso)+Number(b.sancionMs||0)); });
   else pils.sort(function(a, b){ return ((a.eliminado ? 1 : 0) - (b.eliminado ? 1 : 0)) || ((b.vueltas || 0) - (a.vueltas || 0)) || ((a.mejorMs || 9e9) - (b.mejorMs || 9e9)); });
   return pils;
+}
+function mxAnalizarColorVivo(r, g, b) {
+  var rn = r / 255, gn = g / 255, bn = b / 255;
+  var mx = Math.max(rn, gn, bn), mn = Math.min(rn, gn, bn), d = mx - mn, h = 0;
+  if (d > 0) {
+    if (mx === rn) h = ((gn - bn) / d) % 6;
+    else if (mx === gn) h = (bn - rn) / d + 2;
+    else h = (rn - gn) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  var s = mx ? d / mx : 0, v = mx, l = (mx + mn) / 2;
+  if (s < 0.38 || v < 0.32 || l < 0.26) return null;
+  if (h < 15 || h >= 345) return s >= 0.50 && v >= 0.40 && l >= 0.32 ? {nombre:"ROJO",h:h,s:s,v:v} : null;
+  if (h < 42) return s >= 0.48 && v >= 0.42 && l >= 0.32 ? {nombre:"NARANJA",h:h,s:s,v:v} : null;
+  if (h < 75) return v >= 0.38 && l >= 0.30 ? {nombre:"AMARILLO",h:h,s:s,v:v} : null;
+  if (h < 165) return {nombre:"VERDE",h:h,s:s,v:v};
+  if (h < 195) return {nombre:"CIAN",h:h,s:s,v:v};
+  if (h < 255) return {nombre:"AZUL",h:h,s:s,v:v};
+  if (h < 345) return {nombre:"MORADO",h:h,s:s,v:v};
+  return null;
 }
 
 function calcularCampeonato(campObj) {

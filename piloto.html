@@ -179,6 +179,7 @@
         <button onclick="vibrar();abrirBolsillo()" style="background:linear-gradient(180deg,#2a2e38,#191c22);color:#ffc107;font-size:10px;padding:11px 4px">🔒 BOLSILLO</button>
         <button id="btnFinalizarTandaP" class="mx-stop-action" type="button" onclick="vibrar();confirmarParadaPersonalP()" disabled style="grid-column:auto;min-height:44px;background:#c92a2a;color:#fff;font-size:10px;padding:11px 4px">⏹️ PARAR MANGA</button>
         <button onclick="vibrar(25);sumarVueltaManual()" class="btn-shine" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;font-size:10px;padding:11px 4px;box-shadow:0 4px 0 #087f5b">+ VUELTA</button>
+        <button type="button" onclick="vibrar();registrarCaidaManualP()" style="background:#c92a2a;color:#fff;padding:10px">💥 REGISTRAR CAÍDA</button>
         <button id="btnModoOfflineP" type="button" onclick="vibrar();alternarModoOfflineP()" style="background:#25303b;color:#fff;padding:10px">☁️ MODO OFFLINE: DESACTIVADO</button>
       </div>
       <div id="estadoModoOfflineP" role="status" aria-live="polite" style="font-size:10px;color:#ffc107"></div>
@@ -233,6 +234,8 @@
             <select id="selModoAmistosa" aria-label="Modo de manga amistosa">
               <option value="NORMAL">Carrera Normal</option><option value="BOMBA">Bomba Reloj</option><option value="ELIM">Eliminación</option>
               <option value="REY">Rey de la Pista</option><option value="SUPERPOLE">Superpole</option><option value="RULETA">Ruleta Loca MX</option>
+              <option value="VIDAS3">❤️ 3 Vidas (Supervivencia)</option><option value="CAIDA10">⏱️ +10 s por Caída</option>
+              <option value="RACHA">🔥 Racha Limpia</option><option value="CONSISTENCIA">🎯 Consistencia (Cero Caídas)</option>
             </select>
             <select id="selDuracionAmistosa" aria-label="Duración de manga amistosa">
               <option value="5">5 minutos</option><option value="10" selected>10 minutos</option><option value="15">15 minutos</option><option value="0">Libre</option>
@@ -349,7 +352,7 @@
           <ul class="comandos-lista">
             <li>🏁 «salida» · salida en Solo con la cámara lista.</li>
             <li>⏹️ «parar» · detiene la tanda; en una manga compartida la detiene para todos.</li>
-            <li>💥 «caída» o «tráfico» · anota un incidente en la vuelta.</li>
+            <li>💥 «caída» o «tráfico» · anota un incidente en la vuelta; «caída Carlos» registra la caída del piloto indicado.</li>
             <li>🔋 «cambio de batería» · reinicia el contador LiPo.</li>
             <li>📊 «cómo voy», «gaps», «batería» o «tiempo restante» · consulta la radio.</li>
             <li>🎯 «objetivo 30», «modo ataque» o «gestionar» · configura la radio.</li>
@@ -384,17 +387,17 @@
     </div>
   </div>
 
-<script src="mx-core.js?v=202612060200"></script>
+<script src="mx-core.js?v=202612060600"></script>
 <script src="mx-ficha.js?v=202611302000"></script>
 <script src="mx-ingeniero.js?v=202612042100"></script>
-<script src="mx-radio.js?v=202612041500"></script>
+<script src="mx-radio.js?v=202612060600"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
-<script src="mx-monitor.js?v=202612060500"></script>
-<script src="mx-garaje.js?v=202612040500"></script>
+<script src="mx-monitor.js?v=202612060600"></script>
+<script src="mx-garaje.js?v=202612060600"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
 <script src="mx-tiempos.js?v=202612060200"></script>
-<script src="mx-piloto.js?v=202612060500"></script>
-<script src="mx-radio-piloto.js?v=202612041500"></script>
+<script src="mx-piloto.js?v=202612060600"></script>
+<script src="mx-radio-piloto.js?v=202612060600"></script>
 <script src="mx-atajos.js?v=202612042000"></script>
 <script src="mx-permisos.js?v=202612042300"></script>
 <script src="mx-push.js?v=202612060500"></script>

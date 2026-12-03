@@ -35,19 +35,54 @@ var mxMonitor = (function() {
     });
   }
 
-  function nuevoPiloto(p) {
-    return {
+  function nuevoPiloto(p, modo) {
+    var piloto = {
       nombre: p.nombre || "Piloto", dorsal: p.dorsal || "1", motoId: p.motoId || "", vueltas: 0,
       ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, tiempos: [],
-      sancionMs: 0, sancionVueltas: 0, situacion: "ACTIVO", revision: 0
+      sancionMs: 0, sancionVueltas: 0, caidas:0, caidaTs:0, rachaLimpia:0,
+      puntosRacha:0, multiplicadorRacha:1, situacion: "ACTIVO", eliminado:false, revision: 0
     };
+    if (modo === "VIDAS3") piloto.vidas = 3;
+    return piloto;
+  }
+  function ajustarVueltaModo(sala, piloto, lap, manual) {
+    var modo = sala && (sala.modoJuego || sala.modo) || "NORMAL";
+    if (modo === "RACHA" && !manual) {
+      piloto.rachaLimpia = (Number(piloto.rachaLimpia) || 0) + 1;
+      var multiplicador = piloto.rachaLimpia >= 5 ? 3 : piloto.rachaLimpia >= 3 ? 2 : 1;
+      piloto.puntosRacha = (Number(piloto.puntosRacha) || 0) + multiplicador;
+      piloto.multiplicadorRacha = multiplicador;
+    }
+  }
+  function aplicarCaidaModo(piloto, modo, timestamp) {
+    var ahora = Number(timestamp) || ahoraSrv();
+    if (Number(piloto.caidaTs) > ahora - 10000) return null;
+    piloto.caidaTs = ahora;
+    piloto.caidas = (Number(piloto.caidas) || 0) + 1;
+    if (modo === "VIDAS3") {
+      piloto.vidas = Math.max(0, (Number.isInteger(piloto.vidas) ? piloto.vidas : 3) - 1);
+      if (!piloto.vidas) {
+        piloto.eliminado = true;
+        piloto.situacion = "DESCALIFICADO";
+        piloto.detencionTs = ahora;
+      }
+    } else if (modo === "CAIDA10") {
+      piloto.sancionMs = (Number(piloto.sancionMs) || 0) + 10000;
+    } else if (modo === "RACHA") {
+      piloto.rachaLimpia = 0;
+      piloto.multiplicadorRacha = 1;
+    }
+    piloto.revision = (Number(piloto.revision) || 0) + 1;
+    return {caidas:piloto.caidas, vidas:modo === "VIDAS3" ? piloto.vidas : null,
+      eliminado:!!piloto.eliminado, sancionMs:Number(piloto.sancionMs) || 0,
+      rachaLimpia:Number(piloto.rachaLimpia) || 0};
   }
 
   function crear(inicio, duracion, modo, pilotos, excluidos, garaje) {
     var participantes = {};
     Object.keys(pilotos || {}).forEach(function(id) {
       var p = pilotos[id];
-      if (!(excluidos && excluidos[id]) && p && p.nombre && esPilotoActivo(p, true)) participantes[id] = nuevoPiloto(Object.assign({}, p, { motoId: (garaje && garaje[id] && garaje[id].motoId) || "" }));
+      if (!(excluidos && excluidos[id]) && p && p.nombre && esPilotoActivo(p, true)) participantes[id] = nuevoPiloto(Object.assign({}, p, { motoId: (garaje && garaje[id] && garaje[id].motoId) || "" }), modo);
     });
     return { id: String(inicio) + "_" + Math.random().toString(36).slice(2, 8),
       inicio: inicio, duracionMin: duracion, modo: modo, estado: "ACTIVO",
@@ -162,7 +197,7 @@ var mxMonitor = (function() {
       var fin = limite(m);
       if (ts < Number(m.inicio) || (fin && ts >= fin) || (historico && m.fin && ts >= Number(m.fin))) return null;
       if (!m.participantes) m.participantes = {};
-      var p = m.participantes[pilotoId] || nuevoPiloto(piloto);
+      var p = m.participantes[pilotoId] || nuevoPiloto(piloto, m.modo);
       if (p.situacion !== "ACTIVO" || (p.detencionTs && (!historico || ts > Number(p.detencionTs)))) return null;
       if (m.esperarPrimerPaso && !m.inicioCrono) {
         if (esManual) return null;
@@ -203,6 +238,7 @@ var mxMonitor = (function() {
       if (!manual && (!mejorAnterior || lap < mejorAnterior)) p.mejorMs = lap;
       if (!Array.isArray(p.tiempos)) p.tiempos = [];
       p.tiempos.push({ ms: lap, ts: ts, manual: manual });
+      ajustarVueltaModo(m, p, lap, manual);
       p.revision = (Number(p.revision) || 0) + 1;
       m.participantes[pilotoId] = p;
       if (!historico) {
@@ -239,6 +275,24 @@ var mxMonitor = (function() {
       p.incidentesRadio=p.incidentesRadio||{};
       p.incidentesRadio[String(paso)]=tipo;
       return true;
+    });
+  }
+  function marcarCaida(base, id, pilotoId, timestamp) {
+    return transaccion(base + "/sala.json", function(s) {
+      var m=s.monitor, ahora=Number(timestamp)||ahoraSrv(), fin=m&&limite(m), p=m && m.id===id && m.estado==="ACTIVO" &&
+        ahora>=Number(m.inicio) && (!fin || ahora<fin) && (m.participantes||{})[pilotoId];
+      if (!p || p.situacion!=="ACTIVO" || p.detencionTs) return null;
+      return aplicarCaidaModo(p, m.modo || s.modoJuego, timestamp);
+    }).then(function(resultado) {
+      if (resultado.cambiado && resultado.sala && resultado.sala.monitor)
+        return proyectar(base, resultado.sala.monitor, pilotoId).then(function(){ return resultado; });
+      return resultado;
+    });
+  }
+  function marcarCaidaPiloto(base, pilotoId, modo, timestamp) {
+    return transaccion(base + "/pilotos/" + encodeURIComponent(pilotoId) + ".json", function(p) {
+      if (!p || !p.nombre || p.eliminado || p.enPista === false) return null;
+      return aplicarCaidaModo(p, modo, timestamp);
     });
   }
 
@@ -510,7 +564,7 @@ var mxMonitor = (function() {
       if (!vigente(s, id) || (s.excluidos && s.excluidos[pilotoId]) || !piloto || !piloto.nombre || !esPilotoActivo(piloto, true) || (limite(s.monitor) && ahoraSrv() >= limite(s.monitor))) return null;
       if (!s.monitor.participantes) s.monitor.participantes = {};
       if (s.monitor.participantes[pilotoId]) return null;
-      s.monitor.participantes[pilotoId] = nuevoPiloto(piloto);
+      s.monitor.participantes[pilotoId] = nuevoPiloto(piloto, s.monitor.modo);
       if (moto) {
         s.monitor.participantes[pilotoId].setup_snapshot = copiar(moto.setup || {});
         s.monitor.participantes[pilotoId].moto_snapshot = {
@@ -538,7 +592,7 @@ var mxMonitor = (function() {
       var m = s.monitor, p = m && m.participantes && m.participantes[pilotoId], ah = ahoraSrv();
       if (m && m.id === id && !p && m.estado === "ACTIVO" && piloto && piloto.nombre) {
         if (!m.participantes) m.participantes = {};
-        p = m.participantes[pilotoId] = nuevoPiloto(piloto);
+        p = m.participantes[pilotoId] = nuevoPiloto(piloto, m.modo);
       }
       if (!m || m.id !== id || !p) throw new Error("La sesión o el piloto ya no están disponibles");
       if (tipo === "mas" || tipo === "menos") {
@@ -611,6 +665,9 @@ var mxMonitor = (function() {
       p.ultimaTs = Number(valor.ultimaTs) || 0; p.ultimaManual = !!valor.ultimaManual;
       p.mejorMs = Number(valor.mejorMs) || 0; p.tsUltimoPaso = Number(valor.tsUltimoPaso) || 0;
       p.vueltaInvalidada = !!valor.vueltaInvalidada; p.invalidacionTs = Number(valor.invalidacionTs) || 0;
+      p.caidas = Number(valor.caidas) || 0; p.vidas = Number.isInteger(valor.vidas) ? valor.vidas : p.vidas;
+      p.sancionMs = Number(valor.sancionMs) || 0; p.rachaLimpia = Number(valor.rachaLimpia) || 0;
+      p.multiplicadorRacha = Number(valor.multiplicadorRacha) || 1; p.puntosRacha = Number(valor.puntosRacha) || 0;
       p.eliminado = valor.situacion !== "ACTIVO";
       return true;
     });
@@ -632,12 +689,14 @@ var mxMonitor = (function() {
     if (!m || !m.id) return null;
     var participantes = Object.assign({}, m.participantes || {});
     if (m.estado === "ACTIVO") Object.keys(pilotos || {}).forEach(function(id) {
-      if (!(sala.excluidos && sala.excluidos[id]) && !participantes[id] && pilotos[id] && pilotos[id].nombre && esPilotoActivo(pilotos[id], true)) participantes[id] = nuevoPiloto(pilotos[id]);
+    if (!(sala.excluidos && sala.excluidos[id]) && !participantes[id] && pilotos[id] && pilotos[id].nombre && esPilotoActivo(pilotos[id], true)) participantes[id] = nuevoPiloto(pilotos[id], m.modo);
     });
     var excluidos = m.estado === "FINALIZADO" && m.excluidosClasificacion ? m.excluidosClasificacion : sala.excluidos;
     var lista = Object.keys(participantes).filter(function(id) { return !(excluidos && excluidos[id]); }).map(function(id) {
       var vivo = (pilotos || {})[id] || {}, p = participantes[id];
-      return Object.assign({}, vivo, p, { id: id, enPista:vivo.enPista, tsActivo:vivo.tsActivo,
+      var valores=Array.isArray(p.tiempos)?p.tiempos:[], validos=valores.map(function(v){return v&&typeof v==="object"?(v.manual||v.invalidada||v.incidente?NaN:Number(v.ms)):Number(v);}).filter(function(v){return Number.isFinite(v)&&v>0;});
+      var consistencia=validos.length<2?Infinity:Math.max.apply(null,validos)-Math.min.apply(null,validos)+(Number(p.caidas)||0)*15000;
+      return Object.assign({}, vivo, p, { id: id, enPista:vivo.enPista, tsActivo:vivo.tsActivo, indiceConsistenciaMs:consistencia,
         activo: !!esPilotoActivo(vivo, true) && !p.detencionTs,
         eliminado: p.situacion !== "ACTIVO",
         vueltasClasificacion: Math.max(0, Number(p.vueltas || 0) - Number(p.sancionVueltas || 0)) });
@@ -649,6 +708,10 @@ var mxMonitor = (function() {
       if (m.modo === "REY" || m.modo === "SUPERPOLE") {
         return (a.mejorMs ? a.mejorMs + Number(a.sancionMs || 0) : Infinity) - (b.mejorMs ? b.mejorMs + Number(b.sancionMs || 0) : Infinity);
       }
+      if (m.modo === "RACHA") return (Number(b.puntosRacha)||0)-(Number(a.puntosRacha)||0) || (Number(b.vueltas)||0)-(Number(a.vueltas)||0);
+      if (m.modo === "CONSISTENCIA") return a.indiceConsistenciaMs-b.indiceConsistenciaMs || (Number(b.vueltas)||0)-(Number(a.vueltas)||0);
+      if (m.modo === "CAIDA10") return b.vueltasClasificacion-a.vueltasClasificacion ||
+        (Number(a.tsClasificacion||a.tsUltimoPaso)+Number(a.sancionMs||0))-(Number(b.tsClasificacion||b.tsUltimoPaso)+Number(b.sancionMs||0));
       var ta = Number(a.tsClasificacion || a.tsUltimoPaso), tb = Number(b.tsClasificacion || b.tsUltimoPaso);
       return b.vueltasClasificacion - a.vueltasClasificacion ||
         (ta ? ta + Number(a.sancionMs || 0) : Infinity) -
@@ -711,5 +774,5 @@ var mxMonitor = (function() {
     }).finally(function() { estado.pendiente = false; });
   }
 
-  return { crear: crear, registrar: registrar, detenerEntrenamiento:detenerEntrenamiento, marcarIncidente:marcarIncidente, marcarIncidenteAmistoso:marcarIncidenteAmistoso, solicitarCierreAmistoso:solicitarCierreAmistoso, encolarPasoAmistoso:encolarPasoAmistoso, resolverPasoAmistoso:resolverPasoAmistoso, registrarEvento: registrarEvento, registrarEventoConReintento:registrarEventoConReintento, encolarPaso: encolarPaso, pendientes: pendientes, resolverPaso: resolverPaso, reemplazarManga:reemplazarManga, invalidarCaducadas: invalidarCaducadas, vigilar: vigilar, vigilarAmistosa: vigilarAmistosa, caducada: caducada, maximoVuelta: maximoVuelta, holeshotManual: holeshotManual, finalizar: finalizar, marcarInicio: marcarInicio, unirse: unirse, fijarSetup:fijarSetup, ajustar: ajustar, excluirPiloto: excluirPiloto, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto, guardarClasificacion:guardarClasificacion, guardarClasificacionAutomatica:guardarClasificacionAutomatica };
+  return { crear: crear, registrar: registrar, detenerEntrenamiento:detenerEntrenamiento, marcarIncidente:marcarIncidente, marcarIncidenteAmistoso:marcarIncidenteAmistoso, marcarCaida:marcarCaida, marcarCaidaPiloto:marcarCaidaPiloto, ajustarVueltaModo:ajustarVueltaModo, solicitarCierreAmistoso:solicitarCierreAmistoso, encolarPasoAmistoso:encolarPasoAmistoso, resolverPasoAmistoso:resolverPasoAmistoso, registrarEvento: registrarEvento, registrarEventoConReintento:registrarEventoConReintento, encolarPaso: encolarPaso, pendientes: pendientes, resolverPaso: resolverPaso, reemplazarManga:reemplazarManga, invalidarCaducadas: invalidarCaducadas, vigilar: vigilar, vigilarAmistosa: vigilarAmistosa, caducada: caducada, maximoVuelta: maximoVuelta, holeshotManual: holeshotManual, finalizar: finalizar, marcarInicio: marcarInicio, unirse: unirse, fijarSetup:fijarSetup, ajustar: ajustar, excluirPiloto: excluirPiloto, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto, guardarClasificacion:guardarClasificacion, guardarClasificacionAutomatica:guardarClasificacionAutomatica };
 })();

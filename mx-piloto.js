@@ -1819,8 +1819,11 @@ function guardarConfigSalaAmistosa() {
 }
 function reiniciarDatosMangaAmistosa(salaNueva) {
   var pilots = Object.assign({}, amistosaCache.pilotos || {}), ah = ahoraSrv();
+  var modo=salaNueva&&salaNueva.modoJuego||"NORMAL";
   Object.keys(pilots).forEach(function(id) {
-    pilots[id] = Object.assign({}, pilots[id], { vueltas: 0, ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, tiempos:[], vueltaInvalidada:false, invalidacionTs:0, sensorOk: false, eliminado: false, enPista: true, tsActivo: ah });
+    pilots[id] = Object.assign({}, pilots[id], { vueltas: 0, ultimaMs: 0, mejorMs: 0, tsUltimoPaso: 0, tiempos:[], vueltaInvalidada:false, invalidacionTs:0, sensorOk: false, eliminado: false, enPista: true, tsActivo: ah,
+      caidas:0,caidaTs:0,sancionMs:0,rachaLimpia:0,puntosRacha:0,multiplicadorRacha:1,situacion:"ACTIVO",detencionTs:0 });
+    if(modo==="VIDAS3")pilots[id].vidas=3;else delete pilots[id].vidas;
   });
   var ruta = rutaSalaAmistosa() + (salaNueva ? ".json" : "/pilotos.json");
   var datos = salaNueva ? { pilotos:pilots, sala:salaNueva } : pilots;
@@ -1884,6 +1887,10 @@ function salidaVallaAmistosa() {
       setup_snapshot:JSON.parse(JSON.stringify(moto.setup||{})),
       moto_snapshot:{modelo:moto.modelo||"",dorsal:moto.dorsal||"",disc:moto.disc||"",colores:JSON.parse(JSON.stringify(moto.colores||[]))}
     });
+    pilots[id].caidas=0;pilots[id].caidaTs=0;pilots[id].sancionMs=0;pilots[id].rachaLimpia=0;
+    pilots[id].puntosRacha=0;pilots[id].multiplicadorRacha=1;pilots[id].situacion="ACTIVO";
+    pilots[id].detencionTs=0;pilots[id].eliminado=false;
+    if(sala.modoJuego==="VIDAS3")pilots[id].vidas=3;else delete pilots[id].vidas;
   });
   var updates = { pilotos:pilots };
   Object.keys(patch).forEach(function(k) { updates["sala/" + k] = patch[k]; });
@@ -2110,7 +2117,14 @@ function registrarVueltaAmistosa(pUid, evTs, esManual) {
   if (_amLockVta[lockKey]) return;
   _amLockVta[lockKey] = true;
   var pAnterior = Object.assign({}, p), salaAnterior = Object.assign({}, sala);
-  Object.assign(p, { vueltas: vueltas, ultimaMs: lap, mejorMs: mejor, tsUltimoPaso: ah, tiempos:(Array.isArray(p.tiempos) ? p.tiempos : []).concat([{ms:lap,ts:ah,manual:!!esManual}]), vueltaInvalidada:false, enPista: true, tsActivo: ahoraSrv(), sensorOk: true });
+  var tiempos = (Array.isArray(p.tiempos) ? p.tiempos : []).concat([{ms:lap,ts:ah,manual:!!esManual}]);
+  var rachaLimpia = Number(p.rachaLimpia) || 0, puntosRacha = Number(p.puntosRacha) || 0, multiplicadorRacha = Number(p.multiplicadorRacha) || 1;
+  if (sala.modoJuego === "RACHA" && !esManual) {
+    rachaLimpia++;
+    multiplicadorRacha = rachaLimpia >= 5 ? 3 : rachaLimpia >= 3 ? 2 : 1;
+    puntosRacha += multiplicadorRacha;
+  }
+  Object.assign(p, { vueltas: vueltas, ultimaMs: lap, mejorMs: mejor, tsUltimoPaso: ah, tiempos:tiempos, rachaLimpia:rachaLimpia, multiplicadorRacha:multiplicadorRacha, puntosRacha:puntosRacha, vueltaInvalidada:false, enPista: true, tsActivo: ahoraSrv(), sensorOk: true });
   var patchS = { ultPasoTs: ah, ultPasoTxt: (p.nombre || "Piloto") + " #" + (p.dorsal || "1") + " (" + fmt(mejor) + ")" };
   if (!sala.hotlapMs || lap < Number(sala.hotlapMs)) { patchS.hotlapMs = lap; patchS.hotlapTxt = (p.nombre || "Piloto") + " — " + fmt(lap); }
   var difTxt = difVozAmistosa(pUid, sala, ult, ah, vueltas);
@@ -3124,7 +3138,7 @@ function pintarSalaUI() {
   renderSalaAmistosa();
   aplicarBanderaUI(s, "banBanderaAmP");
 
-  var modTxt = { NORMAL: "CARRERA NORMAL", BOMBA: "💣 BOMBA RELOJ (45s)", ELIM: "💀 ELIMINACION (60s)", REY: "👑 REY DE LA PISTA", SUPERPOLE: "⏱️ SUPERPOLE (1 VUELTA)", RULETA: "🎲 RULETA LOCA MX", ENTRENAMIENTO: "⏱️ ENTRENAMIENTO LIBRE" };
+  var modTxt = { NORMAL: "CARRERA NORMAL", BOMBA: "💣 BOMBA RELOJ (45s)", ELIM: "💀 ELIMINACION (60s)", REY: "👑 REY DE LA PISTA", SUPERPOLE: "⏱️ SUPERPOLE (1 VUELTA)", RULETA: "🎲 RULETA LOCA MX", ENTRENAMIENTO: "⏱️ ENTRENAMIENTO LIBRE", VIDAS3:"❤️ 3 VIDAS", CAIDA10:"⏱️ +10 s POR CAÍDA", RACHA:"🔥 RACHA LIMPIA", CONSISTENCIA:"🎯 CONSISTENCIA" };
   document.getElementById("lblModoSala").textContent = "MODO: " + (modTxt[s.modoJuego || "NORMAL"] || "NORMAL");
   document.getElementById("titPosPiloto").textContent = s.modoJuego === "ENTRENAMIENTO" ? "MODO" : "POSICION / SALA";
   document.getElementById("titListaPiloto").textContent = s.modoJuego === "ENTRENAMIENTO" ? "PILOTOS EN PISTA" : "CLASIFICACION EN VIVO";
@@ -3176,7 +3190,11 @@ function pintarSalaUI() {
       if (p.id === uid) document.getElementById("vivoPos").textContent = s.modoJuego === "ENTRENAMIENTO" ? "ENTRENO" : (p.eliminado ? "💀 ELIM" : ((ix + 1) + "º / " + pils.length));
       var g = gar[p.id] || {}, pl = mxPlacaTv(p.dorsal, g), sw = renderSwatches(g), hs = s.monitor && s.monitor.holeshot;
       var clsTime = (p.mejorMs && p.mejorMs === bestAll) ? "tv-vr" : "tv-rp";
-      h += '<div class="fila setup-pilot-row' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '" role="button" tabindex="0" onclick="verSetupSala(\'' + esc(escJs(p.id)) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}"><span>' + (p.activo ? "🟢" : "⚪") + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + ' 🔧</b> (' + (p.vueltas || 0) + 'v' + (p.sensorOk ? ' ✓' : '') + (p.eliminado ? ' 💀' : '') + ')</span><b class="' + clsTime + '">' + fmt(p.mejorMs) + '</b></div>';
+      var estadoModo = s.modoJuego === "VIDAS3" ? ' · ' + '❤️'.repeat(Math.max(0,Number(p.vidas)||0)) + '🖤'.repeat(Math.max(0,3-(Number(p.vidas)||0))) :
+        s.modoJuego === "RACHA" ? ' · 🔥 ' + (Number(p.puntosRacha)||0) + ' pt x' + (Number(p.multiplicadorRacha)||1) :
+        s.modoJuego === "CAIDA10" ? ' · +' + ((Number(p.sancionMs)||0)/1000) + ' s' : '';
+      var tiempoFila=s.modoJuego==="CONSISTENCIA"?(Number.isFinite(p.indiceConsistenciaMs)?fmt(p.indiceConsistenciaMs):"--"):fmt(p.mejorMs);
+      h += '<div class="fila setup-pilot-row' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '" role="button" tabindex="0" onclick="verSetupSala(\'' + esc(escJs(p.id)) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}"><span>' + (p.activo ? "🟢" : "⚪") + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + ' 🔧</b> (' + (p.vueltas || 0) + 'v' + (p.sensorOk ? ' ✓' : '') + (p.eliminado ? ' 💀' : '') + estadoModo + ')</span><b class="' + clsTime + '">' + tiempoFila + '</b></div>';
     });
     var lStat = document.getElementById("lblPistaStatus");
     lStat.style.color = actCnt > 0 ? "#20c997" : "#888";

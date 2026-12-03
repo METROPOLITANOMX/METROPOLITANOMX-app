@@ -62,6 +62,8 @@ var mxRadio = (function() {
         return {tipo:"consulta",texto:t};
       if ((activarIngeniero ? /^(?:cambio de bateria|bateria nueva|bateria cargada)(?:\s+por favor)?$/ : /\b(cambio de bateria|bateria nueva|bateria cargada)\b/).test(t)) return {tipo:"reiniciar_bateria"};
       if ((activarIngeniero ? /^(?:(?:puedes\s+(?:por favor\s+)?)?(?:stop|para|parar|finalizar|detener))(?:\s|$)/ : /\b(stop|para|parar|finalizar|detener)\b/).test(t) && !/\b(no pares|no parar|no para)\b/.test(t)) return { tipo:"finalizar_tanda" };
+      var caidaAjena = activarIngeniero && t.match(/^caida\s+(?:de\s+)?(.+)$/);
+      if (caidaAjena && caidaAjena[1]) return { tipo:"reporte_caida", objetivo:caidaAjena[1].slice(0, 80).trim() };
       if ((activarIngeniero ? /^(?:caida|me he caido|me cai|he tenido una caida|suelo|golpe)(?:\s|$)/ : /\b(caida|me he caido|suelo|golpe)\b/).test(t)) return { tipo:"incidente", incidente:"caida" };
       if ((activarIngeniero ? /^(?:tengo\s+)?(?:trafico|tapado|molestado|doblado)(?:\s|$)/ : /\b(trafico|tapado|molestado|doblado)\b/).test(t)) return { tipo:"incidente", incidente:"trafico" };
       if (/\b(patina|desliza|no agarra)\b/.test(t)) {

@@ -318,7 +318,11 @@ function pintarDirUI() {
         if (ultimoHistorialSector && Array.isArray(ultimoHistorialSector.parciales)) parciales = ultimoHistorialSector.parciales;
       }
       var htmlSectores = parciales.length ? '<div style="font-size:10px;color:#b197fc;margin:3px 0 0 20px">⏱️ ' + parciales.map(function(x){ return esc(x.desde) + ' → ' + esc("SECTOR " + x.sector) + ': ' + fmt(Number(x.ms)); }).join(' · ') + '</div>' : '';
-      hPil += '<div class="fila' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '"><span>' + dot + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hsPiloto && hsPiloto.id === p.id ? ' ⚡ HS' : '') + '</b>' + (typeof radioEnBoxesVista==="function" && radioEnBoxesVista(p) ? ' 🛠️ EN BOXES' : '') + ' (' + (p.vueltas || 0) + 'v)</span><b class="' + (p.mejorMs && p.mejorMs === mejorPil ? "tv-vr" : "tv-rp") + '">' + fmt(p.mejorMs) + '</b></div>' + htmlSectores;
+      var estadoModo = s.modoJuego === "VIDAS3" ? ' · ' + '❤️'.repeat(Math.max(0,Number(p.vidas)||0)) + '🖤'.repeat(Math.max(0,3-(Number(p.vidas)||0))) :
+        s.modoJuego === "RACHA" ? ' · 🔥 ' + (Number(p.puntosRacha)||0) + ' pt x' + (Number(p.multiplicadorRacha)||1) :
+        s.modoJuego === "CAIDA10" ? ' · +' + ((Number(p.sancionMs)||0)/1000) + ' s' : '';
+      var tiempoFila=s.modoJuego==="CONSISTENCIA"?(Number.isFinite(p.indiceConsistenciaMs)?fmt(p.indiceConsistenciaMs):"--"):fmt(p.mejorMs);
+      hPil += '<div class="fila' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '"><span>' + dot + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hsPiloto && hsPiloto.id === p.id ? ' ⚡ HS' : '') + '</b>' + (typeof radioEnBoxesVista==="function" && radioEnBoxesVista(p) ? ' 🛠️ EN BOXES' : '') + ' (' + (p.vueltas || 0) + 'v' + estadoModo + ')</span><b class="' + (p.mejorMs && p.mejorMs === mejorPil ? "tv-vr" : "tv-rp") + '">' + tiempoFila + '</b></div>' + htmlSectores;
     });
     document.getElementById("listaSalaPiloto").innerHTML = mxCabeceraTv(circNom, s.modoJuego === "ENTRENAMIENTO" ? "ENTRENAMIENTO LIBRE" : "MANGA OFICIAL") + (hPil || '<div style="color:#777;font-size:12px">Ningun piloto en sala.</div>');
   }
@@ -337,7 +341,7 @@ function pintarDirUI() {
     document.getElementById("titListaDirPiloto").textContent = s.modoJuego === "ENTRENAMIENTO" ? "PILOTOS EN PISTA" : "CLASIFICACION EN VIVO";
     if (s.modoJuego === "ENTRENAMIENTO") document.getElementById("vivoPosP").textContent = "ENTRENO";
     lA.textContent = antsAct.length ? ("📡 ANTENAS: " + antsAct.length + " CONECTADA(S) ✓") : "📡 ANTENAS: DESCONECTADAS"; lA.style.color = antsAct.length ? "#00e676" : "#ff4d5e";
-    var modTxt = { NORMAL: "CARRERA NORMAL", BOMBA: "💣 BOMBA RELOJ (45s)", ELIM: "💀 ELIMINACION (60s)", REY: "👑 REY DE LA PISTA", SUPERPOLE: "⏱️ SUPERPOLE", RULETA: "🎲 RULETA LOCA MX", ENTRENAMIENTO: "⏱️ ENTRENAMIENTO LIBRE" };
+    var modTxt = { NORMAL: "CARRERA NORMAL", BOMBA: "💣 BOMBA RELOJ (45s)", ELIM: "💀 ELIMINACION (60s)", REY: "👑 REY DE LA PISTA", SUPERPOLE: "⏱️ SUPERPOLE", RULETA: "🎲 RULETA LOCA MX", ENTRENAMIENTO: "⏱️ ENTRENAMIENTO LIBRE", VIDAS3:"❤️ 3 VIDAS", CAIDA10:"⏱️ +10 s POR CAÍDA", RACHA:"🔥 RACHA LIMPIA", CONSISTENCIA:"🎯 CONSISTENCIA" };
     document.getElementById("lblModoSalaP").textContent = "MODO: " + (modTxt[s.modoJuego || "NORMAL"] || "NORMAL");
     var brul = document.getElementById("banRuletaP");
     if (s.modoJuego === "RULETA" && s.ruleta && s.ruleta.texto) { brul.style.display = "block"; brul.textContent = "🎲 " + s.ruleta.texto; } else brul.style.display = "none";

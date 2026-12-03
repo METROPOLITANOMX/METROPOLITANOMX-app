@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612060500-hotlap";
+var CACHE_NAME = "mxp-cache-v202612060600-game-tools";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
