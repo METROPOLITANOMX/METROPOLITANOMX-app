@@ -1335,6 +1335,56 @@ function errorVisor3DP(err) {
   var estado=document.getElementById("estadoVisor3DP");
   if (estado) { estado.hidden=false; estado.textContent="Visor 3D no disponible; se muestra la foto de la moto."; }
 }
+function fotoLateralRecortadaP(moto) {
+  var recortes=moto && Array.isArray(moto.fotosRecortadas) ? moto.fotosRecortadas : [];
+  var preferida=moto && moto.fotoShowroomSlot, orden=(preferida===0 || preferida===1) ? [preferida,1-preferida] : [0,1];
+  for (var i=0;i<orden.length;i++) if (mxFotoDataValida(recortes[orden[i]])) return recortes[orden[i]];
+  return "";
+}
+function mostrarEstadoVistaMotoP(texto) {
+  var estado=document.getElementById("estadoVistaMotoP");
+  if (estado) { estado.hidden=!texto; estado.textContent=texto || ""; }
+}
+function actualizarModoVistaMotoP(moto) {
+  if (!_visor3DP) return;
+  var recorte=fotoLateralRecortadaP(moto), fotoVisible=_visor3DP.vista==="foto" && !!recorte;
+  var foto=fotoVisible ? recorte : mxFotoHangar(moto), img=_visor3DP.escena.querySelector(".mx-hangar-bike");
+  if (img) {
+    foto=mxFotoDataValida(foto) ? foto : "logo.png";
+    if (img.getAttribute("src")!==foto) img.setAttribute("src",foto);
+    img.classList.toggle("mx-hangar-logo",foto==="logo.png");
+    img.alt=foto==="logo.png" ? "Logo Metropolitano MX: añade una foto de la moto" : "Foto de la moto";
+  }
+  _visor3DP.fotoVisible=fotoVisible;
+  _visor3DP.escena.classList.toggle("vista-foto",fotoVisible);
+  var boton=document.getElementById("btn-toggle-vista-moto");
+  if (boton) {
+    boton.textContent=fotoVisible ? "🧊 Moto 3D" : "🖼️ Mi Foto Real";
+    boton.setAttribute("aria-pressed",String(fotoVisible));
+  }
+  mostrarEstadoVistaMotoP(_visor3DP.avisoVista || (_visor3DP.vista==="foto" && !recorte ?
+    "Añade y recorta una foto lateral en el Garaje para mostrarla aquí." : ""));
+}
+function alternarVistaMotoP() {
+  if (!_visor3DP) {
+    mostrarEstadoVistaMotoP("El taller todavía no está disponible.");
+    return;
+  }
+  var moto=mxGar._s.motos[mxGar._s.idx] || {}, vista=_visor3DP.fotoVisible ? "3d" : "foto";
+  if (vista==="foto" && !fotoLateralRecortadaP(moto)) {
+    mostrarEstadoVistaMotoP("Añade y recorta una foto lateral en el Garaje para mostrarla aquí.");
+    return;
+  }
+  try { localStorage.setItem("mxp_vista_moto_"+uid,vista); }
+  catch(err) {
+    console.error("No se pudo guardar la vista de la moto:",err);
+    mostrarEstadoVistaMotoP("No se pudo guardar la vista en este dispositivo.");
+    return;
+  }
+  _visor3DP.vista=vista;
+  _visor3DP.avisoVista="";
+  actualizarModoVistaMotoP(moto);
+}
 function centrarTaller3DP(wrapper) {
   requestAnimationFrame(function(){
     wrapper.scrollLeft=Math.max(0,(wrapper.scrollWidth-wrapper.clientWidth)/2);
@@ -1375,8 +1425,9 @@ function iniciarGestosTaller3DP(wrapper,panoramica) {
 function ubicarVisor3DP() {
   try {
     var wrapper=document.getElementById("taller-escena-wrapper");
+    var viewport=document.getElementById("taller-escena-viewport");
     var destino = document.getElementById(_vistaPiloto === "garaje" ? "garajeVisor3D" : "showroomEscena");
-    if (wrapper && destino && wrapper.parentNode !== destino) { destino.appendChild(wrapper); centrarTaller3DP(wrapper); }
+    if (wrapper && viewport && destino && viewport.parentNode !== destino) { destino.appendChild(viewport); centrarTaller3DP(wrapper); }
   } catch(err) { errorVisor3DP(err); }
 }
 function aplicarColorMoto3D(hexColor) {
@@ -1392,7 +1443,7 @@ function aplicarColorMoto3D(hexColor) {
   materiales.forEach(function(m) {
     if (!m.pbr || (!unico && (esProtegido(m.nombre) || (tieneCarroceria && !esCarroceria(m.nombre))))) return;
     var factor=m.original.slice();
-    for (var i=0;i<3;i++) factor[i]*=unico ? 0.6+0.4*canales[i] : canales[i];
+    for (var i=0;i<3;i++) factor[i]*=(unico || !tieneCarroceria) ? 0.35+0.65*canales[i] : canales[i];
     m.pbr.setBaseColorFactor(factor);
   });
 }
@@ -1411,7 +1462,7 @@ function actualizarVistaSetup3DP() {
   var barras = numero(valor("setup_barras",ficha.barras)), precarga = numero(valor("setup_precargaTras",ficha.precargaTras));
   var precargaDel = numero(valor("setup_precargaDel",ficha.precargaDel));
   var desplazamiento = Math.max(-2,Math.min(2,((precarga === null ? 8 : precarga)-8)*0.12+(precargaDel || 0)*0.12-(barras || 0)*0.12));
-  _visor3DP.visor.style.setProperty("--ajuste-altura-3d",(-desplazamiento)+"%");
+  _visor3DP.escena.style.setProperty("--ajuste-altura-3d",(-desplazamiento)+"%");
   } catch(err) { errorVisor3DP(err); }
 }
 function actualizarVisor3DP(moto) {
@@ -1442,7 +1493,10 @@ function actualizarVisor3DP(moto) {
     catch (err) { console.warn("WebGL no está disponible; se muestra la foto.",err); }
     if (gl) { var extension = gl.getExtension("WEBGL_lose_context"); if (extension) extension.loseContext(); }
     else console.warn("WebGL no está disponible; se muestra la foto.");
-    _visor3DP = {escena:escena,visor:visor,disc:"",color:"#ffffff",webgl:!!gl};
+    var vistaGuardada="3d", avisoVista="";
+    try { if (localStorage.getItem("mxp_vista_moto_"+uid)==="foto") vistaGuardada="foto"; }
+    catch(err) { console.error("No se pudo leer la vista guardada de la moto:",err); avisoVista="No se pudo leer la vista guardada en este dispositivo."; }
+    _visor3DP = {escena:escena,visor:visor,disc:"",color:"#ffffff",webgl:!!gl,vista:vistaGuardada,avisoVista:avisoVista};
     visor.addEventListener("load",function(){
       try {
       escena.classList.add("modelo3d-listo");
@@ -1452,6 +1506,7 @@ function actualizarVisor3DP(moto) {
       });
       aplicarColorMoto3D(_visor3DP.color);
       actualizarVistaSetup3DP();
+      actualizarModoVistaMotoP(mxGar._s.motos[mxGar._s.idx] || {});
       var estado=document.getElementById("estadoVisor3DP"); if (estado) estado.hidden=true;
       } catch(err) { errorVisor3DP(err); }
     });
@@ -1472,13 +1527,7 @@ function actualizarVisor3DP(moto) {
     if (!gl) errorVisor3DP(new Error("WebGL no está disponible."));
     centrarTaller3DP(wrapper);
   }
-  var foto = mxFotoHangar(moto), img = _visor3DP.escena.querySelector(".mx-hangar-bike");
-  if (img) {
-    foto = mxFotoDataValida(foto) ? foto : "logo.png";
-    if (img.getAttribute("src") !== foto) img.setAttribute("src",foto);
-    img.classList.toggle("mx-hangar-logo",foto === "logo.png");
-    img.alt = foto === "logo.png" ? "Logo Metropolitano MX: añade una foto de la moto" : "Foto de la moto";
-  }
+  actualizarModoVistaMotoP(moto);
   _visor3DP.color = mxGar.colorMoto3D(moto);
   var disc = String(moto.disc || "MX").toUpperCase() === "SM" ? "SM" : "MX";
   if (_visor3DP.disc !== disc) {

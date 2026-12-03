@@ -112,13 +112,14 @@ var mxGar = (function() {
     }
     if (typeof color !== "string") return "";
     var valor=color.trim(), rgb=valor.match(/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i);
+    if (/^#[0-9a-f]{3}$/i.test(valor)) valor="#" + valor.slice(1).split("").map(function(c){return c+c;}).join("");
     if (/^#[0-9a-f]{6}$/i.test(valor)) return valor.toLowerCase();
     if (rgb) return colorHex3D({r:Number(rgb[1]),g:Number(rgb[2]),b:Number(rgb[3])});
     return "";
   }
   function colorMoto3D(moto) {
     moto=moto||{};
-    return colorHex3D(moto.color3d)||colorHex3D(moto.color)||colorHex3D(Array.isArray(moto.colores)&&moto.colores[0])||"#ffffff";
+    return colorHex3D(moto.color3d)||colorHex3D(moto.color)||colorHex3D(moto.colorPrincipal)||colorHex3D(Array.isArray(moto.colores)&&moto.colores[0])||"#ffffff";
   }
   var componentesMantenimiento = {
     cadena:{nombre:"Cadena y piñón / corona",limite:150},

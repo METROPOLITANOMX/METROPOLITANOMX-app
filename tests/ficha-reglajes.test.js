@@ -48,6 +48,8 @@ test("el garaje se inicializa y resuelve el color guardado de cada moto", () => 
   const {ctx}=entorno();
   assert.equal(ctx.mxGar.colorMoto3D({colores:[{r:32,g:64,b:128}]}),"#204080");
   assert.equal(ctx.mxGar.colorMoto3D({color3d:"#FF0000",colores:[{r:32,g:64,b:128}]}),"#ff0000");
+  assert.equal(ctx.mxGar.colorMoto3D({colorPrincipal:"#a3c"}),"#aa33cc");
+  assert.equal(ctx.mxGar.colorMoto3D({color:"rgb(12,34,56)",colorPrincipal:"#abc"}),"#0c2238");
 });
 
 test("la ficha guarda los ocho bloques por moto sin perder ajustes anteriores ni campos futuros", async () => {

@@ -671,6 +671,7 @@ body.piloto-hud #tShow,body.piloto-hud #sec_showroom{display:none!important}
 body.piloto-hud.showroom-activo,body.piloto-hud.sol.showroom-activo{background:#090a0c}
 body.piloto-hud #showroomEscena{position:fixed;inset:0;z-index:0;pointer-events:none;padding:70px 0 70px}
 body.piloto-hud.showroom-activo #showroomEscena{pointer-events:auto}
+body.piloto-hud .taller-escena-viewport{position:relative;width:100%;height:100%}
 body.piloto-hud .taller-escena-wrapper{
   position:relative;width:100%;height:100%;display:flex;align-items:flex-start;
   overflow-x:auto;overflow-y:hidden;container-type:size;scrollbar-width:none;
@@ -688,13 +689,27 @@ body.piloto-hud .taller-panoramica{
 }
 body.piloto-hud .taller-panoramica .mx-hangar{width:100%;height:100%;margin:0;border:0;border-radius:0;background:transparent}
 body.piloto-hud .taller-panoramica .mx-hangar::before,body.piloto-hud .taller-panoramica .mx-hangar-platform{display:none}
-body.piloto-hud .taller-panoramica .mx-hangar-bike{bottom:5%;left:22%;width:56%;height:54%;transform:none}
-body.piloto-hud .taller-panoramica .mx-hangar-logo{left:32%;width:36%}
+body.piloto-hud .taller-panoramica .mx-hangar-bike{
+  bottom:10%;left:50%;width:66%;height:64%;object-fit:contain;object-position:center bottom;
+  transform:translateX(-50%) translateY(var(--ajuste-altura-3d,0%))
+}
 body.piloto-hud .taller-panoramica .showroom-modelo3d{
-  position:absolute;left:50%;bottom:5%;width:56%;height:54%;z-index:1;
+  position:absolute;left:50%;bottom:10%;width:66%;height:64%;z-index:1;
   transform:translateX(-50%) translateY(var(--ajuste-altura-3d,0%));touch-action:none
 }
 .modelo3d-listo .mx-hangar-bike{visibility:hidden}
+body.piloto-hud .taller-panoramica .vista-foto .mx-hangar-bike{visibility:visible}
+body.piloto-hud .taller-panoramica .vista-foto .showroom-modelo3d{visibility:hidden;pointer-events:none}
+body.piloto-hud #btn-toggle-vista-moto{
+  position:absolute;top:8px;right:8px;z-index:5;width:auto;min-height:36px;margin:0;padding:5px 8px;
+  border:1px solid #6b8795;border-radius:6px;background:rgba(7,15,25,.88);color:#fff;font-size:12px
+}
+body.piloto-hud #estadoVistaMotoP:not([hidden]){
+  position:absolute;top:48px;right:8px;z-index:5;max-width:min(280px,90%);padding:5px 8px;
+  border-radius:6px;background:rgba(45,28,24,.94);color:#fff;font-size:12px
+}
+body.piloto-hud:not(.showroom-activo) #showroomEscena #btn-toggle-vista-moto,
+body.piloto-hud:not(.showroom-activo) #showroomEscena #estadoVistaMotoP{display:none}
 body.piloto-hud .garaje-visor3d{
   position:sticky;top:0;z-index:4;height:min(68vmin,calc(100vmin - 120px),430px);margin:0 0 8px;
   overflow:hidden;border:1px solid #6298bd;border-radius:9px;background:#090a0c

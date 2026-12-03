@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Piloto Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202612070400">
+<link rel="stylesheet" href="mx.css?v=202612070500">
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js" onerror="errorVisor3DP(new Error('No se pudo cargar model-viewer.'))"></script>
 <style>
   #vivoReloj,#vivoPos,#relBol,#lblDeltaVivo,#lblUltimaVivo,#lblMejorVivo{font-variant-numeric:tabular-nums}
@@ -135,8 +135,12 @@
   <div id="estadoMicroRadioP" role="status" aria-live="polite"></div>
 
   <div id="showroomEscena">
-    <div id="taller-escena-wrapper" class="taller-escena-wrapper" aria-label="Taller panorámico; desliza para explorar" tabindex="0">
-      <div id="taller-escena-canvas" class="taller-panoramica"></div>
+    <div id="taller-escena-viewport" class="taller-escena-viewport">
+      <div id="taller-escena-wrapper" class="taller-escena-wrapper" aria-label="Taller panorámico; desliza para explorar" tabindex="0">
+        <div id="taller-escena-canvas" class="taller-panoramica"></div>
+      </div>
+      <button id="btn-toggle-vista-moto" type="button" aria-pressed="false" onclick="alternarVistaMotoP()">🖼️ Mi Foto Real</button>
+      <div id="estadoVistaMotoP" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
   <div id="estadoVisor3DP" role="status" aria-live="polite" hidden></div>
@@ -432,10 +436,10 @@
 <script src="mx-radio.js?v=202612070100"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
 <script src="mx-monitor.js?v=202612060600"></script>
-<script src="mx-garaje.js?v=202612070300"></script>
+<script src="mx-garaje.js?v=202612070500"></script>
 <script src="mx-garaje-color.js?v=202612070200"></script>
 <script src="mx-tiempos.js?v=202612070100"></script>
-<script src="mx-piloto.js?v=202612070400"></script>
+<script src="mx-piloto.js?v=202612070500"></script>
 <script src="mx-radio-piloto.js?v=202612070100"></script>
 <script src="mx-atajos.js?v=202612042000"></script>
 <script src="mx-permisos.js?v=202612042300"></script>

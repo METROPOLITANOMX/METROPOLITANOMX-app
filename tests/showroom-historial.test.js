@@ -21,6 +21,47 @@ test("un fallo del visor conserva la foto y no bloquea la inicialización", () =
   assert.equal(errores.length,1);
 });
 
+test("el tintado suave conserva los materiales protegidos y su color original", () => {
+  const codigo=leer("mx-piloto.js"), ctx={};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("var _visor3DP = null;"),codigo.indexOf("function pintarShowroom()")),ctx);
+  let color, rueda;
+  ctx._visor3DP={visor:{model:{}},materiales:[
+    {nombre:"material",original:[0.8,1,1,1],pbr:{setBaseColorFactor:v=>{color=Array.from(v);}}},
+    {nombre:"tire",original:[1,1,1,1],pbr:{setBaseColorFactor:v=>{rueda=v;}}}
+  ]};
+  ctx.aplicarColorMoto3D("#ff0000");
+  assert.deepEqual(color,[0.8,0.35,0.35,1]);
+  assert.equal(rueda,undefined);
+  ctx.aplicarColorMoto3D("#ffffff");
+  assert.deepEqual(color,[0.8,1,1,1]);
+});
+
+test("alternar vista guarda la preferencia y requiere un recorte lateral", () => {
+  const codigo=leer("mx-piloto.js"), clases=new Set(), guardado={};
+  const img={src:"",getAttribute(){return this.src;},setAttribute(k,v){if(k==="src")this.src=v;},classList:{toggle(){}}};
+  const escena={classList:{toggle(k,v){if(v)clases.add(k);else clases.delete(k);}},querySelector:()=>img};
+  const boton={setAttribute(k,v){this[k]=v;}},estado={};
+  const moto={fotoShowroomSlot:2,fotosRecortadas:["data:image/png;base64,abcd","","data:image/png;base64,dcba"]};
+  const ctx={uid:"ana",mxGar:{_s:{motos:[moto],idx:0}},mxFotoDataValida:v=>typeof v==="string"&&v.startsWith("data:image/"),
+    mxFotoHangar:()=>"",localStorage:{setItem:(k,v)=>{guardado[k]=v;}},
+    document:{getElementById:id=>id==="btn-toggle-vista-moto"?boton:id==="estadoVistaMotoP"?estado:null}};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("var _visor3DP = null;"),codigo.indexOf("function pintarShowroom()")),ctx);
+  ctx._visor3DP={escena,vista:"3d"};
+  ctx.alternarVistaMotoP();
+  assert.equal(guardado.mxp_vista_moto_ana,"foto");
+  assert.equal(img.src,moto.fotosRecortadas[0]);
+  assert.equal(clases.has("vista-foto"),true);
+  assert.equal(boton["aria-pressed"],"true");
+  ctx.alternarVistaMotoP();
+  assert.equal(guardado.mxp_vista_moto_ana,"3d");
+  moto.fotosRecortadas[0]="";
+  ctx.alternarVistaMotoP();
+  assert.match(estado.textContent,/recorta una foto lateral/);
+  assert.equal(guardado.mxp_vista_moto_ana,"3d");
+});
+
 test("el pellizco amplía la escena manteniendo el punto de contacto", () => {
   const eventos={}, wrapper={scrollLeft:50,scrollTop:0,addEventListener:(nombre,fn)=>{eventos[nombre]=fn;}};
   let escala=1;
