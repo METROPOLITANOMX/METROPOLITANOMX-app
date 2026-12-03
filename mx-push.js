@@ -215,6 +215,118 @@ var mxPush = (function() {
       estado.textContent = "No se pudieron cambiar los avisos: " + (err.message || "error");
     }).finally(function() { ocupado = false; boton.disabled = !disponible() || !habilitado || !claveVapid; });
   }
+  function enviarEvento(endpoint, evento) {
+    return esperarPush(fetch(endpoint, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(evento)}),
+      "El endpoint Push no respondió a tiempo.").then(function(res) {
+      if (!res.ok) throw new Error("Endpoint Push HTTP " + res.status);
+      return res.json().then(function(resultado) {
+        if (!resultado || resultado.ok === false || !Number.isInteger(resultado.enviados) || resultado.enviados < 0 ||
+            !Number.isInteger(resultado.fallidos) || resultado.fallidos < 0)
+          throw new Error("El endpoint Push devolvió una respuesta inválida.");
+        if (resultado.fallidos) throw new Error("El endpoint aceptó " + resultado.enviados + " envíos y notificó " + resultado.fallidos + " fallos.");
+        if (!resultado.enviados) estado.textContent = "Aviso procesado, pero no hay destinatarios disponibles.";
+        return true;
+      });
+    });
+  }
+  function semanaMadrid(timestamp) {
+    var partes = new Intl.DateTimeFormat("en-US", {
+      timeZone:"Europe/Madrid", year:"numeric", month:"2-digit", day:"2-digit"
+    }).formatToParts(new Date(timestamp));
+    var fecha = {};
+    partes.forEach(function(p) { if (p.type === "year" || p.type === "month" || p.type === "day") fecha[p.type] = Number(p.value); });
+    var dia = new Date(Date.UTC(fecha.year, fecha.month - 1, fecha.day));
+    dia.setUTCDate(dia.getUTCDate() + 4 - (dia.getUTCDay() || 7));
+    var ano = dia.getUTCFullYear(), inicio = new Date(Date.UTC(ano, 0, 1));
+    var semana = Math.ceil(((dia - inicio) / 86400000 + 1) / 7);
+    return ano + "-W" + String(semana).padStart(2, "0");
+  }
+  function reservarHotlap(intento) {
+    if (intento >= 10) throw new Error("No se pudo reservar el aviso de Hotlap por cambios simultáneos.");
+    var url = FB_ROOT + "/hotlapPushCooldown/" + encodeURIComponent(uid) + ".json";
+    return fetchFirebase(url, {headers:{"X-Firebase-ETag":"true"}, cache:"no-store"}).then(function(res) {
+      if (!res.ok) throw new Error("Firebase HTTP " + res.status + " al consultar el límite de Hotlap.");
+      var etag = res.headers.get("ETag");
+      if (!etag) throw new Error("Firebase no devolvió ETag para el aviso de Hotlap.");
+      return res.json().then(function(anterior) {
+        var ahora = ahoraSrv();
+        if (Number(anterior) > ahora - 5000) return false;
+        return fetchFirebase(url, {method:"PUT", headers:{"if-match":etag, "Content-Type":"application/json"}, body:JSON.stringify(ahora)}).then(function(r) {
+          if (r.status === 412) return reservarHotlap(intento + 1);
+          if (!r.ok) throw new Error("Firebase HTTP " + r.status + " al guardar el límite de Hotlap.");
+          return ahora;
+        });
+      });
+    });
+  }
+  function registrarHotlap(datos, activa) {
+    if (!disponible()) return Promise.resolve(false);
+    function pilotoActivo() {
+      return typeof activa === "function" && uid && localStorage.getItem("mxp_uid") === uid &&
+        datos.pilotoId === uid && activa();
+    }
+    return Promise.resolve().then(function() {
+      if (!uid || datos.pilotoId !== uid || typeof activa !== "function")
+        throw new Error("Piloto o sesión de Hotlap inválidos.");
+      ruta();
+      if ((datos.disciplina !== "MX" && datos.disciplina !== "SM") ||
+          !Number.isSafeInteger(datos.tiempoMs) || datos.tiempoMs <= 0 ||
+          !Number.isSafeInteger(datos.timestamp) || datos.timestamp <= 0)
+        throw new Error("Datos de Hotlap inválidos.");
+      var semana = semanaMadrid(datos.timestamp);
+      if (semana !== semanaMadrid(ahoraSrv())) return true;
+      var url = FB_ROOT + "/hotlapSemanal/" + semana + "/" + datos.disciplina + ".json";
+      function guardarRecord(intento) {
+        if (intento >= 15) throw new Error("Demasiados cambios simultáneos en la Hotlap semanal.");
+        if (semana !== semanaMadrid(ahoraSrv())) return false;
+        return fetchFirebase(url, {headers:{"X-Firebase-ETag":"true"}, cache:"no-store"}).then(function(res) {
+          if (!res.ok) throw new Error("Firebase HTTP " + res.status + " al consultar la Hotlap semanal.");
+          var etag = res.headers.get("ETag");
+          if (!etag) throw new Error("Firebase no devolvió ETag para la Hotlap semanal.");
+          return res.json().then(function(anterior) {
+            if (anterior && (!Number.isSafeInteger(anterior.tiempoMs) || anterior.tiempoMs <= 0))
+              throw new Error("El récord semanal guardado tiene un tiempo inválido.");
+            if (anterior && anterior.tiempoMs <= datos.tiempoMs) return true;
+            if (semana !== semanaMadrid(ahoraSrv())) return false;
+            var record = {
+              piloto:miNom, pilotoId:uid, tiempoMs:datos.tiempoMs, tiempoTexto:fmt(datos.tiempoMs),
+              moto:String(datos.moto || "Moto sin modelo").slice(0, 100), updatedAt:ahoraSrv()
+            };
+            return fetchFirebase(url, {method:"PUT", headers:{"if-match":etag, "Content-Type":"application/json"}, body:JSON.stringify(record)}).then(function(r) {
+              if (r.status === 412) return guardarRecord(intento + 1);
+              if (!r.ok) throw new Error("Firebase HTTP " + r.status + " al guardar la Hotlap semanal.");
+              return avisarHotlap(record, datos.disciplina, pilotoActivo).then(function() { return true; });
+            });
+          });
+        });
+      }
+      return guardarRecord(0);
+    }).catch(function(err) {
+      console.error("No se pudo guardar la Hotlap semanal:", err);
+      estado.textContent = "No se pudo guardar la Hotlap semanal: " + (err.message || "error");
+      return false;
+    });
+  }
+  function avisarHotlap(record, disciplina, pilotoActivo) {
+    return Promise.all(["pushHabilitado", "pushEndpointUrl", "fcmVapidKey"].map(function(nombre) {
+      return leer(FB_ROOT + "/configuracionGlobal/" + nombre + ".json");
+    })).then(function(config) {
+      var endpoint = typeof config[1] === "string" ? config[1].trim() : "";
+      if (config[0] !== true || !endpoint || typeof config[2] !== "string" || !config[2].trim() ||
+          !disponible() || !pilotoActivo()) return;
+      return reservarHotlap(0).then(function(timestamp) {
+        if (!timestamp || !pilotoActivo()) return;
+        return enviarEvento(endpoint, {
+          tipo:"hotlap_record", titulo:"🔥 ¡Nuevo récord semanal!",
+          mensaje:record.piloto + " marca " + record.tiempoTexto + " en " + disciplina + ".",
+          pilotoId:record.pilotoId, timestamp:timestamp
+        });
+      });
+    }).catch(function(err) {
+      console.error("Hotlap guardada, pero no se pudo confirmar su aviso:", err);
+      estado.textContent = "Récord semanal guardado, pero no se pudo confirmar el aviso: " + (err.message || "error de red o CORS");
+    });
+  }
   function entradaPista() {
     if (!disponible()) return Promise.resolve(false);
     return Promise.all(["pushHabilitado", "pushEndpointUrl", "fcmVapidKey"].map(function(nombre) {
@@ -248,18 +360,7 @@ var mxPush = (function() {
           mensaje:"🏍️ " + miNom + " acaba de entrar en Metropolitano Circuit, ¿te animas a rodar?",
           pilotoId:uid, timestamp:timestamp
         };
-        return esperarPush(fetch(endpoint, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(evento)}),
-          "El endpoint Push no respondió a tiempo.").then(function(res) {
-          if (!res.ok) throw new Error("Endpoint Push HTTP " + res.status);
-          return res.json().then(function(resultado) {
-            if (!resultado || resultado.ok === false || !Number.isInteger(resultado.enviados) || resultado.enviados < 0 ||
-                !Number.isInteger(resultado.fallidos) || resultado.fallidos < 0)
-              throw new Error("El endpoint Push devolvió una respuesta inválida.");
-            if (resultado.fallidos) throw new Error("El endpoint aceptó " + resultado.enviados + " envíos y notificó " + resultado.fallidos + " fallos.");
-            if (!resultado.enviados) estado.textContent = "Aviso procesado, pero no hay destinatarios disponibles.";
-            return true;
-          });
-        });
+        return enviarEvento(endpoint, evento);
       });
     }).catch(function(err) {
       console.error("No se pudo confirmar el aviso de entrada:", err);
@@ -272,5 +373,5 @@ var mxPush = (function() {
     if (document.visibilityState === "visible" && !ocupado) inicializar();
   });
   inicializar();
-  return {inicializar:inicializar, alternar:alternar, entradaPista:entradaPista};
+  return {inicializar:inicializar, alternar:alternar, entradaPista:entradaPista, registrarHotlap:registrarHotlap};
 })();

@@ -194,12 +194,12 @@ var mxMonitor = (function() {
       }
       if (ts - anterior < minMs) return null;
       p.vueltaInvalidada = false;
-      var lap = ts - anterior, manual = !!p.baseManual, mejorAnterior = Number(p.mejorMs) || 0;
+      var lap = ts - anterior, manual = !!esManual || !!p.baseManual, mejorAnterior = Number(p.mejorMs) || 0;
       p.vueltas = (Number(p.vueltas) || 0) + 1;
       p.tsUltimoPaso = ts; p.tsClasificacion = ts;
       p.ultimaMs = lap; p.ultimaTs = ts;
       p.ultimaManual = manual;
-      p.baseManual = false;
+      p.baseManual = !!esManual;
       if (!manual && (!mejorAnterior || lap < mejorAnterior)) p.mejorMs = lap;
       if (!Array.isArray(p.tiempos)) p.tiempos = [];
       p.tiempos.push({ ms: lap, ts: ts, manual: manual });

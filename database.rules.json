@@ -75,6 +75,21 @@
           ".validate": "newData.hasChildren(['control', 'piloto', 'updatedAt', 'activo']) && newData.child('piloto').isString() && newData.child('piloto').val().length <= 40 && newData.child('updatedAt').isNumber() && newData.child('activo').isBoolean() && (newData.child('activo').val() === false || (root.child('mx_pro/configuracionGlobal/pushHabilitado').val() === true && root.child('mx_pro/configuracionGlobal/fcmVapidKey').isString() && root.child('mx_pro/configuracionGlobal/fcmVapidKey').val() !== '' && newData.child('endpoint').isString() && newData.child('endpoint').val().matches(/^https:\\/\\/.{1,2039}$/) && newData.child('keys/p256dh').isString() && newData.child('keys/p256dh').val().length <= 512 && newData.child('keys/auth').isString() && newData.child('keys/auth').val().length <= 512))"
         }
       },
+      "hotlapSemanal": {
+        ".read": true,
+        "$semana": {
+          "$disciplina": {
+            ".write": "$semana.matches(/^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$/) && ($disciplina === 'MX' || $disciplina === 'SM') && ((auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && !newData.exists()) || (newData.exists() && newData.child('tiempoMs').isNumber() && (!data.exists() || newData.child('tiempoMs').val() < data.child('tiempoMs').val())))",
+            ".validate": "newData.hasChildren(['piloto', 'pilotoId', 'tiempoMs', 'tiempoTexto', 'moto', 'updatedAt']) && newData.child('piloto').isString() && newData.child('piloto').val().length > 0 && newData.child('piloto').val().length <= 40 && newData.child('pilotoId').isString() && newData.child('pilotoId').val().length > 0 && newData.child('pilotoId').val().length <= 128 && newData.child('tiempoMs').isNumber() && newData.child('tiempoMs').val() > 0 && newData.child('tiempoMs').val() % 1 === 0 && newData.child('tiempoTexto').isString() && newData.child('tiempoTexto').val().length <= 32 && newData.child('moto').isString() && newData.child('moto').val().length <= 100 && newData.child('updatedAt').isNumber() && newData.child('updatedAt').val() >= now - 300000 && newData.child('updatedAt').val() <= now + 300000"
+          }
+        }
+      },
+      "hotlapPushCooldown": {
+        "$pilotoId": {
+          ".read": true,
+          ".write": "newData.isNumber() && newData.val() >= now - 300000 && newData.val() <= now + 300000 && (!data.exists() || newData.val() >= data.val() + 5000)"
+        }
+      },
       "circuitos_lista": {
         ".read": true,
         "$cid": {

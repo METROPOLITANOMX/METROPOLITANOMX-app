@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612060400-push";
+var CACHE_NAME = "mxp-cache-v202612060500-hotlap";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
