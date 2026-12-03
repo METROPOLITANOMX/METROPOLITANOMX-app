@@ -62,6 +62,26 @@ test("alternar vista guarda la preferencia y requiere un recorte lateral", () =>
   assert.equal(guardado.mxp_vista_moto_ana,"3d");
 });
 
+test("la rotación táctil se habilita solo con el modelo 3D cargado", () => {
+  const codigo=leer("mx-piloto.js"), clases=new Set(["modelo3d-listo"]);
+  const boton={setAttribute(k,v){this[k]=v;}}, escena={classList:{
+    contains:k=>clases.has(k),toggle(k,v){if(v)clases.add(k);else clases.delete(k);}
+  }};
+  const ctx={document:{getElementById:id=>id==="btn-girar-moto3d"?boton:null}};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("var _visor3DP = null;"),codigo.indexOf("function pintarShowroom()")),ctx);
+  ctx._visor3DP={escena,visor:{loaded:true},fotoVisible:false};
+  ctx.actualizarControlGiroMoto3DP();
+  assert.equal(boton.disabled,false);
+  assert.equal(boton["aria-pressed"],"false");
+  ctx.alternarGiroMoto3DP();
+  assert.equal(clases.has("giro-activo"),true);
+  assert.equal(boton["aria-pressed"],"true");
+  ctx._visor3DP.fotoVisible=true;
+  ctx.actualizarControlGiroMoto3DP();
+  assert.equal(boton.disabled,true);
+});
+
 test("el pellizco amplía la escena manteniendo el punto de contacto", () => {
   const eventos={}, wrapper={scrollLeft:50,scrollTop:0,addEventListener:(nombre,fn)=>{eventos[nombre]=fn;}};
   let escala=1;

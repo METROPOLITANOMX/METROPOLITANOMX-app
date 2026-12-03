@@ -416,7 +416,7 @@ var mxGar = (function() {
 
   return {
     _s: _s, _setupTxt: setupTxt, _pintarMuestras: pintarMuestras, _saveMotos: saveMotos, _saveHist: saveHist,
-    colorMoto3D: colorMoto3D,
+    colorMoto3D: colorMoto3D, colorHex3D: colorHex3D,
     aplicarColorCapturado3D: function(color) {
       var hex=colorHex3D(color);
       if (!hex) throw new Error("No se pudo interpretar el color para el visor 3D.");
@@ -641,7 +641,7 @@ var mxGar = (function() {
       if (!saveMotos()) { moto.color3d = anterior; return false; }
       var selector = document.getElementById("pintura3DLibre"); if (selector) selector.value = moto.color3d;
       if (_s.cfg.onGarageChange) _s.cfg.onGarageChange();
-      if (estado) estado.textContent = "Color guardado en este móvil; sincronizando…";
+      if (estado) estado.textContent = "Color guardado en este móvil; sincronizando… El tintado se ve en la vista 3D, no en la foto real.";
       if (_timerPintura3D) clearTimeout(_timerPintura3D);
       _timerPintura3D = setTimeout(function(){
         _timerPintura3D = null;

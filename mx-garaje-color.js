@@ -152,9 +152,11 @@
     limpiarCols: function() { _s.cols = []; mxGar._pintarMuestras(); },
     guardarFirma: function() {
       if (!_s.cols.length) { alert("Captura o añade colores primero."); return; }
-      var m = _s.motos[_s.idx], anteriores = m.colores;
-      m.colores = _s.cols.slice();
-      if (!this.guardarMoto()) { m.colores = anteriores; return; }
+      var m = _s.motos[_s.idx], anteriores = m.colores, pinturaAnterior = m.color3d;
+      var pintura = this.colorHex3D(_s.cols[0]);
+      if (!pintura) { alert("El primer color de la firma no es válido para la moto 3D."); return; }
+      m.colores = _s.cols.slice(); m.color3d = pintura;
+      if (!this.guardarMoto()) { m.colores = anteriores; m.color3d = pinturaAnterior; return; }
       this.cerrarCapColor();
     }
   });

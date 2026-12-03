@@ -1332,6 +1332,7 @@ var _visor3DP = null;
 function errorVisor3DP(err) {
   console.error("No se pudo mostrar el visor 3D del taller:",err);
   if (_visor3DP && _visor3DP.escena) _visor3DP.escena.classList.remove("modelo3d-listo");
+  actualizarControlGiroMoto3DP();
   var estado=document.getElementById("estadoVisor3DP");
   if (estado) { estado.hidden=false; estado.textContent="Visor 3D no disponible; se muestra la foto de la moto."; }
 }
@@ -1362,6 +1363,7 @@ function actualizarModoVistaMotoP(moto) {
     boton.textContent=fotoVisible ? "🧊 Moto 3D" : "🖼️ Mi Foto Real";
     boton.setAttribute("aria-pressed",String(fotoVisible));
   }
+  actualizarControlGiroMoto3DP();
   mostrarEstadoVistaMotoP(_visor3DP.avisoVista || (_visor3DP.vista==="foto" && !recorte ?
     "Añade y recorta una foto lateral en el Garaje para mostrarla aquí." : ""));
 }
@@ -1384,6 +1386,23 @@ function alternarVistaMotoP() {
   _visor3DP.vista=vista;
   _visor3DP.avisoVista="";
   actualizarModoVistaMotoP(moto);
+}
+function actualizarControlGiroMoto3DP() {
+  var boton=document.getElementById("btn-girar-moto3d");
+  if (!boton) return;
+  var activo=!!(_visor3DP && _visor3DP.giroActivo);
+  boton.setAttribute("aria-pressed",String(activo));
+  boton.disabled=!_visor3DP || !_visor3DP.visor || !_visor3DP.visor.loaded ||
+    !_visor3DP.escena.classList.contains("modelo3d-listo") || _visor3DP.fotoVisible;
+}
+function alternarGiroMoto3DP() {
+  if (!_visor3DP || !_visor3DP.visor.loaded || !_visor3DP.escena.classList.contains("modelo3d-listo") || _visor3DP.fotoVisible) {
+    mostrarEstadoVistaMotoP("La rotación solo está disponible con el modelo 3D cargado.");
+    return;
+  }
+  _visor3DP.giroActivo=!_visor3DP.giroActivo;
+  _visor3DP.escena.classList.toggle("giro-activo",_visor3DP.giroActivo);
+  actualizarControlGiroMoto3DP();
 }
 function centrarTaller3DP(wrapper) {
   requestAnimationFrame(function(){
@@ -1476,10 +1495,8 @@ function actualizarVisor3DP(moto) {
     visor.className = "showroom-modelo3d";
     visor.setAttribute("aria-label","Modelo 3D de la moto, desliza para girar");
     visor.setAttribute("camera-controls","");
-    visor.setAttribute("auto-rotate","");
-    visor.setAttribute("rotation-per-second","15deg");
     visor.setAttribute("camera-target","auto auto auto");
-    visor.setAttribute("camera-orbit","0deg 82deg 55%");
+    visor.setAttribute("camera-orbit","90deg 82deg 102%");
     visor.setAttribute("min-camera-orbit","auto 72deg auto");
     visor.setAttribute("max-camera-orbit","auto 92deg auto");
     visor.setAttribute("disable-pan","");
@@ -1504,6 +1521,8 @@ function actualizarVisor3DP(moto) {
         var pbr=material.pbrMetallicRoughness, factor=pbr&&pbr.baseColorFactor;
         return {nombre:String(material.name||""),pbr:pbr,original:factor?Array.from(factor):[1,1,1,1]};
       });
+      visor.setAttribute("field-of-view","18deg");
+      _visor3DP.color=mxGar.colorMoto3D(mxGar._s.motos[mxGar._s.idx] || {});
       aplicarColorMoto3D(_visor3DP.color);
       actualizarVistaSetup3DP();
       actualizarModoVistaMotoP(mxGar._s.motos[mxGar._s.idx] || {});
@@ -1517,6 +1536,7 @@ function actualizarVisor3DP(moto) {
         console.warn("Modelo SM no disponible; se utilizará el modelo MX.",ev);
         visor.setAttribute("src","models/promoto-mx.glb");
       } else errorVisor3DP(ev);
+      actualizarControlGiroMoto3DP();
       } catch(err) { errorVisor3DP(err); }
     });
     if (window.customElements) customElements.whenDefined("model-viewer").then(function(){
@@ -1532,8 +1552,11 @@ function actualizarVisor3DP(moto) {
   var disc = String(moto.disc || "MX").toUpperCase() === "SM" ? "SM" : "MX";
   if (_visor3DP.disc !== disc) {
     _visor3DP.disc = disc;
+    _visor3DP.materiales=null;
     _visor3DP.escena.classList.remove("modelo3d-listo");
+    _visor3DP.visor.setAttribute("field-of-view","30deg");
     if (_visor3DP.webgl && window.customElements && customElements.get("model-viewer")) _visor3DP.visor.setAttribute("src",disc === "SM" ? "models/promoto-sm.glb" : "models/promoto-mx.glb");
+    actualizarControlGiroMoto3DP();
   } else {
     aplicarColorMoto3D(_visor3DP.color);
   }

@@ -52,6 +52,23 @@ test("el garaje se inicializa y resuelve el color guardado de cada moto", () => 
   assert.equal(ctx.mxGar.colorMoto3D({color:"rgb(12,34,56)",colorPrincipal:"#abc"}),"#0c2238");
 });
 
+test("al guardar la firma su primer color actualiza la pintura 3D y revierte si falla el guardado", () => {
+  const {ctx}=entorno(), moto=ctx.mxGar._s.motos[0];
+  vm.runInContext(leer("mx-garaje-color.js"),ctx);
+  moto.color3d="#0000ff";
+  ctx.mxGar._s.cols=[{r:255,g:0,b:0}];
+  ctx.mxGar.guardarMoto=()=>true;
+  ctx.mxGar.cerrarCapColor=()=>{};
+  ctx.mxGar.guardarFirma();
+  assert.equal(moto.color3d,"#ff0000");
+  assert.equal(ctx.mxGar.colorMoto3D(moto),"#ff0000");
+  ctx.mxGar._s.cols=[{r:0,g:255,b:0}];
+  ctx.mxGar.guardarMoto=()=>false;
+  ctx.mxGar.guardarFirma();
+  assert.equal(moto.color3d,"#ff0000");
+  assert.equal(moto.colores[0].r,255);
+});
+
 test("la ficha guarda los ocho bloques por moto sin perder ajustes anteriores ni campos futuros", async () => {
   const {ctx,elementos,writes,almacen,compartidas} = entorno();
   for (const grupo of ctx.MX_FICHA_GRUPOS) for (const campo of grupo.campos) {
