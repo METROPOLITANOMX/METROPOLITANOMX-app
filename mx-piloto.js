@@ -1329,10 +1329,55 @@ function actualizarCabeceraPilotoP(rango) {
   if(texto)texto.textContent=siguiente?total.toLocaleString("es-ES")+"/"+siguiente:total.toLocaleString("es-ES")+"/400";
 }
 var _visor3DP = null;
+function errorVisor3DP(err) {
+  console.error("No se pudo mostrar el visor 3D del taller:",err);
+  if (_visor3DP && _visor3DP.escena) _visor3DP.escena.classList.remove("modelo3d-listo");
+  var estado=document.getElementById("estadoVisor3DP");
+  if (estado) { estado.hidden=false; estado.textContent="Visor 3D no disponible; se muestra la foto de la moto."; }
+}
+function centrarTaller3DP(wrapper) {
+  requestAnimationFrame(function(){
+    wrapper.scrollLeft=Math.max(0,(wrapper.scrollWidth-wrapper.clientWidth)/2);
+    wrapper.scrollTop=Math.max(0,wrapper.scrollHeight-wrapper.clientHeight);
+  });
+}
+function iniciarGestosTaller3DP(wrapper,panoramica) {
+  if (wrapper._mxGestosTaller) return;
+  wrapper._mxGestosTaller=true;
+  var escala=1, gesto=null;
+  function centro(t) { return {x:(t[0].clientX+t[1].clientX)/2,y:(t[0].clientY+t[1].clientY)/2}; }
+  function distancia(t) { return Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY); }
+  wrapper.addEventListener("touchstart",function(ev){
+    if (ev.touches.length!==2 || !window.matchMedia("(orientation: portrait)").matches) return;
+    try {
+      var d=distancia(ev.touches), c=centro(ev.touches), rect=panoramica.getBoundingClientRect();
+      if (!d || !rect.width || !rect.height) return;
+      gesto={distancia:d,escala:escala,x:(c.x-rect.left)/rect.width,y:(c.y-rect.top)/rect.height};
+      ev.preventDefault(); ev.stopPropagation();
+    } catch(err) { errorVisor3DP(err); }
+  },{capture:true,passive:false});
+  wrapper.addEventListener("touchmove",function(ev){
+    if (!gesto || ev.touches.length!==2) return;
+    try {
+      ev.preventDefault(); ev.stopPropagation();
+      var c=centro(ev.touches);
+      escala=Math.max(1,Math.min(2.5,gesto.escala*distancia(ev.touches)/gesto.distancia));
+      panoramica.style.setProperty("--taller-zoom",String(escala));
+      var rect=panoramica.getBoundingClientRect();
+      wrapper.scrollLeft+=rect.left+gesto.x*rect.width-c.x;
+      wrapper.scrollTop+=rect.top+gesto.y*rect.height-c.y;
+    } catch(err) { gesto=null; errorVisor3DP(err); }
+  },{capture:true,passive:false});
+  function terminar(ev) { if (ev.touches.length<2) gesto=null; }
+  wrapper.addEventListener("touchend",terminar,true);
+  wrapper.addEventListener("touchcancel",terminar,true);
+}
 function ubicarVisor3DP() {
-  if (!_visor3DP) return;
-  var destino = document.getElementById(_vistaPiloto === "garaje" ? "garajeVisor3D" : "showroomEscena");
-  if (destino && _visor3DP.escena.parentNode !== destino) destino.appendChild(_visor3DP.escena);
+  try {
+    var wrapper=document.getElementById("taller-escena-wrapper");
+    var destino = document.getElementById(_vistaPiloto === "garaje" ? "garajeVisor3D" : "showroomEscena");
+    if (wrapper && destino && wrapper.parentNode !== destino) { destino.appendChild(wrapper); centrarTaller3DP(wrapper); }
+  } catch(err) { errorVisor3DP(err); }
 }
 function aplicarColorMoto3D(hexColor) {
   if (!_visor3DP) return;
@@ -1352,6 +1397,7 @@ function aplicarColorMoto3D(hexColor) {
   });
 }
 function actualizarVistaSetup3DP() {
+  try {
   if (!_visor3DP || !mxGar._s.motos[mxGar._s.idx]) return;
   var moto = mxGar._s.motos[mxGar._s.idx], ficha = moto.setup && moto.setup.ficha || {};
   function valor(id, guardado) {
@@ -1366,12 +1412,15 @@ function actualizarVistaSetup3DP() {
   var precargaDel = numero(valor("setup_precargaDel",ficha.precargaDel));
   var desplazamiento = Math.max(-2,Math.min(2,((precarga === null ? 8 : precarga)-8)*0.12+(precargaDel || 0)*0.12-(barras || 0)*0.12));
   _visor3DP.visor.style.setProperty("--ajuste-altura-3d",(-desplazamiento)+"%");
+  } catch(err) { errorVisor3DP(err); }
 }
 function actualizarVisor3DP(moto) {
-  var destino = document.getElementById("showroomEscena");
-  if (!destino) return;
+  try {
+  var wrapper=document.getElementById("taller-escena-wrapper"), destino=document.getElementById("taller-panoramica");
+  if (!wrapper || !destino) throw new Error("No se encontró la escena panorámica del taller.");
   if (!_visor3DP) {
     destino.innerHTML = mxHangarHtml(moto, mxFotoHangar(moto));
+    iniciarGestosTaller3DP(wrapper,destino);
     var escena = destino.querySelector(".mx-hangar"), visor = document.createElement("model-viewer");
     visor.className = "showroom-modelo3d";
     visor.setAttribute("aria-label","Modelo 3D de la moto, desliza para girar");
@@ -1395,24 +1444,33 @@ function actualizarVisor3DP(moto) {
     else console.warn("WebGL no está disponible; se muestra la foto.");
     _visor3DP = {escena:escena,visor:visor,disc:"",color:"#ffffff",webgl:!!gl};
     visor.addEventListener("load",function(){
+      try {
       escena.classList.add("modelo3d-listo");
       _visor3DP.materiales=visor.model.materials.map(function(material){
         var pbr=material.pbrMetallicRoughness, factor=pbr&&pbr.baseColorFactor;
         return {nombre:String(material.name||""),pbr:pbr,original:factor?Array.from(factor):[1,1,1,1]};
       });
-      try { aplicarColorMoto3D(_visor3DP.color); } catch(err) { console.error("No se pudo aplicar la pintura 3D:",err); }
+      aplicarColorMoto3D(_visor3DP.color);
       actualizarVistaSetup3DP();
+      var estado=document.getElementById("estadoVisor3DP"); if (estado) estado.hidden=true;
+      } catch(err) { errorVisor3DP(err); }
     });
     visor.addEventListener("error",function(ev){
+      try {
       escena.classList.remove("modelo3d-listo");
       if (_visor3DP.disc === "SM" && visor.getAttribute("src") === "models/promoto-sm.glb") {
         console.warn("Modelo SM no disponible; se utilizará el modelo MX.",ev);
         visor.setAttribute("src","models/promoto-mx.glb");
-      } else console.error("No se pudo cargar el modelo 3D; se muestra la foto.",ev);
+      } else errorVisor3DP(ev);
+      } catch(err) { errorVisor3DP(err); }
     });
     if (window.customElements) customElements.whenDefined("model-viewer").then(function(){
-      if (_visor3DP && _visor3DP.webgl && _visor3DP.disc) visor.setAttribute("src",_visor3DP.disc === "SM" ? "models/promoto-sm.glb" : "models/promoto-mx.glb");
-    });
+      try { if (_visor3DP && _visor3DP.webgl && _visor3DP.disc) visor.setAttribute("src",_visor3DP.disc === "SM" ? "models/promoto-sm.glb" : "models/promoto-mx.glb"); }
+      catch(err) { errorVisor3DP(err); }
+    }).catch(errorVisor3DP);
+    else errorVisor3DP(new Error("Los componentes personalizados no están disponibles."));
+    if (!gl) errorVisor3DP(new Error("WebGL no está disponible."));
+    centrarTaller3DP(wrapper);
   }
   var foto = mxFotoHangar(moto), img = _visor3DP.escena.querySelector(".mx-hangar-bike");
   if (img) {
@@ -1428,10 +1486,11 @@ function actualizarVisor3DP(moto) {
     _visor3DP.escena.classList.remove("modelo3d-listo");
     if (_visor3DP.webgl && window.customElements && customElements.get("model-viewer")) _visor3DP.visor.setAttribute("src",disc === "SM" ? "models/promoto-sm.glb" : "models/promoto-mx.glb");
   } else {
-    try { aplicarColorMoto3D(_visor3DP.color); } catch(err) { console.error("No se pudo aplicar la pintura 3D:",err); }
+    aplicarColorMoto3D(_visor3DP.color);
   }
   ubicarVisor3DP();
   actualizarVistaSetup3DP();
+  } catch(err) { errorVisor3DP(err); }
 }
 function pintarShowroom() {
   var moto = mxGar._s.motos[mxGar._s.idx] || {}, vueltas = Number(moto.vtas) || 0, rango=mxGar.actualizarRango();

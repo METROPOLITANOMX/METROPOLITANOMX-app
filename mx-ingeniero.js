@@ -914,7 +914,7 @@ var mxIngeniero = (function() {
       return [100,150,200,250,300,350,400,450,500,600,700,800,1000].indexOf(aceite)<0?{tipo:"error",texto:"Indica una densidad de horquilla disponible en la ficha."}:{tipo:"campos",campos:{aceiteDel:opcion}};
     }
     var terreno=terrenoTexto(t), perfil="";
-    var encontrados=sintomas.filter(function(s){return s.re.test(t);}).slice(0,2), idsSint=encontrados.map(function(s){return s.id;});
+    var encontrados=sintomas.filter(function(s){return s.re.test(t) && !(s.id==="tope" && /\b(saltos?|recepcion)\b/.test(t));}).slice(0,2), idsSint=encontrados.map(function(s){return s.id;});
     var enc=piezas.filter(function(p){return p.re.test(t);});
     if(enc.length && (!encontrados.length || enc.some(function(p){return p.tipo==="neum" || dirPieza(p,t).d;})))
       return {tipo:"pieza",piezas:enc.map(function(p){return p.id;}),sintomas:idsSint};

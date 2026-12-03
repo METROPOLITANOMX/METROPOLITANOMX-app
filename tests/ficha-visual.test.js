@@ -81,14 +81,17 @@ test("tanda divide las vueltas en páginas de veinte y conserva acumulados y dif
 });
 test("colores y rectángulos térmicos respetan los umbrales exactos",async()=>{
   const {ctx}=entorno();
-  assert.equal(ctx.mxColorVuelta(10000,10000).color,"#d500f9");
-  assert.equal(ctx.mxColorVuelta(10299,10000).color,"#00e676");
-  assert.equal(ctx.mxColorVuelta(10300,10000).color,"#ffea00");
-  assert.equal(ctx.mxColorVuelta(10800,10000).color,"#ffea00");
-  assert.equal(ctx.mxColorVuelta(10801,10000).color,"#ff1744");
-  const paginas=await ctx.mxGenerarTandaCanvas({vueltas:[10000,10299,10300,10801],moto:{}});
+  assert.equal(ctx.mxColorVuelta(10000,10000).color,"#6d9d7a");
+  assert.equal(ctx.mxColorVuelta(11000,10000,"MX").color,"#6d9d7a");
+  assert.equal(ctx.mxColorVuelta(11001,10000,"MX").color,"#b99148");
+  assert.equal(ctx.mxColorVuelta(12000,10000,"MX").color,"#b99148");
+  assert.equal(ctx.mxColorVuelta(12001,10000,"MX").color,"#b86d72");
+  assert.equal(ctx.mxColorVuelta(10500,10000,"SM").color,"#6d9d7a");
+  assert.equal(ctx.mxColorVuelta(10501,10000,"SM").color,"#b99148");
+  assert.equal(ctx.mxColorVuelta(11001,10000,"SM").color,"#b86d72");
+  const paginas=await ctx.mxGenerarTandaCanvas({vueltas:[10000,11000,11001,12001],moto:{}});
   const rect=paginas[1].rectangulos;
-  for(const color of ["#d500f9","#00e676","#ffea00","#ff1744"]){
+  for(const color of ["#6d9d7a","#b99148","#b86d72"]){
     assert.ok(rect.some(r=>r.color===color&&r.w===8&&r.h===46));
     assert.ok(rect.some(r=>r.color===color&&r.w===16&&r.h===16));
   }

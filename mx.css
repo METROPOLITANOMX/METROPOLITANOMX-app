@@ -635,17 +635,11 @@ body.piloto-hud,body.piloto-hud.sol{
   body.piloto-hud,body.piloto-hud.sol{
     background:#090a0c url("garaje-hud-fondo.png") center 45%/cover no-repeat fixed;
   }
-  body.piloto-hud #showroomEscena .mx-hangar-bike{
-    bottom:16.7%;left:50%;width:100%;height:72%;transform:translateX(-50%)
-  }
   body.piloto-hud .garaje-ficha-imagen{height:clamp(286px,75.4vw,494px)}
 }
 @media (orientation:landscape){
   body.piloto-hud,body.piloto-hud.sol{
     background:#090a0c url("garaje-hud-fondo.png") center center/cover no-repeat fixed;
-  }
-  body.piloto-hud #showroomEscena .mx-hangar-bike{
-    bottom:max(12%,calc(50% - max(33.3vh,18.75vw)));left:50%;width:100%;height:72%;transform:translateX(-50%)
   }
   body.piloto-hud .garaje-ficha-imagen{height:clamp(286px,75.4vw,494px)}
 }
@@ -674,29 +668,32 @@ body.piloto-hud .tabs .tab{
 body.piloto-hud .tabs .tab span:first-child{font-size:26px}
 body.piloto-hud .tabs .tab.act{background:#ffcf39;color:#111;border-color:#fff}
 body.piloto-hud #tShow,body.piloto-hud #sec_showroom{display:none!important}
-body.piloto-hud #showroomEscena{position:fixed;inset:0;z-index:0;pointer-events:none}
-body.piloto-hud #showroomEscena .mx-hangar{height:100%;margin:0;background:transparent;border:0}
-body.piloto-hud #showroomEscena .mx-hangar-logo{left:50%;width:36%}
-body.piloto-hud #showroomEscena .showroom-modelo3d{
-  position:absolute;left:50%;bottom:max(70px,10%);width:min(92vw,760px);
-  height:min(clamp(230px,52vh,430px),max(0px,calc(100dvh - 145px)));z-index:1;
-  transform:translate(-50%,var(--ajuste-altura-3d,0%));pointer-events:none;touch-action:pan-y;
+body.piloto-hud.showroom-activo,body.piloto-hud.sol.showroom-activo{background:#090a0c}
+body.piloto-hud #showroomEscena{position:fixed;inset:0;z-index:0;pointer-events:none;padding:70px 0 70px}
+body.piloto-hud.showroom-activo #showroomEscena{pointer-events:auto}
+body.piloto-hud .taller-escena-wrapper{
+  width:100%;height:100%;display:flex;align-items:flex-end;overflow:auto;
+  overscroll-behavior:contain;touch-action:pan-x pan-y
 }
-body.piloto-hud.showroom-activo #showroomEscena .modelo3d-listo .showroom-modelo3d{pointer-events:auto;touch-action:none}
+body.piloto-hud .taller-panoramica{
+  --taller-ancho:min(120.8889vmin,max(0px,calc(177.7778vmin - 248.8889px)),764px);
+  flex:none;position:relative;width:calc(var(--taller-ancho) * var(--taller-zoom,1));aspect-ratio:16 / 9;
+  margin:0 auto;background:#090a0c url("garaje-hud-fondo.png") center / 100% 100% no-repeat
+}
+body.piloto-hud .taller-panoramica .mx-hangar{width:100%;height:100%;margin:0;border:0;border-radius:0;background:transparent}
+body.piloto-hud .taller-panoramica .mx-hangar::before,body.piloto-hud .taller-panoramica .mx-hangar-platform{display:none}
+body.piloto-hud .taller-panoramica .mx-hangar-bike{bottom:17%;left:6%;width:88%;height:70%;transform:none}
+body.piloto-hud .taller-panoramica .mx-hangar-logo{left:32%;width:36%}
+body.piloto-hud .taller-panoramica .showroom-modelo3d{
+  position:absolute;left:6%;bottom:10%;width:88%;height:70%;z-index:1;
+  transform:translateY(var(--ajuste-altura-3d,0%));touch-action:none
+}
 .modelo3d-listo .mx-hangar-bike{visibility:hidden}
 body.piloto-hud .garaje-visor3d{
-  position:sticky;top:0;z-index:4;height:min(clamp(230px,52vh,430px),max(0px,calc(100dvh - 145px)));margin:0 0 8px;
-  overflow:hidden;border:1px solid #6298bd;border-radius:9px;
-  background:#090a0c url("garaje-hud-fondo.png") center center/cover no-repeat;
+  position:sticky;top:0;z-index:4;height:min(68vmin,calc(100vmin - 120px),430px);margin:0 0 8px;
+  overflow:hidden;border:1px solid #6298bd;border-radius:9px;background:#090a0c
 }
-body.piloto-hud .garaje-visor3d .mx-hangar{height:100%;margin:0;border:0;background:transparent}
-body.piloto-hud .garaje-visor3d .mx-hangar::before,body.piloto-hud .garaje-visor3d .mx-hangar-platform{display:none}
-body.piloto-hud .garaje-visor3d .mx-hangar-bike{bottom:15%;left:5%;width:90%;height:70%}
-body.piloto-hud .garaje-visor3d .mx-hangar-logo{left:32%;width:36%}
-body.piloto-hud .garaje-visor3d .showroom-modelo3d{
-  position:absolute;left:50%;bottom:0;width:min(92%,760px);height:100%;
-  transform:translate(-50%,var(--ajuste-altura-3d,0%));touch-action:none
-}
+body.piloto-hud #estadoVisor3DP:not([hidden]){position:relative;z-index:5;padding:4px 8px;background:#32201c;color:#fff;text-align:center}
 .garaje-pintura3d{margin:8px 0;padding:8px;border:1px solid #6298bd;border-radius:9px;background:rgba(7,15,25,.78)}
 .garaje-pintura3d>div:first-of-type{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:5px 0}
 .garaje-pintura3d .pintura3d-muestra{width:34px;height:34px;min-height:34px;margin:0;padding:0;border:2px solid #fff;border-radius:50%;background:var(--pintura)}
@@ -714,7 +711,6 @@ body.piloto-hud #sec_sala,body.piloto-hud #sec_garaje,body.piloto-hud #sec_ingen
   padding:10px;overflow-y:auto;overscroll-behavior:contain;
   background:rgba(7,15,25,.65);backdrop-filter:blur(8px);border:1px solid rgba(98,181,255,.4);border-radius:10px;text-align:left
 }
-body.piloto-hud #showroomEscena .mx-hangar::before,body.piloto-hud #showroomEscena .mx-hangar-platform{display:none}
 body.piloto-hud #sec_garaje #slotGaraje>.card,body.piloto-hud.sol #sec_garaje #slotGaraje>.card{
   display:flex;flex-direction:column;max-width:none;padding:0;margin:8px 0 0;border:0;background:transparent;box-shadow:none
 }

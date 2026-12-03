@@ -103,22 +103,22 @@ var mxGar = (function() {
         "No se pudo guardar el garaje en este navegador. Revisa sus permisos y vuelve a intentarlo.");
       return false;
     }
-    function colorHex3D(color) {
-      if (color && typeof color === "object") {
-        if ([color.r,color.g,color.b].every(function(n){return Number.isInteger(n) && n >= 0 && n <= 255;}))
-          return "#" + [color.r,color.g,color.b].map(function(n){return ("0"+n.toString(16)).slice(-2);}).join("");
-        color = color.hex || color.color;
-      }
-      if (typeof color !== "string") return "";
-      var valor=color.trim(), rgb=valor.match(/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i);
-      if (/^#[0-9a-f]{6}$/i.test(valor)) return valor.toLowerCase();
-      if (rgb) return colorHex3D({r:Number(rgb[1]),g:Number(rgb[2]),b:Number(rgb[3])});
-      return "";
+  }
+  function colorHex3D(color) {
+    if (color && typeof color === "object") {
+      if ([color.r,color.g,color.b].every(function(n){return Number.isInteger(n) && n >= 0 && n <= 255;}))
+        return "#" + [color.r,color.g,color.b].map(function(n){return ("0"+n.toString(16)).slice(-2);}).join("");
+      color = color.hex || color.color;
     }
-    function colorMoto3D(moto) {
-      moto=moto||{};
-      return colorHex3D(moto.color3d)||colorHex3D(moto.color)||colorHex3D(Array.isArray(moto.colores)&&moto.colores[0])||"#ffffff";
-    }
+    if (typeof color !== "string") return "";
+    var valor=color.trim(), rgb=valor.match(/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i);
+    if (/^#[0-9a-f]{6}$/i.test(valor)) return valor.toLowerCase();
+    if (rgb) return colorHex3D({r:Number(rgb[1]),g:Number(rgb[2]),b:Number(rgb[3])});
+    return "";
+  }
+  function colorMoto3D(moto) {
+    moto=moto||{};
+    return colorHex3D(moto.color3d)||colorHex3D(moto.color)||colorHex3D(Array.isArray(moto.colores)&&moto.colores[0])||"#ffffff";
   }
   var componentesMantenimiento = {
     cadena:{nombre:"Cadena y piñón / corona",limite:150},

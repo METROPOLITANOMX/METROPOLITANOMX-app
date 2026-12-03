@@ -82,14 +82,15 @@ test("Modo Solo distingue Entrenamiento Libre sin valla de Carrera",()=>{
     const sesion={fase:"preparando",inicioEspera:1000,camOk:true,calibrada:false,frameVisto:1000,limite:31000,modoSolo:modo,pasoRecibido:0,
       iframe:{contentWindow:{postMessage:m=>mensajes.push(m)}}};
     const elementos={estadoIndividual:texto,vallaIndividual:valla,barraVallaIndividual:barra,btnSalidaIndividual:boton};
-    const ctx={_soloIndividual:sesion,performance:{now:()=>ahora},document:{visibilityState:"visible",getElementById:id=>elementos[id]},
+    const ctx={_soloIndividual:sesion,_lipoP:{ms:0},_salidaVozLipoPendienteP:false,_salidaVozLipoTimerP:null,window:{},performance:{now:()=>ahora},document:{visibilityState:"visible",getElementById:id=>elementos[id]},
       detenerSalidaIndividual:motivo=>{throw Error(motivo);},location:{origin:"https://test"},
       mxHablar:m=>avisos.push(m),vozP:false,radioContextoP:()=>({solo:true}),ahoraSrv:()=>1000000+ahora,
-      registrarUsoMantenimientoP(){},guardarResultadoIndividual(){},sincronizarHistorialIndividual(){},mxBeep(){},
+      registrarUsoMantenimientoP(){},guardarResultadoIndividual(){},sincronizarHistorialIndividual(){},pintarVueltasSoloP(){},actualizarLipoP(){},pedirConfirmacionLipoSalidaP:()=>false,mxBeep(){},
       radioResponderP:m=>respuestas.push(m)};
     vm.createContext(ctx);vm.runInContext(piloto.slice(inicio,fin),ctx);
     vm.runInContext(leer("mx-radio.js"),ctx);
     const radio=leer("mx-radio-piloto.js");
+    vm.runInContext(radio.slice(radio.indexOf("function pedirConfirmacionSalidaLipoVozP"),radio.indexOf("function distanciaRadioP")),ctx);
     vm.runInContext(radio.slice(radio.indexOf("function radioComandoP"),radio.indexOf("function radioRecibirP")),ctx);
     return {sesion,texto,valla,boton,mensajes,avisos,respuestas,ctx,
       tick(t){ahora=t;sesion.frameVisto=t;ctx.actualizarSalidaIndividual();}};

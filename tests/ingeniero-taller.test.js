@@ -373,7 +373,7 @@ test("las respuestas del ingeniero respetan el estilo elegido sin cambiar las op
 });
 test("el cierre cuenta solo vueltas válidas y el humor queda fuera de mangas oficiales",()=>{
   const piloto=leer("mx-piloto.js"), radio=leer("mx-radio-piloto.js"), voces=[], respuestas=[];
-  const ctx={Number,Array,Math,vozP:true,_cierresIngeniero:{},_radioCaidasP:{},
+  const ctx={Number,Array,Math,window:{},vozP:true,_cierresIngeniero:{},_radioCaidasP:{},
     hablarEnCola:(t,p)=>voces.push({t,p}),radioResponderP:t=>respuestas.push(t),
     getTratoPiloto:()=>"Jefe",fmtVoz:n=>(n/1000).toFixed(2)};
   vm.createContext(ctx);

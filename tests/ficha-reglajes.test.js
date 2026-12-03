@@ -44,6 +44,12 @@ function entorno() {
   return {ctx, elementos, writes, avisos, compartidas, almacen};
 }
 
+test("el garaje se inicializa y resuelve el color guardado de cada moto", () => {
+  const {ctx}=entorno();
+  assert.equal(ctx.mxGar.colorMoto3D({colores:[{r:32,g:64,b:128}]}),"#204080");
+  assert.equal(ctx.mxGar.colorMoto3D({color3d:"#FF0000",colores:[{r:32,g:64,b:128}]}),"#ff0000");
+});
+
 test("la ficha guarda los ocho bloques por moto sin perder ajustes anteriores ni campos futuros", async () => {
   const {ctx,elementos,writes,almacen,compartidas} = entorno();
   for (const grupo of ctx.MX_FICHA_GRUPOS) for (const campo of grupo.campos) {
@@ -121,7 +127,7 @@ test("ingeniero y comparativa reciben las piezas y el peso de cada moto", () => 
   const propia=ctx.mxGar._s.motos[0];propia.setup.ficha={pesoMoto:"3650",grosorLean:"Carbono",chasisAftermarket:"Aluminio 7075"};
   ctx.cfg={moto:()=>propia,enGaraje:()=>false};
   const ingeniero=leer("mx-ingeniero.js");
-  vm.runInContext(ingeniero.slice(ingeniero.indexOf("  function fichaActual()"),ingeniero.indexOf("  function cargarConfigGemini()")),ctx);
+  vm.runInContext(ingeniero.slice(ingeniero.indexOf("  function fichaActual("),ingeniero.indexOf("  function cargarConfigGemini()")),ctx);
   assert.equal(ctx.fichaActual().pesoMoto,"3650");
   assert.equal(ctx.fichaActual().grosorLean,"Carbono");
   elementos.selRivalDuelo={value:"rival"};elementos.boxDuelo={};
@@ -167,6 +173,7 @@ test("el showroom refleja los reglajes guardados de la moto seleccionada",()=>{
   const {ctx}=entorno(), nodos={showroomHud:{},showroomEscena:{},showroomSetup:{}};
   ctx.document.getElementById=id=>nodos[id];
   ctx.miNom="Ana";ctx.mxPlacaTv=()=>"";ctx.mxHangarHtml=()=>"";ctx.mxFotoHangar=()=>"";
+  ctx.actualizarCabeceraPilotoP=()=>{};ctx.actualizarVisor3DP=()=>{};
   ctx.mxGar.actualizarRango=()=>({rng:"Pro"});
   const piloto=leer("mx-piloto.js");
   vm.runInContext(piloto.slice(piloto.indexOf("function pintarShowroom()"),piloto.indexOf("function verFotoFinish()")),ctx);
