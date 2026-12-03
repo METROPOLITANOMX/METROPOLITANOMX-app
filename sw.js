@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612031908-showroom-orientacion";
+var CACHE_NAME = "mxp-cache-v202612031917-showroom-alfombra";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
