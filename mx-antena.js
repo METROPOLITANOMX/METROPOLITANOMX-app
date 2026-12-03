@@ -276,7 +276,7 @@ function mejorFotogramaColor(frames, fallback) {
     for (var py = y0; py < y0 + h0; py += 2) {
       for (var px = x0; px < x0 + w0; px += 2) {
         var k = (py * PW + px) * 4;
-        if ((Math.abs(data[k] - fondoFull[k]) + Math.abs(data[k + 1] - fondoFull[k + 1]) + Math.abs(data[k + 2] - fondoFull[k + 2])) < diffMin) continue;
+        if (!mxPixelEnMovimiento(data, fondoFull, k, diffMin)) continue;
         if (analizarColorVivo(Math.min(255, data[k] * lG), Math.min(255, data[k + 1] * lG), Math.min(255, data[k + 2] * lG))) score++;
       }
     }
@@ -295,7 +295,7 @@ function colorDominantePorZona(dProc, x0, y0, w0, h0, diffMin, lG, stride) {
     for (var px = x0; px < x0 + w0; px += stride) {
       sampleCount++;
       var k = (py * PW + px) * 4;
-      if (diffMin && (Math.abs(dProc[k] - fondoFull[k]) + Math.abs(dProc[k + 1] - fondoFull[k + 1]) + Math.abs(dProc[k + 2] - fondoFull[k + 2])) < diffMin) continue;
+      if (diffMin && !mxPixelEnMovimiento(dProc, fondoFull, k, diffMin)) continue;
       var rr = Math.min(255, dProc[k] * lG), gg = Math.min(255, dProc[k + 1] * lG), bb = Math.min(255, dProc[k + 2] * lG);
       var col = analizarColorVivo(rr, gg, bb);
       if (!col) continue;
@@ -355,7 +355,7 @@ function detectarColorVivoEnRoi(dProc, frames) {
     for (var py = y0; py < y0 + h0; py += 2) {
       for (var px = x0; px < x0 + w0; px += 2) {
         var k = (py * PW + px) * 4;
-        if ((Math.abs(data[k] - fondoFull[k]) + Math.abs(data[k + 1] - fondoFull[k + 1]) + Math.abs(data[k + 2] - fondoFull[k + 2])) < diffMin) continue;
+        if (!mxPixelEnMovimiento(data, fondoFull, k, diffMin)) continue;
         var col = analizarColorVivo(Math.min(255, data[k] * lG), Math.min(255, data[k + 1] * lG), Math.min(255, data[k + 2] * lG));
         if (!col) continue;
         var bin = bins[col.nombre];
@@ -503,7 +503,7 @@ function extraerColores(dProc, x0, y0, w0, h0, soloMov, diffMin, lG, frames) {
     for (var py = y0; py < y0 + h0; py++) {
       for (var px = x0; px < x0 + w0; px++) {
         var k = (py * PW + px) * 4;
-        if (soloMov && (Math.abs(data[k] - fondoFull[k]) + Math.abs(data[k + 1] - fondoFull[k + 1]) + Math.abs(data[k + 2] - fondoFull[k + 2])) < diffMin) continue;
+        if (soloMov && !mxPixelEnMovimiento(data, fondoFull, k, diffMin)) continue;
         var rr = Math.min(255, data[k] * lG), gg = Math.min(255, data[k + 1] * lG), bb = Math.min(255, data[k + 2] * lG);
         var vivo = analizarColorVivo(rr, gg, bb); if (!vivo) continue;
         var peso = fi === 0 && lista.length > 1 ? 2 : 1;
@@ -574,10 +574,6 @@ function procesarCapturaColor(dProc, frame, soloPrueba, frames) {
       var xL = Math.max(0, Math.min(PW - 48, Math.floor((pLine / 100) * PW) - 24));
       cropRect = { x: Math.round((xL / PW) * 100), y: 12, w: 26, h: 76 };
       res = extraerColores(dCaptura, xL, Math.floor(PH * 0.12), 48, Math.floor(PH * 0.76), true, diffMin, lG, frames);
-    }
-    if (res.cnt < 4 || !res.colores.length) {
-      cropRect = { x: 25, y: 18, w: 50, h: 64 };
-      res = extraerColores(dCaptura, Math.floor(PW * 0.30), Math.floor(PH * 0.20), Math.floor(PW * 0.40), Math.floor(PH * 0.60), false, diffMin, lG, frames);
     }
   }
   if (!res.colores.length) {
@@ -690,6 +686,7 @@ function obtenerFirmasPiloto(gObj, pid) {
 }
 
 function evaluarRoiColor(dProc, frames) {
+  if (!fondoFull || fondoFull.length !== dProc.length) return { pid: "", colNom: "", info: "Fondo no calibrado" };
   var r = cfg.roi || { x: 30, y: 15, w: 25, h: 65 }, pLine = r.posX || 50;
   var rx0 = Math.max(0, Math.floor((r.x / 100) * PW)), ry0 = Math.max(0, Math.floor((r.y / 100) * PH));
   var rw = Math.max(12, Math.min(PW - rx0, Math.floor((r.w / 100) * PW))), rh = Math.max(12, Math.min(PH - ry0, Math.floor((r.h / 100) * PH)));
@@ -705,7 +702,7 @@ function evaluarRoiColor(dProc, frames) {
       for (var py = y0; py < y0 + h0; py += 2) {
         for (var px = x0; px < x0 + w0; px += 2) {
           var k = (py * PW + px) * 4;
-          if ((Math.abs(data[k] - fondoFull[k]) + Math.abs(data[k + 1] - fondoFull[k + 1]) + Math.abs(data[k + 2] - fondoFull[k + 2])) < diffMin) continue;
+          if (!mxPixelEnMovimiento(data, fondoFull, k, diffMin)) continue;
           var rr = Math.min(255, data[k] * lG), gg = Math.min(255, data[k + 1] * lG), bb = Math.min(255, data[k + 2] * lG);
           var colorVivo = analizarColorVivo(rr, gg, bb); if (!colorVivo) continue;
           var lb = rgbLab(rr, gg, bb);

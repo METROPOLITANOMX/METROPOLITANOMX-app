@@ -620,7 +620,9 @@ body.sol .showroom-info{color:#243b49}body.sol .showroom-kicker{color:#087f8c}bo
 .foto-actions{display:grid;gap:4px;margin-top:6px}
 .foto-actions button{width:100%;min-height:36px;padding:5px;font-size:14px;overflow-wrap:anywhere}
 .foto-card{position:relative}
+.foto-card.con-foto{padding-top:38px}
 .foto-card .foto-delete{position:absolute;z-index:2;right:5px;top:5px;width:30px;height:30px;padding:0;border-radius:50%;background:#a61e32;color:#fff}
+.foto-card .foto-download{position:absolute;z-index:2;right:38px;top:5px;width:30px;height:30px;padding:0;border-radius:50%;background:#24465b;color:#fff}
 .foto-acciones-compartidas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0;padding:7px;border:1px solid #31515e;border-radius:9px;background:rgba(16,30,41,.82)}
 .foto-acciones-compartidas button{min-height:40px;padding:5px;font-size:14px;overflow-wrap:anywhere}
 /* La escena del piloto ocupa la pantalla; las opciones permanecen en paneles flotantes. */
@@ -741,6 +743,7 @@ body.piloto-hud .garaje-acordeon{margin:5px 0;padding:6px;border:1px solid #6298
 body.piloto-hud .garaje-acordeon>summary,body.piloto-hud .tiempos-section>summary{cursor:pointer;padding:7px;color:#a8edf4;font-weight:bold}
 body.piloto-hud #gridFotosGar{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 body.piloto-hud #gridFotosGar .foto-card{padding:3px}
+body.piloto-hud #gridFotosGar .foto-card.con-foto{padding-top:38px}
 body.piloto-hud #gridFotosGar .foto-slot{height:76px;cursor:pointer}
 body.piloto-hud #gridFotosGar .foto-slot[aria-pressed="true"]{outline:2px solid #ffdc47;outline-offset:1px}
 body.piloto-hud #gridFotosGar .foto-actions{display:none}

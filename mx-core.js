@@ -501,6 +501,12 @@ function parseRgb(c) {
   return (m && m.length >= 3) ? { r: +m[0], g: +m[1], b: +m[2] } : { r: 0, g: 0, b: 0 };
 }
 
+function mxPixelEnMovimiento(datos, fondo, indice, umbral) {
+  return !!fondo && (Math.abs(datos[indice] - fondo[indice]) +
+    Math.abs(datos[indice + 1] - fondo[indice + 1]) +
+    Math.abs(datos[indice + 2] - fondo[indice + 2])) >= umbral;
+}
+
 function mxAnalizarColorVivo(r, g, b) {
   var rn = r / 255, gn = g / 255, bn = b / 255;
   var mx = Math.max(rn, gn, bn), mn = Math.min(rn, gn, bn), d = mx - mn, h = 0;

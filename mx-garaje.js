@@ -159,6 +159,7 @@ var mxGar = (function() {
             '<button type="button" data-foto-accion="abrirGaleriaFoto" onclick="mxGar.accionFotoSeleccionada(\'abrirGaleriaFoto\')">🖼️ Galería</button>' +
             '<button type="button" data-foto-accion="quitarFondoIA" onclick="mxGar.accionFotoSeleccionada(\'quitarFondoIA\')">✂️ Fondo IA</button>' +
             '<button type="button" data-foto-accion="abrirEditorFoto" onclick="mxGar.accionFotoSeleccionada(\'abrirEditorFoto\')">🖌️ Pincel manual</button>' +
+            '<button type="button" data-foto-accion="quitarCaballete" onclick="mxGar.accionFotoSeleccionada(\'quitarCaballete\')">🧽 Quitar Caballete</button>' +
             '<button type="button" data-foto-accion="restaurarFotoOriginal" onclick="mxGar.accionFotoSeleccionada(\'restaurarFotoOriginal\')">↩️ Original</button>' +
             '<button id="btnCuentagotasFoto" type="button" data-necesita-foto="true" onclick="mxGar.activarCuentagotas()">🧪 Cuentagotas foto</button>' +
             '<button id="btnDetectarColorFoto" type="button" data-necesita-foto="true" onclick="mxGar.detectarColoresFoto()">🎨 Detectar colores</button>' +
@@ -303,7 +304,7 @@ var mxGar = (function() {
       var recorte = Array.isArray(m.fotosRecortadas) && m.fotosRecortadas[i];
       var fotoSeleccionada=typeof _fotoSeleccionada === "number" ? _fotoSeleccionada : 0;
       var seleccion = ' role="button" tabindex="0" aria-label="Seleccionar foto ' + nom[i] + '" aria-pressed="' + (i === fotoSeleccionada) + '" onclick="mxGar.seleccionarFoto(' + i + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();mxGar.seleccionarFoto(' + i + ')}"';
-      return '<div class="foto-card"><b>' + nom[i] + '</b>' + (fts[i] ? '<button class="foto-delete" type="button" aria-label="Eliminar foto ' + nom[i] + '" onclick="event.stopPropagation();mxGar.borrarFoto(' + i + ')">🗑️</button>' : '') +
+      return '<div class="foto-card' + (fts[i] ? ' con-foto' : '') + '"><b>' + nom[i] + '</b>' + (fts[i] ? '<button class="foto-download" type="button" aria-label="Descargar foto ' + nom[i] + ' en PNG" onclick="event.stopPropagation();mxGar.descargarFoto(' + i + ')">⬇️</button><button class="foto-delete" type="button" aria-label="Eliminar foto ' + nom[i] + '" onclick="event.stopPropagation();mxGar.borrarFoto(' + i + ')">🗑️</button>' : '') +
         '<div class="foto-slot checker"' + seleccion + '>' +
         (fts[i] ? '<img src="' + esc(recorte || fts[i]) + '" alt="Foto ' + nom[i] + '" onclick="mxGar.capturarColorFoto(event,' + i + ')">' : '<span>Sin foto</span>') + '</div></div>';
     }).join("");
@@ -359,7 +360,7 @@ var mxGar = (function() {
     document.querySelectorAll("#gridFotosGar .foto-slot").forEach(function(el,i){ el.setAttribute("aria-pressed", i === indiceFoto ? "true" : "false"); });
     document.querySelectorAll(".foto-acciones-compartidas [data-foto-accion]").forEach(function(el){
       var accion = el.getAttribute("data-foto-accion");
-      el.disabled = accion === "restaurarFotoOriginal" ? !recorte : ["quitarFondoIA","abrirEditorFoto","borrarFoto"].indexOf(accion) >= 0 && !foto;
+      el.disabled = accion === "restaurarFotoOriginal" ? !recorte : ["quitarFondoIA","abrirEditorFoto","quitarCaballete","borrarFoto"].indexOf(accion) >= 0 && !foto;
     });
     if (typeof document.getElementById === "function") {
       ["btnCuentagotasFoto","btnDetectarColorFoto"].forEach(function(id) {
@@ -415,16 +416,21 @@ var mxGar = (function() {
       }
     },
     detectarColoresFoto: function(slot) {
-      var moto=_s.motos[_s.idx], indice=Number.isInteger(slot)?slot:_fotoSeleccionada, fuente=moto&&moto.fotos&&moto.fotos[indice];
-      if(!fuente){alert("Selecciona primero una foto de la moto.");return;}
+      var moto=_s.motos[_s.idx], indice=Number.isInteger(slot)?slot:_fotoSeleccionada, fuente=moto&&moto.fotosRecortadas&&moto.fotosRecortadas[indice];
+      var estado=document.getElementById("estadoFotosGar");
+      if(!fuente){estado.textContent="Selecciona una foto y aplica Fondo IA antes de detectar colores.";return;}
       var img=new Image(), self=this;
       img.onload=function(){
+        if(_s.motos[_s.idx]!==moto || !moto.fotosRecortadas || moto.fotosRecortadas[indice]!==fuente){estado.textContent="La foto o la moto cambió; vuelve a detectar los colores.";return;}
+        try {
         var cv=document.createElement("canvas"),escala=Math.min(1,240/img.naturalWidth,160/img.naturalHeight);
         cv.width=Math.max(1,Math.round(img.naturalWidth*escala));cv.height=Math.max(1,Math.round(img.naturalHeight*escala));
         var cx=cv.getContext("2d",{willReadFrequently:true});cx.drawImage(img,0,0,cv.width,cv.height);
         var pixels=cx.getImageData(0,0,cv.width,cv.height).data, cubetas={};
         for(var y=0;y<cv.height;y+=2)for(var x=0;x<cv.width;x+=2){
-          var k=(y*cv.width+x)*4,r=pixels[k],g=pixels[k+1],b=pixels[k+2],color=mxAnalizarColorVivo(r,g,b);
+          var k=(y*cv.width+x)*4;
+          if(pixels[k+3]<=200)continue;
+          var r=pixels[k],g=pixels[k+1],b=pixels[k+2],color=mxAnalizarColorVivo(r,g,b);
           if(!color)continue;
           var zona=y<cv.height/2?"SUP":"INF",clave=zona+"_"+color.nombre+"_"+Math.round(r/32)+"_"+Math.round(g/32)+"_"+Math.round(b/32);
           if(!cubetas[clave])cubetas[clave]={cnt:0,r:0,g:0,b:0,zona:zona};
@@ -434,11 +440,12 @@ var mxGar = (function() {
           var c=cubetas[key],r=Math.round(c.r/c.cnt),g=Math.round(c.g/c.cnt),b=Math.round(c.b/c.cnt);
           return {cnt:c.cnt,r:r,g:g,b:b,zona:c.zona,hex:"rgb("+r+","+g+","+b+")",lab:rgbLab(r,g,b)};
         }).filter(function(c){return c.cnt>=Math.max(3,Math.floor(cv.width*cv.height*0.0007));}).sort(function(a,b){return b.cnt-a.cnt;}).slice(0,6);
-        if(!arr.length){document.getElementById("estadoFotosGar").textContent="El clasificador Antena no encontró colores suficientemente dominantes en esta foto.";return;}
+        if(!arr.length){estado.textContent="El clasificador Antena no encontró colores suficientemente dominantes en el recorte.";return;}
         _s.cols=arr;self._pintarMuestras();
-        document.getElementById("estadoFotosGar").textContent="Colores detectados con los cortes HSV del motor Antena. Revisa la firma y pulsa Guardar.";
+        estado.textContent="Colores detectados en el recorte con el clasificador Antena. Revisa la firma y pulsa Guardar.";
+        } catch(err) { console.error("No se pudieron analizar los colores de la foto:",err); estado.textContent="No se pudieron analizar los colores: "+err.message; }
       };
-      img.onerror=function(){document.getElementById("estadoFotosGar").textContent="No se pudo cargar la foto para analizar sus colores.";};
+      img.onerror=function(){estado.textContent="No se pudo cargar el recorte para analizar sus colores.";};
       img.src=fuente;
     },
     addManualCol: function() {
@@ -467,7 +474,7 @@ var mxGar = (function() {
       });
     },
     accionFotoSeleccionada: function(accion) {
-      if (["abrirCamFoto","abrirGaleriaFoto","quitarFondoIA","abrirEditorFoto","restaurarFotoOriginal","borrarFoto"].indexOf(accion) < 0) throw new Error("Acción de foto no válida.");
+      if (["abrirCamFoto","abrirGaleriaFoto","quitarFondoIA","abrirEditorFoto","quitarCaballete","restaurarFotoOriginal","borrarFoto"].indexOf(accion) < 0) throw new Error("Acción de foto no válida.");
       return this[accion](_fotoSeleccionada);
     },
     seleccionarMotoCarrusel: function(indice) {
@@ -745,7 +752,7 @@ var mxGar = (function() {
           if (_s.motos[_s.idx] !== m || m.fotos[slot] !== foto || (m.fotosRecortadas && m.fotosRecortadas[slot]) !== tarea.recorte) throw new Error("La moto o la foto cambió durante el recorte; vuelve a intentarlo.");
           var cv = document.createElement("canvas"); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
           cv.getContext("2d").drawImage(img,0,0);
-          var resultado = mxAcabadoFoto(cv,true);
+          var resultado = mxAcabadoFoto(cv,false);
           if (!Array.isArray(m.fotosRecortadas)) m.fotosRecortadas = ["", "", "", ""];
           var anterior = m.fotosRecortadas[slot], preferida = m.fotoShowroomSlot;
           m.fotosRecortadas[slot] = resultado; m.fotoShowroomSlot = slot;
@@ -756,7 +763,33 @@ var mxGar = (function() {
           estado.textContent = "No se pudo quitar el fondo con IA: " + err.message + ". Comprueba la conexión y vuelve a intentarlo.";
         }).finally(function(){ if (_tareaIA === tarea) _tareaIA = null; });
     },
-    abrirEditorFoto: function(slot) {
+    descargarFoto: function(slot) {
+      var m=_s.motos[_s.idx], recorte=m && m.fotosRecortadas && m.fotosRecortadas[slot], estado=document.getElementById("estadoFotosGar");
+      if(!recorte){estado.textContent="Aplica Fondo IA o guarda un recorte antes de descargar esta foto.";return;}
+      var img=new Image();
+      img.onload=function(){
+        try {
+          var cv=document.createElement("canvas"); cv.width=img.naturalWidth; cv.height=img.naturalHeight;
+          cv.getContext("2d").drawImage(img,0,0);
+          var png=cv.toDataURL("image/png");
+          if(png.indexOf("data:image/png;base64,")!==0)throw new Error("El navegador no pudo crear el PNG.");
+          var enlace=document.createElement("a"); enlace.href=png; enlace.download="moto-"+(slot+1)+".png";
+          document.body.appendChild(enlace); enlace.click(); enlace.remove();
+          estado.textContent="Descarga PNG iniciada.";
+        } catch(err) { console.error("No se pudo descargar la foto:",err); estado.textContent="No se pudo descargar la foto: "+err.message; }
+      };
+      img.onerror=function(){estado.textContent="No se pudo abrir el recorte para descargarlo.";};
+      img.src=recorte;
+    },
+    quitarCaballete: function(slot) {
+      var m=_s.motos[_s.idx];
+      if(!m || !m.fotosRecortadas || !m.fotosRecortadas[slot]) {
+        document.getElementById("estadoFotosGar").textContent="Aplica Fondo IA antes de quitar el caballete.";
+        return;
+      }
+      this.abrirEditorFoto(slot,true);
+    },
+    abrirEditorFoto: function(slot, quitarCaballete) {
       var m = _s.motos[_s.idx], foto = m && Array.isArray(m.fotos) && m.fotos[slot];
       if (!foto) { alert("Primero selecciona una foto."); return; }
       if (!mxFotoDataValida(foto)) { alert("La foto guardada no tiene un formato local válido."); return; }
@@ -771,17 +804,35 @@ var mxGar = (function() {
         var escala = Math.min(1,1900/Math.max(img.naturalWidth,img.naturalHeight));
         cv.width = Math.max(1,Math.round(img.naturalWidth*escala)); cv.height = Math.max(1,Math.round(img.naturalHeight*escala));
         cx.drawImage(img, 0, 0, cv.width, cv.height);
+        if (quitarCaballete) edicion.fuenteRestauracion = img;
         edicion.fuenteOriginal = new Image();
         edicion.fuenteOriginal.onload = function() {
           if (_edicionFoto !== edicion) return;
           edicion.listo = true;
-          document.getElementById("estadoRecorteFoto").textContent = recorte ? "Editando el recorte guardado. Restaurar usa la foto original como fuente." : "Editando la foto original; aplica IA primero para eliminar el fondo.";
+          if (quitarCaballete) mxGar._quitarCaballeteEditor();
+          else document.getElementById("estadoRecorteFoto").textContent = recorte ? "Editando el recorte guardado. Restaurar usa la foto original como fuente." : "Editando la foto original; aplica IA primero para eliminar el fondo.";
         };
         edicion.fuenteOriginal.onerror = function() { if (_edicionFoto === edicion) document.getElementById("estadoRecorteFoto").textContent = "La foto original no está disponible para restaurar el pincel."; };
         edicion.fuenteOriginal.src = foto;
       };
       img.onerror = function() { if (_edicionFoto === edicion) document.getElementById("estadoRecorteFoto").textContent = "No se pudo abrir la foto. Cancela y vuelve a intentarlo."; };
       img.src = recorte || foto;
+    },
+    _quitarCaballeteEditor: function() {
+      var edicion=_edicionFoto, estado=document.getElementById("estadoRecorteFoto");
+      if(!edicion || !edicion.listo || edicion.trazo!=null) return;
+      var cv=document.getElementById("canvasRecorteFoto"), cx=cv.getContext("2d",{willReadFrequently:true});
+      var imagen=cx.getImageData(0,0,cv.width,cv.height), datos=imagen.data;
+      var minX=cv.width,maxX=-1,minY=cv.height,maxY=-1;
+      for(var y=0;y<cv.height;y++)for(var x=0;x<cv.width;x++){
+        if(datos[(y*cv.width+x)*4+3]>200){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+      }
+      if(maxX<0){estado.textContent="No se encontró una silueta visible para quitar el caballete.";return;}
+      var w=maxX-minX+1,h=maxY-minY+1;
+      edicion.undo.push(imagen);
+      if(edicion.undo.length>3)edicion.undo.shift();
+      cx.clearRect(minX+w*0.36,minY+h*0.80,w*0.28,h*0.20);
+      estado.textContent="Zona inferior central borrada de forma aproximada. Revisa con el pincel o deshaz antes de aplicar; Restaurar usa el recorte anterior.";
     },
     iniciarTrazoFoto: function(ev) {
       if (!_edicionFoto || !_edicionFoto.listo || _edicionFoto.trazo != null) return;
@@ -804,7 +855,7 @@ var mxGar = (function() {
     _restaurarPincelFoto: function(cx,cv,x,y,radio) {
       if (!_edicionFoto || !_edicionFoto.fuenteOriginal) return;
       cx.save();cx.beginPath();cx.arc(x,y,radio,0,Math.PI*2);cx.clip();
-      cx.drawImage(_edicionFoto.fuenteOriginal,0,0,cv.width,cv.height);cx.restore();
+      cx.drawImage(_edicionFoto.fuenteRestauracion || _edicionFoto.fuenteOriginal,0,0,cv.width,cv.height);cx.restore();
     },
     operacionPincelFoto: function(operacion) {
       if(operacion!=="borrar"&&operacion!=="restaurar")throw new Error("Operación de pincel no válida.");
