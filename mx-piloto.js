@@ -7,7 +7,7 @@ var _pilotoEnDireccion = window.parent !== window && new URLSearchParams(locatio
 if (!uid) location.href = "index.html";
 
 document.getElementById("txtNomTop").textContent = miNom.toUpperCase();
-document.getElementById("txtCircTop").textContent = "🏁 " + circNom;
+document.getElementById("txtCircTop").textContent = circNom;
 
 var vozP = true, _tabAct = "showroom", _vistaPiloto = "showroom", rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {}, radioControl: {} };
 var circMeta = { metros: 200, factor: 1.0, metrosConocidos:false, gps:null }, _ultEvP = {}, _lockVtaLocal = {}, ultSegSemP = -99, _ultSecWuP = -1, _wuFinAvisoP = false, _salidaShowHasta = 0;
@@ -1324,7 +1324,7 @@ function actualizarCabeceraPilotoP(rango) {
   if(fill)fill.style.width=progreso+"%";
   if(barra)barra.setAttribute("aria-valuenow",String(Math.round(progreso)));
   var texto=document.getElementById("progresoNivelTextoP");
-  if(texto)texto.textContent=siguiente?total.toLocaleString("es-ES")+" / "+siguiente+" vueltas · siguiente: "+(siguiente===50?"Amateur":siguiente===150?"Pro":"Leyenda"):"Rango máximo · "+total.toLocaleString("es-ES")+" vueltas";
+  if(texto)texto.textContent=siguiente?total.toLocaleString("es-ES")+"/"+siguiente:total.toLocaleString("es-ES")+"/400";
 }
 function pintarShowroom() {
   var moto = mxGar._s.motos[mxGar._s.idx] || {}, vueltas = Number(moto.vtas) || 0, rango=mxGar.actualizarRango();

@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612031826-pista-lipo";
+var CACHE_NAME = "mxp-cache-v202612031926-pista-banner";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",

@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Piloto Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202612031826">
+<link rel="stylesheet" href="mx.css?v=202612031926">
 <style>
   #vivoReloj,#vivoPos,#relBol,#lblDeltaVivo,#lblUltimaVivo,#lblMejorVivo{font-variant-numeric:tabular-nums}
 </style>
@@ -65,25 +65,31 @@
     </div>
   </div>
   <section class="card piloto-identidad-card" aria-label="Progreso y estadísticas del piloto">
-    <div class="piloto-identidad-heading">
-      <div class="piloto-identidad-nombre">
-        <span id="badgeDor" class="mx-plate">#--</span>
-        <b id="txtNomTop">PILOTO</b>
+    <div class="piloto-banner-top">
+      <div class="piloto-banner-info">
+        <div class="piloto-identidad-nombre">
+          <span id="badgeDor" class="mx-plate">#--</span>
+          <b id="txtNomTop">PILOTO</b>
+        </div>
+        <span class="piloto-banner-separador" aria-hidden="true">·</span>
+        <div id="motoActivaTopP" class="piloto-moto-activa">🏍️ Moto activa · MX</div>
+        <span class="piloto-banner-separador" aria-hidden="true">·</span>
+        <div id="txtCircTop" class="piloto-circuito-activo">METROPOLITANO CIRCUIT</div>
       </div>
-      <span id="badgeRango" class="piloto-rango-badge">Rookie</span>
-    </div>
-    <div id="motoActivaTopP" class="piloto-moto-activa">🏍️ Moto activa · MX</div>
-    <div id="txtCircTop" class="piloto-circuito-activo">🏁 METROPOLITANO</div>
-    <div class="piloto-rango-progreso">
-      <div id="barraNivelP" class="piloto-rango-track" role="progressbar" aria-label="Progreso hacia el siguiente rango" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <span id="progresoNivelFillP" class="piloto-rango-fill"></span>
+      <div class="piloto-banner-rango">
+        <span id="badgeRango" class="piloto-rango-badge">Rookie</span>
+        <div class="piloto-rango-progreso">
+          <div id="barraNivelP" class="piloto-rango-track" role="progressbar" aria-label="Progreso hacia el siguiente rango" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span id="progresoNivelFillP" class="piloto-rango-fill"></span>
+          </div>
+          <span id="progresoNivelTextoP">0/50</span>
+        </div>
       </div>
-      <span id="progresoNivelTextoP">0 / 50 vueltas · siguiente: Amateur</span>
     </div>
     <div class="piloto-estadisticas">
-      <div class="piloto-estadistica"><span>🔄 Vueltas Totales</span><b id="statVueltasPilotoP">0</b></div>
-      <div class="piloto-estadistica"><span>⚡ Récord Personal (PB)</span><b id="statRecordPilotoP">—</b></div>
-      <div class="piloto-estadistica"><span>🎯 Limpieza</span><b id="statLimpiezaPilotoP">—</b></div>
+      <div class="piloto-estadistica"><span class="piloto-stat-label">🔄</span><b id="statVueltasPilotoP">0</b><span class="piloto-stat-label">Vueltas</span></div>
+      <div class="piloto-estadistica"><span class="piloto-stat-label">⚡ PB</span><b id="statRecordPilotoP">—</b></div>
+      <div class="piloto-estadistica"><span class="piloto-stat-label">🎯</span><b id="statLimpiezaPilotoP">—</b><span class="piloto-stat-label">Limpieza</span></div>
     </div>
   </section>
   <div id="banBanderaAmP" class="flag-yellow" style="max-width:560px"><span>⚠️ BANDERA AMARILLA EN PISTA — PRECAUCION</span></div>
@@ -423,7 +429,7 @@
 <script src="mx-garaje.js?v=202612060600"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
 <script src="mx-tiempos.js?v=202612060900"></script>
-<script src="mx-piloto.js?v=202612031826"></script>
+<script src="mx-piloto.js?v=202612031926"></script>
 <script src="mx-radio-piloto.js?v=202612031826"></script>
 <script src="mx-atajos.js?v=202612042000"></script>
 <script src="mx-permisos.js?v=202612042300"></script>
