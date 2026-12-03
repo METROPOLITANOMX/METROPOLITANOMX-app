@@ -1241,6 +1241,7 @@ function verTab(t) {
     actualizarLipoP();
   }
   _tabAct = siguiente; _vistaPiloto = t; if (t !== "garaje") mxGar.cerrarCamaras();
+  document.body.classList.toggle("showroom-activo", t === "showroom");
   actualizarLipoP();
   var radioEnSolo = !!_soloIndividual && t === "ingeniero";
   document.body.classList.toggle("radio-en-solo", radioEnSolo);
@@ -1260,6 +1261,7 @@ function verTab(t) {
     mxGar.pintarTiempos();
   }
   if (t === "showroom") pintarShowroom();
+  ubicarVisor3DP();
   if (entradaSala) comprobarEntradaPushP();
   if (entradaSala && vozP) hablarEnCola("Pista abierta, " + getTratoPiloto() + ", radio operativa.", 2,{trato:"siempre"});
 }
@@ -1326,6 +1328,97 @@ function actualizarCabeceraPilotoP(rango) {
   var texto=document.getElementById("progresoNivelTextoP");
   if(texto)texto.textContent=siguiente?total.toLocaleString("es-ES")+"/"+siguiente:total.toLocaleString("es-ES")+"/400";
 }
+var _visor3DP = null;
+function ubicarVisor3DP() {
+  if (!_visor3DP) return;
+  var destino = document.getElementById(_vistaPiloto === "garaje" ? "garajeVisor3D" : "showroomEscena");
+  if (destino && _visor3DP.escena.parentNode !== destino) destino.appendChild(_visor3DP.escena);
+}
+function pintarMaterial3DP() {
+  if (!_visor3DP || !_visor3DP.visor.model) return;
+  var color = _visor3DP.color || "#ffffff";
+  var rgba = [parseInt(color.slice(1,3),16)/255,parseInt(color.slice(3,5),16)/255,parseInt(color.slice(5,7),16)/255,1];
+  _visor3DP.visor.model.materials.forEach(function(material) {
+    if (material.pbrMetallicRoughness) material.pbrMetallicRoughness.setBaseColorFactor(rgba);
+  });
+}
+function actualizarVistaSetup3DP() {
+  if (!_visor3DP || !mxGar._s.motos[mxGar._s.idx]) return;
+  var moto = mxGar._s.motos[mxGar._s.idx], ficha = moto.setup && moto.setup.ficha || {};
+  function valor(id, guardado) {
+    var el = _vistaPiloto === "garaje" && document.getElementById(id);
+    return el ? el.value : guardado || "";
+  }
+  function numero(texto) {
+    var m = /[-+]?\d+(?:[.,]\d+)?/.exec(String(texto || ""));
+    return m ? Number(m[0].replace(",", ".")) : null;
+  }
+  var barras = numero(valor("setup_barras",ficha.barras)), precarga = numero(valor("setup_precargaTras",ficha.precargaTras));
+  var precargaDel = numero(valor("setup_precargaDel",ficha.precargaDel));
+  var mm = valor("setup_grosorLean_mm", "");
+  if (!mm) mm = valor("setup_grosorLean",ficha.grosorLean);
+  var grosor = numero(mm), desplazamiento = Math.max(-2,Math.min(2,((precarga === null ? 8 : precarga)-8)*0.12+(precargaDel || 0)*0.12-(barras || 0)*0.12));
+  _visor3DP.visor.style.setProperty("--ajuste-altura-3d",(-desplazamiento)+"%");
+  _visor3DP.indicador.textContent = grosor === null ? "Lean Bars: sin medida en mm · vista orientativa" : "Lean Bars: " + grosor + " mm · vista orientativa";
+}
+function actualizarVisor3DP(moto) {
+  var destino = document.getElementById("showroomEscena");
+  if (!destino) return;
+  if (!_visor3DP) {
+    destino.innerHTML = mxHangarHtml(moto, mxFotoHangar(moto));
+    var escena = destino.querySelector(".mx-hangar"), visor = document.createElement("model-viewer"), indicador = document.createElement("div");
+    visor.className = "showroom-modelo3d";
+    visor.setAttribute("aria-label","Modelo 3D de la moto, desliza para girar");
+    visor.setAttribute("camera-controls","");
+    visor.setAttribute("auto-rotate","");
+    visor.setAttribute("rotation-per-second","15deg");
+    visor.setAttribute("camera-orbit","30deg 75deg 105%");
+    visor.setAttribute("shadow-intensity","1");
+    visor.setAttribute("shadow-softness","0.8");
+    visor.setAttribute("interaction-prompt","none");
+    indicador.className = "showroom-lean3d";
+    escena.appendChild(visor); escena.appendChild(indicador);
+    var gl = null;
+    try { var prueba = document.createElement("canvas"); gl = prueba.getContext("webgl2") || prueba.getContext("webgl"); }
+    catch (err) { console.warn("WebGL no está disponible; se muestra la foto.",err); }
+    if (gl) { var extension = gl.getExtension("WEBGL_lose_context"); if (extension) extension.loseContext(); }
+    else console.warn("WebGL no está disponible; se muestra la foto.");
+    _visor3DP = {escena:escena,visor:visor,indicador:indicador,disc:"",color:"#ffffff",webgl:!!gl};
+    visor.addEventListener("load",function(){
+      escena.classList.add("modelo3d-listo");
+      try { pintarMaterial3DP(); } catch(err) { console.error("No se pudo aplicar la pintura 3D:",err); }
+      actualizarVistaSetup3DP();
+    });
+    visor.addEventListener("error",function(ev){
+      escena.classList.remove("modelo3d-listo");
+      if (_visor3DP.disc === "SM" && visor.getAttribute("src") === "models/promoto-sm.glb") {
+        console.warn("Modelo SM no disponible; se utilizará el modelo MX.",ev);
+        visor.setAttribute("src","models/promoto-mx.glb");
+      } else console.error("No se pudo cargar el modelo 3D; se muestra la foto.",ev);
+    });
+    if (window.customElements) customElements.whenDefined("model-viewer").then(function(){
+      if (_visor3DP && _visor3DP.webgl && _visor3DP.disc) visor.setAttribute("src",_visor3DP.disc === "SM" ? "models/promoto-sm.glb" : "models/promoto-mx.glb");
+    });
+  }
+  var foto = mxFotoHangar(moto), img = _visor3DP.escena.querySelector(".mx-hangar-bike");
+  if (img) {
+    foto = mxFotoDataValida(foto) ? foto : "logo.png";
+    if (img.getAttribute("src") !== foto) img.setAttribute("src",foto);
+    img.classList.toggle("mx-hangar-logo",foto === "logo.png");
+    img.alt = foto === "logo.png" ? "Logo Metropolitano MX: añade una foto de la moto" : "Foto de la moto";
+  }
+  _visor3DP.color = /^#[0-9a-f]{6}$/i.test(moto.color3d || "") ? moto.color3d : "#ffffff";
+  var disc = String(moto.disc || "MX").toUpperCase() === "SM" ? "SM" : "MX";
+  if (_visor3DP.disc !== disc) {
+    _visor3DP.disc = disc;
+    _visor3DP.escena.classList.remove("modelo3d-listo");
+    if (_visor3DP.webgl && window.customElements && customElements.get("model-viewer")) _visor3DP.visor.setAttribute("src",disc === "SM" ? "models/promoto-sm.glb" : "models/promoto-mx.glb");
+  } else {
+    try { pintarMaterial3DP(); } catch(err) { console.error("No se pudo aplicar la pintura 3D:",err); }
+  }
+  ubicarVisor3DP();
+  actualizarVistaSetup3DP();
+}
 function pintarShowroom() {
   var moto = mxGar._s.motos[mxGar._s.idx] || {}, vueltas = Number(moto.vtas) || 0, rango=mxGar.actualizarRango();
   actualizarCabeceraPilotoP(rango);
@@ -1333,7 +1426,7 @@ function pintarShowroom() {
   if (!hud || !escena) return;
   hud.innerHTML = '<div class="showroom-pilot">' + mxPlacaTv(moto.dorsal, moto) + '<strong>' + esc(miNom) + '</strong><span>' + esc(rango.rng) + '</span></div>' +
     '<div class="showroom-info">' + esc(moto.modelo || "Losi Promoto-MX") + ' · ' + esc(moto.disc || "MX") + '<br>Cadena: ' + vueltas + '/40v · MS6X: ' + vueltas + '/100v</div>';
-  escena.innerHTML = mxHangarHtml(moto, mxFotoHangar(moto));
+  actualizarVisor3DP(moto);
   var resumen=document.getElementById("showroomSetup"), ficha=moto.setup && moto.setup.ficha || {};
   if(resumen) {
     var valor=function(k){return ficha[k] && ficha[k]!=="Sin especificar" ? String(ficha[k]) : "Sin especificar";};
@@ -3554,7 +3647,7 @@ function telemetriaIngenieroP() {
 }
 mxIngeniero.init({nombre:function(){return nombreIngenieroP;},trato:getTratoPiloto,uid:function(){return uid;},
   moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},
-  alCambiarFicha:function(){mxGar.actualizarFichaCarrusel();},
+  alCambiarFicha:function(){mxGar.actualizarFichaCarrusel();actualizarVistaSetup3DP();},
   enPista:ingenieroEnPistaP,offline:function(){return _modoOfflineP===true;},
   coordenadas:function(){return circMeta.gps;},vozSegura:vozConsultaIngenieroSegura,estiloVozPersonalizado:estiloPersonalizadoIngenieroP,
   estadoRadio:function(texto){var el=document.getElementById("estadoMicroRadioP");if(el)el.textContent=texto;},
@@ -3566,10 +3659,11 @@ mxGar.init({
   motoInicial:_pilotoEnDireccion ? window.parent.mxGar._s.idx : 0,
   ingeniero:true, galeriaUnificada:true,
   onGarageChange: pintarShowroom,
+  onSetupPreview: actualizarVistaSetup3DP,
   onStatsChange: actualizarCabeceraPilotoP,
   onGarageSynced: function(g) {
     if (!usarSalaAmistosa() || !(amistosaCache.pilotos || {})[uid]) return;
-    var code = amistosaId, patch = { disc:g.disc, dorsal:g.dorsal, modelo:g.modelo, colores:g.colores, setupTxt:g.setupTxt, setup:g.setup };
+    var code = amistosaId, patch = { disc:g.disc, dorsal:g.dorsal, modelo:g.modelo, colores:g.colores, color3d:g.color3d, setupTxt:g.setupTxt, setup:g.setup };
     return escribirSalaAmistosa(rutaSalaAmistosa() + "/garaje/" + uid + ".json", "PATCH", patch).then(function() {
       if (amistosaId === code) { amistosaCache.garaje = amistosaCache.garaje || {}; amistosaCache.garaje[uid] = Object.assign({}, amistosaCache.garaje[uid] || {}, patch); }
     }).catch(function(err) {

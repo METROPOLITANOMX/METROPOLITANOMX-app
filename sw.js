@@ -1,5 +1,6 @@
-var CACHE_NAME = "mxp-cache-v202612032121-garaje-antena";
+var CACHE_NAME = "mxp-cache-v202612032246-modelo3d";
 var CACHE_PREFIX = "mxp-cache-";
+var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
   "./",
   "./index.html",
@@ -13,6 +14,7 @@ var ESSENTIAL_SHELL = [
   "./vivo.html",
   "./mx.css",
   "./garaje-hud-fondo.png",
+  "./models/promoto-mx.glb",
   "./mx-core.js",
   "./mx-auth.js",
   "./mx-ficha.js",
@@ -41,6 +43,8 @@ var ESSENTIAL_SHELL = [
   "./mx-admin.js"
 ];
 var OPTIONAL_SHELL = [
+  "./models/promoto-sm.glb",
+  MODEL_VIEWER_CDN,
   "./manifest.json",
   "./manifest_director.json",
   "./logo.png",
@@ -117,7 +121,32 @@ self.addEventListener("fetch", function(e) {
   if (req.method !== "GET") return;
   var url = req.url || "";
   if (url.indexOf("firebaseio.com") >= 0 || url.indexOf("firebasedatabase.app") >= 0 || url.indexOf("http") !== 0) return;
+  if (url === MODEL_VIEWER_CDN) {
+    e.respondWith(fetch(req).then(function(res) {
+      if (res.ok) {
+        var copia = res.clone();
+        caches.open(CACHE_NAME).then(function(cache){ return cache.put(req,copia); }).catch(function(err){ console.warn("No se pudo cachear el visor 3D:",err); });
+      }
+      return res;
+    }).catch(function(){ return caches.match(req).then(function(cached){ return cached || Response.error(); }); }));
+    return;
+  }
   if (url.indexOf(self.location.origin) !== 0) return;
+  var ruta = new URL(url).pathname;
+  if ((ruta.endsWith("/models/promoto-mx.glb") || ruta.endsWith("/models/promoto-sm.glb")) && !req.headers.has("range")) {
+    e.respondWith(caches.open(CACHE_NAME).then(function(cache) {
+      return cache.match(req, {ignoreSearch:true}).then(function(cached) {
+        if (cached) return cached;
+        return fetch(req).then(function(res) {
+          if (!res.ok) return res;
+          return cache.put(req,res.clone()).catch(function(err) {
+            console.warn("No se pudo guardar el modelo 3D para uso sin conexión:",err);
+          }).then(function(){ return res; });
+        });
+      });
+    }));
+    return;
+  }
 
   e.respondWith(
     fetch(req, { cache: "no-store" }).then(function(res) {

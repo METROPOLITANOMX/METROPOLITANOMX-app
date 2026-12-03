@@ -7,12 +7,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Piloto Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202612032121">
+<link rel="stylesheet" href="mx.css?v=202612032246">
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js" onerror="console.warn('Visor 3D no disponible; se muestra la foto.')"></script>
 <style>
   #vivoReloj,#vivoPos,#relBol,#lblDeltaVivo,#lblUltimaVivo,#lblMejorVivo{font-variant-numeric:tabular-nums}
 </style>
 </head>
-<body class="piloto-hud">
+<body class="piloto-hud showroom-activo">
   <div id="modalSetupP" class="modal" onclick="if(event.target===this)this.style.display='none'">
     <div class="modal-box setup-modal">
       <div id="mSetTitP" class="setup-modal-title"></div>
@@ -426,10 +427,10 @@
 <script src="mx-radio.js?v=202612031826"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
 <script src="mx-monitor.js?v=202612060600"></script>
-<script src="mx-garaje.js?v=202612062121"></script>
+<script src="mx-garaje.js?v=202612062246"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
 <script src="mx-tiempos.js?v=202612060900"></script>
-<script src="mx-piloto.js?v=202612031926"></script>
+<script src="mx-piloto.js?v=202612032246"></script>
 <script src="mx-radio-piloto.js?v=202612031826"></script>
 <script src="mx-atajos.js?v=202612042000"></script>
 <script src="mx-permisos.js?v=202612042300"></script>

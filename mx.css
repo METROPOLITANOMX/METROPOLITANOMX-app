@@ -677,6 +677,33 @@ body.piloto-hud #tShow,body.piloto-hud #sec_showroom{display:none!important}
 body.piloto-hud #showroomEscena{position:fixed;inset:0;z-index:0;pointer-events:none}
 body.piloto-hud #showroomEscena .mx-hangar{height:100%;margin:0;background:transparent;border:0}
 body.piloto-hud #showroomEscena .mx-hangar-logo{left:50%;width:36%}
+body.piloto-hud #showroomEscena .showroom-modelo3d{
+  position:absolute;left:0;top:max(105px,17%);bottom:max(70px,12%);width:100%;height:auto;z-index:1;
+  transform:translateY(var(--ajuste-altura-3d,0%));pointer-events:none;touch-action:pan-y;
+}
+body.piloto-hud.showroom-activo #showroomEscena .modelo3d-listo .showroom-modelo3d{pointer-events:auto;touch-action:none}
+.modelo3d-listo .mx-hangar-bike{visibility:hidden}
+.showroom-lean3d{display:none;position:absolute;z-index:2;right:8px;bottom:4px;padding:3px 6px;border-radius:5px;background:rgba(7,15,25,.75);color:#fff;font-size:12px;pointer-events:none}
+.modelo3d-listo .showroom-lean3d{display:block}
+body.piloto-hud #showroomEscena .showroom-lean3d{bottom:calc(16.7% + 4px)}
+body.piloto-hud .garaje-visor3d{
+  position:sticky;top:0;z-index:4;height:clamp(170px,30dvh,260px);margin:0 0 8px;
+  overflow:hidden;border:1px solid #6298bd;border-radius:9px;
+  background:#090a0c url("garaje-hud-fondo.png") center center/cover no-repeat;
+}
+body.piloto-hud .garaje-visor3d .mx-hangar{height:100%;margin:0;border:0;background:transparent}
+body.piloto-hud .garaje-visor3d .mx-hangar::before,body.piloto-hud .garaje-visor3d .mx-hangar-platform{display:none}
+body.piloto-hud .garaje-visor3d .mx-hangar-bike{bottom:15%;left:5%;width:90%;height:70%}
+body.piloto-hud .garaje-visor3d .mx-hangar-logo{left:32%;width:36%}
+body.piloto-hud .garaje-visor3d .showroom-modelo3d{
+  position:absolute;inset:0;width:100%;height:100%;
+  transform:translateY(var(--ajuste-altura-3d,0%));touch-action:none
+}
+.garaje-pintura3d{margin:8px 0;padding:8px;border:1px solid #6298bd;border-radius:9px;background:rgba(7,15,25,.78)}
+.garaje-pintura3d>div:first-of-type{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:5px 0}
+.garaje-pintura3d .pintura3d-muestra{width:34px;height:34px;min-height:34px;margin:0;padding:0;border:2px solid #fff;border-radius:50%;background:var(--pintura)}
+.garaje-pintura3d input[type=color]{width:44px;height:36px;margin:0;padding:1px}
+.garaje-pintura3d small,#estadoPintura3D{font-size:13px;color:#c5d0d8}
 body.piloto-hud #presenciaPiloto,body.piloto-hud #estadoMicroRadioP:not(:empty),body.piloto-hud .piloto-aviso-audio{
   position:relative;z-index:5;max-width:760px;margin:0 auto 5px;padding:5px 8px;
   background:rgba(7,15,25,.55);backdrop-filter:blur(6px);border:0;border-radius:6px;text-align:left;color:#fff
