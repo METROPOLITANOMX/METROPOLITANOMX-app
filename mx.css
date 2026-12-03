@@ -629,6 +629,29 @@ body.piloto-hud,body.piloto-hud.sol{
   padding:8px 8px env(safe-area-inset-bottom, 0px);
   background:#090a0c url("garaje-hud-fondo.png") center center/cover no-repeat fixed;color:#fff
 }
+@media (orientation:portrait){
+  body.piloto-hud,body.piloto-hud.sol{
+    background-color:#0a0c10;
+    background-image:linear-gradient(to bottom,rgba(10,12,16,0) 0%,rgba(10,12,16,.12) 42%,#0a0c10 82%),url("garaje-hud-fondo.png");
+    background-size:100% 100%,100% auto;
+    background-position:center top,top center;
+    background-repeat:no-repeat,no-repeat;
+    background-attachment:fixed,fixed;
+  }
+  body.piloto-hud #showroomEscena .mx-hangar-bike{
+    bottom:3%;left:50%;width:117%;max-width:100vw;height:93.6%;max-height:93.6dvh;transform:translateX(-50%)
+  }
+  body.piloto-hud .garaje-ficha-imagen{height:clamp(286px,75.4vw,494px)}
+}
+@media (orientation:landscape){
+  body.piloto-hud,body.piloto-hud.sol{
+    background:#090a0c url("garaje-hud-fondo.png") center center/cover no-repeat fixed;
+  }
+  body.piloto-hud #showroomEscena .mx-hangar-bike{
+    bottom:3%;left:50%;width:117%;max-width:100vw;height:93.6%;max-height:93.6dvh;transform:translateX(-50%)
+  }
+  body.piloto-hud .garaje-ficha-imagen{height:clamp(286px,75.4vw,494px)}
+}
 body.piloto-hud .top,body.piloto-hud.sol .top{
   position:relative;z-index:5;width:100%;max-width:760px;flex-wrap:nowrap;gap:4px;margin:0 auto 4px;padding:4px 6px;
   background:rgba(7,15,25,.58);backdrop-filter:blur(8px);border:1px solid rgba(98,181,255,.4);border-radius:8px
@@ -656,7 +679,6 @@ body.piloto-hud .tabs .tab.act{background:#ffcf39;color:#111;border-color:#fff}
 body.piloto-hud #tShow,body.piloto-hud #sec_showroom{display:none!important}
 body.piloto-hud #showroomEscena{position:fixed;inset:0;z-index:0;pointer-events:none}
 body.piloto-hud #showroomEscena .mx-hangar{height:100%;margin:0;background:transparent;border:0}
-body.piloto-hud #showroomEscena .mx-hangar-bike{bottom:12%;left:5%;width:90%;height:72%}
 body.piloto-hud #showroomEscena .mx-hangar-logo{left:32%;width:36%}
 body.piloto-hud #presenciaPiloto,body.piloto-hud #estadoMicroRadioP:not(:empty),body.piloto-hud .piloto-aviso-audio{
   position:relative;z-index:5;max-width:760px;margin:0 auto 5px;padding:5px 8px;
@@ -709,7 +731,7 @@ body.piloto-hud .garaje-ficha-moto{
 }
 body.piloto-hud .garaje-ficha-moto.activa{border-color:#ffdc47}
 body.piloto-hud .garaje-ficha-titulo{display:block;width:100%;padding:0;text-align:left;overflow-wrap:anywhere;margin:0 0 5px;color:#ffdc47;background:transparent;border:0;box-shadow:none;font-weight:bold}
-body.piloto-hud .garaje-ficha-imagen{height:clamp(220px,58vw,380px);background:rgba(0,0,0,.4);border-radius:6px;overflow:hidden}
+body.piloto-hud .garaje-ficha-imagen{background:rgba(0,0,0,.4);border-radius:6px;overflow:hidden}
 body.piloto-hud .garaje-ficha-imagen img{width:100%;height:100%;object-fit:contain}
 body.piloto-hud .garaje-carrusel-sin-foto{display:grid;place-items:center;height:100%;color:#bbb}
 body.piloto-hud .garaje-ficha-acciones-foto{display:flex;gap:5px;margin:6px 0}
