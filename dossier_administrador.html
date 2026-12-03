@@ -273,10 +273,10 @@
     <ul>
       <li>Controla estado, clasificación, sensores, fotos, banderas y avisos. Revisa el Checklist si una cámara deja de enviar telemetría.</li>
       <li>Cuando acaba la duración configurada, la pantalla muestra FIN MANGA y anuncia bandera a cuadros. En la manga oficial, pulsa <b>Parar Manga</b> para dejar la pista en ESPERA.</li>
-      <li>Si el resultado debe puntuar en el campeonato, pulsa <b>Guardar Manga</b>. El orden se guarda con puntos (25, 22, 20, 18 y sucesivos hasta un mínimo de 1).</li>
-      <li>Antes de pulsar <b>Nueva Manga</b>, guarda primero el resultado que quieras conservar. Nueva Manga pone vueltas/tiempos de la sesión a cero y limpia bloqueos/eventos temporales.</li>
+      <li>La clasificación oficial se guarda automáticamente tras sincronizar los pasos durante 60 segundos. Las carreras puntúan en el campeonato; el entrenamiento no. El orden asigna 25, 22, 20, 18 y puntos sucesivos hasta un mínimo de 1; los descalificados no puntúan.</li>
+      <li>Resuelve los pasos y el Holeshot pendientes antes de iniciar una nueva manga. Nueva Manga pone vueltas/tiempos de la sesión a cero y limpia bloqueos/eventos temporales.</li>
     </ul>
-    <div class="callout warn">Parar Manga cambia el estado de carrera, pero no es lo mismo que guardar el campeonato. Nueva Manga reinicia datos de la parrilla; no la uses para cerrar una carrera cuyo resultado aún quieras guardar.</div>
+    <div class="callout warn">Mantén la app abierta y conectada durante el cierre. Los errores de guardado se muestran y se reintentan. Una clasificación con pasos u Holeshot pendientes es provisional y no puntúa hasta su revisión.</div>
 
     <h3>Modos de juego</h3>
     <table>
@@ -295,7 +295,7 @@
     <ul>
       <li><b>Parar Manga:</b> envía la pista a ESPERA. Úsalo si hay incidencia o al terminar una manga oficial.</li>
       <li><b>Nueva Manga:</b> reinicia los datos de carrera para empezar de cero.</li>
-      <li><b>Guardar Manga:</b> añade el resultado a campeonato.</li>
+      <li><b>Reintentar guardado:</b> vuelve a guardar la clasificación si hubo un error; normalmente se guarda sola.</li>
       <li><b>Bandera amarilla/verde:</b> publica el estado visual y hablado. Utiliza el protocolo de pista además del aviso de la app.</li>
       <li><b>Pista abierta, última vuelta, todos a boxes:</b> mensajes predefinidos de megafonía; confirma que el mensaje se envió y que el audio está habilitado en las antenas.</li>
       <li><b>Foto-Finish:</b> consulta la última captura de meta disponible. No sustituyas por ella la comprobación visual en pista.</li>
@@ -372,7 +372,7 @@
       <tbody>
         <tr><td>Actualizar</td><td>Vuelve a cargar sala, pilotos, antenas y estado del circuito.</td><td>Úsalo antes de cambiar datos si la lista parece desactualizada.</td></tr>
         <tr><td>Limpiar Offline</td><td>Elimina entradas de pilotos que el sistema considera desconectados en este circuito.</td><td>No es un cierre de manga. Comprueba que el piloto no esté temporalmente sin cobertura.</td></tr>
-        <tr><td>-1v</td><td>Resta una vuelta a ese piloto; al llegar a cero también limpia su mejor vuelta y último paso.</td><td>Corrige un doble registro confirmado. No recalcula el campeonato ni los historiales guardados.</td></tr>
+        <tr><td>-1v</td><td>Resta una vuelta a ese piloto; al llegar a cero también limpia su mejor vuelta y último paso.</td><td>Corrige un doble registro confirmado durante la sesión.</td></tr>
         <tr><td>✕ junto a piloto</td><td>Expulsa su entrada de la parrilla de este circuito.</td><td>No equivale a borrar la cuenta de usuario.</td></tr>
         <tr><td>Buscar cuenta</td><td>Busca cuentas antiguas por nombre y vuelve a indexarlas si las encuentra.</td><td>El buscador normaliza el nombre; evita cambiar el nombre al intentar buscar.</td></tr>
         <tr><td>Bloquear / Reactivar</td><td>Actualiza el indicador de bloqueo de la cuenta en el índice y el registro de cuenta.</td><td>El usuario no podrá iniciar sesión después de que su estado se actualice; verifica que la cuenta correcta está seleccionada.</td></tr>
@@ -472,7 +472,7 @@
     <h3>Antes de abrir</h3>
     <ul><li>□ Circuito correcto y conexión Firebase comprobada.</li><li>□ Un solo Director oficial; anfitrión amistoso identificado si aplica.</li><li>□ Móviles fijados, cámara trasera, permisos y audio comprobados.</li><li>□ Meta y Refuerzo aparecen con la función física correcta.</li><li>□ Pista vacía durante calibración; al menos una cámara lista para la manga.</li><li>□ Perfil de luz, ROI y método de color probados con una moto.</li><li>□ Pilotos inscritos y colores/firmas revisados.</li></ul>
     <h3>Durante la manga</h3>
-    <ul><li>□ Warm-Up finalizado y muestras dudosas descartadas.</li><li>□ Valla MX accionada conscientemente; cuenta visible y salida confirmada.</li><li>□ Estado, pilotos, vueltas y antenas bajo observación.</li><li>□ Banderas y mensajes corresponden a la situación real de pista.</li><li>□ Al final, parar la manga oficial y guardar campeonato si corresponde.</li></ul>
+    <ul><li>□ Warm-Up finalizado y muestras dudosas descartadas.</li><li>□ Valla MX accionada conscientemente; cuenta visible y salida confirmada.</li><li>□ Estado, pilotos, vueltas y antenas bajo observación.</li><li>□ Banderas y mensajes corresponden a la situación real de pista.</li><li>□ Al final, parar la manga, esperar la sincronización y revisar cualquier paso o Holeshot pendiente.</li></ul>
     <h3>Al cerrar</h3>
     <ul><li>□ Verificar que la sala queda en ESPERA o FINISHED según el flujo utilizado.</li><li>□ Comprobar resultado/Foto-Finish antes de limpiar cualquier dato.</li><li>□ Cerrar sala amistosa desde el anfitrión.</li><li>□ Anotar incidencias en Buzón; no borrar un reporte hasta haberlo documentado.</li><li>□ No borrar tiempos del día/ranking sin autorización y respaldo.</li></ul>
     <p class="small muted">Este dossier refleja las funciones visibles y flujos implementados en la app a la fecha indicada. Para cambios de Firebase, permisos o infraestructura, consulta al responsable técnico antes de modificar datos de producción.</p>

@@ -444,11 +444,13 @@
           Object.keys(root.campeonato || {}).sort().reverse().map(function(id) {
             var manga = root.campeonato[id];
             if (!manga || !Array.isArray(manga.res)) return "";
-            return "<details><summary>Manga " + esc(new Date(Number(manga.ts) || 0).toLocaleString("es-ES")) + "</summary>" + manga.res.map(function(r) {
+            return "<details><summary>Manga " + esc(new Date(Number(manga.ts) || 0).toLocaleString("es-ES")) + (manga.provisional ? " · pendiente de revisión, no puntúa" : "") + "</summary>" + manga.res.map(function(r) {
               return "<div class='fila'><span>#" + esc(r.dorsal || "--") + " " + esc(r.nombre) + "</span><span>" + Number(r.puntos || 0) + " pts" + (Number(r.puntosHoleshot) ? " (⚡ +1 Holeshot)" : "") + "</span></div>";
             }).join("") + "</details>";
           }).join(""))
-        : "Aun no hay mangas guardadas hoy.";
+        : (Object.keys(root.campeonato || {}).some(function(id){ return root.campeonato[id] && root.campeonato[id].provisional; })
+          ? "Clasificación guardada, pendiente de revisar pasos u Holeshot; todavía no puntúa."
+          : "Aun no hay mangas guardadas hoy.");
 
       var pAll = root.pilotos || {}, sRiv = document.getElementById("selRivalDuelo");
       var seccionDuelo = sRiv.closest(".tiempos-section");

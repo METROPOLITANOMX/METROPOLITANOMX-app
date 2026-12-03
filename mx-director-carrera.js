@@ -98,7 +98,7 @@ function cmdSala(est, limpiar) {
     alert("Finaliza la sesión actual antes de iniciar el Warm-Up."); return;
   }
   if ((est === "SALIDA_30" || est === "VALLA_MX" || est === "ENTRENAMIENTO") && monitorActual && monitorActual.estado === "FINALIZADO" && !monitorActual.descartado &&
-      !confirm("Al iniciar otra sesión se sustituirán los resultados provisionales de la sala. Guarda antes el historial local si deseas conservarlos. ¿Continuar?")) return;
+      !confirm("Al iniciar otra sesión se archivará la manga anterior y se comprobará su clasificación. ¿Continuar?")) return;
   if (est === "ENTRENAMIENTO" && document.getElementById("selJuego").value !== "ENTRENAMIENTO") {
     alert("Selecciona Entrenamiento Libre."); return;
   }
@@ -208,9 +208,18 @@ function nuevaMangaDir() {
     return;
   }
   if (m && mxMonitor.pendientes(m).length) { alert("Resuelve los pasos pendientes antes de limpiar la sesión."); return; }
-  if (m && !m.descartado && !confirm("¿Limpiar la sesión actual de la sala? Guarda antes los resultados locales si deseas conservarlos.")) return;
+  if (m && !m.descartado && (m.holeshotPendienteManual || (m.holeshot && m.holeshot.provisional))) {
+    alert("Confirma el Holeshot antes de preparar otra manga."); return;
+  }
+  if (Object.keys((rootCache.sala || {}).monitorHistorial || {}).some(function(id) {
+    return mxMonitor.pendientes(rootCache.sala.monitorHistorial[id]).length > 0;
+  })) { alert("Resuelve los pasos tardíos archivados antes de preparar otra manga."); return; }
+  if (m && !m.descartado && !confirm("¿Preparar una nueva manga? Se archivará la sesión anterior y se comprobará su clasificación.")) return;
   _monitorResetPendiente = true;
   Promise.resolve().then(function() {
+    if (m && m.estado === "FINALIZADO" && !m.descartado && m.modo !== "ENTRENAMIENTO")
+      return mxMonitor.guardarClasificacion(FB, m.id);
+  }).then(function() {
     var ops = Object.keys(rootCache.pilotos || {}).map(function(k){
       return mxMonitor.limpiarPiloto(FB, k, m);
     });
@@ -229,6 +238,12 @@ function guardarMangaCamp() {
   if (rootCache.sala && rootCache.sala.monitor && rootCache.sala.monitor.estado !== "FINALIZADO") { alert("Finaliza la manga antes de guardarla en el campeonato."); return; }
   if (rootCache.sala && mxMonitor.pendientes(rootCache.sala.monitor).length) { alert("Resuelve primero los pasos pendientes en el Puesto de Mando."); return; }
   if (rootCache.sala && rootCache.sala.monitor && (rootCache.sala.monitor.holeshotPendienteManual || (rootCache.sala.monitor.holeshot && rootCache.sala.monitor.holeshot.provisional))) { alert("Confirma primero el Holeshot pendiente en el Puesto de Mando."); return; }
+  if (rootCache.sala && rootCache.sala.monitor && typeof mxMonitor.guardarClasificacion === "function") {
+    return mxMonitor.guardarClasificacion(FB, rootCache.sala.monitor.id).then(function(guardado) {
+      if (!guardado || guardado.vacia) { alert("No hay una clasificación válida para guardar."); return; }
+      alert("Clasificación guardada ✓");
+    }).catch(function(err) { errorMonitorDir(err); alert("No se pudo guardar la clasificación: " + err.message); });
+  }
   var pils = ordenarPilotos(rootCache.pilotos, rootCache.sala); if (!pils.length) { alert("No hay pilotos"); return; }
   var pts = [25, 22, 20, 18, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
   var hs = rootCache.sala && rootCache.sala.monitor && rootCache.sala.monitor.holeshot;

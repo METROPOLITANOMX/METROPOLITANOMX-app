@@ -7,7 +7,7 @@ const vm = require("node:vm");
 const path = require("node:path");
 
 function crearFirebase() {
-  const state = { sala: {}, pilotos: {}, avisos:{}, version: { sala: 0 }, ahora: 1000000, fallar: false, timers:[] };
+  const state = { sala: {}, pilotos: {}, campeonato:{}, avisos:{}, version: { sala: 0 }, ahora: 1000000, fallar: false, timers:[] };
   const context = {
     console, Promise, Math, JSON, Number, Object, Array, Infinity, encodeURIComponent,
     setTimeout: fn => state.timers.push(fn),
@@ -21,12 +21,13 @@ function crearFirebase() {
         state.avisos[decodeURIComponent(aviso[1])] = JSON.parse(options.body);
         return {ok:true,status:200};
       }
-      const match = url.match(/\/(sala|pilotos\/[^/]+)\.json$/);
+      const match = url.match(/\/(sala|pilotos\/[^/]+|campeonato\/[^/]+)\.json$/);
       if (!match) throw new Error("Ruta inesperada: " + url);
       const key = match[1];
-      const get = () => key === "sala" ? state.sala : state.pilotos[decodeURIComponent(key.slice(8))];
+      const get = () => key === "sala" ? state.sala : key.startsWith("campeonato/") ? state.campeonato[decodeURIComponent(key.slice(11))] : state.pilotos[decodeURIComponent(key.slice(8))];
       const set = value => {
         if (key === "sala") state.sala = value;
+        else if (key.startsWith("campeonato/")) state.campeonato[decodeURIComponent(key.slice(11))] = value;
         else state.pilotos[decodeURIComponent(key.slice(8))] = value;
       };
       const revision = state.version[key] || 0;
@@ -301,6 +302,94 @@ test("campeonato exige finalización y reutiliza la clave de la misma manga", as
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(rutas[0],"/circuito/campeonato/m_m1.json");
   assert.equal(rutas[1],rutas[0]);
+});
+
+test("al cerrar se guarda la clasificación una sola vez y se actualiza al resolver Holeshot y sanciones", async () => {
+  const e=crearFirebase(), {inicio,id,p}=iniciar(e,"NORMAL");
+  const bea={nombre:"Bea",dorsal:"7",tsActivo:inicio,enPista:true};
+  await e.monitor.unirse("/circuito",id,"bea",bea);
+  e.state.ahora=inicio+6000;
+  await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,5000,false);
+  e.state.sala.monitor.holeshot={id:"ana",ts:e.state.ahora,provisional:true};
+  await e.monitor.finalizar("/circuito",id,true);
+  e.state.ahora+=60000;
+  await e.monitor.finalizar("/circuito",id,false);
+  const errores=[];
+  e.monitor.guardarClasificacionAutomatica("/circuito",e.state.sala.monitor,err=>errores.push(err));
+  await new Promise(resolve=>setImmediate(resolve));
+  let guardado=e.state.campeonato["m_"+id];
+  assert.equal(guardado.provisional,true);
+  assert.equal(guardado.res[0].id,"ana");
+  const revision=guardado.revision;
+  await e.monitor.holeshotManual("/circuito",id,"bea");
+  e.monitor.guardarClasificacionAutomatica("/circuito",e.state.sala.monitor,err=>errores.push(err));
+  await new Promise(resolve=>setImmediate(resolve));
+  guardado=e.state.campeonato["m_"+id];
+  assert.equal(guardado.provisional,false);
+  assert.ok(guardado.revision>revision);
+  assert.equal(guardado.res.find(x=>x.id==="bea").puntosHoleshot,1);
+  await e.monitor.ajustar("/circuito",id,"ana","descalificar",0,p);
+  await e.monitor.guardarClasificacion("/circuito",id);
+  guardado=e.state.campeonato["m_"+id];
+  assert.equal(guardado.res.find(x=>x.id==="ana").puntos,0);
+  assert.equal(Object.keys(e.state.campeonato).length,1);
+  assert.deepEqual(errores,[]);
+});
+
+test("no se sustituye una manga si su clasificación no se puede guardar", async () => {
+  const e=crearFirebase(), {inicio,id}=iniciar(e,"NORMAL");
+  e.state.ahora=inicio+1000;
+  await e.monitor.finalizar("/circuito",id,true);
+  e.state.ahora+=60000;
+  await e.monitor.finalizar("/circuito",id,false);
+  e.state.fallar=true;
+  await assert.rejects(e.monitor.reemplazarManga("/circuito",{monitor:{id:"nueva"}}),/HTTP 503/);
+  assert.equal(e.state.sala.monitor.id,id);
+});
+
+test("una revisión antigua no sobrescribe la clasificación más reciente", async () => {
+  const e=crearFirebase(), {inicio,id}=iniciar(e,"NORMAL");
+  e.state.ahora=inicio+1000;
+  await e.monitor.finalizar("/circuito",id,true);
+  e.state.ahora+=60000;
+  await e.monitor.finalizar("/circuito",id,false);
+  e.state.campeonato["m_"+id]={revision:99,res:[{id:"actual",puntos:25}]};
+  await assert.rejects(e.monitor.guardarClasificacion("/circuito",id),/revisión más reciente/);
+  assert.equal(e.state.campeonato["m_"+id].res[0].id,"actual");
+});
+
+test("las mangas provisionales no suman puntos ni cuentan en el campeonato", () => {
+  const core=fs.readFileSync(path.join(__dirname,"..","mx-core.js"),"utf8");
+  const ctx={};vm.createContext(ctx);
+  vm.runInContext(core.slice(core.indexOf("function calcularCampeonato("),core.indexOf("function descargarPodioPngCore(")),ctx);
+  const resultado=ctx.calcularCampeonato({
+    pendiente:{provisional:true,res:[{id:"ana",puntos:25}]},
+    revisada:{provisional:false,res:[{id:"bea",puntos:22}]}
+  });
+  assert.equal(resultado.nMangas,1);
+  assert.equal(resultado.tabla.length,1);
+  assert.equal(resultado.tabla[0].id,"bea");
+  assert.equal(resultado.tabla[0].pts,22);
+});
+
+test("Dirección conserva automáticamente una copia local actualizada al cerrar", () => {
+  const codigo=fs.readFileSync(path.join(__dirname,"..","mx-director-monitor.js"),"utf8");
+  let guardado="[]", escrituras=0;
+  const m={id:"m1",estado:"FINALIZADO",modo:"NORMAL",participantes:{}};
+  const ctx={
+    rootCache:{sala:{monitor:m}},FB:"/circuito",mxMonitor:{guardarClasificacionAutomatica(){}},
+    _historialAutoFirma:"",_historialAutoReintento:0,_estadoGuardadoAutoId:"",
+    historialMonitor:()=>JSON.parse(guardado),localStorage:{setItem:(k,v)=>{guardado=v;escrituras++;}},
+    document:{getElementById:()=>null},pintarHistorialMonitor(){},errorMonitorDir(err){throw err;},Date,JSON
+  };
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function guardarResultadosAutomaticosDir()"),codigo.indexOf("function ahoraMonotonoDir()")),ctx);
+  ctx.guardarResultadosAutomaticosDir();ctx.guardarResultadosAutomaticosDir();
+  assert.equal(escrituras,1);
+  m.participantes.ana={nombre:"Ana",vueltas:1};
+  ctx.guardarResultadosAutomaticosDir();
+  assert.equal(escrituras,2);
+  assert.equal(JSON.parse(guardado)[0].participantes.ana.vueltas,1);
 });
 
 test("la señal actual prevalece sobre datos antiguos guardados en la manga",()=>{

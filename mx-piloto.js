@@ -1064,6 +1064,13 @@ function sincronizarHistorialMonitorLocal(s) {
     return false;
   }
 }
+function guardarClasificacionAutomaticaP() {
+  if (_modoOfflineP || typeof mxMonitor.guardarClasificacionAutomatica !== "function") return;
+  mxMonitor.guardarClasificacionAutomatica(FB, (rootCache.sala || {}).monitor, function(err) {
+    console.error("No se pudo guardar la clasificación:", err);
+    document.getElementById("lblDeltaVivo").textContent = "❌ No se pudo guardar la clasificación; reintentando: " + err.message;
+  });
+}
 
 fbJson(FB_ROOT + "/cuentas_idx/" + uid + ".json").then(function(ix){
   if (ix && ix.bloqueado) { alert("⛔ Tu cuenta ha sido bloqueada por Direccion."); salirPiloto(); return; }
@@ -2097,7 +2104,7 @@ function cmdSalaAmistosa(est) {
     alert("Finaliza la sesión actual antes de iniciar el Warm-Up."); return;
   }
   if ((est === "SALIDA_30" || est === "VALLA_MX") && monitorActual && monitorActual.estado === "FINALIZADO" && !monitorActual.descartado &&
-      !confirm("Al iniciar otra sesión se sustituirán los resultados provisionales. ¿Continuar?")) return;
+      !confirm("Al iniciar otra sesión se archivará la manga anterior y se comprobará su clasificación. ¿Continuar?")) return;
   avisoFinManga = false; avisoLipoP = false; _bombaExplotada = false; _ultRondaElim = 0; _ultRondaRuleta = 0; ultSegSemP = -99; _ultSecWuP = -1; _wuFinAvisoP = false; _salidaShowHasta = 0;
   var ahCmd = ahoraSrv();
   var pay = { estado: est, tsInicio: 0, tsCuenta: 0, ruleta: null };
@@ -2121,10 +2128,15 @@ function cmdSalaAmistosa(est) {
     });
   }
   if (est === "ESPERA") pay.tsInicio = 0;
-  return fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(pay) }).then(function(r) {
+  var escritura = pay.monitor ? mxMonitor.reemplazarManga(FB, pay).then(function(res) {
+    if (!res.cambiado) throw new Error("La sala cambió antes de iniciar la manga.");
+    rootCache.sala = res.sala;
+  }) : fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(pay) }).then(function(r) {
     if (!r.ok) throw new Error("HTTP " + r.status);
     if (!rootCache.sala) rootCache.sala = {};
     Object.assign(rootCache.sala, pay);
+  });
+  return escritura.then(function() {
     if (pay.monitor) Object.keys(rootCache.pilotos || {}).forEach(function(k){ rootCache.pilotos[k].tsUltimoPaso = 0; });
     actualizarSemaforoP();
     if (est === "ESPERA") mxHablar("Manga detenida", vozP);
@@ -2915,12 +2927,10 @@ function actualizarCuentaMangaP() {
       mxRecuperarPasosAntesDeCerrar(FB, s.monitor.id, function(){ return rootCache; }, manejarEventoAntena).then(function() {
         return mxMonitor.finalizar(FB, s.monitor.id, false);
       }).then(function(resultado) {
-        if(!resultado||!resultado.fin){_monitorFinReintentoP=Date.now()+5000;return;}
-        if(rootCache.sala&&rootCache.sala.monitor&&rootCache.sala.monitor.id===s.monitor.id) {
-          rootCache.sala.monitor.estado="FINALIZADO";
-          rootCache.sala.monitor.fin=resultado.fin;
-          rootCache.sala.estado="FINISHED";
+        if(!resultado || !resultado.sala || !resultado.sala.monitor || resultado.sala.monitor.estado !== "FINALIZADO") {
+          _monitorFinReintentoP=Date.now()+5000;return;
         }
+        if(rootCache.sala&&rootCache.sala.monitor&&rootCache.sala.monitor.id===s.monitor.id) rootCache.sala=resultado.sala;
         _monitorFinAuthIdP="";
         pintarSalaUI();
       }).catch(function(err) {
@@ -2981,6 +2991,7 @@ function pintarSalaUI() {
   if (_soloIndividual) return;
   var usaAmistosa = usarSalaAmistosa();
   var s = usaAmistosa ? (amistosaCache.sala || {}) : (rootCache.sala || {});
+  if (!usaAmistosa) guardarClasificacionAutomaticaP();
   var usoPiloto=usaAmistosa?(amistosaCache.pilotos||{})[uid]:s.monitor?(s.monitor.participantes||{})[uid]:(rootCache.pilotos||{})[uid];
   comprobarEntradaPushP();
   if (s.estado==="EN_CURSO" && usoPiloto) registrarUsoMantenimientoP(mxRadio.sesion(s,usaAmistosa?amistosaId:"oficial"),Number(usoPiloto.vueltas)||0);
@@ -3428,6 +3439,7 @@ function iniciarIntervalosPiloto() {
 if (_intervalosPiloto.length) return;
 _intervalosPiloto.push(setInterval(function(){
   if (_soloIndividual || document.visibilityState !== "visible") return;
+  guardarClasificacionAutomaticaP();
   if (!_pilotoInscritoP) { inscribirPilotoAuto(); return; }
   actualizarSenalPiloto(true);
 }, 7000));

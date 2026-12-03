@@ -3,6 +3,41 @@ var _monitorTablaSig = "", _monitorHistSig = "", _monitorInicioPendiente = false
 var _monitorAvisoMax = "";
 var _relojAnclaDir = null, _relojFrameDir = 0;
 var _pasoArchivoDir = "";
+var _historialAutoFirma = "", _historialAutoReintento = 0, _estadoGuardadoAutoId = "";
+
+function guardarResultadosAutomaticosDir() {
+  var sala = rootCache.sala || {}, m = sala.monitor;
+  if (!m || m.estado !== "FINALIZADO" || m.descartado) return;
+  if (_estadoGuardadoAutoId !== m.id) {
+    _estadoGuardadoAutoId = m.id;
+    var mensaje = document.getElementById("estadoGuardadoAutoDir");
+    if (mensaje) mensaje.textContent = m.modo === "ENTRENAMIENTO" ?
+      "Entrenamiento sin puntos de campeonato; copia local automática." : "⏳ Guardado automático en curso.";
+  }
+  if (typeof mxMonitor.guardarClasificacionAutomatica === "function") {
+    mxMonitor.guardarClasificacionAutomatica(FB, m, function(err) {
+      errorMonitorDir(err);
+      var estado = document.getElementById("estadoGuardadoAutoDir");
+      if (estado) estado.textContent = "❌ No se pudo guardar la clasificación; reintentando: " + err.message;
+    }, function(res) {
+      var estado = document.getElementById("estadoGuardadoAutoDir");
+      if (estado) estado.textContent = !res || res.vacia ? "Sin participantes que guardar." : res.provisional ?
+        "⏳ Clasificación provisional guardada; resuelve pasos y Holeshot antes de puntuar." : "✅ Clasificación guardada en el campeonato.";
+    });
+  }
+  var firma = JSON.stringify(m);
+  if (firma === _historialAutoFirma || Date.now() < _historialAutoReintento) return;
+  try {
+    var h = historialMonitor().filter(function(x) { return x.id !== m.id; });
+    h.push(JSON.parse(firma));
+    localStorage.setItem("mxp_historial_direccion", JSON.stringify(h));
+    _historialAutoFirma = firma;
+    pintarHistorialMonitor();
+  } catch (err) {
+    _historialAutoReintento = Date.now() + 5000;
+    errorMonitorDir(new Error("No se pudo guardar automáticamente el historial local: " + err.message));
+  }
+}
 
 function ahoraMonotonoDir() {
   if (!_relojAnclaDir || _relojAnclaDir.offset !== _offSrv) {
@@ -256,6 +291,8 @@ function resolverPasoDir(descartar) {
   if (!confirm(descartar ? "¿Descartar este paso sin asignarlo?" : "¿Asignar este paso al piloto seleccionado?")) return;
   mxMonitor.resolverPaso(FB, m.id, pasos[0].id, id, descartar).then(function(res) {
     rootCache.sala = res.sala;
+    if (res.resultado.archivo && typeof mxMonitor.guardarClasificacionAutomatica === "function")
+      mxMonitor.guardarClasificacionAutomatica(FB, (res.sala.monitorHistorial || {})[m.id], errorMonitorDir);
     pintarDirUI();
     if (res.resultado.pilotoId && !res.resultado.archivo) return mxMonitor.proyectar(FB, res.sala.monitor, res.resultado.pilotoId);
   }).catch(function(err) { errorMonitorDir(err); alert("No se pudo resolver el paso: " + err.message); });

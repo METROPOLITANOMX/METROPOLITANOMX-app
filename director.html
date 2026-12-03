@@ -189,8 +189,9 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           <div id="avisoCarreraDir" style="display:none;font-size:10px;color:#ffa94d;margin-top:7px">Cualquier paso no identifica pilotos: con varios en pista, Dirección debe asignar cada detección pendiente. Comprueba que la línea esté libre de objetos.</div>
           <div id="monitorFinal" class="monitor-final" style="display:none">
             <b>🏁 FIN DE SESIÓN · RESULTADOS PROVISIONALES</b>
+            <div id="estadoGuardadoAutoDir" role="status" aria-live="polite">⏳ Guardado automático en curso.</div>
             <div class="grid3" style="margin-top:7px">
-              <button onclick="guardarSesionMonitor()" style="background:#20c997;color:#000">💾 GUARDAR LOCAL</button>
+              <button onclick="guardarSesionMonitor()" style="background:#20c997;color:#000">💾 ACTUALIZAR COPIA LOCAL</button>
               <button onclick="subirSesionMonitor()" style="background:#845ef7;color:#fff">🌍 SUBIR AL RANKING MUNDIAL</button>
               <button onclick="descartarSesionMonitor()" style="background:#dc3545;color:#fff">🗑 DESCARTAR</button>
             </div>
@@ -330,7 +331,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           <div id="controlesMangaDir" class="grid3" style="margin-top:6px">
             <button onclick="vibrar();cmdSala('ESPERA')" style="background:linear-gradient(180deg,#ff6b6b,#e03131);color:#fff">🛑 PARAR MANGA</button>
             <button onclick="vibrar();nuevaMangaDir()" style="background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000">🔄 NUEVA MANGA</button>
-            <button onclick="vibrar(25);guardarMangaCamp()" style="background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">🏆 GUARDAR MANGA</button>
+            <button onclick="vibrar(25);guardarMangaCamp()" style="background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">🏆 REINTENTAR GUARDADO</button>
           </div>
 
           <div class="box-sub" style="border-color:#0dcaf0;margin-top:8px">
@@ -405,21 +406,21 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
     <div id="secDir_tiempos" style="display:none"><div id="slotTiempos"></div></div>
   </div>
 
-<script src="mx-core.js?v=202612040500"></script>
+<script src="mx-core.js?v=202612060200"></script>
 <script src="mx-radio.js?v=202612022000"></script>
 <script src="mx-auth.js?v=202611301300"></script>
 <script src="mx-ficha.js?v=202611302000"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
-<script src="mx-monitor.js?v=202612022000"></script>
+<script src="mx-monitor.js?v=202612060200"></script>
 <script src="mx-garaje.js?v=202612040500"></script>
 <script src="mx-garaje-color.js?v=202611300400"></script>
-<script src="mx-tiempos.js?v=202612040300"></script>
+<script src="mx-tiempos.js?v=202612060200"></script>
 <script src="mx-director-cam.js?v=202612010100"></script>
-<script src="mx-director-carrera.js?v=202612031300"></script>
+<script src="mx-director-carrera.js?v=202612060200"></script>
 <script src="mx-director-admin.js?v=202611292100"></script>
 <script src="mx-director-radio.js?v=202611301300"></script>
-<script src="mx-director-monitor.js?v=202612022000"></script>
-<script src="mx-director-main.js?v=202612022000"></script>
+<script src="mx-director-monitor.js?v=202612060200"></script>
+<script src="mx-director-main.js?v=202612060200"></script>
 <script src="mx-radio-vistas.js?v=202611301400"></script>
 </body>
 </html>

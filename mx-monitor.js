@@ -10,8 +10,19 @@ var mxMonitor = (function() {
       if (!etag) throw new Error("Firebase no devolvió ETag");
       return res.json().then(function(sala) {
         sala = sala || {};
+        var anteriores = {};
+        if (sala.monitor && sala.monitor.id) anteriores[sala.monitor.id] = copiar(sala.monitor);
+        Object.keys(sala.monitorHistorial || {}).forEach(function(id) { anteriores[id] = copiar(sala.monitorHistorial[id]); });
         var resultado = modificar(sala);
         if (!resultado) return { cambiado: false, sala: sala };
+        var monitores = Object.assign({}, sala.monitorHistorial || {});
+        if (sala.monitor && sala.monitor.id) monitores[sala.monitor.id] = sala.monitor;
+        Object.keys(monitores).forEach(function(id) {
+          var actual = monitores[id], previo = anteriores[id];
+          if (actual && actual.estado === "FINALIZADO" &&
+              JSON.stringify(actual) !== JSON.stringify(previo))
+            actual.revisionClasificacion = (Number(previo && previo.revisionClasificacion) || 0) + 1;
+        });
         return fetch(url, {
           method: "PUT", headers: { "if-match": etag },
           body: JSON.stringify(sala)
@@ -423,10 +434,23 @@ var mxMonitor = (function() {
   }
 
   function reemplazarManga(base, datos) {
-    return transaccion(base + "/sala.json", function(s) {
+    return fetch(base + "/sala.json", {cache:"no-store"}).then(function(r) {
+      if (!r.ok) throw new Error("No se pudo consultar la manga anterior: HTTP " + r.status);
+      return r.json();
+    }).then(function(sala) {
+      var m = sala && sala.monitor;
+      if (!m || m.estado !== "FINALIZADO" || m.descartado || m.modo === "ENTRENAMIENTO") return null;
+      return guardarClasificacion(base, m.id);
+    }).then(function(guardado) {
+      return transaccion(base + "/sala.json", function(s) {
       var anterior=s.monitor;
       if(anterior&&anterior.estado==="ACTIVO")throw new Error("La manga oficial anterior sigue activa; detenla antes de iniciar otra");
       if(anterior&&pendientes(anterior).length)throw new Error("Resuelve los pasos pendientes de la manga anterior antes de sustituirla");
+      if(anterior && anterior.estado==="FINALIZADO" && !anterior.descartado && anterior.modo!=="ENTRENAMIENTO") {
+        if (anterior.holeshotPendienteManual || (anterior.holeshot && anterior.holeshot.provisional)) throw new Error("Confirma el Holeshot antes de iniciar otra manga");
+        if (!guardado || guardado.id !== anterior.id || guardado.revision !== (Number(anterior.revisionClasificacion) || 0))
+          throw new Error("La clasificación cambió antes de preparar la manga; vuelve a intentarlo");
+      }
       if(Object.keys(s.monitorHistorial||{}).some(function(id){return pendientes(s.monitorHistorial[id]).length>0;}))throw new Error("Resuelve los pasos tardíos archivados antes de iniciar otra manga");
       if(anterior&&anterior.estado==="FINALIZADO") {
         if(!s.monitorHistorial)s.monitorHistorial={};
@@ -434,6 +458,7 @@ var mxMonitor = (function() {
       }
       Object.keys(datos||{}).forEach(function(k){s[k]=datos[k];});
       return {monitorId:datos&&datos.monitor&&datos.monitor.id||""};
+      });
     });
   }
 
@@ -462,6 +487,7 @@ var mxMonitor = (function() {
       if (colaEventos.some(function(item) { return item.base === base && item.id === id; })) throw new Error("Hay pasos pendientes de sincronizar antes de finalizar la sesión");
       m.estado = "FINALIZADO";
       m.fin = fin;
+      m.excluidosClasificacion = Object.assign({_capturada:true}, s.excluidos || {});
       s.estado = "FINISHED";
       s.bandera = "CUADROS"; s.banderaTs = ah;
       s.megafonia = { id: "fin_" + id, ts: ah, texto: "Fin de sesión, bandera a cuadros", beep: true, urgente: true };
@@ -608,7 +634,8 @@ var mxMonitor = (function() {
     if (m.estado === "ACTIVO") Object.keys(pilotos || {}).forEach(function(id) {
       if (!(sala.excluidos && sala.excluidos[id]) && !participantes[id] && pilotos[id] && pilotos[id].nombre && esPilotoActivo(pilotos[id], true)) participantes[id] = nuevoPiloto(pilotos[id]);
     });
-    var lista = Object.keys(participantes).filter(function(id) { return !(sala.excluidos && sala.excluidos[id]); }).map(function(id) {
+    var excluidos = m.estado === "FINALIZADO" && m.excluidosClasificacion ? m.excluidosClasificacion : sala.excluidos;
+    var lista = Object.keys(participantes).filter(function(id) { return !(excluidos && excluidos[id]); }).map(function(id) {
       var vivo = (pilotos || {})[id] || {}, p = participantes[id];
       return Object.assign({}, vivo, p, { id: id, enPista:vivo.enPista, tsActivo:vivo.tsActivo,
         activo: !!esPilotoActivo(vivo, true) && !p.detencionTs,
@@ -630,5 +657,59 @@ var mxMonitor = (function() {
     return lista;
   }
 
-  return { crear: crear, registrar: registrar, detenerEntrenamiento:detenerEntrenamiento, marcarIncidente:marcarIncidente, marcarIncidenteAmistoso:marcarIncidenteAmistoso, solicitarCierreAmistoso:solicitarCierreAmistoso, encolarPasoAmistoso:encolarPasoAmistoso, resolverPasoAmistoso:resolverPasoAmistoso, registrarEvento: registrarEvento, registrarEventoConReintento:registrarEventoConReintento, encolarPaso: encolarPaso, pendientes: pendientes, resolverPaso: resolverPaso, reemplazarManga:reemplazarManga, invalidarCaducadas: invalidarCaducadas, vigilar: vigilar, vigilarAmistosa: vigilarAmistosa, caducada: caducada, maximoVuelta: maximoVuelta, holeshotManual: holeshotManual, finalizar: finalizar, marcarInicio: marcarInicio, unirse: unirse, fijarSetup:fijarSetup, ajustar: ajustar, excluirPiloto: excluirPiloto, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto };
+  function guardarClasificacion(base, id) {
+    return fetch(base + "/sala.json", {cache:"no-store"}).then(function(r) {
+      if (!r.ok) throw new Error("No se pudo leer la manga: HTTP " + r.status);
+      return r.json();
+    }).then(function(sala) {
+      var m = sala && sala.monitor && sala.monitor.id === id ? sala.monitor : (sala && sala.monitorHistorial || {})[id];
+      if (!m || m.estado !== "FINALIZADO" || m.descartado || m.modo === "ENTRENAMIENTO") return false;
+      var pilotos = lista({}, Object.assign({}, sala, {monitor:m})), puntos = [25,22,20,18,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1];
+      if (!pilotos.length) return {id:id, revision:Number(m.revisionClasificacion) || 0, vacia:true};
+      var provisional = pendientes(m).length > 0 || !!m.holeshotPendienteManual || !!(m.holeshot && m.holeshot.provisional);
+      var data = {ts:Number(m.fin) || ahoraSrv(), revision:Number(m.revisionClasificacion) || 0, provisional:provisional,
+        res:pilotos.map(function(p, i) {
+          var basePuntos = p.situacion === "DESCALIFICADO" ? 0 : (puntos[i] || 1);
+          var extra = basePuntos && m.holeshot && m.holeshot.id === p.id && !m.holeshot.provisional ? 1 : 0;
+          return {id:p.id, nombre:p.nombre, dorsal:p.dorsal || "1", puntos:basePuntos + extra,
+            puntosPosicion:basePuntos, puntosHoleshot:extra, vtas:p.vueltasClasificacion, mejorMs:Number(p.mejorMs) || 0};
+        })};
+      var url = base + "/campeonato/m_" + encodeURIComponent(id) + ".json";
+      function escribir(intento) {
+        if (intento >= 15) throw new Error("Demasiados cambios simultáneos en la clasificación.");
+        return fetch(url, {headers:{"X-Firebase-ETag":"true"}, cache:"no-store"}).then(function(r) {
+          if (!r.ok) throw new Error("No se pudo consultar la clasificación: HTTP " + r.status);
+          var etag = r.headers.get("ETag");
+          if (!etag) throw new Error("Firebase no devolvió ETag para la clasificación.");
+          return r.json().then(function(anterior) {
+            if (anterior && Number(anterior.revision) > data.revision) throw new Error("La clasificación tiene una revisión más reciente; vuelve a intentarlo.");
+            if (anterior && JSON.stringify(anterior) === JSON.stringify(data)) return {id:id, revision:data.revision, provisional:data.provisional};
+            return fetch(url, {method:"PUT", headers:{"if-match":etag, "Content-Type":"application/json"}, body:JSON.stringify(data)}).then(function(res) {
+              if (res.status === 412) return escribir(intento + 1);
+              if (!res.ok) throw new Error("No se pudo guardar la clasificación: HTTP " + res.status);
+              return {id:id, revision:data.revision, provisional:data.provisional};
+            });
+          });
+        });
+      }
+      return escribir(0);
+    });
+  }
+  var guardadosAutomaticos = {};
+  function guardarClasificacionAutomatica(base, m, onError, onSuccess) {
+    if (!m || !m.id || m.estado !== "FINALIZADO" || m.descartado || m.modo === "ENTRENAMIENTO") return;
+    var clave = base + "|" + m.id, firma = JSON.stringify(m), estado = guardadosAutomaticos[clave] || {};
+    if (estado.pendiente || estado.firma === firma || Date.now() < (estado.reintento || 0)) return;
+    estado.pendiente = true; guardadosAutomaticos[clave] = estado;
+    guardarClasificacion(base, m.id).then(function(resultado) {
+      estado.firma = firma;
+      if (onSuccess) onSuccess(resultado);
+    }).catch(function(err) {
+      estado.reintento = Date.now() + 5000;
+      if (onError) onError(err);
+      else console.error("No se pudo guardar la clasificación:", err);
+    }).finally(function() { estado.pendiente = false; });
+  }
+
+  return { crear: crear, registrar: registrar, detenerEntrenamiento:detenerEntrenamiento, marcarIncidente:marcarIncidente, marcarIncidenteAmistoso:marcarIncidenteAmistoso, solicitarCierreAmistoso:solicitarCierreAmistoso, encolarPasoAmistoso:encolarPasoAmistoso, resolverPasoAmistoso:resolverPasoAmistoso, registrarEvento: registrarEvento, registrarEventoConReintento:registrarEventoConReintento, encolarPaso: encolarPaso, pendientes: pendientes, resolverPaso: resolverPaso, reemplazarManga:reemplazarManga, invalidarCaducadas: invalidarCaducadas, vigilar: vigilar, vigilarAmistosa: vigilarAmistosa, caducada: caducada, maximoVuelta: maximoVuelta, holeshotManual: holeshotManual, finalizar: finalizar, marcarInicio: marcarInicio, unirse: unirse, fijarSetup:fijarSetup, ajustar: ajustar, excluirPiloto: excluirPiloto, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto, guardarClasificacion:guardarClasificacion, guardarClasificacionAutomatica:guardarClasificacionAutomatica };
 })();

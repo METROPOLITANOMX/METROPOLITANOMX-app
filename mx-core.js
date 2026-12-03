@@ -753,7 +753,9 @@ function ordenarPilotos(pAll, salaObj, exigirUbicacion) {
 }
 
 function calcularCampeonato(campObj) {
-  var mp = {}, mKeys = Object.keys(campObj || {}).sort();
+  var mp = {}, mKeys = Object.keys(campObj || {}).sort().filter(function(k) {
+    return campObj[k] && !campObj[k].provisional && Array.isArray(campObj[k].res);
+  });
   mKeys.forEach(function(mk) {
     var m = campObj[mk];
     if (!m || !Array.isArray(m.res)) return;

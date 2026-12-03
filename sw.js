@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612060100-avisos";
+var CACHE_NAME = "mxp-cache-v202612060300-push";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
@@ -137,20 +137,41 @@ self.addEventListener("fetch", function(e) {
 });
 
 self.addEventListener("push", function(e) {
-  var payload = {};
-  if (e.data) {
-    try { payload = e.data.json(); }
-    catch (err) { payload = {mensaje:e.data.text()}; }
-  }
-  var datos = payload && typeof payload === "object" ? (payload.notification || payload.data || payload) : {mensaje:String(payload || "")};
-  var destino;
-  try { destino = new URL(datos.url || "./piloto.html", self.registration.scope); }
-  catch (err) { destino = new URL("./piloto.html", self.registration.scope); }
-  if (destino.origin !== self.location.origin) destino = new URL("./piloto.html", self.registration.scope);
-  e.waitUntil(self.registration.showNotification(String(datos.titulo || datos.title || "Metropolitano MX"), {
-    body:String(datos.mensaje || datos.body || "Nuevo aviso en circuito"),
-    icon:"./icon-192.png", badge:"./icon-192.png",
-    tag:String(datos.tipo || "aviso"), renotify:true, data:{url:destino.href}
+  e.waitUntil(Promise.resolve().then(function() {
+    var payload = null, texto = "";
+    if (e.data) {
+      try {
+        texto = e.data.text();
+        try { payload = JSON.parse(texto); }
+        catch (err) { payload = texto; }
+      } catch (err) {
+        console.warn("No se pudo leer el contenido Push:", err);
+      }
+    }
+    var datos = {};
+    if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+      datos = payload.notification || payload.data || payload;
+      if (!datos || typeof datos !== "object" || Array.isArray(datos)) datos = payload;
+    } else if (typeof payload === "string") datos.mensaje = payload;
+    var destino;
+    try { destino = new URL(datos.url || "./piloto.html", self.registration.scope); }
+    catch (err) { destino = new URL("./piloto.html", self.registration.scope); }
+    if (destino.origin !== self.location.origin) destino = new URL("./piloto.html", self.registration.scope);
+    var titulo = typeof (datos.titulo || datos.title) === "string" ? (datos.titulo || datos.title) : "Metropolitano MX";
+    var cuerpo = typeof (datos.mensaje || datos.body) === "string" ? (datos.mensaje || datos.body) : "Nuevo aviso en circuito";
+    var opciones = {
+      body:cuerpo, icon:new URL("./logo.png", self.registration.scope).href,
+      badge:new URL("./logo.png", self.registration.scope).href,
+      tag:typeof datos.tipo === "string" && datos.tipo ? datos.tipo : "aviso",
+      renotify:true, data:{url:destino.href}
+    };
+    return Promise.resolve().then(function() {
+      return self.registration.showNotification(titulo, opciones);
+    }).catch(function(err) {
+      console.warn("No se pudo mostrar la notificación con iconos; reintentando sin ellos:", err);
+      delete opciones.icon; delete opciones.badge;
+      return self.registration.showNotification(titulo, opciones);
+    });
   }));
 });
 
