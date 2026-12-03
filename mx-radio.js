@@ -56,11 +56,12 @@ var mxRadio = (function() {
       }
       if (activarIngeniero && /^(?:salida|dar salida|da(?:r)? la salida|iniciar (?:la )?tanda|inicia (?:la )?tanda|empezar (?:la )?carrera|empieza (?:la )?carrera)(?:\s+por favor)?$/.test(t))
         return {tipo:"salida_solo"};
+      if (activarIngeniero && /^(?:si|no)$/.test(t)) return {tipo:"confirmacion_lipo",reiniciar:t==="si"};
       if (activarIngeniero && /^(?:que|como|por que|cuando|donde|cual|cuanto|cuanta|debo|deberia|puedo|puedes|conviene|recomienda|recomiendas|recomiendame|explica|explicame|analiza|analizame)(?:\s|$)/.test(t) &&
           !/^como voy(?:\s|$)/.test(t) &&
           !/^puedes\s+(?:por favor\s+)?(?:parar|detener|finalizar)\s+(?:la\s+)?(?:manga|tanda)\b/.test(t))
         return {tipo:"consulta",texto:t};
-      if ((activarIngeniero ? /^(?:cambio de bateria|bateria nueva|bateria cargada)(?:\s+por favor)?$/ : /\b(cambio de bateria|bateria nueva|bateria cargada)\b/).test(t)) return {tipo:"reiniciar_bateria"};
+      if ((activarIngeniero ? /^(?:cambio de bateria|bateria nueva|nueva bateria|reset bateria|reiniciar bateria|bateria cargada)(?:\s+por favor)?$/ : /\b(cambio de bateria|bateria nueva|nueva bateria|reset bateria|reiniciar bateria|bateria cargada)\b/).test(t)) return {tipo:"reiniciar_bateria"};
       if ((activarIngeniero ? /^(?:(?:puedes\s+(?:por favor\s+)?)?(?:stop|para|parar|finalizar|detener))(?:\s|$)/ : /\b(stop|para|parar|finalizar|detener)\b/).test(t) && !/\b(no pares|no parar|no para)\b/.test(t)) return { tipo:"finalizar_tanda" };
       var caidaAjena = activarIngeniero && t.match(/^caida\s+(?:de\s+)?(.+)$/);
       if (caidaAjena && caidaAjena[1]) return { tipo:"reporte_caida", objetivo:caidaAjena[1].slice(0, 80).trim() };
@@ -120,6 +121,7 @@ var mxRadio = (function() {
           }
           nombrePendiente = ""; nombreHasta = 0;
           if (!comando) comando = analizar(texto, cfg.nombre(), cfg.alias ? cfg.alias() : []);
+          if (!comando && typeof cfg.sinPrefijo === "function") comando = cfg.sinPrefijo(texto);
           if (comando) {
             Promise.resolve().then(function(c){ return function(){ return cfg.procesar(c); }; }(comando))
               .catch(function(e){ console.error("Error procesando radio:", e); estado("No se pudo procesar el comando: " + e.message); });

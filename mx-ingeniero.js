@@ -882,7 +882,9 @@ var mxIngeniero = (function() {
   }
   function analizar(texto) {
     var t=normalizar(texto), orden=/\b(pon|poner|aplica|aplicar|sube|baja|ajusta|cambia|configura|establece|horquilla a)\b/.test(t);
-    if (/\b(cambio de bateria|bateria nueva|bateria cargada)\b/.test(t)) return {tipo:"reiniciar_bateria"};
+    if (/\b(cambio de bateria|bateria nueva|nueva bateria|reset bateria|reiniciar bateria|bateria cargada)\b/.test(t)) return {tipo:"reiniciar_bateria"};
+    if (/^(?:salida|dar salida|iniciar (?:la )?tanda|empezar (?:la )?carrera)$/.test(t)) return {tipo:"salida_solo"};
+    if (/^(?:si|no)$/.test(t)) return {tipo:"confirmacion_lipo",reiniciar:t==="si"};
     if (/\b(mantenimiento|revision)\s+(completo|completa|general)\b/.test(t)) return {tipo:"mantenimiento",componente:"todos"};
     if (/\b(cadena|pinon|corona)\b/.test(t) && /\b(nueva|nuevo|cambiada|cambiado|revisada|revisado)\b/.test(t)) return {tipo:"mantenimiento",componente:"cadena"};
     if (/\b(flywheel|volante|rodamientos)\b/.test(t) && /\b(nueva|nuevo|cambiada|cambiado|revisada|revisado|revisados)\b/.test(t)) return {tipo:"mantenimiento",componente:"flywheel"};
@@ -1078,7 +1080,7 @@ var mxIngeniero = (function() {
   }
   function esComandoOperativoDirecto(texto) {
     var t=normalizar(texto);
-    if(/^(?:caida|me he caido|cambio(?: de)? bateria|bateria nueva|bateria cargada|stop|parar(?: manga)?|finalizar manga|detener(?: manga)?|prueba de radio|prueba radio|me recibes|comprobar microfono|mantenimiento)\b/.test(t))return true;
+    if(/^(?:caida|me he caido|cambio(?: de)? bateria|bateria nueva|nueva bateria|reset bateria|reiniciar bateria|bateria cargada|salida|dar salida|iniciar(?: la)? tanda|empezar(?: la)? carrera|si|no|stop|parar(?: manga)?|finalizar manga|detener(?: manga)?|prueba de radio|prueba radio|me recibes|comprobar microfono|mantenimiento)\b/.test(t))return true;
     if(/^(?:cadena|pinon|corona|flywheel|volante|rodamientos|freno|pinza|cable|aceite|aceites)\b/.test(t) &&
       /\b(nueva|nuevo|nuevas|nuevos|cambiada|cambiado|cambiadas|cambiados|revisada|revisado|revisadas|revisados)\b/.test(t))return true;
     if(/^(?:aplica|aplicar)\b.*\b(?:ajuste|ajustes|recomendacion|cambios)\b/.test(t))return true;
@@ -1121,9 +1123,14 @@ var mxIngeniero = (function() {
     var a=analizar(texto), respuesta="", requiereParado=false;
     try {
       if(a.tipo==="reiniciar_bateria") {
-        if(!cfg.enGaraje() || !tabInicial || cfg.moto()!==motoInicial)throw new Error("Abre el Garaje para registrar el cambio de batería.");
         if(!reiniciarLipoP(true))throw new Error("No se pudo reiniciar la batería.");
         respuesta="Batería reiniciada a cero, "+nombre+", listo para salir con pack nuevo.";
+      } else if(a.tipo==="salida_solo") {
+        if(typeof window.mxSolicitarSalidaVozLiPoP!=="function")throw new Error("No está disponible la confirmación de batería para la salida.");
+        window.mxSolicitarSalidaVozLiPoP();return;
+      } else if(a.tipo==="confirmacion_lipo") {
+        if(typeof window.mxConfirmarSalidaVozLiPoP!=="function")throw new Error("No está disponible la confirmación de batería para la salida.");
+        window.mxConfirmarSalidaVozLiPoP(a.reiniciar);return;
       } else if(a.tipo==="mantenimiento") {
         if(!cfg.enGaraje() || !tabInicial || cfg.moto()!==motoInicial || (cfg.enPista && cfg.enPista()))throw new Error("Detén la tanda y abre el Garaje para registrar mantenimiento.");
         mxGar.revisarMantenimiento(a.componente,"");

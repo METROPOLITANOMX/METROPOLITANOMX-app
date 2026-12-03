@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612060900-pilot-rhythm-stats";
+var CACHE_NAME = "mxp-cache-v202612031826-pista-lipo";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",

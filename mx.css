@@ -733,14 +733,15 @@ body.piloto-hud #cardSalaOficial,body.piloto-hud #cardClasificacionOficial,body.
   max-width:none;margin-bottom:5px!important;padding:6px!important;background:rgba(7,15,25,.55);backdrop-filter:blur(5px);color:#fff
 }
 body.piloto-hud #sec_sala{padding:5px}
-body.piloto-hud .pista-operativa{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;align-items:start}
-body.piloto-hud #cardSalaOficial{grid-column:1 / -1}
-body.piloto-hud .pista-operativa>.card{width:100%;margin:0!important}
+body.piloto-hud .pista-operativa{display:flex;flex-direction:column;gap:4px;align-items:stretch}
+body.piloto-hud .pista-operativa>.card{width:100%;max-width:none;flex:none;margin:0!important}
 body.piloto-hud .pista-modo-ayuda>summary{font-size:14px;color:#a8edf4;cursor:pointer}
-body.piloto-hud .pista-lipo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
-body.piloto-hud .pista-lipo>div{grid-column:1 / -1}
-body.piloto-hud .pista-lipo>div:first-child{flex-wrap:wrap;font-size:14px!important}
-body.piloto-hud .pista-lipo>button{min-width:0;min-height:36px;margin:0!important;padding:4px;font-size:14px!important;overflow-wrap:anywhere}
+body.piloto-hud .pista-lipo{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:4px 8px;align-items:center}
+body.piloto-hud .pista-lipo-info{display:flex;justify-content:space-between;align-items:center;gap:4px;min-width:0;color:#d4e0e8;font-size:14px;line-height:1.15}
+body.piloto-hud .pista-lipo-info b{min-width:0;text-align:right;font-size:14px;color:#f2f5f8;white-space:nowrap}
+body.piloto-hud .pista-lipo .lipo-wrap{grid-column:1;grid-row:2;height:6px;margin:0}
+body.piloto-hud .pista-lipo>button{grid-column:2;grid-row:1 / span 2;width:auto;min-width:104px;min-height:38px;margin:0!important;padding:5px 8px;font-size:14px!important;white-space:nowrap}
+body.piloto-hud .pista-lipo>#estadoLipoP{grid-column:1/-1;font-size:13.5px}
 body.piloto-hud #cardSalaOficial .stat{padding:4px}
 body.piloto-hud #cardSalaOficial>label{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 body.piloto-hud #selModoSolo{min-height:36px;font-size:14px}
@@ -750,7 +751,43 @@ body.piloto-hud .pista-ultimas>div{margin:0!important;font-size:14px!important}
 body.piloto-hud #cardSalaOficial .grid2,body.piloto-hud #cardSalaOficial .grid3{margin-top:4px!important}
 body.piloto-hud #cardSalaOficial .grid3{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 body.piloto-hud #cardSalaOficial .grid3 button{min-width:0;min-height:40px;padding:5px!important;font-size:14px!important;line-height:1.1}
-body.piloto-hud #listaSala{max-height:90px;overflow-y:auto;overscroll-behavior:contain}
+body.piloto-hud #listaSala{max-height:none;overflow:visible}
+body.piloto-hud .pista-circuito-heading{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;margin-bottom:5px;color:#e8f4f7}
+body.piloto-hud .pista-circuito-heading img{width:30px;height:30px;flex:none;object-fit:contain}
+body.piloto-hud .pista-circuito-heading b{font-size:14px;line-height:1.1;white-space:nowrap}
+body.piloto-hud .pista-lista-titulo{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:5px}
+body.piloto-hud .pista-lista-titulo b{color:#ffc107;font-size:14px}
+body.piloto-hud .pista-lista-titulo span{color:#20c997;font-size:14px;font-weight:bold}
+body.piloto-hud .pista-clasificacion-row{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:7px 5px}
+body.piloto-hud .pista-piloto-identidad{min-width:0;overflow-wrap:anywhere}
+body.piloto-hud .pista-piloto-metricas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;color:#b8c5cc;font-size:13.5px;line-height:1.2}
+body.piloto-hud .pista-piloto-metricas span,body.piloto-hud .pista-piloto-metricas b{min-width:0;overflow-wrap:anywhere}
+body.piloto-hud .pista-piloto-metricas b{color:#eaf1f4}
+body.piloto-hud .pista-ritmo.heat-record,body.piloto-hud .pista-ritmo.heat-optimo{color:#a6c8ad}
+body.piloto-hud .pista-ritmo.heat-medio{color:#d7bd85}
+body.piloto-hud .pista-ritmo.heat-fallo{color:#d6a0a4}
+body.piloto-hud .pista-piloto-score{color:#b8c5cc;font-size:13.5px}
+body.piloto-hud .pista-piloto-score b{color:#eaf1f4}
+body.piloto-hud .pista-solo-resumen{padding:6px;color:#dce8ed;font-weight:bold}
+body.piloto-hud .pista-solo-vuelta{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:center;padding:6px;border-top:1px solid #34434e}
+body.piloto-hud .pista-solo-vuelta.heat-record,body.piloto-hud .pista-solo-vuelta.heat-optimo{--heat:#6d9d7a;color:#c5ddca}
+body.piloto-hud .pista-solo-vuelta.heat-medio{--heat:#b99148;color:#e4d3ad}
+body.piloto-hud .pista-solo-vuelta.heat-fallo{--heat:#b86d72;color:#e2b9bc}
+body.piloto-hud .pista-solo-vuelta{border-left:4px solid var(--heat)}
+body.piloto-hud .pista-solo-vuelta span:nth-child(2){font-variant-numeric:tabular-nums}
+body.piloto-hud .pista-entreno-vueltas{display:flex;flex-wrap:wrap;gap:4px;padding-top:4px;border-top:1px solid #34434e}
+body.piloto-hud .pista-entreno-vuelta,body.piloto-hud .pista-entreno-invalida{padding:3px 5px;border-left:3px solid #82909a;border-radius:3px;background:rgba(7,15,21,.55);font-size:13px;font-variant-numeric:tabular-nums}
+body.piloto-hud .pista-entreno-vuelta.heat-record,body.piloto-hud .pista-entreno-vuelta.heat-optimo{border-color:#6d9d7a;color:#c5ddca}
+body.piloto-hud .pista-entreno-vuelta.heat-medio{border-color:#b99148;color:#e4d3ad}
+body.piloto-hud .pista-entreno-vuelta.heat-fallo{border-color:#b86d72;color:#e2b9bc}
+body.piloto-hud .pista-entreno-invalida{border-color:#b86d72;color:#d6a0a4}
+body.piloto-hud .lipo-confirm-modal{width:min(100%,440px);padding:18px;text-align:center}
+body.piloto-hud .lipo-confirm-modal> b{display:block;color:#ffdc75;font-size:19px}
+body.piloto-hud .lipo-confirm-modal p{color:#d7e0e7}
+body.piloto-hud .lipo-confirm-actions{display:grid;gap:10px}
+body.piloto-hud .lipo-confirm-actions button{width:100%;min-height:56px;font-size:16px;line-height:1.2}
+body.piloto-hud .lipo-confirm-new{background:linear-gradient(180deg,#73c994,#38885a);color:#07160b}
+body.piloto-hud .lipo-confirm-keep{background:#26333d;color:#f0f3f5}
 body.piloto-hud .tiempos-section{min-width:0}
 body.piloto-hud #boxDuelo{min-width:0;overflow-wrap:anywhere}
 body.piloto-hud.radio-en-solo #sec_ingeniero{position:fixed;z-index:10;inset:80px 8px auto;max-height:60dvh;margin:0 auto}
@@ -771,8 +808,6 @@ body.piloto-hud.radio-en-solo #sec_ingeniero{position:fixed;z-index:10;inset:80p
   body.piloto-hud #boxDuelo td:nth-child(9)::before{content:"Récord"}
 }
 @media (min-width:600px) and (max-height:550px){
-  body.piloto-hud .pista-operativa{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
-  body.piloto-hud #cardSalaOficial{grid-column:1;grid-row:1 / span 2}
   body.piloto-hud #cardSalaOficial .grid3{grid-template-columns:repeat(6,minmax(0,1fr))}
 }
 @media (max-height:550px){
@@ -864,7 +899,7 @@ body.sol .setup-modal #mSetBody{color:#111!important}
 }
 
 body.piloto-hud .piloto-top-controls{
-  display:block;width:100%;max-width:760px;margin:0 auto 5px;padding:6px;
+  display:block;width:100%;max-width:none;margin:0 auto 5px;padding:6px;
 }
 body.piloto-hud .piloto-acciones-top{
   display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;
@@ -897,6 +932,8 @@ body.piloto-hud .piloto-acciones-top button{
   .piloto-estadisticas{gap:4px}
   .piloto-estadistica{padding:6px 4px}
   .piloto-estadistica span{font-size:13.5px}
+  body.piloto-hud .pista-piloto-metricas{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.piloto-hud .pista-circuito-heading b{font-size:13.5px}
 }
 .setup-share-modal img{display:block;width:100%;height:auto;max-height:none;object-fit:contain;margin:8px 0}
 .setup-share-pages{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory}

@@ -1,5 +1,6 @@
 var _radioDatosP = {}, _radioSesionP = "", _radioObjetivoP = null, _radioAtaqueP = null, _radioGestionP = null, _radioAvisoTimerP = null;
 var _radioCaidasP = {}, _radioBanderasPropiasP = {};
+var _salidaVozLipoPendienteP = false, _salidaVozLipoTimerP = null;
 var _radioFeedP = mxRadio.crearFeed(FB_ROOT + "/radio/" + encodeURIComponent(circId) + "/eventos", function(datos, nuevos) {
   _radioDatosP = datos;
   var estado=document.getElementById("estadoMicroRadioP");
@@ -14,6 +15,13 @@ var _radioMicroP = mxRadio.crearMicrofono({
   alias:function(){ return cargarAliasIngenieroP(); },
   atajo:function(texto){ return typeof mxAtajosP !== "undefined" ? mxAtajosP.identificar(texto) : null; },
   nombreAtajo:function(texto){ return typeof mxAtajosP !== "undefined" && mxAtajosP.esNombre(texto); },
+  sinPrefijo:function(texto){
+    var t=String(texto||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[¡!¿?;:,.]/g," ").replace(/\s+/g," ").trim();
+    if(/^(?:nueva bateria|reset bateria|reiniciar bateria|cambio de bateria)$/.test(t))return {tipo:"reiniciar_bateria"};
+    if(/^(?:salida|dar salida|iniciar (?:la )?tanda|empezar (?:la )?carrera)$/.test(t))return {tipo:"salida_solo"};
+    if(_salidaVozLipoPendienteP&&/^(?:si|no)$/.test(t))return {tipo:"confirmacion_lipo",reiniciar:t==="si"};
+    return null;
+  },
   procesar:radioComandoP,
   estado:function(texto, activo) {
     var b = document.getElementById("btnMicroRadioP");
@@ -112,6 +120,29 @@ function confirmarIncidenteRadioP(ctx, incidente) {
   }
   radioResponderP(mensaje);
 }
+function pedirConfirmacionSalidaLipoVozP() {
+  actualizarLipoP();
+  if(_lipoP.ms<1000){radioResponderP(iniciarSalidaIndividual(),1);return;}
+  _salidaVozLipoPendienteP=true;
+  if(_salidaVozLipoTimerP)clearTimeout(_salidaVozLipoTimerP);
+  _salidaVozLipoTimerP=setTimeout(function(){
+    if(!_salidaVozLipoPendienteP)return;
+    _salidaVozLipoPendienteP=false;_salidaVozLipoTimerP=null;
+    radioResponderP("No recibí confirmación. No se ha iniciado la salida.",1);
+  },30000);
+  radioResponderP("La batería tiene "+formatearMinutosSegundos(_lipoP.ms).replace(/\.\d{3}$/,"")+" de uso. Di sí para ponerla a cero y salir, o no para seguir con esta batería.",1);
+}
+function resolverConfirmacionSalidaLipoVozP(reiniciar) {
+  if(!_salidaVozLipoPendienteP){radioResponderP("No hay una confirmación de batería pendiente.");return;}
+  _salidaVozLipoPendienteP=false;
+  if(_salidaVozLipoTimerP)clearTimeout(_salidaVozLipoTimerP);
+  _salidaVozLipoTimerP=null;
+  if(reiniciar&&!reiniciarLipoP(true)){radioResponderP("No pude reiniciar la batería; no se ha iniciado la salida.",1);return;}
+  var inicio=iniciarSalidaIndividual();
+  radioResponderP((reiniciar?"Batería reiniciada. ":"Entendido, seguimos con esta batería. ")+inicio,1);
+}
+window.mxSolicitarSalidaVozLiPoP=pedirConfirmacionSalidaLipoVozP;
+window.mxConfirmarSalidaVozLiPoP=resolverConfirmacionSalidaLipoVozP;
 function distanciaRadioP(a, b) {
   if (Math.abs(a.length - b.length) > 1) return 2;
   var fila = Array.from({length:b.length + 1}, function(_, i){ return i; });
@@ -259,8 +290,9 @@ function radioComandoP(c) {
   if(c.tipo==="guardar_nota_voz") { radioResponderP(guardarNotaVozP(c.texto),1); return; }
   if(c.tipo==="leer_notas") { radioResponderP(leerNotasVozP(),undefined,undefined,"siempre",lecturaNotasPermitidaP()?lecturaNotasPermitidaP:null); return; }
   if(c.tipo==="prueba_radio") { radioResponderP("Te recibo alto y claro. Micrófono y audio operativos.",1); return; }
-  if(c.tipo==="salida_solo") { radioResponderP(iniciarSalidaIndividual(),1); return; }
+  if(c.tipo==="salida_solo") { pedirConfirmacionSalidaLipoVozP(); return; }
   if(c.tipo==="reiniciar_bateria") { reiniciarLipoP(); return; }
+  if(c.tipo==="confirmacion_lipo") { resolverConfirmacionSalidaLipoVozP(c.reiniciar); return; }
   if(c.tipo==="boxes" && c.bateria) {
     if(!reiniciarLipoP()) return;
     marcarBoxesLipoP(ctx);
