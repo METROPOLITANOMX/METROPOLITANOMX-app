@@ -12,12 +12,12 @@
   .admin-wrap{max-width:940px;margin:0 auto}
   .admin-wrap .top,.admin-wrap .acc-box,.admin-wrap .card{max-width:940px}
   .status-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
-  .status-cell{background:#101218;border:1px solid #2b2f3a;border-radius:8px;padding:8px;font-size:11px}
+  .status-cell{background:#101218;border:1px solid #2b2f3a;border-radius:8px;padding:8px;font-size:14px}
   .status-cell b{display:block;color:#0dcaf0;margin-top:3px}
-  .admin-msg{min-height:18px;margin-top:6px;font-size:11px;font-weight:bold}
+  .admin-msg{min-height:18px;margin-top:6px;font-size:14px;font-weight:bold}
   .key-row{display:flex;gap:6px;align-items:center;margin-top:6px}
   .key-row input{margin:0;flex:1}
-  .key-row button{width:auto;padding:8px;font-size:10px}
+  .key-row button{width:auto;padding:8px;font-size:14px}
 </style>
 </head>
 <body>
@@ -29,7 +29,7 @@
         <input id="inpAdminClave" type="password" autocomplete="current-password" placeholder="Contraseña Firebase Authentication">
         <button type="submit" style="width:100%;background:#0dcaf0;color:#000">ENTRAR</button>
       </form>
-      <div id="txtApiKeyStatus" style="font-size:10px;color:#888;margin-top:6px">Comprobando configuración de Firebase...</div>
+      <div id="txtApiKeyStatus" style="font-size:14px;color:#888;margin-top:6px">Comprobando configuración de Firebase...</div>
       <div id="msgAdminAuth" class="admin-msg"></div>
       <button onclick="location.href='index.html'" style="width:100%;background:#2b2b2b;color:#ccc;margin-top:8px">VOLVER</button>
     </div>
@@ -38,25 +38,25 @@
   <main id="adminApp" class="admin-wrap" style="display:none">
     <div class="top">
       <div>
-        <b style="color:#0dcaf0;font-size:14px">🛠️ CONTROL ADMINISTRATIVO</b>
-        <div id="txtCircAdmin" style="font-size:10px;color:#ffc107;margin-top:2px">CIRCUITO</div>
+        <b style="color:#0dcaf0;font-size:16px">🛠️ CONTROL ADMINISTRATIVO</b>
+        <div id="txtCircAdmin" style="font-size:14px;color:#ffc107;margin-top:2px">CIRCUITO</div>
       </div>
       <div style="display:flex;gap:6px;align-items:center">
-        <a href="dossier_administrador.html" style="color:#20c997;font-size:10px;font-weight:bold">📘 DOSSIER</a>
-        <a href="dossier_pruebas.html" style="color:#ffc107;font-size:10px;font-weight:bold">📋 PRUEBAS</a>
-        <button onclick="location.href='index.html'" style="width:auto;background:#2b2b2b;color:#ccc;padding:7px 10px;font-size:10px">VOLVER A LA APP</button>
+        <a href="dossier_administrador.html" style="color:#20c997;font-size:14px;font-weight:bold">📘 DOSSIER</a>
+        <a href="dossier_pruebas.html" style="color:#ffc107;font-size:14px;font-weight:bold">📋 PRUEBAS</a>
+        <button onclick="location.href='index.html'" style="width:auto;background:#2b2b2b;color:#ccc;padding:7px 10px;font-size:14px">VOLVER A LA APP</button>
       </div>
     </div>
 
     <section class="box-sub" style="border-color:#ffc107;margin:8px 0">
       <b style="color:#ffc107">🏆 BOTE COMUNITARIO</b>
       <div id="estadoBoteAdmin" class="admin-msg">Cargando...</div>
-      <label style="font-size:11px;color:#bbb">Objetivo mensual (€)
+      <label style="font-size:14px;color:#bbb">Objetivo mensual (€)
         <input id="objetivoBoteAdmin" type="number" min="0.5" max="10000000" step="0.01" value="2500" oninput="this.dataset.editado='1'">
       </label>
       <button onclick="guardarBoteAdmin()" style="background:#ffc107;color:#000">💾 GUARDAR BOTE</button>
       <button onclick="solicitarRecalculoBoteAdmin()" style="margin-top:6px;background:#25303b;color:#20c997">🔄 ACTUALIZAR BOTE</button>
-      <div style="font-size:10px;color:#aaa;margin-top:4px">El bote se recalcula al entrar en Admin, al cambiar códigos y con este botón. Si una licencia caduca con Admin cerrado, queda pendiente hasta la siguiente actualización.</div>
+      <div style="font-size:14px;color:#aaa;margin-top:4px">El bote se recalcula al entrar en Admin, al cambiar códigos y con este botón. Si una licencia caduca con Admin cerrado, queda pendiente hasta la siguiente actualización.</div>
     </section>
 
     <section class="acc-box" style="border-color:#0dcaf0">
@@ -77,19 +77,19 @@
       <button type="button" class="acc-head" onclick="vibrar();toggleSeccionAdmin(this,'adminPilotos')" aria-expanded="false" aria-controls="adminPilotos"><b style="color:#d0a8ff">👥 PILOTOS, BLOQUEO CUENTAS Y DESCARGAS</b><span aria-hidden="true">▶</span></button>
       <div id="adminPilotos" class="acc-body" style="display:none">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-          <span id="lblPistaStatusDir" style="font-size:11px;color:#20c997;font-weight:bold">Comprobando pista...</span>
+          <span id="lblPistaStatusDir" style="font-size:14px;color:#20c997;font-weight:bold">Comprobando pista...</span>
           <div style="display:flex;gap:4px">
-            <button onclick="vibrar();cargarRaizAdmin()" style="background:#1c2530;color:#0dcaf0;padding:5px 8px;font-size:10px">🔄 ACTUALIZAR</button>
-            <button onclick="vibrar();limpiarOfflineDir()" style="background:#3a1c1c;color:#ff4d5e;padding:5px 8px;font-size:10px">🧹 LIMPIAR OFFLINE</button>
+            <button onclick="vibrar();cargarRaizAdmin()" style="background:#1c2530;color:#0dcaf0;padding:5px 8px;font-size:14px">🔄 ACTUALIZAR</button>
+            <button onclick="vibrar();limpiarOfflineDir()" style="background:#3a1c1c;color:#ff4d5e;padding:5px 8px;font-size:14px">🧹 LIMPIAR OFFLINE</button>
           </div>
         </div>
         <div id="listaSalaDir" style="margin-bottom:10px">Sin pilotos en sala.</div>
 
         <div class="box-sub" style="border-color:#ffc107">
-          <b style="color:#ffc107;font-size:11px">📲 ACCESO UNIFICADO</b>
-          <div id="estadoDescargaLibre" style="font-size:11px;color:#bbb;margin-top:5px">Comprobando descarga libre...</div>
+          <b style="color:#ffc107;font-size:14px">📲 ACCESO UNIFICADO</b>
+          <div id="estadoDescargaLibre" style="font-size:14px;color:#bbb;margin-top:5px">Comprobando descarga libre...</div>
           <button id="btnDescargaLibre" onclick="alternarDescargaLibreAdmin()" style="margin-top:6px;background:#20c997;color:#000">ACTIVAR DESCARGA LIBRE</button>
-          <div style="font-size:10px;color:#777;margin-top:4px">La descarga libre concede acceso con perfil Piloto a los dispositivos nuevos; los códigos válidos mantienen su rol asignado.</div>
+          <div style="font-size:14px;color:#777;margin-top:4px">La descarga libre concede acceso con perfil Piloto a los dispositivos nuevos; los códigos válidos mantienen su rol asignado.</div>
         </div>
 
         <div class="grid2" style="margin-top:8px">
@@ -102,7 +102,7 @@
         <div id="boxCuentasDir" style="display:none;margin-top:8px;max-height:280px;overflow-y:auto">
           <div style="display:flex;gap:5px;margin-bottom:6px">
             <input id="inpBuscarCta" placeholder="Buscar cuenta antigua por nombre..." style="margin:0;flex:1">
-            <button onclick="vibrar();buscarCuentaDir()" style="background:#0dcaf0;color:#000;padding:6px 10px;font-size:10px">🔎 BUSCAR</button>
+            <button onclick="vibrar();buscarCuentaDir()" style="background:#0dcaf0;color:#000;padding:6px 10px;font-size:14px">🔎 BUSCAR</button>
           </div>
           <div id="resBuscarCta"></div>
           <div id="listaCuentasIdx"></div>
@@ -111,7 +111,7 @@
         <div id="boxRepDir" style="display:none;margin-top:8px;max-height:220px;overflow-y:auto"></div>
 
         <div class="box-sub" style="margin-top:8px">
-          <b style="color:#ffc107;font-size:11px">🔐 CAMBIAR CLAVE DE DIRECCION (SHA-256)</b>
+          <b style="color:#ffc107;font-size:14px">🔐 CAMBIAR CLAVE DE DIRECCION (SHA-256)</b>
           <div style="display:flex;gap:5px;margin-top:5px"><input id="inpNuevaClaveDir" type="password" placeholder="Nueva clave..." style="margin:0;flex:1"><button onclick="vibrar(25);cambiarClaveDir()" style="background:#ffc107;color:#000">💾</button></div>
         </div>
         <div id="msgAdminDatos" class="admin-msg"></div>
@@ -122,9 +122,9 @@
       <button type="button" class="acc-head" onclick="vibrar();toggleSeccionAdmin(this,'adminLimpieza')" aria-expanded="false" aria-controls="adminLimpieza"><b style="color:#ffc107">🏁 LIMPIEZA DE MANGAS Y RANKINGS</b><span aria-hidden="true">▶</span></button>
       <div id="adminLimpieza" class="acc-body" style="display:none">
         <div class="grid2">
-          <button onclick="vibrar();borrarHotlapDir()" style="background:#332611;color:#ffc107;font-size:10px">🧹 BORRAR HOTLAP SEMANAL</button>
-          <button onclick="vibrar();borrarTiemposDiaDir()" style="background:#3a1c1c;color:#ff6b6b;font-size:10px">🗑️ BORRAR TIEMPOS DEL DIA</button>
-          <button id="btnBorrarMundial" onclick="vibrar();borrarMundialDir()" style="grid-column:span 2;background:#4a151b;color:#ff8787;font-size:10px">🌍 BORRAR RANKING MUNDIAL</button>
+          <button onclick="vibrar();borrarHotlapDir()" style="background:#332611;color:#ffc107;font-size:14px">🧹 BORRAR HOTLAP SEMANAL</button>
+          <button onclick="vibrar();borrarTiemposDiaDir()" style="background:#3a1c1c;color:#ff6b6b;font-size:14px">🗑️ BORRAR TIEMPOS DEL DIA</button>
+          <button id="btnBorrarMundial" onclick="vibrar();borrarMundialDir()" style="grid-column:span 2;background:#4a151b;color:#ff8787;font-size:14px">🌍 BORRAR RANKING MUNDIAL</button>
         </div>
       </div>
     </section>
@@ -144,7 +144,7 @@
               <select id="planCodigoAdmin" aria-label="Plan de suscripción"><option value="auto">Plan según código</option><option value="piloto">Plan Piloto</option><option value="direccion">Plan Dirección</option></select>
               <input id="dispositivosMaxAdmin" type="number" min="1" max="100" step="1" value="2" placeholder="Máx. dispositivos (1-100)" style="margin:0">
             </div>
-            <div style="font-size:10px;color:#999;margin-top:4px">Para ANTENA con suscripción elige un plan. Los códigos permanentes o de días personalizados no aportan al bote. El perfil ANTENA deja el móvil sin acceso a Piloto y Dirección.</div>
+            <div style="font-size:14px;color:#999;margin-top:4px">Para ANTENA con suscripción elige un plan. Los códigos permanentes o de días personalizados no aportan al bote. El perfil ANTENA deja el móvil sin acceso a Piloto y Dirección.</div>
             <input id="nombreClienteAdmin" placeholder="Nombre del cliente" style="margin-top:6px">
             <input id="whatsappClienteAdmin" placeholder="WhatsApp del cliente" style="margin-top:6px">
             <button onclick="crearCodigoManualAdmin()" style="margin-top:6px;background:#20c997;color:#000">CREAR Y ACTIVAR CÓDIGO</button>
@@ -155,7 +155,7 @@
         <div class="acc-box" style="margin-top:8px;border-color:#ffc107">
           <button type="button" class="acc-head" onclick="vibrar();toggleSeccionAdmin(this,'adminSolicitudes')" aria-expanded="false" aria-controls="adminSolicitudes"><b style="color:#ffc107">SOLICITUDES DE PAGO</b><span aria-hidden="true">▶</span></button>
           <div id="adminSolicitudes" class="acc-body" style="display:none">
-            <button onclick="cargarSolicitudesPagoAdmin()" style="width:auto;background:#25303b;color:#0dcaf0;padding:5px 8px;font-size:10px">🔄 REFRESCAR</button>
+            <button onclick="cargarSolicitudesPagoAdmin()" style="width:auto;background:#25303b;color:#0dcaf0;padding:5px 8px;font-size:14px">🔄 REFRESCAR</button>
             <div id="listaSolicitudesPago" style="margin-top:6px">Cargando...</div>
           </div>
         </div>
@@ -170,7 +170,7 @@
         <div class="acc-box" style="margin-top:8px;border-color:#845ef7">
           <button type="button" class="acc-head" onclick="vibrar();toggleSeccionAdmin(this,'adminSectores')" aria-expanded="false" aria-controls="adminSectores"><b style="color:#b197fc">SECTORES DEL CIRCUITO ACTIVO</b><span aria-hidden="true">▶</span></button>
           <div id="adminSectores" class="acc-body" style="display:none">
-            <div style="font-size:10px;color:#aaa;margin:4px 0">Un teléfono por punto de sector. Circuito: <span id="sectoresCircuitoAdmin"></span></div>
+            <div style="font-size:14px;color:#aaa;margin:4px 0">Un teléfono por punto de sector. Circuito: <span id="sectoresCircuitoAdmin"></span></div>
             <div class="grid2">
               <input id="numeroSectoresAdmin" type="number" min="0" max="100" step="1" value="0" aria-label="Número de sectores del circuito">
               <button onclick="guardarSectoresAdmin()" style="background:#5f3dc4;color:#fff">💾 GUARDAR NÚMERO</button>
@@ -182,7 +182,7 @@
         <div class="acc-box" style="margin-top:8px;border-color:#fd7e14">
           <button type="button" class="acc-head" onclick="vibrar();toggleSeccionAdmin(this,'adminPruebas')" aria-expanded="false" aria-controls="adminPruebas"><b style="color:#fd7e14">PRUEBAS GRATUITAS</b><span aria-hidden="true">▶</span></button>
           <div id="adminPruebas" class="acc-body" style="display:none">
-            <button onclick="cargarPruebasGratisAdmin()" style="width:auto;background:#25303b;color:#0dcaf0;padding:5px 8px;font-size:10px">🔄 ACTUALIZAR</button>
+            <button onclick="cargarPruebasGratisAdmin()" style="width:auto;background:#25303b;color:#0dcaf0;padding:5px 8px;font-size:14px">🔄 ACTUALIZAR</button>
             <div id="listaPruebasGratis" style="margin-top:6px">Cargando...</div>
           </div>
         </div>
@@ -193,40 +193,40 @@
       <button type="button" class="acc-head" onclick="vibrar();toggleSeccionAdmin(this,'adminPrecios')" aria-expanded="false" aria-controls="adminPrecios"><b style="color:#20c997">💶 PRECIOS DE LAS LICENCIAS</b><span aria-hidden="true">▶</span></button>
       <div id="adminPrecios" class="acc-body" style="display:none">
         <div class="grid2">
-          <label style="font-size:11px;color:#bbb">Piloto mensual (€)
+          <label style="font-size:14px;color:#bbb">Piloto mensual (€)
             <input id="precioPilotoAdmin" type="number" min="0.01" max="9999.99" step="0.01" value="5" style="margin-top:4px">
           </label>
-          <label style="font-size:11px;color:#bbb">Piloto anual (€)
+          <label style="font-size:14px;color:#bbb">Piloto anual (€)
             <input id="precioPilotoAnualAdmin" type="number" min="0.01" max="9999.99" step="0.01" value="50" style="margin-top:4px">
           </label>
-          <label style="font-size:11px;color:#bbb">Dirección mensual (€)
+          <label style="font-size:14px;color:#bbb">Dirección mensual (€)
             <input id="precioDireccionAdmin" type="number" min="0.01" max="9999.99" step="0.01" value="15" style="margin-top:4px">
           </label>
-          <label style="font-size:11px;color:#bbb">Dirección anual (€)
+          <label style="font-size:14px;color:#bbb">Dirección anual (€)
             <input id="precioDireccionAnualAdmin" type="number" min="0.01" max="9999.99" step="0.01" value="120" style="margin-top:4px">
           </label>
         </div>
         <button onclick="guardarPreciosLicenciaAdmin()" style="margin-top:6px;background:#20c997;color:#000">💾 GUARDAR PRECIOS</button>
         <div id="estadoPreciosLicenciaAdmin" class="admin-msg">Cargando precios base...</div>
-        <div style="font-size:10px;color:#777">Precios base antes del descuento comunitario. El aporte mensual al bote sigue los valores fijos de cada plan, aunque cambie el precio. Las solicitudes anteriores conservan su importe y la prueba gratuita no cambia.</div>
+        <div style="font-size:14px;color:#777">Precios base antes del descuento comunitario. El aporte mensual al bote sigue los valores fijos de cada plan, aunque cambie el precio. Las solicitudes anteriores conservan su importe y la prueba gratuita no cambia.</div>
       </div>
     </section>
 
     <section class="acc-box" style="border-color:#7950f2">
       <button type="button" class="acc-head" onclick="vibrar();toggleSeccionAdmin(this,'adminIngenieroIA')" aria-expanded="false" aria-controls="adminIngenieroIA"><b style="color:#b197fc">🤖 INGENIERO IA (GEMINI)</b><span aria-hidden="true">▶</span></button>
       <div id="adminIngenieroIA" class="acc-body" style="display:none">
-        <label style="display:block;font-size:11px;color:#bbb">Clave API Gemini
+        <label style="display:block;font-size:14px;color:#bbb">Clave API Gemini
           <div style="display:flex;gap:6px;margin-top:4px">
             <input id="geminiApiKeyAdmin" type="password" maxlength="256" autocomplete="new-password" style="flex:1;min-width:0" aria-label="Clave API Gemini">
             <button type="button" onclick="alternarVisibilidadClaveGeminiAdmin(this)" style="width:auto;background:#25303b;color:#fff;padding:6px 9px">VER</button>
           </div>
         </label>
-        <label style="display:block;margin-top:8px;font-size:11px;color:#bbb">Máximo de consultas IA por piloto al día
+        <label style="display:block;margin-top:8px;font-size:14px;color:#bbb">Máximo de consultas IA por piloto al día
           <input id="geminiLimiteDiarioAdmin" type="number" min="0" max="500" step="1" value="15" style="margin-top:4px">
         </label>
         <button onclick="guardarConfiguracionGeminiAdmin()" style="margin-top:7px;background:#7950f2;color:#fff">💾 GUARDAR CONFIGURACIÓN IA</button>
         <div id="estadoConfiguracionGeminiAdmin" class="admin-msg">Cargando configuración IA...</div>
-        <div style="font-size:10px;color:#777">La clave se entrega a los clientes para consultas Gemini; limita su uso y restringe la clave en Google Cloud.</div>
+        <div style="font-size:14px;color:#777">La clave se entrega a los clientes para consultas Gemini; limita su uso y restringe la clave en Google Cloud.</div>
       </div>
     </section>
 
@@ -235,22 +235,22 @@
       <div id="adminPush" class="acc-body" style="display:none">
         <div id="estadoPushAdmin" role="status" aria-live="polite">Cargando estado...</div>
         <button id="btnPushAdmin" type="button" onclick="alternarPushAdmin()" disabled>HABILITAR NOTIFICACIONES PUSH</button>
-        <label style="display:block;margin-top:8px;font-size:11px;color:#bbb">Clave pública VAPID
+        <label style="display:block;margin-top:8px;font-size:14px;color:#bbb">Clave pública VAPID
           <input id="fcmVapidKeyAdmin" type="text" maxlength="512" autocomplete="off" style="margin-top:4px">
         </label>
-        <label style="display:block;margin-top:8px;font-size:11px;color:#bbb">URL HTTPS del endpoint de envío (opcional)
+        <label style="display:block;margin-top:8px;font-size:14px;color:#bbb">URL HTTPS del endpoint de envío (opcional)
           <input id="pushEndpointUrlAdmin" type="url" maxlength="2048" autocomplete="off" style="margin-top:4px">
         </label>
         <button type="button" onclick="guardarConfiguracionPushAdmin()" style="margin-top:7px;background:#0dcaf0;color:#000">💾 GUARDAR CONFIGURACIÓN PUSH</button>
         <div id="msgPushAdmin" class="admin-msg" role="status" aria-live="polite"></div>
-        <div style="font-size:10px;color:#aaa">La clave y la URL son públicas: no incluyas credenciales. La suscripción usa Web Push nativo; el envío y los eventos automáticos aún no están integrados.</div>
+        <div style="font-size:14px;color:#aaa">La clave y la URL son públicas: no incluyas credenciales. La suscripción usa Web Push nativo; el envío y los eventos automáticos aún no están integrados.</div>
       </div>
     </section>
 
     <section class="acc-box" style="border-color:#ff922b">
       <button type="button" class="acc-head" onclick="vibrar();toggleSeccionAdmin(this,'adminAccesoLocal')" aria-expanded="false" aria-controls="adminAccesoLocal"><b style="color:#ff922b">🛡️ ACCESO DE ADMIN EN ESTE DISPOSITIVO</b><span aria-hidden="true">▶</span></button>
       <div id="adminAccesoLocal" class="acc-body" style="display:none">
-        <div style="font-size:11px;color:#bbb">Habilita Dirección y Antenas aquí sin usar un código de descarga. Después vuelve a la portada; Dirección seguirá pidiendo tu clave habitual. No cambia el acceso de otros dispositivos.</div>
+        <div style="font-size:14px;color:#bbb">Habilita Dirección y Antenas aquí sin usar un código de descarga. Después vuelve a la portada; Dirección seguirá pidiendo tu clave habitual. No cambia el acceso de otros dispositivos.</div>
         <button onclick="habilitarAccesoAdminLocal()" style="margin-top:7px;background:#ff922b;color:#161616">HABILITAR DIRECCIÓN Y ANTENAS AQUÍ</button>
         <div id="msgAccesoAdminLocal" class="admin-msg"></div>
       </div>
@@ -259,7 +259,7 @@
     <section class="acc-box" style="border-color:#ff6b6b">
       <button type="button" class="acc-head" onclick="vibrar();toggleSeccionAdmin(this,'adminCache')" aria-expanded="false" aria-controls="adminCache"><b style="color:#ff6b6b">🧹 CACHÉ DEL DISPOSITIVO</b><span aria-hidden="true">▶</span></button>
       <div id="adminCache" class="acc-body" style="display:none">
-        <div style="font-size:11px;color:#bbb">Borra únicamente las cachés de esta aplicación. No elimina mangas, cuentas ni datos de Firebase.</div>
+        <div style="font-size:14px;color:#bbb">Borra únicamente las cachés de esta aplicación. No elimina mangas, cuentas ni datos de Firebase.</div>
         <button onclick="limpiarCacheAdmin()" style="margin-top:7px;background:#3a1c1c;color:#ff6b6b">BORRAR CACHÉ LOCAL</button>
         <div id="msgCacheAdmin" class="admin-msg"></div>
       </div>

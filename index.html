@@ -27,25 +27,25 @@
   .top-access{display:flex;justify-content:space-between;align-items:center;min-height:36px;margin-bottom:1px}
   .auth-tabs{justify-content:center}
   .auth-tabs #tReg{flex:0 1 50%}
-  button{width:100%;padding:13px;font-size:14px;border-radius:12px}
-  .btn-mini{background:linear-gradient(180deg,#262a33,#16181e);color:#ccc;border:1px solid #3c4250;padding:7px 11px;border-radius:9px;font-size:11px;width:auto;box-shadow:0 3px 0 #000}
+  button{width:100%;padding:13px;font-size:16px;border-radius:12px}
+  .btn-mini{background:linear-gradient(180deg,#262a33,#16181e);color:#ccc;border:1px solid #3c4250;padding:7px 11px;border-radius:9px;font-size:14px;width:auto;box-shadow:0 3px 0 #000}
   .box{width:100%;max-width:390px;display:flex;flex-direction:column;gap:9px;animation:fadeUp 0.25s ease}
   #menu{max-width:500px;display:none}
   @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-  .b-pil{background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;font-size:17px;padding:16px;box-shadow:0 5px 0 #8a5600,0 0 18px rgba(255,193,7,0.28),inset 0 1px 0 rgba(255,255,255,0.65)}
+  .b-pil{background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;font-size:20px;padding:16px;box-shadow:0 5px 0 #8a5600,0 0 18px rgba(255,193,7,0.28),inset 0 1px 0 rgba(255,255,255,0.65)}
   .b-afi{background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;padding:14px;box-shadow:0 5px 0 #087f5b,inset 0 1px 0 rgba(255,255,255,0.45)}
-  .b-glo{background:linear-gradient(180deg,#253244,#151d28);color:#3bc9db;border:1px solid #0dcaf0;padding:12px;font-size:13px;box-shadow:0 4px 0 #083d4c}
+  .b-glo{background:linear-gradient(180deg,#253244,#151d28);color:#3bc9db;border:1px solid #0dcaf0;padding:12px;font-size:15px;box-shadow:0 4px 0 #083d4c}
   .b-vivo{display:block;background:linear-gradient(180deg,#ff5c6c,#c92a2a);color:#fff;box-shadow:0 5px 0 #701010,0 0 18px rgba(255,77,94,0.45);animation:pulse 1.4s infinite}
   @keyframes pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.2)}}
-  .banner{background:linear-gradient(180deg,rgba(26,29,36,0.95),rgba(14,16,20,0.97));border:1px solid #353b47;border-radius:10px;padding:9px;font-size:12px;color:#3bc9db;box-shadow:0 3px 10px rgba(0,0,0,0.5)}
+  .banner{background:linear-gradient(180deg,rgba(26,29,36,0.95),rgba(14,16,20,0.97));border:1px solid #353b47;border-radius:10px;padding:9px;font-size:14px;color:#3bc9db;box-shadow:0 3px 10px rgba(0,0,0,0.5)}
   .circ-pill{background:linear-gradient(180deg,rgba(28,31,38,0.95),rgba(15,17,22,0.97));border:1px solid #3e4554;border-radius:11px;padding:6px 10px;display:flex;align-items:center;gap:8px}
-  .circ-pill select{margin:0;padding:6px 8px;font-size:11px;border:none;background:transparent;box-shadow:none;color:#ffc107;font-weight:bold}
+  .circ-pill select{margin:0;padding:6px 8px;font-size:14px;border:none;background:transparent;box-shadow:none;color:#ffc107;font-weight:bold}
   .card{display:none;width:100%;max-width:390px;padding:18px;border-radius:15px;animation:fadeUp 0.2s ease}
   .tabs{background:transparent;border:none;padding:0;box-shadow:none;margin-bottom:12px}
-  .tab{padding:9px;font-size:12px}
+  .tab{padding:9px;font-size:14px}
   .tab.act{background:linear-gradient(180deg,#339af0,#1c7ed6);color:#fff;box-shadow:0 3px 0 #0b467a}
-  .msg{font-size:13px;font-weight:bold;margin-top:8px;text-align:center}
-  .list-scroll{max-height:52vh;overflow-y:auto;border:1px solid #2a2f3a;border-radius:9px;background:#0c0e12;padding:6px;font-size:12px}
+  .msg{font-size:15px;font-weight:bold;margin-top:8px;text-align:center}
+  .list-scroll{max-height:52vh;overflow-y:auto;border:1px solid #2a2f3a;border-radius:9px;background:#0c0e12;padding:6px;font-size:14px}
   .fila-mun{padding:8px;border-bottom:1px solid #242832;text-align:left}
   .pad-card{background:#151820;border:1px solid #323746;border-radius:10px;padding:8px;margin-bottom:8px;text-align:left}
   .pad-card img{width:100%;height:150px;object-fit:contain;background:#000;border-radius:7px;margin-bottom:6px;display:block}
@@ -91,7 +91,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
     </div>
     <div class="banner"><span id="hudCircuito">METROPOLITANO CIRCUIT</span> · <span id="hudConexion" role="status" aria-live="polite">COMPROBANDO CONEXIÓN</span></div>
     <div id="banHotlap" class="banner">👑 HOTLAP SEMANAL: Cargando...</div>
-    <div id="presenciaIdx" class="banner" style="font-size:11px"></div>
+    <div id="presenciaIdx" class="banner" style="font-size:14px"></div>
     <button id="btnVivo" class="b-vivo btn-shine" style="display:none" onclick="vibrar();location.href='vivo.html'">🔴 EN VIVO — METROPOLITANO</button>
 
     <button id="btnPiloto" class="b-pil btn-shine" onclick="vibrar(25);abrirAuth('PILOTO')">🏍️ PILOTO PROMOTO</button>
@@ -100,20 +100,20 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
   </div>
 
   <div id="boxCodInst" class="card" style="border-color:#ffc107">
-    <h3 id="lblCodInst" style="font-size:16px;color:#ffc107;text-align:center;margin:0 0 8px">🔑 ACTIVAR METROPOLITANO MX</h3>
-    <div style="font-size:11px;color:#bbb;text-align:center;margin-bottom:8px">Introduce el código personal completo que te dio el administrador (por ejemplo, DIRECCION-NOMBRE o PILOTO-NOMBRE). La palabra DIRECCION por sí sola no es un código.</div>
+    <h3 id="lblCodInst" style="font-size:18px;color:#ffc107;text-align:center;margin:0 0 8px">🔑 ACTIVAR METROPOLITANO MX</h3>
+    <div style="font-size:14px;color:#bbb;text-align:center;margin-bottom:8px">Introduce el código personal completo que te dio el administrador (por ejemplo, DIRECCION-NOMBRE o PILOTO-NOMBRE). La palabra DIRECCION por sí sola no es un código.</div>
     <input id="inpCodInst" placeholder="PILOTO-... o DIRECCION-..." style="margin:0">
-    <button onclick="vibrar();desbloquearInstalacion()" style="margin-top:6px;background:#ffc107;color:#000;padding:10px;font-size:12px">ACTIVAR APP</button>
+    <button onclick="vibrar();desbloquearInstalacion()" style="margin-top:6px;background:#ffc107;color:#000;padding:10px;font-size:14px">ACTIVAR APP</button>
     <div id="msgCodInst" class="msg"></div>
     <button id="btnPruebaMes" onclick="vibrar();activarPruebaGratuita()" style="margin-top:7px;background:#20c997;color:#000;padding:11px">🎁 PROBAR GRATIS 1 MES</button>
     <div id="msgPruebaMes" class="msg"></div>
-    <button onclick="vibrar();mostrarSolicitudPago()" style="margin-top:7px;background:linear-gradient(180deg,#ff922b,#e8590c);color:#fff;padding:12px;font-size:13px">Solicitar suscripción</button>
+    <button onclick="vibrar();mostrarSolicitudPago()" style="margin-top:7px;background:linear-gradient(180deg,#ff922b,#e8590c);color:#fff;padding:12px;font-size:15px">Solicitar suscripción</button>
   </div>
 
   <div id="pAuth" class="card">
     <h3 id="titAuth" style="color:#ffc107;margin:0 0 10px;text-align:center">ACCESO PILOTO</h3>
     <div class="circ-pill">
-      <span id="lblCircTit" style="font-size:10px;color:#888;font-weight:bold;white-space:nowrap">PISTA:</span>
+      <span id="lblCircTit" style="font-size:14px;color:#888;font-weight:bold;white-space:nowrap">PISTA:</span>
       <select id="selCircuitoIdx" onchange="cambiarCircuitoIdx(this.value)">
         <option value="METROPOLITANO">🏁 METROPOLITANO CIRCUIT (MADRID)</option>
       </select>
@@ -127,13 +127,13 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
       <input id="aClv" type="password" autocomplete="current-password" placeholder="Contrasena">
       <input id="aPin" type="text" placeholder="PIN recuperacion (4 numeros)" maxlength="4" inputmode="numeric" style="display:none">
       <label class="chk-inline"><input id="chkRecClv" type="checkbox"> <span id="lblRecClv">Recordar usuario y contraseña</span></label>
-      <button id="bEntrar" type="submit" class="b-pil btn-shine" style="padding:13px;font-size:15px">ENTRAR</button>
+      <button id="bEntrar" type="submit" class="b-pil btn-shine" style="padding:13px;font-size:17px">ENTRAR</button>
     </form>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:9px;font-size:11px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:9px;font-size:14px">
       <a id="lnkOlv" href="#" onclick="abrir('pRec');return false" style="color:#0dcaf0">¿Olvidaste tu clave?</a>
       <a id="lnkOtraPista" href="#" onclick="abrir('pCirc');return false" style="color:#ffc107">🌍 Crear circuito local</a>
     </div>
-    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:10px;padding:11px;font-size:13px" onclick="vibrar();abrir('menu')">VOLVER</button>
+    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:10px;padding:11px;font-size:15px" onclick="vibrar();abrir('menu')">VOLVER</button>
     <div id="mAuth" class="msg"></div>
   </div>
 
@@ -143,7 +143,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
     <input id="rPin" type="text" placeholder="Tu PIN de 4 numeros" maxlength="4" inputmode="numeric">
     <input id="rClv" type="password" placeholder="Nueva Contrasena">
     <button id="btnRecOk" class="b-afi" style="padding:13px" onclick="vibrar();recuperarClave()">RESTABLECER Y ENTRAR</button>
-    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:13px" onclick="vibrar();abrir('pAuth')">VOLVER</button>
+    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:15px" onclick="vibrar();abrir('pAuth')">VOLVER</button>
     <div id="mRec" class="msg"></div>
   </div>
 
@@ -154,13 +154,13 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
       <label class="chk-inline"><input id="chkRecDir" type="checkbox"> <span id="lblRecDir">Recordar clave en este movil</span></label>
       <button id="btnDirOk" type="submit" style="background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000;padding:13px;box-shadow:0 4px 0 #087990">ENTRAR A CONTROL</button>
     </form>
-    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:13px" onclick="vibrar();abrir('menu')">VOLVER</button>
+    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:15px" onclick="vibrar();abrir('menu')">VOLVER</button>
     <div id="mDir" class="msg"></div>
   </div>
 
   <div id="pCirc" class="card">
     <h3 id="titCirc" style="color:#ffc107;margin:0 0 6px;text-align:center">🌍 CREAR CIRCUITO LOCAL</h3>
-    <div id="subCirc" style="font-size:11px;color:#aaa;margin-bottom:10px;text-align:center">Metropolitano es exclusivo para Madrid. Crea tu circuito local para rodar y competir en el Ranking Mundial.</div>
+    <div id="subCirc" style="font-size:14px;color:#aaa;margin-bottom:10px;text-align:center">Metropolitano es exclusivo para Madrid. Crea tu circuito local para rodar y competir en el Ranking Mundial.</div>
     <input id="cNom" type="text" placeholder="Nombre del circuito (ej. Apex Track)">
     <input id="cPais" type="text" placeholder="Pais / Ciudad (ej. Valencia)">
     <select id="cSup">
@@ -175,7 +175,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
     </select>
     <input id="cMetros" type="number" placeholder="Cuerda en metros (ej. 180) para comparar mundial" inputmode="numeric">
     <button id="btnCircSave" class="b-afi" style="padding:13px" onclick="vibrar();guardarNuevoCircuito()">CREAR Y ACTIVAR CIRCUITO</button>
-    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:13px" onclick="vibrar();abrir('pAuth')">VOLVER</button>
+    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:15px" onclick="vibrar();abrir('pAuth')">VOLVER</button>
     <div id="mCirc" class="msg"></div>
   </div>
 
@@ -195,15 +195,15 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
       <select id="filSupPad" onchange="cargarPaddock()"><option value="TODOS">🌐 Todas las disciplinas</option><option value="MX">🏍️ MX Tierra</option><option value="SM">🏁 SM Supermoto</option><option value="MIXTO">🔀 Mixto</option></select>
       <div id="listaPaddock" class="list-scroll">Cargando motos...</div>
     </div>
-    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:10px;padding:11px;font-size:13px" onclick="vibrar();abrir('menu')">VOLVER</button>
+    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:10px;padding:11px;font-size:15px" onclick="vibrar();abrir('menu')">VOLVER</button>
   </div>
 
   <div id="pRep" class="card">
     <h3 id="titRep" style="color:#ff4d5e;margin:0 0 8px;text-align:center">🛠️ BUZON DE REPORTES</h3>
-    <div id="txtRepSub" style="font-size:11px;color:#aaa;margin-bottom:8px">Describe cualquier fallo o sugerencia para Direccion:</div>
+    <div id="txtRepSub" style="font-size:14px;color:#aaa;margin-bottom:8px">Describe cualquier fallo o sugerencia para Direccion:</div>
     <textarea id="repTxt" rows="4" placeholder="Escribe aqui los detalles..."></textarea>
     <button id="btnEnviarRep" style="background:linear-gradient(180deg,#ff6b6b,#e03131);color:#fff;padding:12px;box-shadow:0 4px 0 #7a1010" onclick="vibrar();enviarReporte()">ENVIAR REPORTE</button>
-    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:13px" onclick="vibrar();abrir('menu')">VOLVER</button>
+    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:15px" onclick="vibrar();abrir('menu')">VOLVER</button>
     <div id="mRep" class="msg"></div>
   </div>
 
@@ -211,35 +211,35 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
     <h3 style="color:#ff922b;margin:0 0 10px;text-align:center">SOLICITAR SUSCRIPCIÓN</h3>
     <div id="boteComunitario" class="banner" style="border-color:#ffc107;color:#ffc107">Cargando bote comunitario...</div>
     <progress id="progresoBote" max="100" value="0" style="width:100%" aria-label="Progreso del bote comunitario"></progress>
-    <div id="avisoRenovacionPago" style="color:#ffc107;font-size:11px"></div>
-    <div style="font-size:12px;color:#ddd;margin-bottom:8px">Elige tu plan:</div>
+    <div id="avisoRenovacionPago" style="color:#ffc107;font-size:14px"></div>
+    <div style="font-size:14px;color:#ddd;margin-bottom:8px">Elige tu plan:</div>
     <div class="grid2">
       <button id="planPiloto" onclick="elegirPlanPago('piloto')" style="background:#20c997;color:#000;padding:12px">🏍️ Acceso Piloto<br><b>--</b></button>
       <button id="planDireccion" onclick="elegirPlanPago('direccion')" style="background:#25303b;color:#0dcaf0;padding:12px">🏁 Dirección y Antenas<br><b>--</b></button>
     </div>
-    <label for="periodicidadPago" style="font-size:12px;color:#ddd">Periodicidad</label>
+    <label for="periodicidadPago" style="font-size:14px;color:#ddd">Periodicidad</label>
     <select id="periodicidadPago" onchange="actualizarPagoComunitario()">
       <option value="mensual">Mensual · 30 días</option>
       <option value="anual">Anual · 365 días</option>
     </select>
-    <div id="ahorroAnualPago" style="font-size:11px;color:#20c997"></div>
+    <div id="ahorroAnualPago" style="font-size:14px;color:#20c997"></div>
     <input id="pagoNombre" type="text" placeholder="Tu nombre" style="margin-top:8px">
     <input id="pagoWhatsapp" type="tel" placeholder="WhatsApp donde recibir el código" inputmode="tel">
-    <div style="background:#3a1c1c;border:1px solid #ff4d5e;border-radius:9px;padding:9px;margin:8px 0;color:#ffd8d8;font-size:11px;font-weight:bold">⚠️ Importante: Cuando recibas tu código, introdúcelo en cada móvil que vayas a usar. El administrador configura el límite de dispositivos de cada código.</div>
+    <div style="background:#3a1c1c;border:1px solid #ff4d5e;border-radius:9px;padding:9px;margin:8px 0;color:#ffd8d8;font-size:14px;font-weight:bold">⚠️ Importante: Cuando recibas tu código, introdúcelo en cada móvil que vayas a usar. El administrador configura el límite de dispositivos de cada código.</div>
     <div style="background:#191c23;border:1px solid #ff922b;border-radius:9px;padding:10px">
       <div style="color:#ff922b;font-weight:bold;text-align:center">PAGO POR BIZUM</div>
-      <div style="font-size:18px;text-align:center;margin:6px 0"><b id="pagoBizum">605 284 773</b></div>
+      <div style="font-size:21px;text-align:center;margin:6px 0"><b id="pagoBizum">605 284 773</b></div>
       <button onclick="copiarBizum()" style="background:#25303b;color:#0dcaf0;padding:8px">📋 COPIAR NÚMERO BIZUM</button>
-      <div id="pagoImporte" style="text-align:center;font-size:16px;font-weight:bold;color:#20c997;margin-top:8px">Importe: --</div>
-      <div style="text-align:center;font-size:11px;color:#bbb;margin-top:4px">Pon tu Nombre en el concepto del Bizum.</div>
+      <div id="pagoImporte" style="text-align:center;font-size:18px;font-weight:bold;color:#20c997;margin-top:8px">Importe: --</div>
+      <div style="text-align:center;font-size:14px;color:#bbb;margin-top:4px">Pon tu Nombre en el concepto del Bizum.</div>
     </div>
     <button id="btnEnviarPago" onclick="vibrar(25);solicitarCodigoBizum()" style="margin-top:9px;background:linear-gradient(180deg,#ff922b,#e8590c);color:#fff;padding:13px">Ya he enviado el Bizum / Solicitar código</button>
-    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:13px" onclick="vibrar();abrir('menu')">VOLVER</button>
+    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:15px" onclick="vibrar();abrir('menu')">VOLVER</button>
     <div id="mPago" class="msg"></div>
     <a id="enlaceWhatsappPago" target="_blank" rel="noopener" style="display:none;color:#20c997">Abrir WhatsApp para enviar el comprobante</a>
   </div>
 
-  <div id="pGuia" class="card" style="font-size:12px;line-height:1.5;color:#ddd">
+  <div id="pGuia" class="card" style="font-size:14px;line-height:1.5;color:#ddd">
     <h3 id="titGuia" style="color:#ffc107;margin:0 0 8px">📲 INSTALAR APP Y GUIA</h3>
     <div id="txtGuiaBody" class="list-scroll" style="max-height:50vh;padding:8px">
       <b>1. Instalar y usar sin conexión:</b><br>
@@ -257,8 +257,8 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
       • Warm-Up dura 3 minutos y llama a parrilla al terminar. Valla MX es la única salida de Dirección; su caída es aleatoria. Banderas y avisos rápidos están agrupados.
       <br><br><a href="manual.html" style="color:#0dcaf0;font-weight:bold">📖 ABRIR MANUAL COMPLETO</a>
     </div>
-    <button id="btnMapaCirc" style="background:linear-gradient(180deg,#38d9a9,#12b886);color:#000;margin-top:10px;padding:11px;font-size:12px;box-shadow:0 4px 0 #087f5b" onclick="vibrar();verMapaCircuito()">📍 VER UBICACION DEL CIRCUITO</button>
-    <button id="btnGuiaCer" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:13px" onclick="vibrar();abrir('menu')">CERRAR</button>
+    <button id="btnMapaCirc" style="background:linear-gradient(180deg,#38d9a9,#12b886);color:#000;margin-top:10px;padding:11px;font-size:14px;box-shadow:0 4px 0 #087f5b" onclick="vibrar();verMapaCircuito()">📍 VER UBICACION DEL CIRCUITO</button>
+    <button id="btnGuiaCer" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:15px" onclick="vibrar();abrir('menu')">CERRAR</button>
   </div>
 
 <script src="mx-core.js?v=202612060600"></script>

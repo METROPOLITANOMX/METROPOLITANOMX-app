@@ -22,27 +22,27 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
   .cam-card{background:linear-gradient(180deg,#151b26,#0e121a);border:1px solid #2e3d52;border-radius:10px;padding:10px}
   .visor-dir{position:relative;width:100%;aspect-ratio:16/9;height:auto;background:#000;border-radius:9px;overflow:hidden;border:1px solid #444;margin:6px 0}
   .visor-dir img{width:100%;height:100%;object-fit:contain;display:block}
-  .color-readout{display:flex;align-items:center;gap:6px;min-height:25px;padding:4px 7px;margin:4px 0 7px;background:#101218;border:1px solid #343a40;border-radius:6px;font-size:10px;text-align:left}
+  .color-readout{display:flex;align-items:center;gap:6px;min-height:25px;padding:4px 7px;margin:4px 0 7px;background:#101218;border:1px solid #343a40;border-radius:6px;font-size:14px;text-align:left}
   .color-dot{width:13px;height:13px;flex-shrink:0;border:1px solid #fff;border-radius:50%;background:#343a40}
   .color-readout b{color:#fff}
   .color-readout span:last-child{margin-left:auto;color:#20c997;font-family:monospace}
   .trig-line{position:absolute;background:#ff2a2a;box-shadow:0 0 8px rgba(255,42,42,0.8);pointer-events:none;z-index:3}
   .roi-tunnel{position:absolute;border:2px dashed #0dcaf0;background:rgba(13,202,240,0.14);border-radius:6px;pointer-events:none;z-index:2}
-  .roi-lbl{position:absolute;top:2px;left:4px;font-size:9px;font-weight:bold;color:#0dcaf0;background:rgba(0,0,0,0.7);padding:1px 4px;border-radius:3px}
-  .tel-bar{position:absolute;bottom:4px;left:4px;right:4px;background:rgba(0,0,0,0.85);color:#00e676;padding:4px 6px;border-radius:5px;font-size:10px;font-family:monospace;z-index:4}
+  .roi-lbl{position:absolute;top:2px;left:4px;font-size:14px;font-weight:bold;color:#0dcaf0;background:rgba(0,0,0,0.7);padding:1px 4px;border-radius:3px}
+  .tel-bar{position:absolute;bottom:4px;left:4px;right:4px;background:rgba(0,0,0,0.85);color:#00e676;padding:4px 6px;border-radius:5px;font-size:14px;font-family:monospace;z-index:4}
   .chk-grid{display:grid;grid-template-columns:1fr;gap:5px}
   @media(min-width:640px){.chk-grid{grid-template-columns:1fr 1fr}}
-  .chk-item{display:flex;align-items:center;gap:8px;background:#101218;border:1px solid #2b2f3a;border-radius:8px;padding:7px 9px;font-size:11px}
+  .chk-item{display:flex;align-items:center;gap:8px;background:#101218;border:1px solid #2b2f3a;border-radius:8px;padding:7px 9px;font-size:14px}
   .chk-ok{border-color:#20c997;background:#10241e}
   .cap-card{background:#101218;border:1px solid #333947;border-radius:9px;padding:8px;margin-bottom:7px}
   .cap-row{display:flex;gap:8px;align-items:center}
   .cap-row img{width:92px;height:64px;object-fit:cover;border-radius:6px;border:1px solid #444;background:#000;flex-shrink:0}
   .carrera-table-wrap{border:1px solid #3c4656;border-radius:9px}
-  .carrera-table{width:100%;min-width:800px;border-collapse:collapse;font-size:12px;text-align:left;font-variant-numeric:tabular-nums}
+  .carrera-table{width:100%;min-width:800px;border-collapse:collapse;font-size:14px;text-align:left;font-variant-numeric:tabular-nums}
   .carrera-table th{background:#242b36;color:#ffd65a;font-size:inherit;padding:5px 2px;overflow-wrap:anywhere}
   .carrera-table td{padding:6px 2px;border-top:1px solid #343946;vertical-align:middle;overflow-wrap:anywhere}
   .carrera-table tbody tr:nth-child(even){background:linear-gradient(100deg,#174354,#0b3040)}
-  .carrera-estado{font-size:10px;white-space:nowrap}
+  .carrera-estado{font-size:14px;white-space:nowrap}
   .monitor-crono{text-align:center;background:#101820;border:1px solid #344456;border-radius:10px;padding:12px;margin-bottom:10px}
   .monitor-reloj{font:900 clamp(36px,9vw,76px) monospace;color:#20c997;line-height:1.1;font-variant-numeric:tabular-nums}
   .carrera-table-wrap{overflow-x:auto}
@@ -52,8 +52,8 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
   .dir-subtabs button[aria-selected="true"]{background:#0dcaf0;color:#061118;border-color:#0dcaf0}
   .dir-vivo-cabecera{position:sticky;top:0;z-index:4;background:#090a0c;padding:5px;border:1px solid #344456;border-radius:10px}
   .dir-vivo-cabecera .monitor-crono{padding:3px;margin:0}
-  .dir-vivo-cabecera .monitor-reloj{font-size:clamp(30px,7vw,56px)}
-  .dir-vivo-cabecera button{font-size:10px;padding:7px 3px}
+  .dir-vivo-cabecera .monitor-reloj{font-size:clamp(34px,8vw,64px)}
+  .dir-vivo-cabecera button{font-size:14px;padding:7px 3px}
   .monitor-acciones{display:flex;gap:4px;flex-wrap:wrap;min-width:0}
   .monitor-acciones button{padding:4px 2px;font-size:inherit}
   .monitor-final{background:#302600;border:1px solid #ffc107;border-radius:8px;padding:8px;margin:8px 0}
@@ -69,15 +69,15 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
     <div id="semLeds" class="sem-leds" style="display:none"><div class="sem-led"></div><div class="sem-led"></div><div class="sem-led"></div><div class="sem-led"></div><div class="sem-led"></div></div>
     <div id="gateBox" class="gate-box" style="display:none"><div id="gateBar" class="gate-bar"></div></div>
     <div id="numSem" style="font-size:18vw;font-weight:bold;color:#fff">00:30</div>
-    <div id="txtSem" style="font-size:20px;font-weight:bold;color:#fff">PREPARADOS</div>
+    <div id="txtSem" style="font-size:23px;font-weight:bold;color:#fff">PREPARADOS</div>
   </div>
 
   <div id="bolsillo">
-    <div style="font-size:12px;color:#444">MODO BOLSILLO (DIRECTOR-PILOTO)</div>
-    <div><div style="font-size:38px">🔒</div><div id="relBol" style="font-size:40px;color:#20c997;font-weight:bold;margin-top:8px">EN PISTA</div><div id="deltaBol" style="font-size:14px;color:#ffc107;margin-top:6px"></div></div>
+    <div style="font-size:14px;color:#444">MODO BOLSILLO (DIRECTOR-PILOTO)</div>
+    <div><div style="font-size:44px">🔒</div><div id="relBol" style="font-size:46px;color:#20c997;font-weight:bold;margin-top:8px">EN PISTA</div><div id="deltaBol" style="font-size:16px;color:#ffc107;margin-top:6px"></div></div>
     <div style="width:100%;max-width:300px">
       <div style="height:7px;background:#1a1a1a;border-radius:4px;overflow:hidden;margin-bottom:8px"><div id="barUnlockBol" style="height:100%;width:0%;background:#ffc107"></div></div>
-      <button onpointerdown="iniciarUnlockBol(event)" onpointerup="cancelarUnlockBol(event)" onpointercancel="cancelarUnlockBol(event)" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();iniciarUnlockBol(event)}" onkeyup="if(event.key===' '||event.key==='Enter'){cancelarUnlockBol(event)}" style="width:100%;background:#1f1f1f;color:#ccc;border:1px solid #3a3a3a;padding:15px;font-size:11px;touch-action:none;user-select:none;-webkit-user-select:none">MANTEN PULSADO 2s PARA DESBLOQUEAR</button>
+      <button onpointerdown="iniciarUnlockBol(event)" onpointerup="cancelarUnlockBol(event)" onpointercancel="cancelarUnlockBol(event)" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();iniciarUnlockBol(event)}" onkeyup="if(event.key===' '||event.key==='Enter'){cancelarUnlockBol(event)}" style="width:100%;background:#1f1f1f;color:#ccc;border:1px solid #3a3a3a;padding:15px;font-size:14px;touch-action:none;user-select:none;-webkit-user-select:none">MANTEN PULSADO 2s PARA DESBLOQUEAR</button>
     </div>
   </div>
 
@@ -87,32 +87,32 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
       <input id="inpClvDirAuth" type="password" placeholder="Clave de Direccion">
       <button onclick="vibrar(25);validarAccesoDirModal()" style="width:100%;background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000;margin-bottom:8px">ENTRAR A CONTROL</button>
       <button onclick="vibrar();location.href='index.html'" style="width:100%;background:#2b2b2b;color:#ccc">VOLVER AL INICIO</button>
-      <div id="msgAuthDir" style="font-size:12px;text-align:center;margin-top:8px;font-weight:bold"></div>
+      <div id="msgAuthDir" style="font-size:14px;text-align:center;margin-top:8px;font-weight:bold"></div>
     </div>
   </div>
 
   <div id="modalDirOcupado" class="modal">
     <div class="modal-box" style="border-color:#ff4d5e;text-align:center">
       <h3 style="color:#ff4d5e;margin:0 0 8px">⛔ DIRECCION YA ACTIVA EN PISTA</h3>
-      <div style="font-size:12px;color:#ddd;margin-bottom:12px">Ya hay un Director conectado en este circuito.</div>
+      <div style="font-size:14px;color:#ddd;margin-bottom:12px">Ya hay un Director conectado en este circuito.</div>
       <input id="inpClvRelevo" type="password" placeholder="Clave de Direccion para tomar relevo">
       <button onclick="vibrar(25);forzarRelevoDir()" style="width:100%;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;margin-bottom:8px">🔑 TOMAR EL MANDO</button>
       <button onclick="vibrar();location.href='index.html'" style="width:100%;background:#2b2b2b;color:#ccc">VOLVER AL INICIO</button>
-      <div id="msgRelevoDir" style="font-size:11px;margin-top:6px;font-weight:bold"></div>
+      <div id="msgRelevoDir" style="font-size:14px;margin-top:6px;font-weight:bold"></div>
     </div>
   </div>
 
   <div id="modalFf" class="cam-modal" onclick="if(event.target===this)this.style.display='none'">
     <div class="cam-box" style="border-color:#ffc107;text-align:center">
-      <div style="font-size:13px;font-weight:bold;color:#ffc107;margin-bottom:8px">📸 FOTO-FINISH DE META</div>
+      <div style="font-size:15px;font-weight:bold;color:#ffc107;margin-bottom:8px">📸 FOTO-FINISH DE META</div>
       <img id="imgFf" style="width:100%;border-radius:8px;border:1px solid #333;background:#000;min-height:160px">
-      <div id="txtFfInfo" style="font-size:11px;color:#0dcaf0;margin:8px 0"></div>
+      <div id="txtFfInfo" style="font-size:14px;color:#0dcaf0;margin:8px 0"></div>
       <button onclick="vibrar();document.getElementById('modalFf').style.display='none'" style="width:100%;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">CERRAR</button>
     </div>
   </div>
 
   <div class="wrap">
-    <div id="presenciaDir" class="card" style="font-size:11px"></div>
+    <div id="presenciaDir" class="card" style="font-size:14px"></div>
     <div id="banBanderaAmDir" class="flag-yellow"><span>⚠️ BANDERA AMARILLA EN PISTA — PRECAUCION</span></div>
     <div id="avisoRadioVista" class="card" role="status" style="display:none"></div>
     <div id="estadoRadioVista" class="card" role="status" style="display:none"></div>
@@ -128,20 +128,20 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
     </details>
     <div class="top">
       <div style="text-align:left">
-        <b style="color:#0dcaf0;font-size:14px">👑 DIRECCION PRO <span id="badgeRangoDir" style="display:none;background:#20c997;color:#000;font-size:9px;padding:2px 5px;border-radius:4px">ROOKIE</span></b>
-        <div id="txtCircDir" style="font-size:10px;color:#ffc107;margin-top:2px">🏁 METROPOLITANO</div>
+        <b style="color:#0dcaf0;font-size:16px">👑 DIRECCION PRO <span id="badgeRangoDir" style="display:none;background:#20c997;color:#000;font-size:14px;padding:2px 5px;border-radius:4px">ROOKIE</span></b>
+        <div id="txtCircDir" style="font-size:14px;color:#ffc107;margin-top:2px">🏁 METROPOLITANO</div>
       </div>
       <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">
-        <button id="btnDirPiloto" onclick="vibrar(25);toggleDirPiloto()" style="background:#2b2b2b;color:#ffc107;padding:7px 8px;font-size:10px">🏍️ DIR-PILOTO: OFF</button>
-        <button onclick="vibrar();desbloquearAudioD(true)" style="background:#20c997;color:#000;padding:7px 8px;font-size:10px">🔊 AUDIO</button>
-        <button onclick="vibrar();ayudaDir()" style="background:#0dcaf0;color:#000;padding:7px 8px;font-size:10px">? GUIA</button>
-        <button onclick="vibrar();document.body.classList.toggle('sol')" style="background:#eee;color:#000;padding:7px 8px;font-size:10px">☀️</button>
-        <button onclick="vibrar();salirDirector()" style="background:#dc3545;color:#fff;padding:7px 8px;font-size:10px">Salir</button>
+        <button id="btnDirPiloto" onclick="vibrar(25);toggleDirPiloto()" style="background:#2b2b2b;color:#ffc107;padding:7px 8px;font-size:14px">🏍️ DIR-PILOTO: OFF</button>
+        <button onclick="vibrar();desbloquearAudioD(true)" style="background:#20c997;color:#000;padding:7px 8px;font-size:14px">🔊 AUDIO</button>
+        <button onclick="vibrar();ayudaDir()" style="background:#0dcaf0;color:#000;padding:7px 8px;font-size:14px">? GUIA</button>
+        <button onclick="vibrar();document.body.classList.toggle('sol')" style="background:#eee;color:#000;padding:7px 8px;font-size:14px">☀️</button>
+        <button onclick="vibrar();salirDirector()" style="background:#dc3545;color:#fff;padding:7px 8px;font-size:14px">Salir</button>
       </div>
     </div>
 
-    <div id="estadoDirPiloto" role="status" aria-live="polite" style="color:#ffc107;font-size:11px"></div>
-    <button id="accesoCuentaPilotoDir" type="button" style="display:none;font-size:11px" onclick="location.href='index.html?directorPiloto=1'">Iniciar sesión con mi cuenta de piloto</button>
+    <div id="estadoDirPiloto" role="status" aria-live="polite" style="color:#ffc107;font-size:14px"></div>
+    <button id="accesoCuentaPilotoDir" type="button" style="display:none;font-size:14px" onclick="location.href='index.html?directorPiloto=1'">Iniciar sesión con mi cuenta de piloto</button>
     <div id="tabsDirPiloto" class="tabs">
       <button id="tdControl" class="tab act" onclick="vibrar();verTabDir('control')">👑 DIRECCION</button>
       <button id="tdPista" class="tab" onclick="vibrar();verTabDir('pista')">🏍️ EN PISTA</button>
@@ -161,7 +161,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           <span><b style="color:#20c997">✅ CHECKLIST Y ESTADO</b> <small id="lblEstadoGlobDir" style="color:#ffc107;margin-left:6px">ESPERA</small></span>
           <span id="arw_acc_chk">▼</span>
         </button>
-        <div id="acc_chk" class="acc-body"><div id="bodyChecklist" class="chk-grid"></div><div style="font-size:10px;color:#ffa94d;margin-top:7px">Antes de iniciar, abre y actualiza la aplicación con internet en todos los móviles. Las versiones antiguas pueden no mostrar un aviso.</div></div>
+        <div id="acc_chk" class="acc-body"><div id="bodyChecklist" class="chk-grid"></div><div style="font-size:14px;color:#ffa94d;margin-top:7px">Antes de iniciar, abre y actualiza la aplicación con internet en todos los móviles. Las versiones antiguas pueden no mostrar un aviso.</div></div>
       </div>
 
       <div class="acc-box" style="border-color:#ffc107">
@@ -177,8 +177,8 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
             <b id="pasoPendienteInfo"></b><label for="selPasoPendiente">Asignar el paso más antiguo a:</label><select id="selPasoPendiente"></select>
             <button onclick="resolverPasoDir(false)">ASIGNAR PASO</button><button onclick="resolverPasoDir(true)">DESCARTAR PASO</button>
           </div>
-          <details><summary>Pilotos registrados: añadir o quitar de la lista</summary><div style="font-size:11px;color:#aaa">Comprueba que todos usan el mismo circuito. Para figurar online, mantén Piloto en primer plano; en Dirección activa DIR-PILOTO si también corres.</div><div id="listaPilotosConexion"></div></details>
-          <div class="carrera-ayuda" style="font-size:10px;color:#aaa;margin-bottom:7px">Resultados provisionales. La señal refleja la conexión, no la ubicación física; la batería no está disponible.</div>
+          <details><summary>Pilotos registrados: añadir o quitar de la lista</summary><div style="font-size:14px;color:#aaa">Comprueba que todos usan el mismo circuito. Para figurar online, mantén Piloto en primer plano; en Dirección activa DIR-PILOTO si también corres.</div><div id="listaPilotosConexion"></div></details>
+          <div class="carrera-ayuda" style="font-size:14px;color:#aaa;margin-bottom:7px">Resultados provisionales. La señal refleja la conexión, no la ubicación física; la batería no está disponible.</div>
           <div id="cabeceraTvDir"></div>
           <div class="carrera-table-wrap">
             <table class="carrera-table">
@@ -186,7 +186,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
               <tbody id="tablaCarreraDir"><tr><td colspan="10">Todavía no hay pilotos en la sala.</td></tr></tbody>
             </table>
           </div>
-          <div id="avisoCarreraDir" style="display:none;font-size:10px;color:#ffa94d;margin-top:7px">Cualquier paso no identifica pilotos: con varios en pista, Dirección debe asignar cada detección pendiente. Comprueba que la línea esté libre de objetos.</div>
+          <div id="avisoCarreraDir" style="display:none;font-size:14px;color:#ffa94d;margin-top:7px">Cualquier paso no identifica pilotos: con varios en pista, Dirección debe asignar cada detección pendiente. Comprueba que la línea esté libre de objetos.</div>
           <div id="monitorFinal" class="monitor-final" style="display:none">
             <b>🏁 FIN DE SESIÓN · RESULTADOS PROVISIONALES</b>
             <div id="estadoGuardadoAutoDir" role="status" aria-live="polite">⏳ Guardado automático en curso.</div>
@@ -199,8 +199,8 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
             <div id="podioMangaDir" role="status"></div>
             <div style="margin-top:10px;padding:9px;border:1px solid #536478;border-radius:8px">
               <button id="btnGenerarActaIA" type="button" onclick="generarActaIA()" style="width:100%;background:#27203a;color:#d0a8ff">✨ Generar Acta / Crónica IA</button>
-              <div id="estadoActaIA" role="status" aria-live="polite" style="font-size:11px;color:#aaa;margin-top:6px"></div>
-              <pre id="textoActaIA" style="white-space:pre-wrap;overflow-wrap:anywhere;color:#eee;font-family:inherit;font-size:12px;line-height:1.5;margin:7px 0"></pre>
+              <div id="estadoActaIA" role="status" aria-live="polite" style="font-size:14px;color:#aaa;margin-top:6px"></div>
+              <pre id="textoActaIA" style="white-space:pre-wrap;overflow-wrap:anywhere;color:#eee;font-family:inherit;font-size:14px;line-height:1.5;margin:7px 0"></pre>
               <button id="btnCopiarActaIA" type="button" onclick="copiarActaWhatsAppDir()" style="display:none;width:100%;background:#20c997;color:#061118">📋 Copiar para WhatsApp</button>
             </div>
           </div>
@@ -222,53 +222,53 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           </div>
 
           <div class="box-sub">
-            <div style="font-size:11px;font-weight:bold;color:#ffc107;margin-bottom:5px">☀️ PERFILES DE ILUMINACION</div>
+            <div style="font-size:14px;font-weight:bold;color:#ffc107;margin-bottom:5px">☀️ PERFILES DE ILUMINACION</div>
             <div class="grid3" style="margin-bottom:6px">
-              <button onclick="vibrar();aplicarPresetLuz('SOL')" style="background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;font-size:10px">☀️ SOL</button>
-              <button onclick="vibrar();aplicarPresetLuz('NUBLADO')" style="background:#2c3e50;color:#fff;font-size:10px">⛅ SOMBRA</button>
-              <button onclick="vibrar();aplicarPresetLuz('BAJA')" style="background:#1c1c2e;color:#b197fc;border:1px solid #5f3dc4;font-size:10px">🌆 POCA LUZ</button>
+              <button onclick="vibrar();aplicarPresetLuz('SOL')" style="background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;font-size:14px">☀️ SOL</button>
+              <button onclick="vibrar();aplicarPresetLuz('NUBLADO')" style="background:#2c3e50;color:#fff;font-size:14px">⛅ SOMBRA</button>
+              <button onclick="vibrar();aplicarPresetLuz('BAJA')" style="background:#1c1c2e;color:#b197fc;border:1px solid #5f3dc4;font-size:14px">🌆 POCA LUZ</button>
             </div>
             <div style="display:flex;gap:5px;align-items:center">
               <select id="selPerfilesGuardados" onchange="cargarPerfilGuardado(this.value)" style="margin:0;flex:1"><option value="">-- Cargar perfil guardado --</option></select>
-              <button onclick="vibrar();guardarPerfilActual()" style="background:#0dcaf0;color:#000;font-size:10px">💾</button>
-              <button onclick="vibrar();borrarPerfilGuardado()" style="background:#3a1c1c;color:#ff4d5e;font-size:10px">🗑️</button>
+              <button onclick="vibrar();guardarPerfilActual()" style="background:#0dcaf0;color:#000;font-size:14px">💾</button>
+              <button onclick="vibrar();borrarPerfilGuardado()" style="background:#3a1c1c;color:#ff4d5e;font-size:14px">🗑️</button>
             </div>
           </div>
 
           <div class="box-sub">
-            <div style="font-size:11px;font-weight:bold;color:#0dcaf0;margin-bottom:6px">🔬 METODO DE CAPTURA EN META</div>
+            <div style="font-size:14px;font-weight:bold;color:#0dcaf0;margin-bottom:6px">🔬 METODO DE CAPTURA EN META</div>
             <div class="grid2" style="margin-bottom:6px">
-              <button id="bModTodo" onclick="vibrar();setModoAnt('TODO')" style="background:#ffc107;color:#000;font-size:10px">⚡ CUALQUIER PASO</button>
-              <button id="bModGar" onclick="vibrar();setModoAnt('GAR')" style="background:#262626;color:#fff;font-size:10px">🎨 COLOR GARAJE</button>
-              <button id="bModWarm" onclick="vibrar();setModoAnt('WARMUP')" style="background:#262626;color:#fff;font-size:10px">🔥 FIRMAS WARM-UP</button>
-              <button id="bModHib" onclick="vibrar();setModoAnt('HIBRIDO')" style="background:#262626;color:#fff;font-size:10px">🔀 HIBRIDO</button>
+              <button id="bModTodo" onclick="vibrar();setModoAnt('TODO')" style="background:#ffc107;color:#000;font-size:14px">⚡ CUALQUIER PASO</button>
+              <button id="bModGar" onclick="vibrar();setModoAnt('GAR')" style="background:#262626;color:#fff;font-size:14px">🎨 COLOR GARAJE</button>
+              <button id="bModWarm" onclick="vibrar();setModoAnt('WARMUP')" style="background:#262626;color:#fff;font-size:14px">🔥 FIRMAS WARM-UP</button>
+              <button id="bModHib" onclick="vibrar();setModoAnt('HIBRIDO')" style="background:#262626;color:#fff;font-size:14px">🔀 HIBRIDO</button>
             </div>
-            <div style="font-size:10px;color:#ddd;margin-bottom:6px">En carrera: Cualquier paso detecta movimiento; Color garaje usa solo colores del garaje; Firmas Warm-Up usa solo firmas asignadas; Híbrido usa la primera fuente disponible según la prioridad. Durante Warm-Up se recogen muestras y en Test se muestran colores, sea cual sea el método.</div>
+            <div style="font-size:14px;color:#ddd;margin-bottom:6px">En carrera: Cualquier paso detecta movimiento; Color garaje usa solo colores del garaje; Firmas Warm-Up usa solo firmas asignadas; Híbrido usa la primera fuente disponible según la prioridad. Durante Warm-Up se recogen muestras y en Test se muestran colores, sea cual sea el método.</div>
             <div style="margin-bottom:6px">
-              <div style="font-size:10px;color:#20c997;margin-bottom:3px">PRIORIDAD DE COLOR PARA HÍBRIDO:</div>
-              <select id="selPrioridadColor" onchange="cfgDir()" style="margin:0;padding:6px;font-size:11px">
+              <div style="font-size:14px;color:#20c997;margin-bottom:3px">PRIORIDAD DE COLOR PARA HÍBRIDO:</div>
+              <select id="selPrioridadColor" onchange="cfgDir()" style="margin:0;padding:6px;font-size:14px">
                 <option value="WARMUP">🔥 Warm-up en movimiento primero</option>
                 <option value="VIVO">🧪 Muestras de TEST VIVO primero</option>
                 <option value="GARAJE">🎨 Garaje / calibración manual primero</option>
               </select>
-              <label style="display:flex;align-items:center;gap:6px;margin-top:5px;font-size:10px;color:#ddd">
+              <label style="display:flex;align-items:center;gap:6px;margin-top:5px;font-size:14px;color:#ddd">
                 <input id="chkCalibracionVivo" type="checkbox" onchange="cfgDir()" style="width:auto;margin:0">
                 Guardar muestras detectadas durante TEST VIVO para asignarlas después
               </label>
             </div>
             <div class="grid2" style="margin-bottom:6px">
-              <div><div style="font-size:10px;color:#aaa;margin-bottom:2px">ORIENTACION META:</div><div class="grid2"><button id="bOriV" onclick="vibrar();setOrientacion('V')" style="background:#0dcaf0;color:#000;font-size:10px;padding:7px">↕️ VERT</button><button id="bOriH" onclick="vibrar();setOrientacion('H')" style="background:#262626;color:#fff;font-size:10px;padding:7px">↔️ HORIZ</button></div></div>
-              <div><div style="font-size:10px;color:#aaa;margin-bottom:2px">COLORES A BUSCAR:</div><div class="grid3"><button id="bNCol1" onclick="vibrar();setNColores(1)" style="background:#20c997;color:#000;font-size:10px;padding:7px">1</button><button id="bNCol2" onclick="vibrar();setNColores(2)" style="background:#262626;color:#fff;font-size:10px;padding:7px">2</button><button id="bNCol3" onclick="vibrar();setNColores(3)" style="background:#262626;color:#fff;font-size:10px;padding:7px">3</button></div></div>
+              <div><div style="font-size:14px;color:#aaa;margin-bottom:2px">ORIENTACION META:</div><div class="grid2"><button id="bOriV" onclick="vibrar();setOrientacion('V')" style="background:#0dcaf0;color:#000;font-size:14px;padding:7px">↕️ VERT</button><button id="bOriH" onclick="vibrar();setOrientacion('H')" style="background:#262626;color:#fff;font-size:14px;padding:7px">↔️ HORIZ</button></div></div>
+              <div><div style="font-size:14px;color:#aaa;margin-bottom:2px">COLORES A BUSCAR:</div><div class="grid3"><button id="bNCol1" onclick="vibrar();setNColores(1)" style="background:#20c997;color:#000;font-size:14px;padding:7px">1</button><button id="bNCol2" onclick="vibrar();setNColores(2)" style="background:#262626;color:#fff;font-size:14px;padding:7px">2</button><button id="bNCol3" onclick="vibrar();setNColores(3)" style="background:#262626;color:#fff;font-size:14px;padding:7px">3</button></div></div>
             </div>
             <div class="grid2">
-              <div><div style="display:flex;justify-content:space-between;font-size:10px;color:#ffc107"><span>SENSIBILIDAD DISPARO:</span><b id="lblSensDir">7%</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngSens',-1,cfgDir,'lblSensDir','%')">-</button><input id="rngSens" type="range" min="2" max="100" value="7" oninput="document.getElementById('lblSensDir').textContent=this.value+'%'" onchange="cfgDir()"><button class="btn-step" onclick="stepSlider('rngSens',1,cfgDir,'lblSensDir','%')">+</button></div></div>
-              <div><div style="display:flex;justify-content:space-between;font-size:10px;color:#20c997"><span>MATCH COLOR %:</span><b id="lblColorPctDir">25%</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngColorPct',-1,cfgDir,'lblColorPctDir','%')">-</button><input id="rngColorPct" type="range" min="6" max="100" value="25" oninput="document.getElementById('lblColorPctDir').textContent=this.value+'%'" onchange="cfgDir()"><button class="btn-step" onclick="stepSlider('rngColorPct',1,cfgDir,'lblColorPctDir','%')">+</button></div></div>
-              <div><div style="display:flex;justify-content:space-between;font-size:10px;color:#ffa94d"><span>SENS. PIXEL/CONTRASTE:</span><b id="lblPxDiffDir">45</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngPxDiff',-2,cfgDir,'lblPxDiffDir','')">-</button><input id="rngPxDiff" type="range" min="20" max="90" value="45" oninput="document.getElementById('lblPxDiffDir').textContent=this.value" onchange="cfgDir()"><button class="btn-step" onclick="stepSlider('rngPxDiff',2,cfgDir,'lblPxDiffDir','')">+</button></div></div>
-              <div><div style="display:flex;justify-content:space-between;font-size:10px;color:#d0a8ff"><span>TOLERANCIA COLOR (dE):</span><b id="lblDeltaEDir">22</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngDeltaE',-1,cfgLuz,'lblDeltaEDir','')">-</button><input id="rngDeltaE" type="range" min="12" max="34" value="22" oninput="document.getElementById('lblDeltaEDir').textContent=this.value" onchange="cfgLuz()"><button class="btn-step" onclick="stepSlider('rngDeltaE',1,cfgLuz,'lblDeltaEDir','')">+</button></div></div>
-              <div><div style="display:flex;justify-content:space-between;font-size:10px;color:#0dcaf0"><span>RETARDO LECTURA:</span><b id="lblRetardoDir">25ms</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngRetardo',-5,cfgDir,'lblRetardoDir','ms')">-</button><input id="rngRetardo" type="range" min="0" max="150" step="5" value="25" oninput="document.getElementById('lblRetardoDir').textContent=this.value+'ms'" onchange="cfgDir()"><button class="btn-step" onclick="stepSlider('rngRetardo',5,cfgDir,'lblRetardoDir','ms')">+</button></div></div>
+              <div><div style="display:flex;justify-content:space-between;font-size:14px;color:#ffc107"><span>SENSIBILIDAD DISPARO:</span><b id="lblSensDir">7%</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngSens',-1,cfgDir,'lblSensDir','%')">-</button><input id="rngSens" type="range" min="2" max="100" value="7" oninput="document.getElementById('lblSensDir').textContent=this.value+'%'" onchange="cfgDir()"><button class="btn-step" onclick="stepSlider('rngSens',1,cfgDir,'lblSensDir','%')">+</button></div></div>
+              <div><div style="display:flex;justify-content:space-between;font-size:14px;color:#20c997"><span>MATCH COLOR %:</span><b id="lblColorPctDir">25%</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngColorPct',-1,cfgDir,'lblColorPctDir','%')">-</button><input id="rngColorPct" type="range" min="6" max="100" value="25" oninput="document.getElementById('lblColorPctDir').textContent=this.value+'%'" onchange="cfgDir()"><button class="btn-step" onclick="stepSlider('rngColorPct',1,cfgDir,'lblColorPctDir','%')">+</button></div></div>
+              <div><div style="display:flex;justify-content:space-between;font-size:14px;color:#ffa94d"><span>SENS. PIXEL/CONTRASTE:</span><b id="lblPxDiffDir">45</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngPxDiff',-2,cfgDir,'lblPxDiffDir','')">-</button><input id="rngPxDiff" type="range" min="20" max="90" value="45" oninput="document.getElementById('lblPxDiffDir').textContent=this.value" onchange="cfgDir()"><button class="btn-step" onclick="stepSlider('rngPxDiff',2,cfgDir,'lblPxDiffDir','')">+</button></div></div>
+              <div><div style="display:flex;justify-content:space-between;font-size:14px;color:#d0a8ff"><span>TOLERANCIA COLOR (dE):</span><b id="lblDeltaEDir">22</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngDeltaE',-1,cfgLuz,'lblDeltaEDir','')">-</button><input id="rngDeltaE" type="range" min="12" max="34" value="22" oninput="document.getElementById('lblDeltaEDir').textContent=this.value" onchange="cfgLuz()"><button class="btn-step" onclick="stepSlider('rngDeltaE',1,cfgLuz,'lblDeltaEDir','')">+</button></div></div>
+              <div><div style="display:flex;justify-content:space-between;font-size:14px;color:#0dcaf0"><span>RETARDO LECTURA:</span><b id="lblRetardoDir">25ms</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngRetardo',-5,cfgDir,'lblRetardoDir','ms')">-</button><input id="rngRetardo" type="range" min="0" max="150" step="5" value="25" oninput="document.getElementById('lblRetardoDir').textContent=this.value+'ms'" onchange="cfgDir()"><button class="btn-step" onclick="stepSlider('rngRetardo',5,cfgDir,'lblRetardoDir','ms')">+</button></div></div>
               <div>
-                <div style="font-size:10px;color:#ff6b6b;margin-bottom:2px">ANTI-VIENTO / GOLPE TRIPODE:</div>
-                <select id="selAntiViento" onchange="cfgDir()" style="margin:0;padding:6px;font-size:11px">
+                <div style="font-size:14px;color:#ff6b6b;margin-bottom:2px">ANTI-VIENTO / GOLPE TRIPODE:</div>
+                <select id="selAntiViento" onchange="cfgDir()" style="margin:0;padding:6px;font-size:14px">
                   <option value="OFF">🛡️ OFF (Interior / Sin aviso)</option>
                   <option value="BAJO">🌬️ BAJO (Solo golpe fuerte)</option>
                   <option value="MEDIO">💨 MEDIO (Viento moderado)</option>
@@ -288,22 +288,22 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
         </button>
         <div id="acc_wu" class="acc-body" style="display:none">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
-            <span style="font-size:11px;color:#aaa">Selecciona varias capturas para un piloto. Máximo 6 por antena y tipo (Warm-Up o Test).</span>
+            <span style="font-size:14px;color:#aaa">Selecciona varias capturas para un piloto. Máximo 6 por antena y tipo (Warm-Up o Test).</span>
             <div style="display:flex;gap:4px">
-              <button onclick="vibrar();refrescarWarmupManual()" style="background:#1c2530;color:#0dcaf0;padding:5px 8px;font-size:10px">🔄</button>
-              <button onclick="vibrar();limpiarBandejaWarmup()" style="background:#3a1c1c;color:#ff4d5e;padding:5px 8px;font-size:10px">🧹 VACIAR</button>
+              <button onclick="vibrar();refrescarWarmupManual()" style="background:#1c2530;color:#0dcaf0;padding:5px 8px;font-size:14px">🔄</button>
+              <button onclick="vibrar();limpiarBandejaWarmup()" style="background:#3a1c1c;color:#ff4d5e;padding:5px 8px;font-size:14px">🧹 VACIAR</button>
             </div>
           </div>
           <div class="grid2" style="margin-bottom:6px">
             <select id="selCapturasMultiplesDir" aria-label="Piloto para las capturas seleccionadas"></select>
-            <button type="button" onclick="asignarCapturasSeleccionadasDir()" style="background:#20c997;color:#000;font-size:11px">ASIGNAR SELECCIONADAS</button>
+            <button type="button" onclick="asignarCapturasSeleccionadasDir()" style="background:#20c997;color:#000;font-size:14px">ASIGNAR SELECCIONADAS</button>
           </div>
-          <div id="estadoCapturasDir" role="status" aria-live="polite" style="font-size:11px;color:#0dcaf0"></div>
+          <div id="estadoCapturasDir" role="status" aria-live="polite" style="font-size:14px;color:#0dcaf0"></div>
           <div class="dual-cams">
-            <div class="box-sub"><b style="color:#38d9a9;font-size:11px">📷 ANTENA 1 / TEMP</b><div id="bandeja_ant_1" style="margin-top:6px;max-height:240px;overflow-y:auto">Sin capturas.</div></div>
-            <div class="box-sub"><b style="color:#3bc9db;font-size:11px">📷 ANTENA 2</b><div id="bandeja_ant_2" style="margin-top:6px;max-height:240px;overflow-y:auto">Sin capturas.</div></div>
+            <div class="box-sub"><b style="color:#38d9a9;font-size:14px">📷 ANTENA 1 / TEMP</b><div id="bandeja_ant_1" style="margin-top:6px;max-height:240px;overflow-y:auto">Sin capturas.</div></div>
+            <div class="box-sub"><b style="color:#3bc9db;font-size:14px">📷 ANTENA 2</b><div id="bandeja_ant_2" style="margin-top:6px;max-height:240px;overflow-y:auto">Sin capturas.</div></div>
           </div>
-          <div class="box-sub">          <b style="color:#ffc107;font-size:11px">🎨 FIRMAS ASIGNADAS (WARM-UP / TEST VIVO):</b><div id="resumenFirmasWarmup" style="margin-top:4px;font-size:11px;color:#ccc">Ninguna asignada.</div></div>
+          <div class="box-sub">          <b style="color:#ffc107;font-size:14px">🎨 FIRMAS ASIGNADAS (WARM-UP / TEST VIVO):</b><div id="resumenFirmasWarmup" style="margin-top:4px;font-size:14px;color:#ccc">Ninguna asignada.</div></div>
         </div>
       </div>
 
@@ -313,7 +313,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           <span id="arw_acc_man">▼</span>
         </button>
         <div id="acc_man" class="acc-body">
-          <div id="lblWarmupCronoDir" style="display:none;background:#2b1908;border:1px solid #fd7e14;border-radius:8px;padding:8px;margin-bottom:8px;text-align:center;font-size:14px;font-weight:bold;color:#ffa94d">🔥 WARM-UP: 03:00</div>
+          <div id="lblWarmupCronoDir" style="display:none;background:#2b1908;border:1px solid #fd7e14;border-radius:8px;padding:8px;margin-bottom:8px;text-align:center;font-size:16px;font-weight:bold;color:#ffa94d">🔥 WARM-UP: 03:00</div>
           <div class="grid2">
             <select id="selJuego" onchange="cfgDir()"><option value="NORMAL">Carrera Normal</option><option value="BOMBA">💣 Bomba Reloj (45s)</option><option value="ELIM">💀 Eliminacion (60s)</option><option value="REY">👑 Rey de la Pista</option><option value="SUPERPOLE">⏱️ Superpole (1 Vuelta)</option><option value="RULETA">🎲 Ruleta Loca MX</option><option value="ENTRENAMIENTO">⏱️ Entrenamiento Libre</option><option value="VIDAS3">❤️ 3 Vidas (Supervivencia)</option><option value="CAIDA10">⏱️ +10 s por Caída</option><option value="RACHA">🔥 Racha Limpia</option><option value="CONSISTENCIA">🎯 Consistencia (Cero Caídas)</option></select>
             <select id="selDur" onchange="cfgDir()"><option value="5">5 Minutos</option><option value="10" selected>10 Minutos</option><option value="15">15 Minutos</option><option value="20">20 Minutos</option><option value="30">30 Minutos</option><option value="0">Sin límite</option></select>
@@ -335,37 +335,37 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           </div>
 
           <div class="box-sub" style="border-color:#0dcaf0;margin-top:8px">
-            <b style="color:#0dcaf0;font-size:11px">📡 MODO RADAR (META + TERCER MÓVIL)</b>
+            <b style="color:#0dcaf0;font-size:14px">📡 MODO RADAR (META + TERCER MÓVIL)</b>
             <div style="display:flex;gap:6px;align-items:center;margin-top:6px">
               <div style="width:115px">
-                <div style="font-size:9px;color:#aaa;margin-bottom:2px">DISTANCIA (m):</div>
-                <input id="inpRadarDist" type="number" min="1" max="500" step="0.5" value="10" onchange="guardarDistRadar()" style="margin:0;padding:7px;font-size:12px">
+                <div style="font-size:14px;color:#aaa;margin-bottom:2px">DISTANCIA (m):</div>
+                <input id="inpRadarDist" type="number" min="1" max="500" step="0.5" value="10" onchange="guardarDistRadar()" style="margin:0;padding:7px;font-size:14px">
               </div>
-              <button id="btnRadarDir" onclick="vibrar(25);toggleRadarDir()" style="flex:1;background:#262626;color:#0dcaf0;padding:11px 8px;font-size:11px;margin-top:12px">📡 RADAR: OFF</button>
+              <button id="btnRadarDir" onclick="vibrar(25);toggleRadarDir()" style="flex:1;background:#262626;color:#0dcaf0;padding:11px 8px;font-size:14px;margin-top:12px">📡 RADAR: OFF</button>
             </div>
-            <div id="lblRadarResDir" style="font-size:14px;font-weight:bold;color:#0dcaf0;background:#090b0f;border:1px solid #2b384a;border-radius:8px;padding:8px;margin-top:7px;text-align:center">📡 Radar en espera (Meta ↔ Radar)</div>
-            <div id="radarPuestoEstadoDir" style="font-size:10px;color:#aaa;margin-top:5px;text-align:center">📱 Móvil Radar: desconectado</div>
+            <div id="lblRadarResDir" style="font-size:16px;font-weight:bold;color:#0dcaf0;background:#090b0f;border:1px solid #2b384a;border-radius:8px;padding:8px;margin-top:7px;text-align:center">📡 Radar en espera (Meta ↔ Radar)</div>
+            <div id="radarPuestoEstadoDir" style="font-size:14px;color:#aaa;margin-top:5px;text-align:center">📱 Móvil Radar: desconectado</div>
           </div>
 
           <div id="megafoniaRapidaDir" class="box-sub">
-            <b style="color:#20c997;font-size:11px">📢 MEGAFONIA ESTEREO (MICROFONO O TEXTO)</b>
+            <b style="color:#20c997;font-size:14px">📢 MEGAFONIA ESTEREO (MICROFONO O TEXTO)</b>
             <div style="display:flex;gap:5px;margin-top:6px">
               <button id="btnMicroDir" onclick="vibrar(25);toggleDictadoMicro()" style="background:linear-gradient(180deg,#ff6b6b,#e03131);color:#fff;white-space:nowrap">🎙️ HABLAR</button>
               <input id="inpMega" placeholder="O escribe mensaje..." style="margin:0;flex:1">
               <button onclick="vibrar();enviarMegafonia(document.getElementById('inpMega').value,true)" style="background:#20c997;color:#000">📢</button>
             </div>
-            <div id="lblMicroEst" style="font-size:10px;color:#0dcaf0;margin-top:4px;min-height:14px"></div>
+            <div id="lblMicroEst" style="font-size:14px;color:#0dcaf0;margin-top:4px;min-height:14px"></div>
             <div id="estadoEnvioMegaDir" role="status" aria-live="polite"></div>
           </div>
 
           <div id="banderasRapidasDir" class="box-sub" style="border-color:#ffc107">
-            <b style="color:#ffc107;font-size:11px">🚩 ESTADO DE PISTA Y AVISOS</b>
+            <b style="color:#ffc107;font-size:14px">🚩 ESTADO DE PISTA Y AVISOS</b>
             <div class="grid3" style="margin-top:4px">
-              <button onclick="vibrar();ponerBandera('AMARILLA')" style="background:#ffc107;color:#000;font-size:9px;padding:8px 5px">🟨 BANDERA AMARILLA</button>
-              <button onclick="vibrar();ponerBandera('VERDE')" style="background:#20c997;color:#000;font-size:9px;padding:8px 5px">🟩 BANDERA VERDE</button>
-              <button onclick="vibrar();enviarMegafonia('Atencion pilotos, pista abierta para rodar',true)" style="background:#262626;color:#0dcaf0;font-size:9px;padding:6px">Pista Abierta</button>
-              <button onclick="vibrar();enviarMegafonia('Ultima vuelta, bandera blanca',true)" style="background:#262626;color:#ffc107;font-size:9px;padding:6px">Ultima Vuelta</button>
-              <button onclick="vibrar();enviarMegafonia('Fin de sesion, todos a boxes despacio',true)" style="background:#262626;color:#ff6b6b;font-size:9px;padding:6px">Todos a Boxes</button>
+              <button onclick="vibrar();ponerBandera('AMARILLA')" style="background:#ffc107;color:#000;font-size:14px;padding:8px 5px">🟨 BANDERA AMARILLA</button>
+              <button onclick="vibrar();ponerBandera('VERDE')" style="background:#20c997;color:#000;font-size:14px;padding:8px 5px">🟩 BANDERA VERDE</button>
+              <button onclick="vibrar();enviarMegafonia('Atencion pilotos, pista abierta para rodar',true)" style="background:#262626;color:#0dcaf0;font-size:14px;padding:6px">Pista Abierta</button>
+              <button onclick="vibrar();enviarMegafonia('Ultima vuelta, bandera blanca',true)" style="background:#262626;color:#ffc107;font-size:14px;padding:6px">Ultima Vuelta</button>
+              <button onclick="vibrar();enviarMegafonia('Fin de sesion, todos a boxes despacio',true)" style="background:#262626;color:#ff6b6b;font-size:14px;padding:6px">Todos a Boxes</button>
             </div>
           </div>
 
@@ -379,26 +379,26 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
       <summary>Controles anteriores de pista</summary>
       <div class="card" style="border-color:#ffc107;text-align:center">
         <div style="display:flex;justify-content:space-between;align-items:center">
-          <span id="lblAntVivoP" style="font-size:11px;font-weight:bold;color:#ff4d5e">📡 ANTENAS: BUSCANDO...</span>
-          <span id="lblEstadoSalaP" style="font-size:14px;font-weight:bold;color:#20c997">ESPERA</span>
+          <span id="lblAntVivoP" style="font-size:14px;font-weight:bold;color:#ff4d5e">📡 ANTENAS: BUSCANDO...</span>
+          <span id="lblEstadoSalaP" style="font-size:16px;font-weight:bold;color:#20c997">ESPERA</span>
         </div>
-        <div id="lblModoSalaP" style="font-size:11px;color:#ffc107;margin-top:4px;font-weight:bold">MODO: CARRERA NORMAL</div>
-        <div id="banRuletaP" style="display:none;background:#321142;border:1px solid #d63384;border-radius:8px;padding:8px;margin-top:6px;font-size:12px;color:#ffc107;font-weight:bold;text-align:left"></div>
-        <div id="banReacVivoP" style="display:none;background:#192817;border:1px solid #20c997;border-radius:8px;padding:6px;margin-top:6px;font-size:11px;color:#20c997;font-weight:bold"></div>
+        <div id="lblModoSalaP" style="font-size:14px;color:#ffc107;margin-top:4px;font-weight:bold">MODO: CARRERA NORMAL</div>
+        <div id="banRuletaP" style="display:none;background:#321142;border:1px solid #d63384;border-radius:8px;padding:8px;margin-top:6px;font-size:14px;color:#ffc107;font-weight:bold;text-align:left"></div>
+        <div id="banReacVivoP" style="display:none;background:#192817;border:1px solid #20c997;border-radius:8px;padding:6px;margin-top:6px;font-size:14px;color:#20c997;font-weight:bold"></div>
         <div class="grid2" style="margin-top:8px">
-          <div class="stat"><div id="titPosDirPiloto" style="font-size:10px;color:#888">POSICION / SALA</div><div id="vivoPosP" style="font-size:19px;font-weight:bold;color:#ffc107">--</div></div>
-          <div class="stat"><div style="font-size:10px;color:#888">VUELTA EN CURSO</div><div id="vivoRelojP" style="font-size:19px;font-weight:bold;color:#20c997">00:00.000</div></div>
+          <div class="stat"><div id="titPosDirPiloto" style="font-size:14px;color:#888">POSICION / SALA</div><div id="vivoPosP" style="font-size:22px;font-weight:bold;color:#ffc107">--</div></div>
+          <div class="stat"><div style="font-size:14px;color:#888">VUELTA EN CURSO</div><div id="vivoRelojP" style="font-size:22px;font-weight:bold;color:#20c997">00:00.000</div></div>
         </div>
-        <div style="font-size:10px;color:#888;margin-top:6px;display:flex;justify-content:space-between"><span>🔋 LIPO EN PISTA:</span><b id="lblLipoP">0m / 12m</b></div>
+        <div style="font-size:14px;color:#888;margin-top:6px;display:flex;justify-content:space-between"><span>🔋 LIPO EN PISTA:</span><b id="lblLipoP">0m / 12m</b></div>
         <div class="lipo-wrap"><div id="barLipoP" class="lipo-fill"></div></div>
-        <div id="lblDeltaVivoP" style="font-size:12px;font-weight:bold;color:#aaa;margin-top:6px">Ultima: --</div>
+        <div id="lblDeltaVivoP" style="font-size:14px;font-weight:bold;color:#aaa;margin-top:6px">Ultima: --</div>
         <div class="grid3" style="margin-top:8px">
-          <button onclick="vibrar();abrirBolsillo()" style="background:#262626;color:#ffc107;font-size:10px;padding:11px 4px">🔒 BOLSILLO</button>
-          <button onclick="vibrar();verFotoFinish()" style="background:#1c2530;color:#0dcaf0;font-size:10px;padding:11px 4px">📸 FOTO-FINISH</button>
-          <button onclick="vibrar(25);sumarVueltaManualDir()" class="btn-shine" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;font-size:10px;padding:11px 4px;box-shadow:0 4px 0 #087f5b">+ VUELTA</button>
+          <button onclick="vibrar();abrirBolsillo()" style="background:#262626;color:#ffc107;font-size:14px;padding:11px 4px">🔒 BOLSILLO</button>
+          <button onclick="vibrar();verFotoFinish()" style="background:#1c2530;color:#0dcaf0;font-size:14px;padding:11px 4px">📸 FOTO-FINISH</button>
+          <button onclick="vibrar(25);sumarVueltaManualDir()" class="btn-shine" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;font-size:14px;padding:11px 4px;box-shadow:0 4px 0 #087f5b">+ VUELTA</button>
         </div>
       </div>
-      <div class="card"><b id="titListaDirPiloto" style="color:#ffc107;font-size:12px">CLASIFICACION EN VIVO</b><div id="listaSalaPiloto" style="margin-top:6px"></div><div id="resumenSectoresDir" style="margin-top:8px"></div></div>
+      <div class="card"><b id="titListaDirPiloto" style="color:#ffc107;font-size:14px">CLASIFICACION EN VIVO</b><div id="listaSalaPiloto" style="margin-top:6px"></div><div id="resumenSectoresDir" style="margin-top:8px"></div></div>
       </details>
     </div>
 

@@ -13,17 +13,17 @@
 <body>
   <div id="modalSetupV" class="modal" onclick="if(event.target===this)this.style.display='none'">
     <div class="modal-box setup-modal">
-      <div id="mSetTit" style="font-size:16px;font-weight:bold;color:#ffc107;margin-bottom:6px">🏍️ PILOTO</div>
-      <div id="mSetBody" style="font-size:13px;line-height:1.5;color:#ddd;margin-bottom:12px"></div>
+      <div id="mSetTit" style="font-size:18px;font-weight:bold;color:#ffc107;margin-bottom:6px">🏍️ PILOTO</div>
+      <div id="mSetBody" style="font-size:15px;line-height:1.5;color:#ddd;margin-bottom:12px"></div>
       <button id="btnCerrarSet" onclick="vibrar();document.getElementById('modalSetupV').style.display='none'" style="width:100%;background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000">CERRAR</button>
     </div>
   </div>
 
   <div id="modalFfV" class="modal" onclick="if(event.target===this)this.style.display='none'">
     <div class="modal-box" style="border-color:#ffc107;text-align:center">
-      <div id="titFfV" style="font-size:14px;font-weight:bold;color:#ffc107;margin-bottom:8px">📸 FOTO-FINISH DE META</div>
+      <div id="titFfV" style="font-size:16px;font-weight:bold;color:#ffc107;margin-bottom:8px">📸 FOTO-FINISH DE META</div>
       <img id="imgFfV" style="width:100%;border-radius:8px;border:1px solid #333;background:#000;min-height:160px">
-      <div id="txtFfInfoV" style="font-size:11px;color:#0dcaf0;margin:8px 0"></div>
+      <div id="txtFfInfoV" style="font-size:14px;color:#0dcaf0;margin:8px 0"></div>
       <button id="btnCerrarFfV" onclick="vibrar();document.getElementById('modalFfV').style.display='none'" style="width:100%;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">CERRAR</button>
     </div>
   </div>
@@ -33,96 +33,96 @@
   <div id="estadoRadioVista" class="card" role="status" style="display:none"></div>
 
   <div class="top">
-    <div style="text-align:left"><b id="titTopV" style="color:#20c997;font-size:13px">🔴 EN VIVO — METROPOLITANO</b><div id="lblCircV" style="font-size:10px;color:#0dcaf0;margin-top:2px">🏁 METROPOLITANO</div></div>
+    <div style="text-align:left"><b id="titTopV" style="color:#20c997;font-size:15px">🔴 EN VIVO — METROPOLITANO</b><div id="lblCircV" style="font-size:14px;color:#0dcaf0;margin-top:2px">🏁 METROPOLITANO</div></div>
     <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">
-      <button id="btnMecV" onclick="vibrar();toggleModoMecanico()" style="background:#2b2b2b;color:#ffc107;padding:6px 8px;font-size:10px">🔧 MECANICO</button>
-      <button id="btnGuiaV" onclick="vibrar();ayudaVivo()" style="background:#0dcaf0;color:#000;padding:6px 8px;font-size:10px">? GUIA</button>
-      <button id="btnSolV" onclick="vibrar();document.body.classList.toggle('sol')" style="background:#eee;color:#000;padding:6px 8px;font-size:10px">☀️ SOL</button>
-      <button id="btnSalirV" onclick="vibrar();location.href='index.html'" style="background:#dc3545;color:#fff;padding:6px 9px;font-size:10px">Salir</button>
+      <button id="btnMecV" onclick="vibrar();toggleModoMecanico()" style="background:#2b2b2b;color:#ffc107;padding:6px 8px;font-size:14px">🔧 MECANICO</button>
+      <button id="btnGuiaV" onclick="vibrar();ayudaVivo()" style="background:#0dcaf0;color:#000;padding:6px 8px;font-size:14px">? GUIA</button>
+      <button id="btnSolV" onclick="vibrar();document.body.classList.toggle('sol')" style="background:#eee;color:#000;padding:6px 8px;font-size:14px">☀️ SOL</button>
+      <button id="btnSalirV" onclick="vibrar();location.href='index.html'" style="background:#dc3545;color:#fff;padding:6px 9px;font-size:14px">Salir</button>
     </div>
   </div>
 
-  <div id="presenciaVivo" class="card" style="font-size:11px"></div>
+  <div id="presenciaVivo" class="card" style="font-size:14px"></div>
   <div id="vivoCerrado" class="card" style="display:none">⚪ EN VIVO CERRADO: no hay pilotos conectados en la lista. La manga no se detiene.</div>
   <div id="contenidoVivo">
   <div id="holeshotVivo" class="card" style="display:none;color:#ffc107;font-weight:bold"></div>
   <div class="card" style="text-align:center;border-color:#ffc107">
-    <div id="lblEstV" style="font-size:16px;font-weight:bold;color:#ffc107">CONECTANDO CON PISTA...</div>
-    <div id="lblSubV" style="font-size:12px;color:#0dcaf0;margin-top:4px">Sincronizando tiempos en vivo</div>
-    <div id="lblModV" style="font-size:11px;color:#aaa;margin-top:4px"></div>
-    <div id="banRuletaV" style="display:none;background:#321142;border:1px solid #d63384;border-radius:8px;padding:7px;margin-top:6px;font-size:12px;color:#ffc107;font-weight:bold;text-align:left"></div>
-    <button id="btnFfV" onclick="vibrar();verFotoFinishV()" style="width:100%;margin-top:8px;background:#1c2530;color:#0dcaf0;border:1px solid #0dcaf0;padding:9px;font-size:11px">📸 VER ULTIMO FOTO-FINISH EN META</button>
+    <div id="lblEstV" style="font-size:18px;font-weight:bold;color:#ffc107">CONECTANDO CON PISTA...</div>
+    <div id="lblSubV" style="font-size:14px;color:#0dcaf0;margin-top:4px">Sincronizando tiempos en vivo</div>
+    <div id="lblModV" style="font-size:14px;color:#aaa;margin-top:4px"></div>
+    <div id="banRuletaV" style="display:none;background:#321142;border:1px solid #d63384;border-radius:8px;padding:7px;margin-top:6px;font-size:14px;color:#ffc107;font-weight:bold;text-align:left"></div>
+    <button id="btnFfV" onclick="vibrar();verFotoFinishV()" style="width:100%;margin-top:8px;background:#1c2530;color:#0dcaf0;border:1px solid #0dcaf0;padding:9px;font-size:14px">📸 VER ULTIMO FOTO-FINISH EN META</button>
   </div>
 
   <div id="boxMecanico" class="card" style="display:none;border-color:#ffc107">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-      <b id="titMecV" style="color:#ffc107;font-size:13px">🔧 MODO MECANICO / BOXES (PIT-BOARD)</b>
-      <button id="btnVozMec" onclick="vibrar();toggleVozMec()" style="background:#262626;color:#20c997;padding:5px 8px;font-size:10px">🔊 VOZ OFF</button>
+      <b id="titMecV" style="color:#ffc107;font-size:15px">🔧 MODO MECANICO / BOXES (PIT-BOARD)</b>
+      <button id="btnVozMec" onclick="vibrar();toggleVozMec()" style="background:#262626;color:#20c997;padding:5px 8px;font-size:14px">🔊 VOZ OFF</button>
     </div>
     <select id="selPilotoMec" onchange="pintarModoMecanico()"></select>
     <div class="grid2">
-      <div class="stat"><div style="font-size:10px;color:#888">POSICION / VUELTAS</div><div id="mecPosVtas" style="font-size:18px;font-weight:bold;color:#ffc107">--</div></div>
-      <div class="stat"><div style="font-size:10px;color:#888">CRONO ACTUAL</div><div id="mecCrono" style="font-size:18px;font-weight:bold;color:#20c997">00:00.000</div></div>
-      <div class="stat"><div style="font-size:10px;color:#888">ULTIMA VUELTA</div><div id="mecUlt" style="font-size:16px;font-weight:bold;color:#0dcaf0">--</div></div>
-      <div class="stat"><div style="font-size:10px;color:#888">MEJOR / BATERIA LIPO</div><div id="mecMejLipo" style="font-size:15px;font-weight:bold;color:#fff">--</div></div>
+      <div class="stat"><div style="font-size:14px;color:#888">POSICION / VUELTAS</div><div id="mecPosVtas" style="font-size:21px;font-weight:bold;color:#ffc107">--</div></div>
+      <div class="stat"><div style="font-size:14px;color:#888">CRONO ACTUAL</div><div id="mecCrono" style="font-size:21px;font-weight:bold;color:#20c997">00:00.000</div></div>
+      <div class="stat"><div style="font-size:14px;color:#888">ULTIMA VUELTA</div><div id="mecUlt" style="font-size:18px;font-weight:bold;color:#0dcaf0">--</div></div>
+      <div class="stat"><div style="font-size:14px;color:#888">MEJOR / BATERIA LIPO</div><div id="mecMejLipo" style="font-size:17px;font-weight:bold;color:#fff">--</div></div>
     </div>
-    <div style="font-size:10px;color:#888;margin-top:6px;display:flex;justify-content:space-between"><span>🔋 ESTADO LIPO EN MANGA:</span><b id="lblLipoMec">0m / 12m</b></div>
+    <div style="font-size:14px;color:#888;margin-top:6px;display:flex;justify-content:space-between"><span>🔋 ESTADO LIPO EN MANGA:</span><b id="lblLipoMec">0m / 12m</b></div>
     <div class="lipo-wrap"><div id="barLipoMec" class="lipo-fill"></div></div>
   </div>
 
   <div id="boxPorra" class="card" style="display:none;border-color:#0dcaf0">
-    <b id="titPorraV" style="color:#0dcaf0;font-size:12px">🎯 PORRA DE SALIDA: ¿QUIEN MARCARA LA VUELTA RAPIDA?</b>
+    <b id="titPorraV" style="color:#0dcaf0;font-size:14px">🎯 PORRA DE SALIDA: ¿QUIEN MARCARA LA VUELTA RAPIDA?</b>
     <div id="listaPorra" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"></div>
-    <div id="txtPorraOk" style="font-size:11px;color:#20c997;margin-top:6px;font-weight:bold"></div>
-    <div id="resPorra" style="font-size:11px;color:#aaa;margin-top:4px"></div>
+    <div id="txtPorraOk" style="font-size:14px;color:#20c997;margin-top:6px;font-weight:bold"></div>
+    <div id="resPorra" style="font-size:14px;color:#aaa;margin-top:4px"></div>
   </div>
 
   <div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-      <div><b id="titClasV" style="color:#ffc107;font-size:12px">CLASIFICACION Y SETUPS EN PISTA</b><div id="lblPistaVivo" style="font-size:11px;color:#888;font-weight:bold">Comprobando pista...</div></div>
-      <span id="subClasV" style="font-size:10px;color:#888">Toca un piloto para ver reglaje</span>
+      <div><b id="titClasV" style="color:#ffc107;font-size:14px">CLASIFICACION Y SETUPS EN PISTA</b><div id="lblPistaVivo" style="font-size:14px;color:#888;font-weight:bold">Comprobando pista...</div></div>
+      <span id="subClasV" style="font-size:14px;color:#888">Toca un piloto para ver reglaje</span>
     </div>
     <div id="listaVivo">Cargando pilotos...</div>
   </div>
 
-  <div id="boxCampVivo" class="card" style="display:none;border-color:#20c997"><b id="titCampV" style="color:#20c997;font-size:12px">🏆 CAMPEONATO DEL DIA (MANGAS)</b><div id="listaCampV" style="margin-top:6px;font-size:12px"></div></div>
+  <div id="boxCampVivo" class="card" style="display:none;border-color:#20c997"><b id="titCampV" style="color:#20c997;font-size:14px">🏆 CAMPEONATO DEL DIA (MANGAS)</b><div id="listaCampV" style="margin-top:6px;font-size:14px"></div></div>
   <div id="boxResultadosAmVivo" class="card" style="display:none;border-color:#fd7e14">
-    <b id="titResultadosAmVivo" style="color:#fd7e14;font-size:12px">🏁 RESULTADOS DEL DÍA · MANGAS AMISTOSAS</b>
-    <div id="listaResultadosAmVivo" style="margin-top:6px;font-size:12px"></div>
+    <b id="titResultadosAmVivo" style="color:#fd7e14;font-size:14px">🏁 RESULTADOS DEL DÍA · MANGAS AMISTOSAS</b>
+    <div id="listaResultadosAmVivo" style="margin-top:6px;font-size:14px"></div>
   </div>
 
   <div id="boxMvpV" class="card" style="border-color:#845ef7">
-    <b id="titMvpV" style="color:#d0a8ff;font-size:12px">🏅 VOTA AL PILOTO MVP DEL DIA</b>
+    <b id="titMvpV" style="color:#d0a8ff;font-size:14px">🏅 VOTA AL PILOTO MVP DEL DIA</b>
     <div id="listaMvpV" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"></div>
-    <div id="txtMvpOk" style="font-size:11px;color:#20c997;margin-top:6px;font-weight:bold"></div>
-    <div id="resMvpV" style="font-size:11px;color:#aaa;margin-top:4px"></div>
+    <div id="txtMvpOk" style="font-size:14px;color:#20c997;margin-top:6px;font-weight:bold"></div>
+    <div id="resMvpV" style="font-size:14px;color:#aaa;margin-top:4px"></div>
   </div>
 
   <div class="card" style="border-color:#20c997">
-    <b id="titReacV" style="color:#20c997;font-size:12px">👏 GRADA EN DIRECTO (SUENA EN ANTENAS Y OIDO)</b>
+    <b id="titReacV" style="color:#20c997;font-size:14px">👏 GRADA EN DIRECTO (SUENA EN ANTENAS Y OIDO)</b>
     <div style="margin-top:8px">
-      <button id="btnOvacion" onclick="vibrar(35);darOvacionGrada()" class="btn-shine" style="width:100%;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;font-size:13px;padding:13px;box-shadow:0 4px 0 #8a5600">👏 ¡OVACION DE GRADA! (0 / 10 TOQUES)</button>
+      <button id="btnOvacion" onclick="vibrar(35);darOvacionGrada()" class="btn-shine" style="width:100%;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;font-size:15px;padding:13px;box-shadow:0 4px 0 #8a5600">👏 ¡OVACION DE GRADA! (0 / 10 TOQUES)</button>
     </div>
     <div class="box-sub">
-      <div style="font-size:10px;color:#0dcaf0;font-weight:bold;margin-bottom:4px">🎯 DIRIGIR MENSAJE A PILOTO 🟢 EN PISTA:</div>
+      <div style="font-size:14px;color:#0dcaf0;font-weight:bold;margin-bottom:4px">🎯 DIRIGIR MENSAJE A PILOTO 🟢 EN PISTA:</div>
       <select id="selDestinoAnimo" style="margin-bottom:6px"><option value="">📢 A TODOS LOS PILOTOS EN PISTA</option></select>
-      <div style="font-size:10px;color:#ffc107;font-weight:bold;margin-top:4px">🔥 BLOQUE ANIMO Y GAS:</div>
+      <div style="font-size:14px;color:#ffc107;font-weight:bold;margin-top:4px">🔥 BLOQUE ANIMO Y GAS:</div>
       <div class="grid2" style="margin-top:5px">
         <button onclick="vibrar();enviarBloqueAnimo('¡Vamos a fondo, gas a tope!')" style="background:#262626;color:#ffc107">🔥 ¡GAS A TOPE!</button>
         <button onclick="vibrar();enviarBloqueAnimo('¡Vaya ritmazo llevas en pista!')" style="background:#262626;color:#20c997">👏 ¡VAYA RITMAZO!</button>
       </div>
-      <div style="font-size:10px;color:#0dcaf0;font-weight:bold;margin-top:6px">⚡ BLOQUE TIEMPOS Y DUELO:</div>
+      <div style="font-size:14px;color:#0dcaf0;font-weight:bold;margin-top:6px">⚡ BLOQUE TIEMPOS Y DUELO:</div>
       <div class="grid2" style="margin-top:5px">
         <button onclick="vibrar();enviarBloqueAnimo('¡A por el record personal ahora!')" style="background:#262626;color:#0dcaf0">⚡ ¡A POR RECORD!</button>
         <button onclick="vibrar();enviarBloqueAnimo('¡Lo tienes pegado, empuja fuerte!')" style="background:#262626;color:#b197fc">⚔️ ¡EMPUJA FUERTE!</button>
       </div>
-      <div style="font-size:10px;color:#ff6b6b;font-weight:bold;margin-top:6px">🔧 BLOQUE BOXES Y AVISO:</div>
+      <div style="font-size:14px;color:#ff6b6b;font-weight:bold;margin-top:6px">🔧 BLOQUE BOXES Y AVISO:</div>
       <div class="grid2" style="margin-top:5px">
         <button onclick="vibrar();enviarBloqueAnimo('¡Cabeza fria y trazada limpia!')" style="background:#262626;color:#ffa94d">🧠 ¡TRAZADA LIMPIA!</button>
         <button onclick="vibrar();enviarBloqueAnimo('¡Ojo, cuando puedas pasa por boxes!')" style="background:#262626;color:#ff6b6b">🔧 ¡PASA POR BOXES!</button>
       </div>
     </div>
-    <div id="muroReac" style="font-size:11px;color:#aaa;margin-top:8px"></div>
+    <div id="muroReac" style="font-size:14px;color:#aaa;margin-top:8px"></div>
   </div>
 
   </div>

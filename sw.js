@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612060700-game-tools-fixes";
+var CACHE_NAME = "mxp-cache-v202612060800-readable-type";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
