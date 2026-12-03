@@ -1,6 +1,6 @@
 /*
  * Cloudflare Worker (módulo, sin npm).
- * FIREBASE_DB_URL: URL de la rama de la app, terminada en /mx_pro.
+ * FIREBASE_DB_URL: URL raíz de Firebase o de la rama /mx_pro.
  * VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY: claves P-256 base64url sin comprimir.
  * VAPID_SUBJECT: mailto: o URL https: de contacto.
  * Secretos adicionales necesarios con las reglas actuales:
@@ -40,6 +40,9 @@ function validarConfiguracion(env) {
   if (database.protocol !== "https:" || database.username || database.password || database.port ||
       database.search || database.hash || !/(^|\.)(firebaseio\.com|firebasedatabase\.app)$/i.test(database.hostname))
     throw new Error("FIREBASE_DB_URL debe ser una URL HTTPS de Firebase sin parámetros.");
+  if (!/^\/(?:mx_pro\/?)?$/.test(database.pathname))
+    throw new Error("FIREBASE_DB_URL debe apuntar a la raíz o a /mx_pro.");
+  database.pathname = "/mx_pro";
   const publica = bytesBase64url(env.VAPID_PUBLIC_KEY);
   const privada = bytesBase64url(env.VAPID_PRIVATE_KEY);
   if (publica.length !== 65 || publica[0] !== 4 || privada.length !== 32)
@@ -151,7 +154,11 @@ async function enviar(suscripcion, contenido, configuracion, subject) {
     method:"POST", headers:{TTL:"86400","Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream",Authorization:autorizacion},
     body:cuerpo, redirect:"error"
   });
-  if (!respuesta.ok) throw new Error("El servicio Push respondió HTTP " + respuesta.status + ".");
+  if (!respuesta.ok) {
+    const error = new Error("El servicio Push rechazó el envío.");
+    error.pushStatus = respuesta.status;
+    throw error;
+  }
 }
 export default {
   async fetch(request, env) {
@@ -193,7 +200,11 @@ export default {
     for (let i = 0; i < destinos.length; i += 5) {
       await Promise.all(destinos.slice(i, i + 5).map(async ([, suscripcion]) => {
         try { await enviar(suscripcion, contenido, configuracion, env.VAPID_SUBJECT); enviados++; }
-        catch (error) { fallidos++; console.warn("No se pudo entregar una notificación Push."); }
+        catch (error) {
+          fallidos++;
+          console.warn(error && error.pushStatus ? "El servicio Push rechazó un envío (HTTP " + error.pushStatus + ")." :
+            "No se pudo enviar una notificación Push; revisa la suscripción y el cifrado.");
+        }
       }));
     }
     return jsonResponse(fallidos ? 207 : 200, {enviados, fallidos});

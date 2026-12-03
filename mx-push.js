@@ -65,7 +65,7 @@ var mxPush = (function() {
       estado.textContent = "Comprobando la suscripción del navegador...";
       return navigator.serviceWorker.getRegistration().then(function(r) {
         if (actual !== consulta) return null;
-        registro = r || null;
+        registro = comprobarRegistro(r) || null;
         if (registro && !registro.pushManager) throw new Error("Este navegador no admite suscripciones Push.");
         return registro ? registro.pushManager.getSubscription() : null;
       }).then(function(suscripcion) {
@@ -121,6 +121,15 @@ var mxPush = (function() {
     if (bytes.length !== llave.length || bytes.some(function(b, i) { return b !== llave[i]; }))
       throw new Error("La suscripción usa una clave Push anterior. Desactiva avisos y vuelve a activarlos; si no puedes, pide al administrador que revise el registro.");
   }
+  function comprobarRegistro(r) {
+    if (r && r.active && r.active.scriptURL) {
+      var esperado = new URL("sw.js", location.href);
+      var activo = new URL(r.active.scriptURL);
+      if (activo.origin !== esperado.origin || activo.pathname !== esperado.pathname)
+        throw new Error("El Service Worker activo no corresponde a esta aplicación. Recarga e inténtalo de nuevo.");
+    }
+    return r;
+  }
   function esperarPush(promesa, mensaje) {
     if (typeof setTimeout !== "function" || typeof clearTimeout !== "function") return Promise.resolve(promesa);
     var timer;
@@ -140,7 +149,7 @@ var mxPush = (function() {
       });
     }).then(function(r) {
       if (!r || !r.pushManager) throw new Error("El Service Worker no permite suscripciones Push en este navegador.");
-      return r;
+      return comprobarRegistro(r);
     });
   }
   function alternar() {
@@ -242,7 +251,14 @@ var mxPush = (function() {
         return esperarPush(fetch(endpoint, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(evento)}),
           "El endpoint Push no respondió a tiempo.").then(function(res) {
           if (!res.ok) throw new Error("Endpoint Push HTTP " + res.status);
-          return true;
+          return res.json().then(function(resultado) {
+            if (!resultado || resultado.ok === false || !Number.isInteger(resultado.enviados) || resultado.enviados < 0 ||
+                !Number.isInteger(resultado.fallidos) || resultado.fallidos < 0)
+              throw new Error("El endpoint Push devolvió una respuesta inválida.");
+            if (resultado.fallidos) throw new Error("El endpoint aceptó " + resultado.enviados + " envíos y notificó " + resultado.fallidos + " fallos.");
+            if (!resultado.enviados) estado.textContent = "Aviso procesado, pero no hay destinatarios disponibles.";
+            return true;
+          });
         });
       });
     }).catch(function(err) {
