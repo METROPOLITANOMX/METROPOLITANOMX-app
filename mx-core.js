@@ -501,6 +501,28 @@ function parseRgb(c) {
   return (m && m.length >= 3) ? { r: +m[0], g: +m[1], b: +m[2] } : { r: 0, g: 0, b: 0 };
 }
 
+function mxAnalizarColorVivo(r, g, b) {
+  var rn = r / 255, gn = g / 255, bn = b / 255;
+  var mx = Math.max(rn, gn, bn), mn = Math.min(rn, gn, bn), d = mx - mn, h = 0;
+  if (d > 0) {
+    if (mx === rn) h = ((gn - bn) / d) % 6;
+    else if (mx === gn) h = (bn - rn) / d + 2;
+    else h = (rn - gn) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  var s = mx ? d / mx : 0, v = mx, l = (mx + mn) / 2;
+  if (s < 0.38 || v < 0.32 || l < 0.26) return null;
+  if (h < 15 || h >= 345) return s >= 0.50 && v >= 0.40 && l >= 0.32 ? {nombre:"ROJO",h:h,s:s,v:v} : null;
+  if (h < 42) return s >= 0.48 && v >= 0.42 && l >= 0.32 ? {nombre:"NARANJA",h:h,s:s,v:v} : null;
+  if (h < 75) return v >= 0.38 && l >= 0.30 ? {nombre:"AMARILLO",h:h,s:s,v:v} : null;
+  if (h < 165) return {nombre:"VERDE",h:h,s:s,v:v};
+  if (h < 195) return {nombre:"CIAN",h:h,s:s,v:v};
+  if (h < 255) return {nombre:"AZUL",h:h,s:s,v:v};
+  if (h < 345) return {nombre:"MORADO",h:h,s:s,v:v};
+  return null;
+}
+
 var _mxWakeLock = null, _mxWakeLockPendiente = false;
 function activarWakeLock() {
   if (!("wakeLock" in navigator) || _mxWakeLockPendiente || (_mxWakeLock && !_mxWakeLock.released) || document.visibilityState !== "visible") return;
@@ -781,28 +803,6 @@ function ordenarPilotos(pAll, salaObj, exigirUbicacion) {
   else pils.sort(function(a, b){ return ((a.eliminado ? 1 : 0) - (b.eliminado ? 1 : 0)) || ((b.vueltas || 0) - (a.vueltas || 0)) || ((a.mejorMs || 9e9) - (b.mejorMs || 9e9)); });
   return pils;
 }
-function mxAnalizarColorVivo(r, g, b) {
-  var rn = r / 255, gn = g / 255, bn = b / 255;
-  var mx = Math.max(rn, gn, bn), mn = Math.min(rn, gn, bn), d = mx - mn, h = 0;
-  if (d > 0) {
-    if (mx === rn) h = ((gn - bn) / d) % 6;
-    else if (mx === gn) h = (bn - rn) / d + 2;
-    else h = (rn - gn) / d + 4;
-    h *= 60;
-    if (h < 0) h += 360;
-  }
-  var s = mx ? d / mx : 0, v = mx, l = (mx + mn) / 2;
-  if (s < 0.38 || v < 0.32 || l < 0.26) return null;
-  if (h < 15 || h >= 345) return s >= 0.50 && v >= 0.40 && l >= 0.32 ? {nombre:"ROJO",h:h,s:s,v:v} : null;
-  if (h < 42) return s >= 0.48 && v >= 0.42 && l >= 0.32 ? {nombre:"NARANJA",h:h,s:s,v:v} : null;
-  if (h < 75) return v >= 0.38 && l >= 0.30 ? {nombre:"AMARILLO",h:h,s:s,v:v} : null;
-  if (h < 165) return {nombre:"VERDE",h:h,s:s,v:v};
-  if (h < 195) return {nombre:"CIAN",h:h,s:s,v:v};
-  if (h < 255) return {nombre:"AZUL",h:h,s:s,v:v};
-  if (h < 345) return {nombre:"MORADO",h:h,s:s,v:v};
-  return null;
-}
-
 function calcularCampeonato(campObj) {
   var mp = {}, mKeys = Object.keys(campObj || {}).sort().filter(function(k) {
     return campObj[k] && !campObj[k].provisional && Array.isArray(campObj[k].res);

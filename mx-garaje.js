@@ -160,8 +160,8 @@ var mxGar = (function() {
             '<button type="button" data-foto-accion="quitarFondoIA" onclick="mxGar.accionFotoSeleccionada(\'quitarFondoIA\')">✂️ Fondo IA</button>' +
             '<button type="button" data-foto-accion="abrirEditorFoto" onclick="mxGar.accionFotoSeleccionada(\'abrirEditorFoto\')">🖌️ Pincel manual</button>' +
             '<button type="button" data-foto-accion="restaurarFotoOriginal" onclick="mxGar.accionFotoSeleccionada(\'restaurarFotoOriginal\')">↩️ Original</button>' +
-            '<button type="button" data-necesita-foto="true" onclick="mxGar.activarCuentagotas()">🧪 Cuentagotas foto</button>' +
-            '<button type="button" data-necesita-foto="true" onclick="mxGar.detectarColoresFoto()">🎨 Detectar colores</button>' +
+            '<button id="btnCuentagotasFoto" type="button" data-necesita-foto="true" onclick="mxGar.activarCuentagotas()">🧪 Cuentagotas foto</button>' +
+            '<button id="btnDetectarColorFoto" type="button" data-necesita-foto="true" onclick="mxGar.detectarColoresFoto()">🎨 Detectar colores</button>' +
             '<button type="button" onclick="mxGar.abrirCapColor()">📸 Capturar colores</button>' +
             '<button type="button" data-foto-accion="borrarFoto" onclick="mxGar.accionFotoSeleccionada(\'borrarFoto\')">🗑️ Quitar foto</button></div>' +
           '<div id="gridFotosGar" class="foto-grid"></div><div id="estadoFotosGar" role="status" aria-live="polite"></div>' +
@@ -301,7 +301,8 @@ var mxGar = (function() {
     if (_s.cfg.onGarageChange) _s.cfg.onGarageChange();
     document.getElementById("gridFotosGar").innerHTML = [0, 1, 2, 3].map(function(i) {
       var recorte = Array.isArray(m.fotosRecortadas) && m.fotosRecortadas[i];
-      var seleccion = ' role="button" tabindex="0" aria-label="Seleccionar foto ' + nom[i] + '" aria-pressed="' + (i === _fotoSeleccionada) + '" onclick="mxGar.seleccionarFoto(' + i + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();mxGar.seleccionarFoto(' + i + ')}"';
+      var fotoSeleccionada=typeof _fotoSeleccionada === "number" ? _fotoSeleccionada : 0;
+      var seleccion = ' role="button" tabindex="0" aria-label="Seleccionar foto ' + nom[i] + '" aria-pressed="' + (i === fotoSeleccionada) + '" onclick="mxGar.seleccionarFoto(' + i + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();mxGar.seleccionarFoto(' + i + ')}"';
       return '<div class="foto-card"><b>' + nom[i] + '</b>' + (fts[i] ? '<button class="foto-delete" type="button" aria-label="Eliminar foto ' + nom[i] + '" onclick="event.stopPropagation();mxGar.borrarFoto(' + i + ')">🗑️</button>' : '') +
         '<div class="foto-slot checker"' + seleccion + '>' +
         (fts[i] ? '<img src="' + esc(recorte || fts[i]) + '" alt="Foto ' + nom[i] + '" onclick="mxGar.capturarColorFoto(event,' + i + ')">' : '<span>Sin foto</span>') + '</div></div>';
@@ -351,14 +352,21 @@ var mxGar = (function() {
   }
 
   function actualizarSeleccionFoto() {
-    var m = _s.motos[_s.idx] || _s.motos[0], foto = m.fotos && m.fotos[_fotoSeleccionada];
-    var recorte = m.fotosRecortadas && m.fotosRecortadas[_fotoSeleccionada];
-    document.querySelectorAll("#gridFotosGar .foto-slot").forEach(function(el,i){ el.setAttribute("aria-pressed", i === _fotoSeleccionada ? "true" : "false"); });
+    var indiceFoto=typeof _fotoSeleccionada === "number" ? _fotoSeleccionada : 0;
+    var m = _s.motos[_s.idx] || _s.motos[0], foto = m.fotos && m.fotos[indiceFoto];
+    var recorte = m.fotosRecortadas && m.fotosRecortadas[indiceFoto];
+    if (typeof document.querySelectorAll !== "function") return;
+    document.querySelectorAll("#gridFotosGar .foto-slot").forEach(function(el,i){ el.setAttribute("aria-pressed", i === indiceFoto ? "true" : "false"); });
     document.querySelectorAll(".foto-acciones-compartidas [data-foto-accion]").forEach(function(el){
       var accion = el.getAttribute("data-foto-accion");
       el.disabled = accion === "restaurarFotoOriginal" ? !recorte : ["quitarFondoIA","abrirEditorFoto","borrarFoto"].indexOf(accion) >= 0 && !foto;
     });
-    document.querySelectorAll(".foto-acciones-compartidas [data-necesita-foto]").forEach(function(el){el.disabled=!foto;});
+    if (typeof document.getElementById === "function") {
+      ["btnCuentagotasFoto","btnDetectarColorFoto"].forEach(function(id) {
+        var botonColor=document.getElementById(id);
+        if (botonColor) botonColor.disabled=!foto;
+      });
+    }
   }
 
   function pintarMuestras() {

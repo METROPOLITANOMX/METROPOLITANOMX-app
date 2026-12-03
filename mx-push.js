@@ -109,7 +109,7 @@ var mxPush = (function() {
   }
   function guardar(valor) {
     return fetchFirebase(ruta(), {method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(valor)}).then(function(res) {
-      if (res.status === 401 || res.status === 403)
+      if (!res.ok && (res.status === 401 || res.status === 403))
         throw new Error("Firebase HTTP " + res.status + ": escritura rechazada. Comprueba que las reglas estén publicadas y que el registro no pertenezca a otro dispositivo; el administrador puede revisarlo.");
       if (!res.ok) throw new Error("Firebase HTTP " + res.status + " al guardar la suscripción.");
     });

@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612060600-game-tools";
+var CACHE_NAME = "mxp-cache-v202612060700-game-tools-fixes";
 var CACHE_PREFIX = "mxp-cache-";
 var ESSENTIAL_SHELL = [
   "./",
@@ -137,15 +137,33 @@ self.addEventListener("fetch", function(e) {
 });
 
 self.addEventListener("push", function(e) {
-  e.waitUntil(Promise.resolve().then(function() {
+  var configuracion = "https://metropolitano-mx-circuit-default-rtdb.firebaseio.com/mx_pro/configuracionGlobal/";
+  e.waitUntil(Promise.all([
+    fetch(configuracion + "pushHabilitado.json", {cache:"no-store"}).then(function(res) {
+      if (!res.ok) throw new Error("No se pudo consultar la configuración Push.");
+      return res.json();
+    }),
+    fetch(configuracion + "fcmVapidKey.json", {cache:"no-store"}).then(function(res) {
+      if (!res.ok) throw new Error("No se pudo consultar la clave Push.");
+      return res.json();
+    })
+  ]).then(function(estado) {
+    if (estado[0] !== true || typeof estado[1] !== "string" || !estado[1]) return;
     var payload = null, texto = "";
     if (e.data) {
-      try {
-        texto = e.data.text();
-        try { payload = JSON.parse(texto); }
-        catch (err) { payload = texto; }
-      } catch (err) {
-        console.warn("No se pudo leer el contenido Push:", err);
+      if (typeof e.data.json === "function") {
+        try { payload = e.data.json(); }
+        catch (errJson) { payload = null; }
+      }
+      if (payload === null && typeof e.data.text === "function") {
+        try {
+          texto = e.data.text();
+          try { payload = JSON.parse(texto); }
+          catch (errTexto) { payload = texto; }
+        } catch (errLectura) {
+          if (typeof console !== "undefined" && typeof console.warn === "function")
+            console.warn("No se pudo leer el contenido Push:", errLectura);
+        }
       }
     }
     var datos = {};
@@ -168,10 +186,14 @@ self.addEventListener("push", function(e) {
     return Promise.resolve().then(function() {
       return self.registration.showNotification(titulo, opciones);
     }).catch(function(err) {
-      console.warn("No se pudo mostrar la notificación con iconos; reintentando sin ellos:", err);
+      if (typeof console !== "undefined" && typeof console.warn === "function")
+        console.warn("No se pudo mostrar la notificación con iconos; reintentando sin ellos:", err);
       delete opciones.icon; delete opciones.badge;
       return self.registration.showNotification(titulo, opciones);
     });
+  }).catch(function(err) {
+    if (typeof console !== "undefined" && typeof console.error === "function")
+      console.error("No se pudo comprobar si Push está habilitado:", err);
   }));
 });
 

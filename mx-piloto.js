@@ -2450,7 +2450,7 @@ function actualizarSalidaIndividual() {
     if (s.calibrada && camaraIndividualLista(s, ahora)) {
       if(s.modoSolo==="LIBRE") {
         s.fase="en_curso";s.inicio=0;s.ultimoPaso=0;
-        avisarEntradaPistaP("solo:" + s.sessionId);
+        if (typeof avisarEntradaPistaP === "function") avisarEntradaPistaP("solo:" + s.sessionId);
         document.getElementById("vallaIndividual").style.display="none";
         s.iframe.contentWindow.postMessage({tipo:"mx-solo-piloto",accion:"iniciar"},location.origin);
         texto.textContent="ENTRENAMIENTO LIBRE · ESPERANDO EL PRIMER PASO";
@@ -2478,7 +2478,7 @@ function actualizarSalidaIndividual() {
     if (ahora >= s.limite) {
       if (!camaraIndividualLista(s, ahora) || !s.calibrada) { detenerSalidaIndividual("Cámara no disponible. Salida cancelada."); return; }
       s.fase = "en_curso"; s.inicio = 0; s.ultimoPaso = 0; s.hora_inicio=ahoraSrv();
-      avisarEntradaPistaP("solo:" + s.sessionId);
+      if (typeof avisarEntradaPistaP === "function") avisarEntradaPistaP("solo:" + s.sessionId);
       registrarUsoMantenimientoP(s.sessionId,0);
       document.getElementById("barraVallaIndividual").classList.add("drop");
       s.iframe.contentWindow.postMessage({ tipo: "mx-solo-piloto", accion: "iniciar" }, location.origin);
@@ -2646,7 +2646,7 @@ window.addEventListener("message", function(ev) {
     if(s.baseManual){s.tiempos.push({ms:lap,manual:true});s.baseManual=false;}
     else {
       s.mejor = s.mejor ? Math.min(s.mejor, lap) : lap;s.tiempos.push(lap);
-      guardarHotlapP("solo:" + s.sessionId, lap, ahoraSrv(), s.moto_snapshot);
+      if (typeof guardarHotlapP === "function") guardarHotlapP("solo:" + s.sessionId, lap, ahoraSrv(), s.moto_snapshot);
     }
     document.getElementById("tiemposIndividual").textContent = textoTiemposIndividual(s);
     guardarResultadoIndividual(s); sincronizarHistorialIndividual(s);

@@ -6,7 +6,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const leer = nombre => fs.readFileSync(path.join(__dirname, "..", nombre), "utf8");
 
-test("el garaje presenta juntos fotos y controles originales sin categorías ocultas", () => {
+test("el garaje presenta una barra compartida y miniaturas de fotos", () => {
   const slot={}, escena={}, fotos={};
   const nodos={slotGaraje:slot,escenaGaraje:escena,gridFotosGar:fotos,modalRecorteFoto:{}};
   const document={getElementById:id=>nodos[id]};
@@ -22,10 +22,13 @@ test("el garaje presenta juntos fotos y controles originales sin categorías ocu
   assert.deepEqual(posiciones,[...posiciones].sort((a,b)=>a-b));
   for(const id of ["fotoCamaraNativa","fotoGaleria","btnFotoPodio","btnRetirarFotoPodio","boxCapGar"]) assert.ok(slot.innerHTML.includes('id="'+id+'"'),id);
   assert.match(slot.innerHTML,/mxGar\.guardarMoto\(\)/);
+  assert.equal((slot.innerHTML.match(/data-foto-accion="abrirCamFoto"/g)||[]).length,1);
+  assert.equal((slot.innerHTML.match(/data-foto-accion="abrirGaleriaFoto"/g)||[]).length,1);
   ctx.pintarFotos();
   for(const lado of ["LADO IZQ","LADO DER","FRONTAL","DETALLE"]) assert.ok(fotos.innerHTML.includes(lado));
-  assert.equal((fotos.innerHTML.match(/mxGar\.abrirCamFoto/g)||[]).length,4);
-  assert.equal((fotos.innerHTML.match(/mxGar\.abrirGaleriaFoto/g)||[]).length,4);
+  assert.equal((fotos.innerHTML.match(/mxGar\.abrirCamFoto/g)||[]).length,0);
+  assert.equal((fotos.innerHTML.match(/mxGar\.abrirGaleriaFoto/g)||[]).length,0);
+  assert.equal((fotos.innerHTML.match(/borrarFoto\(/g)||[]).length,1);
   assert.match(fotos.innerHTML,/moto\.jpg/);
 });
 

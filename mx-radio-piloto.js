@@ -198,8 +198,9 @@ function radioMarcarIncidenteP(ctx, incidente) {
     if (incidente !== "caida" || ctx.solo) return null;
     var modo = ctx.sala.modoJuego || "NORMAL", monitor = ctx.sala.monitor;
     if (ctx.salaId === "oficial" && monitor && monitor.estado === "ACTIVO")
-      return mxMonitor.marcarCaida(FB, monitor.id, uid, ahoraSrv());
-    return mxMonitor.marcarCaidaPiloto(ctx.salaId === "oficial" ? FB : rutaSalaAmistosa(), uid, modo, ahoraSrv());
+      return typeof mxMonitor.marcarCaida === "function" ? mxMonitor.marcarCaida(FB, monitor.id, uid, ahoraSrv()) : null;
+    return typeof mxMonitor.marcarCaidaPiloto === "function" ?
+      mxMonitor.marcarCaidaPiloto(ctx.salaId === "oficial" ? FB : rutaSalaAmistosa(), uid, modo, ahoraSrv()) : null;
   });
 }
 function registrarCaidaManualP() {
