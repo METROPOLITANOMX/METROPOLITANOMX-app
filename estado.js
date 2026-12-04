@@ -1,1 +1,1 @@
-﻿window.ESTADO_CIRCUITO = { activo: true, url: "https://blues-paths-globe-costumes.trycloudflare.com" };
+﻿window.ESTADO_CIRCUITO = { activo: true, url: "https://mario-findings-specification-each.trycloudflare.com" };
