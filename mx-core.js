@@ -347,10 +347,20 @@ function mxInscribirPiloto(base, id, nombre, dorsal) {
   dorsal = String(dorsal || "").trim() || "1";
   if (!id || /[.#$\[\]\/]/.test(id) || !nombre) return Promise.reject(new Error("Configura un nombre y una cuenta de piloto válidos."));
   var url = base + "/pilotos/" + encodeURIComponent(id) + ".json";
-  var controller = typeof AbortController !== "undefined" ? new AbortController() : null, agotado = false, timer;
+  var controller = typeof AbortController !== "undefined" ? new AbortController() : null, agotado = false, timer, rechazarEspera;
+  var espera = new Promise(function(resolve, reject) { rechazarEspera = reject; });
+  function fijarPlazo(etapa) {
+    clearTimeout(timer);
+    timer = setTimeout(function() {
+      agotado = true;
+      rechazarEspera(new Error("Sin respuesta de Firebase al inscribir al piloto (" + etapa + "). Comprueba la conexión y vuelve a intentarlo."));
+      if (controller) controller.abort();
+    }, 20000);
+  }
   function intentar(n) {
     if (agotado) throw new Error("Sin respuesta de Firebase al inscribir al piloto. Comprueba la conexión y vuelve a intentarlo.");
     if (n >= 15) throw new Error("No se pudo inscribir al piloto por cambios simultáneos.");
+    fijarPlazo("lectura");
     return fetch(url, { headers:{ "X-Firebase-ETag":"true" }, cache:"no-store", signal:controller ? controller.signal : undefined }).then(function(r) {
       if (!r.ok) throw new Error("Lectura del piloto: HTTP " + r.status);
       var etag = r.headers.get("ETag");
@@ -359,6 +369,7 @@ function mxInscribirPiloto(base, id, nombre, dorsal) {
         if (agotado) throw new Error("La inscripción ha agotado el tiempo de espera.");
         var valor = Object.assign({ vueltas:0, ultimaMs:0, mejorMs:0, tsUltimoPaso:0, sensorOk:false, eliminado:false }, ex || {},
           { nombre:nombre, dorsal:dorsal, enPista:true, tsActivo:ahoraSrv() });
+        fijarPlazo("escritura");
         return fetch(url, { method:"PUT", headers:{ "if-match":etag }, body:JSON.stringify(valor), signal:controller ? controller.signal : undefined }).then(function(res) {
           if (res.status === 412) return intentar(n + 1);
           if (!res.ok) throw new Error("Inscripción del piloto: HTTP " + res.status);
@@ -367,13 +378,6 @@ function mxInscribirPiloto(base, id, nombre, dorsal) {
       });
     });
   }
-  var espera = new Promise(function(resolve, reject) {
-    timer = setTimeout(function() {
-      agotado = true;
-      reject(new Error("Sin respuesta de Firebase al inscribir al piloto. Comprueba la conexión y vuelve a intentarlo."));
-      if (controller) controller.abort();
-    }, 12000);
-  });
   return Promise.race([intentar(0), espera]).finally(function(){ clearTimeout(timer); });
 }
 function mxFetchConTimeout(url, opciones, tiempoMs) {
