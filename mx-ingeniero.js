@@ -124,7 +124,7 @@ var mxIngeniero = (function() {
     var valores={};partes.forEach(function(p){valores[p.type]=p.value;});
     return valores.year+"-"+valores.month+"-"+valores.day;
   }
-  var cuotaJefa={fecha:"",fechaFuente:"",limite:null,usadas:null,fuentes:[],timer:null,lectura:0,directo:false};
+  var cuotaJefa={fecha:"",fechaFuente:"",limite:null,usadas:null,fuentes:[],timer:null,lectura:0,directo:false,visible:false,generacion:0};
   function pintarCuotaJefa(error) {
     var el=document.getElementById("cuotaJefaP");
     if(!el)return;
@@ -156,9 +156,13 @@ var mxIngeniero = (function() {
   }
   function iniciarCuotaJefa() {
     if(!document.getElementById("cuotaJefaP"))return;
+    var generacion=++cuotaJefa.generacion;
     cuotaJefa.fuentes.forEach(function(f){f.close();});cuotaJefa.fuentes=[];
     var fecha=fechaCuotaJefa();cuotaJefa.fecha=fecha;cuotaJefa.fechaFuente=fecha;cuotaJefa.limite=null;cuotaJefa.usadas=null;pintarCuotaJefa();
-    function actualizar(){leerCuotaJefa().catch(function(err){console.warn("Cuota Jefe/a:",err);pintarCuotaJefa(err.message);});}
+    function actualizar(){
+      if(generacion!==cuotaJefa.generacion)return;
+      leerCuotaJefa().catch(function(err){if(generacion===cuotaJefa.generacion){console.warn("Cuota Jefe/a:",err);pintarCuotaJefa(err.message);}});
+    }
     actualizar();
     cuotaJefa.directo=false;
     if(typeof EventSource==="function") {
@@ -167,8 +171,8 @@ var mxIngeniero = (function() {
           var fuente=new EventSource(FB_ROOT+ruta+".json");
           cuotaJefa.fuentes.push(fuente);
           fuente.addEventListener("put",actualizar);fuente.addEventListener("patch",actualizar);
-          fuente.addEventListener("cancel",function(){pintarCuotaJefa("lectura rechazada por Firebase");});
-          fuente.onerror=function(){pintarCuotaJefa("sin conexión en tiempo real");};
+          fuente.addEventListener("cancel",function(){if(generacion===cuotaJefa.generacion)pintarCuotaJefa("lectura rechazada por Firebase");});
+          fuente.onerror=function(){if(generacion===cuotaJefa.generacion)pintarCuotaJefa("sin conexión en tiempo real");};
         });
         cuotaJefa.directo=true;
       } catch(err) {
@@ -181,6 +185,19 @@ var mxIngeniero = (function() {
       if(cuotaJefa.fechaFuente!==fechaCuotaJefa())iniciarCuotaJefa();
       else if(!cuotaJefa.directo)actualizar();
     },15000);
+  }
+  function verCuotaJefa(visible) {
+    if(cfg.demo || !cfg.cuotaAlAbrir || cuotaJefa.visible===!!visible)return;
+    cuotaJefa.visible=!!visible;
+    if(cuotaJefa.visible) {
+      try { iniciarCuotaJefa(); }
+      catch(err){cuotaJefa.visible=false;console.error("No se pudo iniciar el contador de Jefe/a:",err);pintarCuotaJefa(err.message);}
+      return;
+    }
+    cuotaJefa.generacion++; cuotaJefa.lectura++;
+    cuotaJefa.fuentes.forEach(function(f){f.close();});cuotaJefa.fuentes=[];
+    if(cuotaJefa.timer)clearInterval(cuotaJefa.timer);
+    cuotaJefa.timer=null;cuotaJefa.directo=false;
   }
   function mensajeCupoAgotadoJefa(usadas,limite) {
     return "Cupo diario agotado ("+usadas+"/"+limite+"). ¡No molestes más a la Jefa hoy o acabas barriendo el box y despedido antes de la final!";
@@ -1366,7 +1383,7 @@ var mxIngeniero = (function() {
       cfg=opciones;
       if(!cfg.demo) {
         _geminiConfigPromise=cargarConfigGemini();
-        try {iniciarCuotaJefa();}
+        try {if(!cfg.cuotaAlAbrir)iniciarCuotaJefa();}
         catch(err){console.error("No se pudo iniciar el contador de Jefe/a:",err);pintarCuotaJefa(err.message);}
       } else {
         var cuota=document.getElementById("cuotaJefaP");if(cuota)cuota.textContent="Disponible al crear tu perfil.";
@@ -1375,7 +1392,7 @@ var mxIngeniero = (function() {
       window.addEventListener("pagehide",function(){if(reconocimiento)cerrar();});
     },formulario:formulario,previsualizar:previsualizar,aplicarVisual:aplicarVisual,fichaActual:fichaActual,resumenSetup:resumenSetup,
     abrir:abrir,cerrar:cerrar,escuchar:escuchar,interrumpirEscucha:interrumpirEscucha,
-    escuchando:function(){return !!(reconocimiento || liberandoReconocimiento);},consultarTexto:consultarTexto,consultarJefe:consultarJefe,
+    escuchando:function(){return !!(reconocimiento || liberandoReconocimiento);},consultarTexto:consultarTexto,consultarJefe:consultarJefe,verCuotaJefa:verCuotaJefa,
     cancelarConsultaJefe:function(){secuenciaJefe++;},
     mostrarRespuesta:function(texto,etiqueta){responder(texto,false,false,null,null,etiqueta);},
     resumenMantenimiento:function(){

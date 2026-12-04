@@ -109,19 +109,29 @@ test("una voz del sistema fallida se reintenta con la voz predeterminada",()=>{
   assert.equal(intentos.length,2);assert.equal(intentos[1].voice,undefined);
   assert.deepEqual(c.dichos,["Radio lista"]);c.fin();
 });
-test("la locución recupera una activación silenciosa atascada antes de hablar",()=>{
+test("una locución atascada antes de empezar se reintenta sin bloquear la cola",()=>{
   const c=cola(),q=c.ctx,original=q.speechSynthesis.speak,intentos=[];
   q.speechSynthesis.speak=u=>{
     intentos.push(u);
-    if(intentos.length>2)original(u);
+    if(intentos.length>1)original(u);
   };
   q.desbloquearAudioCore();
+  assert.equal(intentos.length,0);
   q.hablarEnCola("Pista abierta",1);
-  assert.equal(intentos[0].volume,0);assert.deepEqual(c.dichos,[]);
+  assert.deepEqual(c.dichos,[]);
   c.tick(6000);assert.equal(c.cancelaciones,1);
   c.tick(120);assert.deepEqual(c.dichos,["Pista abierta"]);
-  intentos[1].onerror({error:"interrupted"});intentos[1].onend();
+  intentos[0].onerror({error:"interrupted"});intentos[0].onend();
   assert.equal(q._mxSpeechActive.texto,"Pista abierta");c.fin();
+});
+test("cancelar consejos no bloquea la recuperación de una locución de pista",()=>{
+  const c=cola(),q=c.ctx,original=q.speechSynthesis.speak;
+  let intentos=0;
+  q.window.mxVozPiloto=()=>({voice:{lang:"es-ES"}});
+  q.speechSynthesis.speak=u=>{if(++intentos===1)u.onerror({error:"voice-unavailable"});else original(u);};
+  q.hablarEnCola("Radio lista",1);
+  q.mxCancelarIngeniero();c.tick(120);
+  assert.deepEqual(c.dichos,["Radio lista"]);c.fin();
 });
 test("si tampoco arranca la voz predeterminada informa y libera la radio",()=>{
   const c=cola(),q=c.ctx,estado={textContent:""},pausas=[];

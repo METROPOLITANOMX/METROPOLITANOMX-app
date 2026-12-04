@@ -13,6 +13,7 @@ function entorno(procesarNotaVoz, opciones={}) {
   class SR {constructor(){rec=this;} start(){this.iniciado=true;} stop(){this.onend();} abort(){this.abortado=true;} }
   const ctx={console:opciones.console||console,document,window:{speechSynthesis:{},SpeechRecognition:SR,addEventListener:(k,f)=>ventana[k]=f},
     setTimeout:opciones.setTimeout||((fn,ms)=>{if(ms===400)setImmediate(fn);return 1;}),clearTimeout:opciones.clearTimeout||(()=>{}),desbloquearAudioCore(){},mxCancelarIngeniero(){},_mxSpeechActive:null,
+    setInterval:opciones.setInterval||setInterval,clearInterval:opciones.clearInterval||clearInterval,EventSource:opciones.EventSource,
     hablarEnCola:(t,p,o)=>voces.push({t,p,o}),Number,Object,Array,String,Math,RegExp,Error,
     FB_ROOT:opciones.fbRoot||"/mx_pro",navigator:opciones.navigator||{onLine:true},
     fetch:opciones.fetch && ((url,opt)=>url.includes("/v1beta/models?") ?
@@ -31,8 +32,9 @@ function entorno(procesarNotaVoz, opciones={}) {
   elementos.gDisc.value="MX";elementos.setup_precargaTras.value="7 mm";
   for(const id of ["ingenieroVista","ingenieroRespuesta","gEstadoSetup","ingenieroTexto"])elementos[id]={textContent:"",value:""};
   elementos.ingenieroTerreno={value:"blanda"};elementos.ingenieroPerfil={value:"tecnica"};elementos.ingenieroModal={style:{}};
+  if(opciones.cuotaAlAbrir)elementos.cuotaJefaP={textContent:"",style:{}};
   vm.runInContext(leer("mx-ingeniero.js"),ctx);
-  ctx.mxIngeniero.init({nombre:()=>"Jarvis",trato:()=>"Ana",uid:()=>"piloto-test",moto:()=>actual,
+  ctx.mxIngeniero.init({cuotaAlAbrir:opciones.cuotaAlAbrir,nombre:()=>"Jarvis",trato:()=>"Ana",uid:()=>"piloto-test",moto:()=>actual,
     enGaraje:()=>garaje,enPista:()=>pista,vozSegura:()=>seguro,procesarNotaVoz,
     offline:opciones.offline||(()=>false),telemetria:opciones.telemetria,
     contextoPista:opciones.contextoPista,contextoJefe:opciones.contextoJefe,coordenadas:opciones.coordenadas,estadoRadio:opciones.estadoRadio,alResponder:opciones.alResponder,
@@ -40,6 +42,27 @@ function entorno(procesarNotaVoz, opciones={}) {
   return {ctx,el:elementos,voces,listeners,get rec(){return rec;},setMoto:m=>actual=m,setGaraje:v=>garaje=v,setSeguro:v=>seguro=v,setPista:v=>pista=v,
     texto(t){elementos.ingenieroTexto.value=t;ctx.mxIngeniero.consultarTexto();}};
 }
+test("la cuota abre conexiones solo al mostrar Ingeniero y las cierra al salir",async()=>{
+  const fuentes=[],peticiones=[];
+  class Fuente {
+    constructor(url){this.url=url;this.eventos={};fuentes.push(this);}
+    addEventListener(tipo,fn){this.eventos[tipo]=fn;}
+    close(){this.cerrada=true;}
+  }
+  const e=entorno(null,{cuotaAlAbrir:true,EventSource:Fuente,setInterval:()=>1,clearInterval(){},
+    fetch:async url=>{peticiones.push(url);return {ok:true,json:async()=>url.includes("jefaLimiteDiario")?15:url.includes("jefaCuotaDiaria")?2:null};}});
+  await new Promise(setImmediate);
+  assert.equal(fuentes.length,0);
+  e.ctx.mxIngeniero.verCuotaJefa(true);await new Promise(setImmediate);
+  assert.equal(fuentes.length,2);assert.match(e.el.cuotaJefaP.textContent,/13\/15/);
+  e.ctx.mxIngeniero.verCuotaJefa(true);assert.equal(fuentes.length,2);
+  e.ctx.mxIngeniero.verCuotaJefa(false);
+  assert.ok(fuentes.every(f=>f.cerrada));
+  const antes=peticiones.length;fuentes[0].eventos.put();await new Promise(setImmediate);
+  assert.equal(peticiones.length,antes);
+  e.ctx.mxIngeniero.verCuotaJefa(true);assert.equal(fuentes.length,4);
+  e.ctx.mxIngeniero.verCuotaJefa(false);
+});
 test("consola recibe respuestas completas y revisión muestra desgaste y LiPo sin modificar la moto",()=>{
   const respuestas=[],e=entorno(null,{alResponder:(...args)=>respuestas.push(args),contextoPista:()=>({bateriaLipoMinutos:9})});
   e.setMoto({disc:"MX",mantenimiento:{total:150,componentes:{}}});

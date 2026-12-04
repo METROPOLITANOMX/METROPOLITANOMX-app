@@ -141,6 +141,7 @@ test("la inscripción informa del fallo y permite reintentar sin señal falsa",a
   let falla=true;
   const ctx={_inscripcionPendienteP:false,_pilotoCerrandoP:false,_pilotoInscritoP:false,_soloIndividual:null,
     uid:"ana",miNom:"Ana",FB:"/circuito",rootCache:{pilotos:{}},
+    setTimeout,clearTimeout,
     document:{visibilityState:"visible",getElementById:id=>id==="presenciaPiloto"?aviso:delta},
     mxGar:{getDorsal:()=>"7",subirNube(){}},console:{error(){}},
     mxInscribirPiloto:async()=>{if(falla)throw Error("HTTP 503");return {nombre:"Ana",vueltas:0};}};
@@ -151,6 +152,23 @@ test("la inscripción informa del fallo y permite reintentar sin señal falsa",a
   assert.match(aviso.firstChild.textContent,/Reintentando/);
   falla=false;await ctx.inscribirPilotoAuto();
   assert.equal(ctx._pilotoInscritoP,true);assert.equal(aviso.style.display,"none");
+});
+test("una inscripción lenta informa mientras espera y un fallo del garaje no invalida el registro",async()=>{
+  const codigo=leer("mx-piloto.js"),aviso={style:{},firstChild:{textContent:""}},delta={},setup={};
+  let mostrar,terminar;
+  const ctx={_inscripcionPendienteP:false,_pilotoCerrandoP:false,_pilotoInscritoP:false,_soloIndividual:null,
+    uid:"ana",miNom:"Ana",FB:"/circuito",rootCache:{pilotos:{}},
+    setTimeout:fn=>{mostrar=fn;return 1;},clearTimeout(){},
+    document:{visibilityState:"visible",getElementById:id=>id==="presenciaPiloto"?aviso:id==="gEstadoSetup"?setup:delta},
+    mxGar:{getDorsal:()=>"7",subirNube(){throw Error("reglaje inválido");}},console:{error(){}},
+    mxInscribirPiloto:()=>new Promise(resolve=>{terminar=resolve;})};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function inscribirPilotoAuto()"),codigo.indexOf("function rutaSalaAmistosa()")),ctx);
+  const pendiente=ctx.inscribirPilotoAuto();mostrar();
+  assert.match(aviso.firstChild.textContent,/Conectando con Firebase/);assert.equal(aviso.style.display,"block");
+  terminar({nombre:"Ana",vueltas:0});await pendiente;
+  assert.equal(ctx._pilotoInscritoP,true);assert.equal(aviso.style.display,"none");
+  assert.match(setup.textContent,/Piloto inscrito.*no se pudieron sincronizar/);
 });
 
 test("varias capturas conservan firmas previas y un reintento no duplica la captura",async()=>{

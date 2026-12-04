@@ -1438,6 +1438,7 @@ function verTab(t) {
     actualizarLipoP();
   }
   _tabAct = siguiente; _vistaPiloto = t; if (t !== "garaje") mxGar.cerrarCamaras();
+  if(typeof mxIngeniero!=="undefined" && mxIngeniero.verCuotaJefa)mxIngeniero.verCuotaJefa(t==="ingeniero");
   document.body.classList.toggle("showroom-activo", t === "showroom");
   actualizarLipoP();
   var radioEnSolo = !!_soloIndividual && t === "ingeniero";
@@ -1850,6 +1851,11 @@ function asegurarPilotoLocal(ah) {
 function inscribirPilotoAuto() {
   if (_inscripcionPendienteP || _pilotoCerrandoP) return Promise.resolve();
   _inscripcionPendienteP = true;
+  var aviso=document.getElementById("presenciaPiloto");
+  var espera=setTimeout(function(){
+    aviso.firstChild.textContent="Conectando con Firebase para inscribir al piloto. Si tarda, comprueba la conexión.";
+    aviso.style.display="block";
+  },2000);
   return mxInscribirPiloto(FB, uid, miNom, mxGar.getDorsal()).then(function(ex) {
     _pilotoInscritoP = true;
     if (_pilotoCerrandoP || document.visibilityState !== "visible") {
@@ -1861,14 +1867,18 @@ function inscribirPilotoAuto() {
     if (!rootCache.pilotos) rootCache.pilotos = {};
     rootCache.pilotos[uid] = ex;
     document.getElementById("presenciaPiloto").style.display = "none";
-    mxGar.subirNube();
+    try { mxGar.subirNube(); }
+    catch(err) {
+      console.error("Piloto inscrito; no se pudieron preparar los reglajes para sincronizar:",err);
+      var estado=document.getElementById("gEstadoSetup");
+      if(estado)estado.textContent="Piloto inscrito, pero no se pudieron sincronizar los reglajes: "+err.message;
+    }
   }).catch(function(err){
     console.error("No se pudo inscribir al piloto:", err);
     document.getElementById("lblDeltaVivo").textContent = "❌ No se pudo inscribir al piloto: " + err.message;
-    var aviso=document.getElementById("presenciaPiloto");
     aviso.firstChild.textContent="❌ No se pudo inscribir al piloto: "+err.message+". Reintentando; comprueba el circuito y la conexión.";
     aviso.style.display="block";
-  }).finally(function(){_inscripcionPendienteP=false;});
+  }).finally(function(){clearTimeout(espera);_inscripcionPendienteP=false;});
 }
 
 function rutaSalaAmistosa() { return FB_ROOT + "/amistosas/" + circId + "/" + amistosaId; }
@@ -4121,7 +4131,7 @@ function contextoJefeEquipoP() {
     lipo:{pack:_bateriasListasP?mxBaterias.activa().nombre:null,tiempoUsoMs:Number(_lipoP.ms)||0,vueltas:Number(_lipoP.vueltas)||0,
       avisoOrientativoMs:720000,nota:"Tiempo de uso estimado; no mide la carga."}};
 }
-mxIngeniero.init({demo:modoDemo,nombre:function(){return nombreIngenieroP;},trato:getTratoPiloto,uid:function(){return uid;},
+mxIngeniero.init({demo:modoDemo,cuotaAlAbrir:true,nombre:function(){return nombreIngenieroP;},trato:getTratoPiloto,uid:function(){return uid;},
   moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},
   alCambiarFicha:function(){mxGar.actualizarFichaCarrusel();actualizarVistaSetup3DP();},
   enPista:ingenieroEnPistaP,offline:function(){return modoDemo || _modoOfflineP===true;},
