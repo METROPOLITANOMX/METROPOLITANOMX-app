@@ -14,7 +14,7 @@ var mxIngeniero = (function() {
     deslizante:{texto:"Poco agarre: Punch 2–3, MS6X 60–75 %, horquilla 150–200 cSt y amortiguador 450–500 cSt; en tierra, modo Dirt.",campos:{escPunch:"Nivel 2",ganancia:"65",aceiteDel:"150 cSt",aceiteTras:"450 cSt"}},
     direccion:{texto:"Revisa holguras y varillaje; considera un salvaservos Treal de aluminio con muelle medio o duro, compatible con tu servo.",campos:{salvaservos:"Treal Aluminio",muelleSalva:"Treal Medio (Negro)"}}
   };
-  var cfg = null, reconocimiento = null, liberandoReconocimiento = null, temporizador = null, secuencia = 0, ultima = null, esperandoRadio = false, disciplinaVisual = "";
+  var cfg = null, reconocimiento = null, liberandoReconocimiento = null, temporizador = null, timerParcial = null, secuencia = 0, ultima = null, esperandoRadio = false, disciplinaVisual = "";
   var _geminiApiKey = "", _geminiLimiteDiario = 15, _geminiConfigPromise = Promise.resolve();
   var _geminiConfigCargada = false, _geminiConfigEnCurso = false, _geminiConfigError = "";
   var _geminiClaveModelos = "", _geminiModelos = null, _geminiModelo = "", _geminiCargaModelos = null;
@@ -231,9 +231,6 @@ var mxIngeniero = (function() {
     if(_geminiConfigCargada && _geminiLimiteDiario<=0)return "límite diario configurado en 0";
     if(_geminiConfigCargada && usoDiarioGemini(cfg.uid ? cfg.uid() : "").consultas>=_geminiLimiteDiario)return "límite diario alcanzado";
     return "";
-  }
-  function puedeConsultarGemini() {
-    return !motivoBloqueoGemini();
   }
   function listarModelosGemini(clave, signal, vigente) {
     if(_geminiClaveModelos!==clave){_geminiClaveModelos=clave;_geminiModelos=null;_geminiModelo="";}
@@ -999,7 +996,7 @@ var mxIngeniero = (function() {
     if(vozPermitida===false || (cfg.vozHabilitada && !cfg.vozHabilitada()))return;
     if(!("speechSynthesis" in window)){estado(texto+" La voz no está disponible en este navegador.",etiqueta);return;}
     if(!cfg.vozSegura()){estado(texto+" Voz omitida por seguridad cerca de meta; la respuesta permanece en pantalla.",etiqueta);return;}
-    var opciones={natural:!!requiereParado,trato:trato,valido:function(){
+    var opciones={natural:!!requiereParado,trato:trato,inmediato:true,valido:function(){
       var seguro=(!cfg.vozHabilitada || cfg.vozHabilitada()) && cfg.vozSegura() && (!valido || valido()) && !(requiereParado && cfg.enPista && cfg.enPista());
       if(!seguro)estado(texto+" Voz omitida por seguridad en pista; la respuesta permanece en pantalla.",etiqueta);
       return seguro;
@@ -1007,7 +1004,8 @@ var mxIngeniero = (function() {
     if(!cfg.estiloVozPersonalizado || !cfg.estiloVozPersonalizado()) {
       opciones.pitch=etiqueta==="✨ IA"?1.05:0.86;opciones.rate=etiqueta==="✨ IA"?1.03:0.96;
     }
-    hablarEnCola(humanizarTextoParaVoz(requiereParado?textoVozMecanica(texto):texto),3,opciones);
+    var breve=limitarFrases(texto,2) || texto;
+    hablarEnCola(humanizarTextoParaVoz(requiereParado?textoVozMecanica(breve):breve),3,opciones);
   }
   function resolverConsultaLocal(texto, a, nombre) {
     var d, respuesta, terrenoPedido="", parado=!(cfg.enPista&&cfg.enPista());
@@ -1032,56 +1030,14 @@ var mxIngeniero = (function() {
     if(!desdeRadio || !cfg.estadoRadio)return;
     cfg.estadoRadio(etiqueta?etiqueta+" · "+texto:texto);
   }
-  function esFalloGemini(motivo) {
-    return /^(?:Gemini |tiempo agotado|error de red|error al preparar)/.test(String(motivo||""));
-  }
-  function avisarProblemasRadio(vozPermitida, desdeRadio, motivo) {
-    var texto="Ahora mismo hay problemas con la radio, estamos arreglándolo en el equipo.", etiqueta="⚠️ Radio (motivo: "+motivo+")";
-    responder(texto,vozPermitida,false,null,null,etiqueta);
-    notificarEstadoRadio(desdeRadio,texto,etiqueta);
-  }
-  function responderConsultaGemini(texto, vozPermitida, nombre, desdeRadio) {
-    var motoConsulta=cfg.moto(), fichaConsulta=fichaActual(), fichaJson=JSON.stringify(fichaConsulta);
-    estado("Consultando al Ingeniero...");
-    notificarEstadoRadio(desdeRadio,"Consultando al Ingeniero.");
-    var motivoFallback="Gemini no disponible";
-    consultarIA(texto,{contextoExtendido:true,onFallback:function(motivo){motivoFallback=motivo;}}).then(function(ia){
-      if(!ia) {
-        if(esFalloGemini(motivoFallback))avisarProblemasRadio(vozPermitida,desdeRadio,motivoFallback);
-        else responderConsultaLocalVisible(texto,vozPermitida,nombre,desdeRadio,motivoFallback);
-        return;
-      }
-      ultima={moto:motoConsulta,recomendacion:{campos:ia.campos,disc:fichaConsulta.disc,actual:fichaJson,
-        texto:ia.respuesta,textoBreve:ia.respuesta}};
-      responder(ia.respuesta,vozPermitida,!(cfg.enPista&&cfg.enPista()),null,null,"✨ IA");
-      notificarEstadoRadio(desdeRadio,ia.respuesta,"✨ IA");
-    }).catch(function(err){
-      console.error("No se pudo mostrar la respuesta del Ingeniero:",err);
-    });
-  }
   function briefingPostManga(datos, respaldo, vozPermitida, alCompletar) {
-    datos=datos||{};
-    var nombreIng=String((cfg.nombre&&cfg.nombre())||"Ingeniero");
-    var sistema="Eres "+nombreIng+", Ingeniero de Pista de Metropolitano MX. Analiza el briefing post-manga con criterio de competición y mecánica para Losi Promoto-MX y Promoto-SM. Prioriza regularidad, pilotaje limpio y evitar caídas frente a arriesgar por una vuelta rápida. Usa exclusivamente las vueltas, sectores, gaps, incidencias, desgaste, LiPo y contexto adjuntos; no inventes datos. Responde en español natural, con un veredicto de máximo 3 frases cortas, sin listas ni markdown, listo para voz. Devuelve únicamente JSON con una propiedad respuesta.";
-    var pregunta="Genera el briefing post-manga a partir de estos datos completos: "+JSON.stringify(datos);
-    function terminar(texto,esGemini) {
-      if(typeof alCompletar!=="function")return;
-      try {alCompletar(texto,esGemini);}
+    var texto=String(respaldo||"Tanda finalizada.");
+    responder(texto,vozPermitida,false,null,null,"📊 Local");
+    if(typeof alCompletar==="function") {
+      try {alCompletar(texto,false);}
       catch(err){console.error("No se pudo actualizar el resultado del briefing:",err);}
     }
-    var motivoFallback="Gemini no disponible";
-    function responderBriefing(ia) {
-      var texto=ia&&ia.respuesta?limitarFrases(ia.respuesta,3):String(respaldo||"Tanda finalizada.");
-      var esGemini=!!(ia&&ia.respuesta), etiqueta=esGemini?"✨ IA":"📴 Local (motivo: "+motivoFallback+")";
-      responder(texto,vozPermitida,false,null,null,etiqueta);
-      terminar(texto,esGemini);
-      return {texto:texto,gemini:esGemini};
-    }
-    return consultarIA(pregunta,{sistema:sistema,onFallback:function(motivo){motivoFallback=motivo;}}).then(responderBriefing,function(err){
-      var resultado=responderBriefing(null);
-      resultado.error=err;
-      return resultado;
-    });
+    return Promise.resolve({texto:texto,gemini:false});
   }
   function esComandoOperativoDirecto(texto) {
     var t=normalizar(texto);
@@ -1095,8 +1051,8 @@ var mxIngeniero = (function() {
     }
     return false;
   }
-  function responderConsultaLocalVisible(texto, vozPermitida, nombre, desdeRadio, motivo) {
-    var etiqueta="📴 Local (motivo: "+motivo+")";
+  function responderConsultaLocalVisible(texto, vozPermitida, nombre, desdeRadio) {
+    var etiqueta="📊 Local";
     try {
       var local=resolverConsultaLocal(texto,analizar(texto),nombre);
       responder(local.texto,vozPermitida,local.parado,null,null,etiqueta);
@@ -1119,8 +1075,7 @@ var mxIngeniero = (function() {
       return;
     }
     if(!esComandoOperativoDirecto(texto)) {
-      if(puedeConsultarGemini())responderConsultaGemini(texto,vozPermitida,nombre,!!desdeRadio);
-      else responderConsultaLocalVisible(texto,vozPermitida,nombre,!!desdeRadio,motivoBloqueoGemini());
+      responderConsultaLocalVisible(texto,vozPermitida,nombre,!!desdeRadio);
       return;
     }
     var a=analizar(texto), respuesta="", requiereParado=false;
@@ -1178,6 +1133,7 @@ var mxIngeniero = (function() {
     if(!reconocimiento)return liberandoReconocimiento;
     secuencia++;
     if(temporizador){clearTimeout(temporizador);temporizador=null;}
+    if(timerParcial){clearTimeout(timerParcial);timerParcial=null;}
     var rec=reconocimiento;
     reconocimiento=null;
     estado("Escucha interrumpida por un aviso de pista. Vuelve a tocar el micrófono cuando termine.");
@@ -1202,12 +1158,31 @@ var mxIngeniero = (function() {
     var rec;
     try {rec=new SR();}catch(e){estado("No se pudo abrir el micrófono: "+e.message+". Escribe tu consulta.");return;}
     var turno=++secuencia, moto=cfg.moto(), enGaraje=cfg.enGaraje(), resultado="", fallo="";
-    reconocimiento=rec;rec.lang="es-ES";rec.interimResults=false;rec.continuous=false;rec.maxAlternatives=1;
-    rec.onresult=function(ev){if(turno===secuencia && ev.results && ev.results[0] && ev.results[0][0])resultado=ev.results[0][0].transcript;};
+    reconocimiento=rec;rec.lang="es-ES";rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1;
+    function terminarResultado() {
+      if(turno!==secuencia || reconocimiento!==rec || !resultado)return;
+      var texto=resultado, cierre=interrumpirEscucha();
+      if(cierre)cierre.catch(function(err){console.warn("No se pudo liberar el micrófono de consulta:",err);});
+      procesar(texto,moto,enGaraje);
+    }
+    rec.onresult=function(ev){
+      if(turno!==secuencia || !ev.results || !ev.results[0] || !ev.results[0][0])return;
+      var nuevo=String(ev.results[0][0].transcript||"").trim();
+      if(ev.results[0].isFinal) {
+        resultado=nuevo;
+        if(timerParcial){clearTimeout(timerParcial);timerParcial=null;}
+        if(resultado)terminarResultado();
+      } else if(nuevo!==resultado) {
+        resultado=nuevo;
+        if(timerParcial){clearTimeout(timerParcial);timerParcial=null;}
+        if(resultado)timerParcial=setTimeout(function(){timerParcial=null;terminarResultado();},650);
+      }
+    };
     rec.onerror=function(e){if(turno===secuencia)fallo="Micrófono: "+(e.error||"error")+". Comprueba permisos o escribe la consulta.";};
     rec.onend=function(){
       if(turno!==secuencia)return;
       if(temporizador){clearTimeout(temporizador);temporizador=null;}reconocimiento=null;
+      if(timerParcial){clearTimeout(timerParcial);timerParcial=null;}
       if(fallo)estado(fallo);else if(resultado) procesar(resultado,moto,enGaraje);
       else estado("No se entendió la consulta. Inténtalo de nuevo o escríbela.");
     };
@@ -1239,13 +1214,12 @@ var mxIngeniero = (function() {
   }
   return {init:function(opciones){
       cfg=opciones;
-      if(!cfg.demo) _geminiConfigPromise=cargarConfigGemini();
       document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible" && reconocimiento)cerrar();});
       window.addEventListener("pagehide",function(){if(reconocimiento)cerrar();});
     },formulario:formulario,previsualizar:previsualizar,aplicarVisual:aplicarVisual,fichaActual:fichaActual,resumenSetup:resumenSetup,
     abrir:abrir,cerrar:cerrar,escuchar:escuchar,interrumpirEscucha:interrumpirEscucha,
     escuchando:function(){return !!(reconocimiento || liberandoReconocimiento);},consultarTexto:consultarTexto,
-    mostrarRespuesta:function(texto,etiqueta){responder(texto,false,false,null,null,etiqueta);},
+    mostrarRespuesta:function(texto,etiqueta){responder(texto,true,false,null,null,etiqueta);},
     resumenMantenimiento:function(){
       var moto=cfg.moto()||{}, datos=moto.mantenimiento, contexto=cfg.contextoPista?cfg.contextoPista():null;
       var texto=datos?"Uso registrado: "+(Number(datos.total)||0)+" vueltas.": "No hay datos de mantenimiento registrados.";

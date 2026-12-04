@@ -152,7 +152,7 @@ function comprobarHotlapP() {
     });
   });
 }
-var _consultaClimaP = 0;
+var _consultaClimaP = 0, _climaCircuitoCacheP = null;
 function cerrarClimaP() {
   _consultaClimaP++;
   document.getElementById("modalClimaP").style.display = "none";
@@ -176,7 +176,7 @@ function consultarClimaCircuitoP() {
   var limite = new Promise(function(_, reject) { timer = setTimeout(function() { if (controlador) controlador.abort(); reject(new Error("Tiempo de espera agotado")); }, 10000); });
   var peticion = fetch(url, controlador ? {signal:controlador.signal} : {}).then(function(r) {
     if (!r.ok) throw new Error("HTTP " + r.status);
-    return r.json();
+    return r.json().then(function(datos){_climaCircuitoCacheP=datos;return datos;});
   });
   return Promise.race([peticion, limite]).finally(function() { clearTimeout(timer); });
 }
@@ -597,7 +597,7 @@ function vozIngenieroSeleccionadaP(elegida, estiloElegido) {
     if(anterior==="perfil_femenina" && elegida==="perfil_femenina" && !femenina)perfil={rate:perfil.rate,pitch:1.22};
   }
   perfil=perfil || estilosRadioIngenieroP.jefa;
-  return {voice:elegida==="auto" ? null : voz||mejor,rate:perfil.rate,pitch:perfil.pitch};
+  return {voice:elegida==="auto" ? voces.find(function(v){return v.localService===true;}) || null : voz||mejor,rate:perfil.rate,pitch:perfil.pitch};
 }
 var vozIngenieroBorradorP = null;
 var _recargaVocesTimerP = null;
@@ -743,7 +743,7 @@ function probarRadioP() {
     desbloquearAudioP(false);
     var seleccion=vozIngenieroSeleccionadaP(document.getElementById("vozIngenieroP").value,document.getElementById("estiloIngenieroP").value);
     hablarEnCola("Hola " + trato + ", soy " + nombre + ", tu ingeniero de pista. Radio comprobada y lista para salir a rodar.",1,{
-      trato:"nunca",voice:seleccion.voice,pitch:seleccion.pitch,rate:seleccion.rate,repetible:true,
+      trato:"nunca",voice:seleccion.voice,pitch:seleccion.pitch,rate:seleccion.rate,repetible:true,inmediato:true,
       onerror:function(error){mxAvisarErrorVoz(mxMensajeErrorVoz(error),document.getElementById("estadoVozIngenieroP"));}
     });
   } catch(err) {
@@ -3904,10 +3904,9 @@ function revisarParadaSoloPorMangaP() {
   }
 }
 
-var _ultimaRespuestaIngenieroP = "", _consultaRapidaVersionP = 0;
+var _ultimaRespuestaIngenieroP = "";
 function mostrarUltimaRespuestaIngenieroP(texto, etiqueta) {
   if (!texto) return;
-  _consultaRapidaVersionP++;
   _ultimaRespuestaIngenieroP = String(texto);
   var salida = document.getElementById("ultimaRespuestaIngenieroP");
   var boton = document.getElementById("btnRepetirIngenieroP");
@@ -3924,7 +3923,7 @@ function repetirIngenieroP() {
   if (!vozConsultaIngenieroSegura()) { estado.textContent = "Espera a un momento seguro de la tanda para escuchar la respuesta."; return; }
   estado.textContent = "Respuesta en cola de voz.";
   desbloquearAudioCore();
-  hablarEnCola(mxIngeniero.humanizarTextoParaVoz(texto),3,{valido:function(){
+  hablarEnCola(mxIngeniero.humanizarTextoParaVoz(texto),3,{inmediato:true,valido:function(){
     return vozP && _ultimaRespuestaIngenieroP === texto && vozConsultaIngenieroSegura();
   }});
 }
@@ -3948,8 +3947,6 @@ function ultimaTandaGuardadaIngenieroP() {
   return mejor;
 }
 function consultaRapidaIngenieroP(tipo) {
-  var version = ++_consultaRapidaVersionP;
-  var estado = document.getElementById("estadoConsolaIngenieroP");
   if (tipo === "tanda") {
     var tanda = ultimaTandaGuardadaIngenieroP();
     var vueltas = tanda && Array.isArray(tanda.vueltas) ? tanda.vueltas.filter(function(v) {
@@ -3962,24 +3959,17 @@ function consultaRapidaIngenieroP(tipo) {
   } else if (tipo === "mantenimiento") {
     mxIngeniero.mostrarRespuesta(mxIngeniero.resumenMantenimiento(),"🔧 Local");
   } else if (tipo === "clima") {
-    estado.textContent = "Consultando el clima del circuito...";
-    consultarClimaCircuitoP().then(function(datos) {
-      if (version !== _consultaRapidaVersionP) return;
-      if (_modoOfflineP || !conexionDisponiblePiloto()) throw new Error("Modo Offline o sin conexión");
-      var actual = datos.current, horas = datos.hourly;
-      if (!actual || actual.temperature_2m == null || actual.wind_speed_10m == null) throw new Error("Datos actuales incompletos");
-      var indice = horas && Array.isArray(horas.time) ? horas.time.indexOf(String(actual.time).slice(0,13)+":00") : -1;
-      var lluvia = indice >= 0 && horas.precipitation_probability ? horas.precipitation_probability[indice] : null;
-      var texto = "Circuito: "+actual.temperature_2m+" °C, viento "+actual.wind_speed_10m+" km/h"+
-        (lluvia == null ? "; probabilidad de lluvia no disponible." : "; probabilidad de lluvia "+lluvia+" %.");
-      texto += lluvia != null && Number(lluvia)>=50 ? " Puede haber humedad: revisa agarre y neumáticos antes de cambiar reglajes." :
-        " Comprueba el agarre real antes de ajustar neumáticos o suspensión.";
-      mxIngeniero.mostrarRespuesta(texto,"🌤️ Clima");
-    }).catch(function(err) {
-      if (version !== _consultaRapidaVersionP) return;
-      console.warn("No se pudo consultar el clima para el Ingeniero:",err);
-      mxIngeniero.mostrarRespuesta("No se pudo consultar el clima del circuito: "+err.message+".","🌤️ Clima");
-    });
+    var datos=_climaCircuitoCacheP, actual=datos && datos.current, horas=datos && datos.hourly;
+    if (!actual || actual.temperature_2m == null || actual.wind_speed_10m == null) {
+      mxIngeniero.mostrarRespuesta("No hay clima cargado. Consulta primero el clima del circuito.","🌤️ Clima"); return;
+    }
+    var indice = horas && Array.isArray(horas.time) ? horas.time.indexOf(String(actual.time).slice(0,13)+":00") : -1;
+    var lluvia = indice >= 0 && horas.precipitation_probability ? horas.precipitation_probability[indice] : null;
+    var texto = "Último clima consultado"+(actual.time?" ("+actual.time+")":"")+": "+actual.temperature_2m+" °C, viento "+actual.wind_speed_10m+" km/h"+
+      (lluvia == null ? "; probabilidad de lluvia no disponible." : "; probabilidad de lluvia "+lluvia+" %.");
+    texto += lluvia != null && Number(lluvia)>=50 ? " Puede haber humedad: revisa agarre y neumáticos antes de cambiar reglajes." :
+      " Comprueba el agarre real antes de ajustar neumáticos o suspensión.";
+    mxIngeniero.mostrarRespuesta(texto,"🌤️ Clima");
   }
 }
 function tandaActualParaCompartir() {

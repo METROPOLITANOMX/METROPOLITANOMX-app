@@ -11,6 +11,7 @@ var _radioFeedP = mxRadio.crearFeed(FB_ROOT + "/radio/" + encodeURIComponent(cir
   document.getElementById("estadoMicroRadioP").textContent = "Radio sin sincronizar: " + err.message;
 });
 var _radioMicroP = mxRadio.crearMicrofono({
+  cierreRapido:true,
   nombre:function(){ return nombreIngenieroP; },
   alias:function(){ return cargarAliasIngenieroP(); },
   atajo:function(texto){ return typeof mxAtajosP !== "undefined" ? mxAtajosP.identificar(texto) : null; },
@@ -39,7 +40,7 @@ var _radioMicroP = mxRadio.crearMicrofono({
     document.getElementById("estadoMicroRadioP").textContent = texto;
   }
 });
-window.mxRadioPausarVoz = function(pausa){ return _radioMicroP.voz(pausa); };
+window.mxRadioPausarVoz = function(pausa,inmediato){ return _radioMicroP.voz(pausa,inmediato); };
 window.mxRadioTallerCambio = function(pausa){ return _radioMicroP.taller(pausa); };
 window.mxRadioMicroActivo = function(){ return _radioMicroP.escuchando(); };
 if (_mxSpeechActive) _radioMicroP.voz(true);
@@ -67,8 +68,8 @@ function radioActualizarP(sala, amistosa) {
 function radioResponderP(texto, prioridad, textoVoz, trato, valido) {
   document.getElementById("estadoMicroRadioP").textContent = texto;
   if(typeof mostrarUltimaRespuestaIngenieroP==="function")mostrarUltimaRespuestaIngenieroP(texto);
-  if (vozP && prioridad===1) hablarEnCola(textoVoz||texto,1,{trato:trato});
-  else if (vozP && vozConsultaIngenieroSegura()) hablarEnCola(textoVoz||texto,3,{valido:function(){return vozConsultaIngenieroSegura() && (!valido || valido());},trato:trato});
+  if (vozP && prioridad===1) hablarEnCola(textoVoz||texto,1,{trato:trato,inmediato:true});
+  else if (vozP && vozConsultaIngenieroSegura()) hablarEnCola(textoVoz||texto,3,{inmediato:true,valido:function(){return vozConsultaIngenieroSegura() && (!valido || valido());},trato:trato});
 }
 function radioObjetivoTextoP(texto, lap) {
   if (!_radioObjetivoP || _radioObjetivoP.sesion !== radioContextoP().id || !(Number(lap) > 0)) return texto;

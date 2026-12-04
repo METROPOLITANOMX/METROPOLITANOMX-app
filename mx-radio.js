@@ -102,9 +102,11 @@ var mxRadio = (function() {
     return { tipo:"desconocido" };
   }
   function crearMicrofono(cfg) {
-    var activo = false, pausadoVoz = false, pausadoTaller = false, rec = null, timer = null, esperando = [], nombrePendiente = "", nombreHasta = 0, escuchaConfirmada = false, cierresRapidos = 0;
+    var activo = false, pausadoVoz = false, pausadoTaller = false, rec = null, timer = null, timerParcial = null, esperando = [], nombrePendiente = "", nombreHasta = 0, escuchaConfirmada = false, cierresRapidos = 0;
     function estado(texto) { cfg.estado(texto, activo); }
+    function cancelarParcial() { if (timerParcial) { clearTimeout(timerParcial); timerParcial = null; } }
     function detenerReconocimiento() {
+      cancelarParcial();
       nombrePendiente = ""; nombreHasta = 0;
       if (!rec || rec.invalidado) return;
       rec.invalidado = true;
@@ -123,7 +125,7 @@ var mxRadio = (function() {
       rec = actual; actual.lang = "es-ES";
       var inicio = Date.now();
       actual.continuous = true;
-      actual.interimResults = false; actual.maxAlternatives = 1;
+      actual.interimResults = !!cfg.cierreRapido; actual.maxAlternatives = 1;
       actual.invalidado = false; actual.audioLiberado = false;
       actual.onstart = function() {
         if (rec === actual && activo && !actual.invalidado && !escuchaConfirmada) {
@@ -137,25 +139,51 @@ var mxRadio = (function() {
         if (rec === actual && actual.invalidado)
           esperando.splice(0).forEach(function(resolver){ resolver(); });
       };
-      var procesados = {};
+      var procesados = {}, parcialTexto = "", parcialIndice = -1;
+      function procesarTexto(texto, indice, provisional) {
+        if (!activo || rec !== actual || actual.invalidado || pausadoVoz || pausadoTaller || procesados[indice]) return;
+        var combinado = nombrePendiente && Date.now() <= nombreHasta ? nombrePendiente + " " + texto : "";
+        var comando = cfg.atajo && (cfg.atajo(texto) || (combinado && cfg.atajo(combinado)));
+        if (!comando && cfg.nombreAtajo && cfg.nombreAtajo(texto)) {
+          nombrePendiente = texto; nombreHasta = Date.now() + 3000;
+          if (!provisional) procesados[indice] = true;
+          return;
+        }
+        nombrePendiente = ""; nombreHasta = 0;
+        if (!comando) comando = (combinado && analizar(combinado, cfg.nombre(), cfg.alias ? cfg.alias() : [])) ||
+          analizar(texto, cfg.nombre(), cfg.alias ? cfg.alias() : []);
+        if (!comando && typeof cfg.sinPrefijo === "function") comando = cfg.sinPrefijo(texto);
+        if (!comando) return;
+        procesados[indice] = true;
+        if (provisional) detenerReconocimiento();
+        function errorProcesando(e) { console.error("Error procesando radio:", e); estado("No se pudo procesar el comando: " + e.message); }
+        if (!cfg.cierreRapido) {
+          Promise.resolve().then(function(){return cfg.procesar(comando);}).catch(errorProcesando);
+        } else {
+          try {
+            var resultado = cfg.procesar(comando);
+            if (resultado && typeof resultado.then === "function") resultado.catch(errorProcesando);
+          } catch(e) { errorProcesando(e); }
+        }
+      }
       actual.onresult = function(ev) {
         if (!activo || rec !== actual || actual.invalidado || pausadoVoz || pausadoTaller) return;
+        if (parcialIndice >= 0 && (parcialIndice >= ev.results.length || !ev.results[parcialIndice] || !ev.results[parcialIndice][0])) {
+          cancelarParcial(); parcialIndice = -1; parcialTexto = "";
+        }
         for (var i = ev.resultIndex || 0; i < ev.results.length; i++) {
           var resultado = ev.results[i];
-          if (!resultado || !resultado.isFinal || !resultado[0] || procesados[i]) continue;
-          procesados[i] = true;
-          var texto = resultado[0].transcript, combinado = nombrePendiente && Date.now() <= nombreHasta ? nombrePendiente + " " + texto : "";
-          var comando = cfg.atajo && (cfg.atajo(texto) || (combinado && cfg.atajo(combinado)));
-          if (!comando && cfg.nombreAtajo && cfg.nombreAtajo(texto)) {
-            nombrePendiente = texto; nombreHasta = Date.now() + 3000; continue;
-          }
-          nombrePendiente = ""; nombreHasta = 0;
-          if (!comando) comando = (combinado && analizar(combinado, cfg.nombre(), cfg.alias ? cfg.alias() : [])) ||
-            analizar(texto, cfg.nombre(), cfg.alias ? cfg.alias() : []);
-          if (!comando && typeof cfg.sinPrefijo === "function") comando = cfg.sinPrefijo(texto);
-          if (comando) {
-            Promise.resolve().then(function(c){ return function(){ return cfg.procesar(c); }; }(comando))
-              .catch(function(e){ console.error("Error procesando radio:", e); estado("No se pudo procesar el comando: " + e.message); });
+          if (!resultado || !resultado[0] || procesados[i]) continue;
+          var texto = String(resultado[0].transcript || "").trim();
+          if (resultado.isFinal) {
+            if (parcialIndice === i) { cancelarParcial(); parcialIndice = -1; parcialTexto = ""; }
+            if (texto) procesarTexto(texto, i, false);
+          } else if (cfg.cierreRapido && (parcialIndice !== i || parcialTexto !== texto)) {
+            cancelarParcial(); parcialIndice = i; parcialTexto = texto;
+            if (texto) timerParcial = setTimeout(function(indice, pendiente){ return function(){
+              timerParcial = null;
+              procesarTexto(pendiente, indice, true);
+            }; }(i, texto), 650);
           }
         }
       };
@@ -166,6 +194,7 @@ var mxRadio = (function() {
       };
       actual.onend = function() {
         if (rec !== actual) return;
+        cancelarParcial();
         rec = null;
         esperando.splice(0).forEach(function(resolver){ resolver(); });
         if (activo) {
@@ -208,9 +237,9 @@ var mxRadio = (function() {
           else { estado("Activando micrófono; la voz puede enviarse al servicio del navegador."); iniciar(); }
         }
       },
-      voz:function(pausa) {
+      voz:function(pausa, inmediato) {
         pausadoVoz = !!pausa;
-        if (pausadoVoz) { cancelarTimer(); detenerReconocimiento(); return esperarLiberacion(); }
+        if (pausadoVoz) { cancelarTimer(); detenerReconocimiento(); return inmediato ? null : esperarLiberacion(); }
         reanudar(); return null;
       },
       taller:function(pausa) {
