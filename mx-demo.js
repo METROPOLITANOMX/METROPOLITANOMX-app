@@ -4,7 +4,7 @@ if (modoDemo) {
   try {
     var politica = document.createElement("meta");
     politica.httpEquiv = "Content-Security-Policy";
-    politica.content = "connect-src 'self'; frame-src 'none'; form-action 'none'";
+    politica.content = "connect-src 'self' blob:; frame-src 'none'; worker-src 'none'; form-action 'none'";
     document.head.appendChild(politica);
 
     function almacenamientoDemo() {
@@ -26,7 +26,7 @@ if (modoDemo) {
     window.fetch=function(entrada,opciones) {
       var url=new URL(typeof entrada==="string"?entrada:entrada.url,location.href);
       var metodo=String(opciones&&opciones.method || entrada&&entrada.method || "GET").toUpperCase();
-      if(metodo==="GET" && url.origin===location.origin && /\/models\/promoto-(?:mx|sm)\.glb$/.test(url.pathname))
+      if(metodo==="GET" && (url.protocol==="blob:" || url.origin===location.origin && /\/models\/promoto-(?:mx|sm)\.glb$/.test(url.pathname)))
         return fetchOriginalDemo(entrada,opciones);
       return Promise.reject(new Error("Conexión desactivada en modo demo."));
     };
@@ -35,7 +35,7 @@ if (modoDemo) {
     var abrirXHRDemo=XMLHttpRequest.prototype.open;
     XMLHttpRequest.prototype.open=function(metodo,direccion){
       var url=new URL(direccion,location.href);
-      if(String(metodo).toUpperCase()!=="GET" || url.origin!==location.origin || !/\/models\/promoto-(?:mx|sm)\.glb$/.test(url.pathname))
+      if(String(metodo).toUpperCase()!=="GET" || !(url.protocol==="blob:" || url.origin===location.origin && /\/models\/promoto-(?:mx|sm)\.glb$/.test(url.pathname)))
         throw new Error("Conexión desactivada en modo demo.");
       return abrirXHRDemo.apply(this,arguments);
     };
@@ -57,6 +57,9 @@ if (modoDemo) {
         {id:"demo-a",circId:"METROPOLITANO",circuito:"METROPOLITANO CIRCUIT",desde:0,hasta:4,inicio:ahora-3600000,fin:ahora-3300000,moto:moto,setup_snapshot:a,incidentes:["","","",""]},
         {id:"demo-b",circId:"METROPOLITANO",circuito:"METROPOLITANO CIRCUIT",desde:4,hasta:8,inicio:ahora-1800000,fin:ahora-1500000,moto:moto,setup_snapshot:b,incidentes:["","","caida",""]}
       ];
+      mxDemo.ultimaTanda={id:"demo-b",vueltaActiva:false,inicio:tandas[1].inicio,fin:tandas[1].fin,
+        circuito:"METROPOLITANO CIRCUIT",moto:moto,setup_snapshot:b,
+        vueltas:vueltas.slice(4).map(function(ms,i){return i===2?{ms:ms,incidente:"caida"}:ms;})};
       function pack(id,nombre,tiempos,tanda) {
         var registro={};tiempos.forEach(function(ms,i){registro["i"+i]={ms:ms,manual:false,caida:tanda==="demo-b"&&i===2};});
         var sesiones={};sesiones[tanda]={fecha:fecha,vueltas:registro};

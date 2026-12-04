@@ -722,7 +722,7 @@ var mxGar = (function() {
       if (!saveMotos()) { Object.assign(m, anterior); return false; }
       if (gn && gn.value.trim() && _s.cfg.setNom) _s.cfg.setNom(gn.value.trim());
       this.pintarGaraje(); this.subirNube();
-      alert("Moto y reglajes guardados en este móvil. Comprueba el estado de sincronización con el circuito.");
+      alert(_s.cfg.demo?"Moto y reglajes guardados en memoria para esta demostración.":"Moto y reglajes guardados en este móvil. Comprueba el estado de sincronización con el circuito.");
       return true;
     },
     subirNube: function() {

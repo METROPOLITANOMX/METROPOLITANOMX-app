@@ -305,6 +305,7 @@ var mxIngeniero = (function() {
     return frases.map(function(f){return f.trim();}).filter(Boolean).slice(0,maximo).join(" ");
   }
   function motivoBloqueoGemini() {
+    if(cfg.demo)return "Modo Demo: Gemini no disponible";
     if(typeof fetch!=="function")return "fetch no disponible";
     if(typeof navigator==="undefined" || navigator.onLine===false)return "sin conexión";
     if(cfg.offline && cfg.offline())return "Modo Offline activo";

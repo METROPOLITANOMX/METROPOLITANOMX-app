@@ -134,7 +134,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
       <a id="lnkOlv" href="#" onclick="abrir('pRec');return false" style="color:#0dcaf0">¿Olvidaste tu clave?</a>
       <a id="lnkOtraPista" href="#" onclick="abrir('pCirc');return false" style="color:#ffc107">🌍 Crear circuito local</a>
     </div>
-    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:10px;padding:11px;font-size:15px" onclick="vibrar();abrir('menu')">VOLVER</button>
+    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:10px;padding:11px;font-size:15px" onclick="vibrar();if(registroDesdeDemo)location.href='index.html';else abrir('menu')">VOLVER</button>
     <div id="mAuth" class="msg"></div>
   </div>
 

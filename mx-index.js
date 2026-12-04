@@ -15,6 +15,7 @@ var comunidadActual = null, codigoRenovacionPago = "", avisoCaducidadTimer = nul
 var preciosLicenciaListos = false;
 var _presenciaIdx = null;
 var _accesoDirPilotoAbierto = false;
+var registroDesdeDemo = new URLSearchParams(location.search).get("registroDemo") === "1";
 
 function normalizarCodigoLicencia(clave) {
   return String(clave || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, "").toUpperCase();
@@ -494,7 +495,7 @@ function aplicarIdioma() {
 }
 
 function abrir(id) {
-  if (localStorage.getItem("mxp_inst_role") === "ANTENA" && id !== "menu" && id !== "pPago") return;
+  if (localStorage.getItem("mxp_inst_role") === "ANTENA" && id !== "menu" && id !== "pPago" && !(registroDesdeDemo && id==="pAuth")) return;
   if (id !== "pGlobal") cerrarRankingEnVivo();
   if (id === "menu" && !accesoLiberado) {
     ["menu", "pAuth", "pRec", "pDir", "pGuia", "pCirc", "pGlobal", "pRep", "pPago"].forEach(function(x) {
@@ -550,7 +551,21 @@ function registrarVisita(rol, nom) {
   var ts = ahoraSrv(), idV = "v_" + ts + "_" + Math.random().toString(36).slice(2, 5);
   fetch(FB_ROOT + "/visitas/" + idV + ".json", { method: "PUT", body: JSON.stringify({ ts: ts, fecha: new Date(ts).toLocaleString(esIngles ? "en-US" : "es-ES"), rol: rol, circ: circAct, nom: String(nom || "Visitante").slice(0, 40) }) }).catch(function(){});
 }
-registrarVisita("PORTADA", localStorage.getItem("mxp_nom") || "Visitante");
+function prepararPruebaRegistroDemo() {
+  var dispositivo=obtenerDeviceId(), ruta=FB_BASE+"pruebas_gratuitas/"+encodeURIComponent(dispositivo)+".json";
+  function vigente(prueba) {
+    if(!prueba || prueba.usada!==true || !Number.isFinite(Number(prueba.fecha_inicio)) || !Number.isFinite(Number(prueba.fecha_fin)))
+      throw new Error("No se pudo verificar el estado de la prueba de este dispositivo.");
+    if(Number(prueba.fecha_fin)<=ahoraSrv())throw new Error("La prueba gratuita de este dispositivo ya finalizó; solicita una suscripción.");
+    return {dispositivo:dispositivo,fin:Number(prueba.fecha_fin)};
+  }
+  return fbJson(ruta).then(function(prueba){
+    if(prueba)return vigente(prueba);
+    var inicio=ahoraSrv(), nueva={fecha_inicio:inicio,fecha_fin:inicio+30*86400000,usada:true};
+    return fbJson(ruta,{method:"PUT",body:JSON.stringify(nueva)}).then(function(){return vigente(nueva);});
+  });
+}
+if(!registroDesdeDemo)registrarVisita("PORTADA", localStorage.getItem("mxp_nom") || "Visitante");
 
 function syncCuentaIdx(uid, nombre, rol, bloqueado, ts) {
   fetch(FB_ROOT + "/cuentas_idx/" + uid + ".json", {
@@ -579,11 +594,22 @@ function procesarAuth() {
     return Promise.all([fbJson(FB_ROOT + "/cuentas/" + uid + ".json"), fbJson(FB_ROOT + "/cuentas_idx/" + uid + ".json").catch(function(){ return null; })]).then(function(res) {
       var u = res[0], idxU = res[1], ts = ahoraSrv();
       if (modA === "REG") {
-        if (u) { msg.style.color = "#ff4d5e"; msg.textContent = esIngles ? "Name exists, SIGN IN" : "Ese nombre ya existe, pulsa ENTRAR"; return; }
+        if (u) { msg.style.color = "#ff4d5e"; msg.textContent = registroDesdeDemo ? "Ese nombre ya existe. Usa otro o vuelve al acceso normal." : (esIngles ? "Name exists, SIGN IN" : "Ese nombre ya existe, pulsa ENTRAR"); return; }
         var nw = { nombre: nom, claveHash: clvHash, pinHash: pinHash, rol: rolSel, bloqueado: false, ultAcceso: ts };
-        return fbJson(FB_ROOT + "/cuentas/" + uid + ".json", { method: "PUT", body: JSON.stringify(nw) }).then(function() {
-          syncCuentaIdx(uid, nom, rolSel, false, ts);
-          locCtas[uid] = nw; localStorage.setItem("mxp_cuentas_loc", JSON.stringify(locCtas)); finalizarAcceso(uid, nw);
+        var pruebaRegistro=registroDesdeDemo && rolSel==="PILOTO"?prepararPruebaRegistroDemo():Promise.resolve(null);
+        return pruebaRegistro.then(function(prueba){
+          if(prueba)nw.pruebaHasta=prueba.fin;
+          return fbJson(FB_ROOT + "/cuentas/" + uid + ".json", { method: "PUT", body: JSON.stringify(nw) }).then(function() {
+            if(prueba) {
+              var claveAnterior=normalizarCodigoLicencia(localStorage.getItem("mxp_inv_ok"));
+              if(!claveAnterior || claveAnterior==="PRUEBA") {
+                guardarLicenciaOffline("PRUEBA",prueba.dispositivo,prueba.fin,"PILOTO","",true);
+                mostrarAccesoLicenciado("",true);
+              }
+            }
+            syncCuentaIdx(uid, nom, rolSel, false, ts);
+            locCtas[uid] = nw; localStorage.setItem("mxp_cuentas_loc", JSON.stringify(locCtas)); finalizarAcceso(uid, nw);
+          });
         });
       }
       var acc = u || locCtas[uid];
@@ -598,6 +624,9 @@ function procesarAuth() {
       syncCuentaIdx(uid, acc.nombre || nom, rolSel, false, ts);
       finalizarAcceso(uid, acc);
     }).catch(function(err) {
+      if(registroDesdeDemo && modA==="REG") {
+        msg.style.color="#ff4d5e";msg.textContent="No se pudo crear el perfil o activar la prueba: "+(err.message||"error de conexión");return;
+      }
       if (err && String(err.message).indexOf("HTTP 401") >= 0) { msg.style.color = "#ff4d5e"; msg.textContent = "Permiso denegado (401)"; return; }
       if (modA === "LOGIN" && locCtas[uid] && ((locCtas[uid].claveHash && locCtas[uid].claveHash === clvHash) || locCtas[uid].clave === clv)) {
         if (locCtas[uid].bloqueado) { msg.style.color = "#ff4d5e"; msg.textContent = "Cuenta bloqueada"; return; }
@@ -930,9 +959,14 @@ function cargarPaddock() {
 aplicarIdioma();
 document.getElementById("hudCircuito").textContent = circNom;
 aplicarRestriccionesInstalacion();
-cargarListaCircuitos();
-actualizarEstadoSala();
-iniciarComunidad();
-comprobarLicenciaAlCargar();
-window.addEventListener("online", comprobarLicenciaAlCargar);
-setInterval(actualizarEstadoSala, 2500);
+if(registroDesdeDemo) {
+  rolSel="PILOTO";modoAuth("REG");abrir("pAuth");
+  document.getElementById("mAuth").textContent="Crea tu perfil para activar la prueba gratuita de 30 días en este dispositivo.";
+} else {
+  cargarListaCircuitos();
+  actualizarEstadoSala();
+  iniciarComunidad();
+  comprobarLicenciaAlCargar();
+  window.addEventListener("online", comprobarLicenciaAlCargar);
+  setInterval(actualizarEstadoSala, 2500);
+}
