@@ -23,8 +23,9 @@ var estadoMicroSuperiorP = document.getElementById("estadoMicroRadioP"), timerEs
 new MutationObserver(function() {
   if (timerEstadoMicroP) clearTimeout(timerEstadoMicroP);
   estadoMicroSuperiorP.hidden = !estadoMicroSuperiorP.textContent.trim();
+  estadoMicroSuperiorP.style.display = estadoMicroSuperiorP.hidden ? "none" : "block";
   if (!estadoMicroSuperiorP.hidden) timerEstadoMicroP = setTimeout(function() {
-    estadoMicroSuperiorP.hidden = true; timerEstadoMicroP = null;
+    estadoMicroSuperiorP.hidden = true; estadoMicroSuperiorP.style.display = "none"; timerEstadoMicroP = null;
   }, 8000);
 }).observe(estadoMicroSuperiorP, {childList:true, characterData:true, subtree:true});
 
@@ -569,7 +570,7 @@ var estilosRadioIngenieroP = {
   supercross:{texto:"🏁 Comentarista Supercross (Enérgica)",rate:1.18,pitch:1.22},
   mecanico:{texto:"🔧 Mecánico Veterano (Pausado / Grave)",rate:0.90,pitch:0.78},
   androide:{texto:"🤖 IA Futurista / Androide",rate:1.08,pitch:0.65},
-  spotter:{texto:"⚡ Spotter Ultra-Rápido",rate:1.28,pitch:1.10}
+  spotter:{texto:"⚡ Spotter Dinámico",rate:1.28,pitch:1.10}
 };
 function clavesVocesIngenieroP(voces) {
   var contadas={};
@@ -752,7 +753,7 @@ function probarRadioP() {
     desbloquearAudioP(false);
     var seleccion=vozIngenieroSeleccionadaP(document.getElementById("vozIngenieroP").value,document.getElementById("estiloIngenieroP").value);
     hablarEnCola("Hola " + trato + ", soy " + nombre + ", tu ingeniero de pista. Radio comprobada y lista para salir a rodar.",1,{
-      trato:"nunca",voice:seleccion.voice,pitch:seleccion.pitch,rate:seleccion.rate,repetible:true,inmediato:true,
+      trato:"nunca",voice:seleccion.voice,pitch:seleccion.pitch,rate:seleccion.rate,repetible:true,inmediato:true,vozIngeniero:true,
       onerror:function(error){mxAvisarErrorVoz(mxMensajeErrorVoz(error),document.getElementById("estadoVozIngenieroP"));}
     });
   } catch(err) {
@@ -3913,9 +3914,10 @@ function revisarParadaSoloPorMangaP() {
   }
 }
 
-var _ultimaRespuestaIngenieroP = "";
+var _ultimaRespuestaIngenieroP = "", _versionRespuestaIngenieroP = 0;
 function mostrarUltimaRespuestaIngenieroP(texto, etiqueta) {
   if (!texto) return;
+  _versionRespuestaIngenieroP++;
   _ultimaRespuestaIngenieroP = String(texto);
   var salida = document.getElementById("ultimaRespuestaIngenieroP");
   var boton = document.getElementById("btnRepetirIngenieroP");
@@ -3956,6 +3958,7 @@ function ultimaTandaGuardadaIngenieroP() {
   return mejor;
 }
 function consultaRapidaIngenieroP(tipo) {
+  var contexto, pregunta, textoLocal, etiqueta;
   if (tipo === "tanda") {
     var tanda = ultimaTandaGuardadaIngenieroP();
     var vueltas = tanda && Array.isArray(tanda.vueltas) ? tanda.vueltas.filter(function(v) {
@@ -3963,10 +3966,21 @@ function consultaRapidaIngenieroP(tipo) {
     }) : [];
     if (!vueltas.length) { mxIngeniero.mostrarRespuesta("No hay una tanda guardada con vueltas válidas para analizar.","📊 Local"); return; }
     var stats = mxEstadisticasTanda(vueltas);
-    mxIngeniero.mostrarRespuesta(stats.vueltas.length+(stats.vueltas.length===1?" vuelta válida. Mejor ":" vueltas válidas. Mejor ")+fmt(stats.mejor)+", media "+fmt(stats.media)+
-      ", regularidad "+stats.regularidad.toFixed(1)+" %. "+mxInformeIngeniero(vueltas,tanda.setup_snapshot).join(" "),"📊 Local");
+    textoLocal=stats.vueltas.length+(stats.vueltas.length===1?" vuelta válida. Mejor ":" vueltas válidas. Mejor ")+fmt(stats.mejor)+", media "+fmt(stats.media)+
+      ", regularidad "+stats.regularidad.toFixed(1)+" %. "+mxInformeIngeniero(vueltas,tanda.setup_snapshot).join(" ");
+    etiqueta="📊 Local";
+    contexto={vueltas:stats.vueltas.length,mejorMs:stats.mejor,mediaMs:stats.media,regularidad:stats.regularidad};
+    pregunta="Analiza la regularidad y el ritmo de esta tanda usando exclusivamente estas métricas.";
   } else if (tipo === "mantenimiento") {
-    mxIngeniero.mostrarRespuesta(mxIngeniero.resumenMantenimiento(),"🔧 Local");
+    textoLocal=mxIngeniero.resumenMantenimiento(); etiqueta="🔧 Local";
+    var moto=mxGar._s.motos[mxGar._s.idx] || {}, mantenimiento=moto.mantenimiento || null, componentes={};
+    if(mantenimiento && mantenimiento.componentes) ["cadena","flywheel","freno","aceites"].forEach(function(nombre){
+      var componente=mantenimiento.componentes[nombre], desde=componente && Number(componente.desde);
+      if(componente && Number.isFinite(desde))componentes[nombre]={desde:desde};
+    });
+    contexto={vueltasMantenimiento:mantenimiento ? Number(mantenimiento.total)||0 : null,componentes:componentes,
+      usoLipoMs:Number(_lipoP.ms)||0,vueltasLipo:Number(_lipoP.vueltas)||0};
+    pregunta="Analiza el uso registrado y recomienda inspecciones prudentes. El tiempo de uso LiPo no mide carga ni desgaste eléctrico.";
   } else if (tipo === "clima") {
     var datos=_climaCircuitoCacheP, actual=datos && datos.current, horas=datos && datos.hourly;
     if (!actual || actual.temperature_2m == null || actual.wind_speed_10m == null) {
@@ -3974,12 +3988,31 @@ function consultaRapidaIngenieroP(tipo) {
     }
     var indice = horas && Array.isArray(horas.time) ? horas.time.indexOf(String(actual.time).slice(0,13)+":00") : -1;
     var lluvia = indice >= 0 && horas.precipitation_probability ? horas.precipitation_probability[indice] : null;
-    var texto = "Último clima consultado"+(actual.time?" ("+actual.time+")":"")+": "+actual.temperature_2m+" °C, viento "+actual.wind_speed_10m+" km/h"+
+    textoLocal = "Último clima consultado"+(actual.time?" ("+actual.time+")":"")+": "+actual.temperature_2m+" °C, viento "+actual.wind_speed_10m+" km/h"+
       (lluvia == null ? "; probabilidad de lluvia no disponible." : "; probabilidad de lluvia "+lluvia+" %.");
-    texto += lluvia != null && Number(lluvia)>=50 ? " Puede haber humedad: revisa agarre y neumáticos antes de cambiar reglajes." :
+    textoLocal += lluvia != null && Number(lluvia)>=50 ? " Puede haber humedad: revisa agarre y neumáticos antes de cambiar reglajes." :
       " Comprueba el agarre real antes de ajustar neumáticos o suspensión.";
-    mxIngeniero.mostrarRespuesta(texto,"🌤️ Clima");
-  }
+    etiqueta="🌤️ Clima local";
+    contexto={temperaturaC:Number(actual.temperature_2m),vientoKmH:Number(actual.wind_speed_10m),
+      probabilidadLluvia:lluvia==null?null:Number(lluvia)};
+    pregunta="Da un consejo prudente con estas últimas condiciones meteorológicas consultadas; no afirmes que son actuales.";
+  } else return;
+  mxIngeniero.mostrarRespuesta(textoLocal,etiqueta);
+  var version=_versionRespuestaIngenieroP, estado=document.getElementById("estadoConsolaIngenieroP"), motivo="no disponible";
+  estado.textContent="Análisis local disponible; consultando análisis inteligente si está habilitado.";
+  mxIngeniero.consultarIA(pregunta,{
+    contexto:contexto,
+    sistema:"Analiza únicamente los datos proporcionados de una moto de radiocontrol. No inventes mediciones ni afirmes conocer la carga de la batería. Responde en español, de forma breve y prudente, como JSON con la propiedad respuesta.",
+    onFallback:function(razon){motivo=razon;}
+  }).then(function(ia){
+    if(version!==_versionRespuestaIngenieroP)return;
+    if(ia && ia.respuesta) {
+      mxIngeniero.mostrarRespuesta(ia.respuesta+(tipo==="mantenimiento"?" El tiempo de uso no mide la carga de la LiPo.":""),"✨ IA",false);
+    } else estado.textContent="Análisis inteligente no disponible ("+motivo+"); se muestra el análisis local.";
+  }).catch(function(err){
+    console.error("No se pudo completar el análisis inteligente:",err);
+    if(version===_versionRespuestaIngenieroP)estado.textContent="No se pudo completar el análisis inteligente; se muestra el análisis local.";
+  });
 }
 function tandaActualParaCompartir() {
   if(modoDemo)return mxDemo.ultimaTanda;

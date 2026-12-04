@@ -30,7 +30,7 @@ var _radioMicroP = mxRadio.crearMicrofono({
     var pack=mxRadio.identificarBateria(texto);if(pack)return pack;
     if(/^(?:nueva bateria|reset bateria|reiniciar bateria|cambio de bateria)$/.test(t))return {tipo:"reiniciar_bateria"};
     if(/^(?:salida|dar salida|iniciar (?:la )?tanda|empezar (?:la )?carrera)$/.test(t))return {tipo:"salida_solo"};
-    if(_salidaVozLipoPendienteP&&/^(?:si|no)$/.test(t))return {tipo:"confirmacion_lipo",reiniciar:t==="si"};
+    if(_salidaVozLipoPendienteP&&/^(?:si(?: confirmo| por favor)?|no(?: gracias| confirmo)?)$/.test(t))return {tipo:"confirmacion_lipo",reiniciar:/^si\b/.test(t)};
     if(/^(?:caida|me he caido|me cai|bateria|tiempo restante|gaps|diferencias|como voy|posicion|resumen|me recibes|prueba de radio)$/.test(t))
       return mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
     if(/\b(?:a cuanto voy del primero|cuanto me saca el lider|como voy de bateria|cuanto me queda de (?:lipo|bateria)|cual es mi mejor vuelta|como voy de ritmo|apuntale una caida a|se ha caido|rebota de atras|se va de delante|nervios[ao] en recta|no gira en curva lenta|toca el suelo|hace tope|se cae en curvas cerradas)\b/.test(t))
@@ -77,7 +77,7 @@ function radioActualizarP(sala, amistosa) {
 function radioResponderP(texto, prioridad, textoVoz, trato, valido) {
   document.getElementById("estadoMicroRadioP").textContent = texto;
   if(typeof mostrarUltimaRespuestaIngenieroP==="function")mostrarUltimaRespuestaIngenieroP(texto);
-  if (vozP && prioridad===1) hablarEnCola(textoVoz||texto,1,{trato:trato,inmediato:true});
+  if (vozP && prioridad===1) hablarEnCola(textoVoz||texto,1,{trato:trato,inmediato:true,vozIngeniero:true});
   else if (vozP && vozConsultaIngenieroSegura()) hablarEnCola(textoVoz||texto,3,{inmediato:true,valido:function(){return vozConsultaIngenieroSegura() && (!valido || valido());},trato:trato});
 }
 function escucharComandosIngenieroP(categoria) {
@@ -171,7 +171,7 @@ function pedirConfirmacionSalidaLipoVozP() {
     _salidaVozLipoPendienteP=false;_salidaVozLipoTimerP=null;
     radioResponderP("No recibí confirmación. No se ha iniciado la salida.",1);
   },30000);
-  radioResponderP("La batería tiene "+formatearMinutosSegundos(_lipoP.ms).replace(/\.\d{3}$/,"")+" de uso. Di sí para ponerla a cero y salir, o no para seguir con esta batería.",1);
+  radioResponderP("La batería tiene "+formatearMinutosSegundos(_lipoP.ms).replace(/\.\d{3}$/,"")+" de uso. Di sí confirmo para ponerla a cero y salir, o no gracias para seguir con esta batería.",1);
 }
 function resolverConfirmacionSalidaLipoVozP(reiniciar) {
   if(!_salidaVozLipoPendienteP){radioResponderP("No hay una confirmación de batería pendiente.");return;}

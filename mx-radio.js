@@ -3,6 +3,16 @@ var mxRadio = (function() {
     return String(texto || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
       .replace(/[¡!¿?;:]/g, " ").replace(/\s+/g, " ").trim();
   }
+  var ultimaTranscripcion = "", ultimaTranscripcionTs = 0;
+  function aceptarTranscripcion(texto) {
+    var valor=String(texto || "").trim();
+    var clave=normalizar(valor).replace(/[.,]/g," ").replace(/\s+/g," ").trim();
+    if (valor.length < 3 || !/[a-z]{2,}/.test(clave)) return false;
+    var ahora=Date.now();
+    if (clave === ultimaTranscripcion && ahora - ultimaTranscripcionTs < 4000) return false;
+    ultimaTranscripcion=clave; ultimaTranscripcionTs=ahora;
+    return true;
+  }
   function identificarBateria(texto) {
     var t=normalizar(texto).replace(/[,.]/g," ").replace(/\s+/g," ").trim();
     var m=t.match(/^(?:monto|montar|cambio a|cambiar a)\s+(?:la\s+)?(?:bateria|lipo)\s+(?:numero\s+)?#?(\d+|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)(?:\s+por favor)?$/);
@@ -60,7 +70,6 @@ var mxRadio = (function() {
       if(activarIngeniero && /\b(?:a cuanto voy del primero|cuanto me saca el lider)\b/.test(t))return {tipo:"lider"};
       if(activarIngeniero && /\b(?:como voy de bateria|cuanto me queda de (?:lipo|bateria))\b/.test(t))return {tipo:"bateria"};
       if(activarIngeniero && /\b(?:cual es mi mejor vuelta|como voy de ritmo)\b/.test(t))return {tipo:"ritmo"};
-      if(activarIngeniero && /\b(?:rebota de atras|se va de delante|nervios[ao] en recta|no gira en curva lenta|toca el suelo|hace tope|se cae en curvas cerradas)\b/.test(t))return {tipo:"sintoma",texto:t};
       if (/^(?:lee(?:me)? mis notas|que anote|notas de hoy)(?:\s|$)/.test(t)) return {tipo:"leer_notas"};
       if (/^(?:nota|anota|apunta|recuerda)(?:[\s,]|$)/.test(t)) {
         var original=String(texto || ""), patron=/\b(?:nota|anota|apunta|recuerda)\b/gi, coincidencia, comentario="";
@@ -74,21 +83,13 @@ var mxRadio = (function() {
       }
       if (activarIngeniero && /^(?:salida|dar salida|da(?:r)? la salida|iniciar (?:la )?tanda|inicia (?:la )?tanda|empezar (?:la )?carrera|empieza (?:la )?carrera)(?:\s+por favor)?$/.test(t))
         return {tipo:"salida_solo"};
-      if (activarIngeniero && /^(?:si|no)$/.test(t)) return {tipo:"confirmacion_lipo",reiniciar:t==="si"};
-      if (activarIngeniero && /^(?:que|como|por que|cuando|donde|cual|cuanto|cuanta|debo|deberia|puedo|puedes|conviene|recomienda|recomiendas|recomiendame|explica|explicame|analiza|analizame)(?:\s|$)/.test(t) &&
-          !/^como voy(?:\s|$)/.test(t) &&
-          !/^puedes\s+(?:por favor\s+)?(?:parar|detener|finalizar)\s+(?:la\s+)?(?:manga|tanda)\b/.test(t))
-        return {tipo:"consulta",texto:t};
+      if (activarIngeniero && /^(?:si(?: confirmo| por favor)?|no(?: gracias| confirmo)?)[.,]?$/.test(t)) return {tipo:"confirmacion_lipo",reiniciar:/^si\b/.test(t)};
       if ((activarIngeniero ? /^(?:cambio de bateria|bateria nueva|nueva bateria|reset bateria|reiniciar bateria|bateria cargada)(?:\s+por favor)?$/ : /\b(cambio de bateria|bateria nueva|nueva bateria|reset bateria|reiniciar bateria|bateria cargada)\b/).test(t)) return {tipo:"reiniciar_bateria"};
       if ((activarIngeniero ? /^(?:(?:puedes\s+(?:por favor\s+)?)?(?:stop|para|parar|finalizar|detener))(?:\s|$)/ : /\b(stop|para|parar|finalizar|detener)\b/).test(t) && !/\b(no pares|no parar|no para)\b/.test(t)) return { tipo:"finalizar_tanda" };
       var caidaAjena = activarIngeniero && t.match(/^caida\s+(?:de\s+)?(.+)$/);
       if (caidaAjena && caidaAjena[1]) return { tipo:"reporte_caida", objetivo:caidaAjena[1].slice(0, 80).trim() };
       if ((activarIngeniero ? /^(?:caida|me he caido|me cai|he tenido una caida|suelo|golpe)(?:\s|$)/ : /\b(caida|me he caido|suelo|golpe)\b/).test(t)) return { tipo:"incidente", incidente:"caida" };
       if ((activarIngeniero ? /^(?:tengo\s+)?(?:trafico|tapado|molestado|doblado)(?:\s|$)/ : /\b(trafico|tapado|molestado|doblado)\b/).test(t)) return { tipo:"incidente", incidente:"trafico" };
-      if (/\b(patina|desliza|no agarra)\b/.test(t)) {
-        if (/\b(como|que|ayuda|recomienda|recomiendas|reglaje|reglajes|ajuste|ajustar)\b/.test(t)) return { tipo:"consulta", texto:t };
-        return { tipo:"nota", texto:"Falta de tracción trasera" };
-      }
       if (/\b(bandera azul)\b/.test(t)) return { tipo:"azul" };
       if (/\b(modo ataque)\b/.test(t)) return { tipo:"ataque" };
       if (/\b(gestionar|conservar)\b/.test(t)) return { tipo:"gestionar" };
@@ -100,12 +101,19 @@ var mxRadio = (function() {
       if ((activarIngeniero ? /^(?:bateria|tiempo restante)$/ : /\b(bateria|tiempo restante)\b/).test(t)) return { tipo:"bateria" };
       if ((activarIngeniero ? /^(?:gaps|diferencias)$/ : /\b(gaps|diferencias)\b/).test(t)) return { tipo:"gaps" };
       if ((activarIngeniero ? /^(?:como voy|posicion|resumen)$/ : /\b(como voy|posicion|resumen)\b/).test(t)) return { tipo:"resumen" };
+      if(activarIngeniero && /\b(?:rebota de atras|se va de delante|nervios[ao] en recta|no gira en curva lenta|toca el suelo|hace tope|se cae en curvas cerradas)\b/.test(t))return {tipo:"sintoma",texto:t};
+      if (/\b(patina|desliza|no agarra)\b/.test(t)) {
+        if (/\b(como|que|ayuda|recomienda|recomiendas|reglaje|reglajes|ajuste|ajustar)\b/.test(t)) return { tipo:"consulta", texto:t };
+        return { tipo:"nota", texto:"Falta de tracción trasera" };
+      }
+      if (activarIngeniero && /^(?:que|como|por que|cuando|donde|cual|cuanto|cuanta|debo|deberia|puedo|puedes|conviene|recomienda|recomiendas|recomiendame|explica|explicame|analiza|analizame)(?:\s|$)/.test(t))
+        return {tipo:"consulta",texto:t};
       return activarIngeniero ? { tipo:"consulta", texto:t } : {tipo:"desconocido"};
     }
     return { tipo:"desconocido" };
   }
   function crearMicrofono(cfg) {
-    var activo = false, pausadoVoz = false, pausadoTaller = false, rec = null, timer = null, timerParcial = null, watchdog = null, escuchandoActivo = false, sinEscuchaDesde = 0, esperando = [], nombrePendiente = "", nombreHasta = 0, escuchaConfirmada = false, cierresRapidos = 0;
+    var activo = false, pausadoVoz = false, pausadoTaller = false, rec = null, timer = null, timerParcial = null, watchdog = null, escuchandoActivo = false, sinEscuchaDesde = 0, disponibleDesde = 0, esperando = [], nombrePendiente = "", nombreHasta = 0, escuchaConfirmada = false, cierresRapidos = 0;
     function estado(texto) { cfg.estado(texto, activo); }
     function cancelarParcial() { if (timerParcial) { clearTimeout(timerParcial); timerParcial = null; } }
     function detenerReconocimiento() {
@@ -122,8 +130,9 @@ var mxRadio = (function() {
     }
     function reanudar(inmediato) {
       if (!activo || pausadoVoz || pausadoTaller || rec || timer || document.visibilityState !== "visible" || (cfg.reinicioPersistente && vozEnCurso())) return;
-      if (inmediato) iniciar();
-      else timer = setTimeout(function(){ timer = null; iniciar(); }, cfg.reinicioPersistente ? 150 : 300);
+      var espera=Math.max(0,disponibleDesde-Date.now());
+      if (inmediato && !espera) iniciar();
+      else timer = setTimeout(function(){ timer = null; reanudar(true); }, Math.max(espera,inmediato ? 0 : cfg.reinicioPersistente ? 150 : 300));
     }
     function vigilar() {
       if (!activo || pausadoVoz || pausadoTaller || document.visibilityState !== "visible" || vozEnCurso()) return;
@@ -139,7 +148,7 @@ var mxRadio = (function() {
       if (!rec) reanudar();
     }
     function iniciar() {
-      if (!activo || pausadoVoz || pausadoTaller || rec || document.visibilityState !== "visible" || (cfg.reinicioPersistente && vozEnCurso())) return;
+      if (!activo || pausadoVoz || pausadoTaller || rec || document.visibilityState !== "visible" || (cfg.reinicioPersistente && (vozEnCurso() || Date.now()<disponibleDesde))) return;
       var SR = window.SpeechRecognition || window.webkitSpeechRecognition, actual;
       if (!SR) { apagar("El navegador no admite reconocimiento de voz."); return; }
       try { actual = new SR(); } catch (e) { apagar("No se pudo abrir el micrófono: " + e.message); return; }
@@ -164,14 +173,15 @@ var mxRadio = (function() {
           esperando.splice(0).forEach(function(resolver){ resolver(); });
       };
       var procesados = {}, parcialTexto = "", parcialIndice = -1;
-      function procesarTexto(texto, indice, provisional) {
+      function procesarTexto(texto, indice) {
         if (!activo || rec !== actual || actual.invalidado || pausadoVoz || pausadoTaller || procesados[indice]) return;
+        if (cfg.cierreRapido && !aceptarTranscripcion(texto)) { procesados[indice] = true; return; }
         var combinado = nombrePendiente && Date.now() <= nombreHasta ? nombrePendiente + " " + texto : "";
         var comando = cfg.guia && (cfg.guia(texto) || (combinado && cfg.guia(combinado)));
         if (!comando) comando = cfg.atajo && (cfg.atajo(texto) || (combinado && cfg.atajo(combinado)));
         if (!comando && cfg.nombreAtajo && cfg.nombreAtajo(texto)) {
           nombrePendiente = texto; nombreHasta = Date.now() + 3000;
-          if (!provisional) procesados[indice] = true;
+          procesados[indice] = true;
           return;
         }
         nombrePendiente = ""; nombreHasta = 0;
@@ -180,7 +190,6 @@ var mxRadio = (function() {
         if (!comando && typeof cfg.sinPrefijo === "function") comando = cfg.sinPrefijo(texto);
         if (!comando) return;
         procesados[indice] = true;
-        if (provisional) detenerReconocimiento();
         function errorProcesando(e) { console.error("Error procesando radio:", e); estado("No se pudo procesar el comando: " + e.message); }
         if (!cfg.cierreRapido) {
           Promise.resolve().then(function(){return cfg.procesar(comando);}).catch(errorProcesando);
@@ -202,13 +211,14 @@ var mxRadio = (function() {
           var texto = String(resultado[0].transcript || "").trim();
           if (resultado.isFinal) {
             if (parcialIndice === i) { cancelarParcial(); parcialIndice = -1; parcialTexto = ""; }
-            if (texto) procesarTexto(texto, i, false);
+            if (texto) procesarTexto(texto, i);
           } else if (cfg.cierreRapido && (parcialIndice !== i || parcialTexto !== texto)) {
             cancelarParcial(); parcialIndice = i; parcialTexto = texto;
-            if (texto) timerParcial = setTimeout(function(indice, pendiente){ return function(){
+            if (texto) timerParcial = setTimeout(function(){
               timerParcial = null;
-              procesarTexto(pendiente, indice, true);
-            }; }(i, texto), 650);
+              if (rec !== actual || actual.invalidado || !activo) return;
+              try { actual.stop(); } catch (e) { console.warn("No se pudo cerrar la frase del micrófono:",e); estado("No se pudo cerrar la frase del micrófono: "+e.message); }
+            }, 2200);
           }
         }
       };
@@ -294,8 +304,10 @@ var mxRadio = (function() {
         }
       },
       voz:function(pausa, inmediato) {
+        var estabaPausado = pausadoVoz;
         pausadoVoz = !!pausa;
         if (pausadoVoz) { cancelarTimer(); detenerReconocimiento(); return inmediato ? null : esperarLiberacion(); }
+        if (estabaPausado && cfg.reinicioPersistente) disponibleDesde = Date.now() + 900;
         reanudar(); return null;
       },
       taller:function(pausa) {
@@ -370,6 +382,6 @@ var mxRadio = (function() {
       return typeof v==="object" && v ? Object.assign({},v,{incidente:incidente}) : {ms:Number(v),incidente:incidente};
     });
   }
-  return { normalizar:normalizar, analizar:analizar, identificarBateria:identificarBateria, crearMicrofono:crearMicrofono,
+  return { normalizar:normalizar, aceptarTranscripcion:aceptarTranscripcion, analizar:analizar, identificarBateria:identificarBateria, crearMicrofono:crearMicrofono,
     sesion:sesion, crearFeed:crearFeed, enBoxes:enBoxes, vueltasConIncidentes:vueltasConIncidentes };
 })();

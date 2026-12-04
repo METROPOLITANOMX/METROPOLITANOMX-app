@@ -14,7 +14,7 @@ var mxIngeniero = (function() {
     deslizante:{texto:"Poco agarre: Punch 2–3, MS6X 60–75 %, horquilla 150–200 cSt y amortiguador 450–500 cSt; en tierra, modo Dirt.",campos:{escPunch:"Nivel 2",ganancia:"65",aceiteDel:"150 cSt",aceiteTras:"450 cSt"}},
     direccion:{texto:"Revisa holguras y varillaje; considera un salvaservos Treal de aluminio con muelle medio o duro, compatible con tu servo.",campos:{salvaservos:"Treal Aluminio",muelleSalva:"Treal Medio (Negro)"}}
   };
-  var cfg = null, reconocimiento = null, liberandoReconocimiento = null, temporizador = null, timerParcial = null, secuencia = 0, ultima = null, esperandoRadio = false, disciplinaVisual = "";
+  var cfg = null, reconocimiento = null, liberandoReconocimiento = null, timerParcial = null, secuencia = 0, ultima = null, esperandoRadio = false, disciplinaVisual = "";
   var _geminiApiKey = "", _geminiLimiteDiario = 15, _geminiConfigPromise = Promise.resolve();
   var _geminiConfigCargada = false, _geminiConfigEnCurso = false, _geminiConfigError = "";
   var _geminiClaveModelos = "", _geminiModelos = null, _geminiModelo = "", _geminiCargaModelos = null;
@@ -91,12 +91,6 @@ var mxIngeniero = (function() {
         _geminiLimiteDiario=Number.isInteger(limite)&&limite>=0&&limite<=500?limite:15;
         _geminiConfigCargada=true;
         _geminiConfigError="";
-        if(_geminiApiKey && typeof navigator!=="undefined" && navigator.onLine!==false && !(cfg.offline && cfg.offline())) {
-          asegurarModelosGemini(_geminiApiKey).catch(function(err){
-            console.warn("No se pudo precargar el catálogo Gemini:",err && /^HTTP \d{3}$/.test(err.message)?err.message:"catálogo no disponible");
-          });
-          climaGemini();
-        }
       })
       .catch(function(err){
         _geminiApiKey="";_geminiLimiteDiario=15;_geminiConfigCargada=false;
@@ -310,7 +304,8 @@ var mxIngeniero = (function() {
       if(motivo)return fallback(motivo);
       if(!reservarConsultaGemini())return fallback("límite diario alcanzado");
       var enPista=!!(cfg.enPista&&cfg.enPista()), nombreIng=String((cfg.nombre&&cfg.nombre())||"Ingeniero");
-      return recopilarContextoPista().then(function(contexto){
+      var datosContexto=Object.prototype.hasOwnProperty.call(opciones,"contexto") ? Promise.resolve(opciones.contexto) : recopilarContextoPista();
+      return datosContexto.then(function(contexto){
       if(opciones.contextoExtendido) {
         contexto.ficha=fichaActual(true);
         contexto.equipo=cfg.contextoEquipo ? cfg.contextoEquipo() : null;
@@ -1002,7 +997,7 @@ var mxIngeniero = (function() {
       return seguro;
     }};
     if(!cfg.estiloVozPersonalizado || !cfg.estiloVozPersonalizado()) {
-      opciones.pitch=etiqueta==="✨ IA"?1.05:0.86;opciones.rate=etiqueta==="✨ IA"?1.03:0.96;
+      opciones.pitch=etiqueta==="✨ IA"?1.05:0.86;opciones.rate=1.02;
     }
     var breve=limitarFrases(texto,2) || texto;
     hablarEnCola(humanizarTextoParaVoz(requiereParado?textoVozMecanica(breve):breve),3,opciones);
@@ -1120,7 +1115,6 @@ var mxIngeniero = (function() {
   function cerrar() {
     secuencia++;
     esperandoRadio=false;
-    if(temporizador){clearTimeout(temporizador);temporizador=null;}
     var cierre=interrumpirEscucha();
     document.getElementById("ingenieroModal").style.display="none";
     var turno=secuencia;
@@ -1133,7 +1127,6 @@ var mxIngeniero = (function() {
   function interrumpirEscucha() {
     if(!reconocimiento)return liberandoReconocimiento;
     secuencia++;
-    if(temporizador){clearTimeout(temporizador);temporizador=null;}
     if(timerParcial){clearTimeout(timerParcial);timerParcial=null;}
     var rec=reconocimiento;
     reconocimiento=null;
@@ -1154,11 +1147,11 @@ var mxIngeniero = (function() {
     var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
     if(!SR){estado("El navegador no admite reconocimiento de voz. Escribe tu consulta abajo.");return;}
     if(reconocimiento){estado("Ya estoy escuchando.");return;}
+    if(_mxSpeechActive || Date.now()-_mxUltimaVozFin<900){estado("Espera a que termine el audio y vuelve a tocar el micrófono.");return;}
     mxCancelarIngeniero();
-    if(_mxSpeechActive){estado("Espera a que termine el aviso de pista y vuelve a tocar el micrófono.");return;}
     var rec;
     try {rec=new SR();}catch(e){estado("No se pudo abrir el micrófono: "+e.message+". Escribe tu consulta.");return;}
-    var turno=++secuencia, moto=cfg.moto(), enGaraje=cfg.enGaraje(), resultado="", fallo="";
+    var turno=++secuencia, moto=cfg.moto(), enGaraje=cfg.enGaraje(), resultado="", parcial="", fallo="";
     reconocimiento=rec;rec.lang="es-ES";rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1;
     function terminarResultado() {
       if(turno!==secuencia || reconocimiento!==rec || !resultado)return;
@@ -1170,27 +1163,30 @@ var mxIngeniero = (function() {
       if(turno!==secuencia || !ev.results || !ev.results[0] || !ev.results[0][0])return;
       var nuevo=String(ev.results[0][0].transcript||"").trim();
       if(ev.results[0].isFinal) {
-        resultado=nuevo;
+        resultado=typeof mxRadio!=="undefined" && mxRadio.aceptarTranscripcion(nuevo) ? nuevo : "";
         if(timerParcial){clearTimeout(timerParcial);timerParcial=null;}
         if(resultado)terminarResultado();
-      } else if(nuevo!==resultado) {
-        resultado=nuevo;
+      } else if(nuevo!==parcial) {
+        parcial=nuevo;
         if(timerParcial){clearTimeout(timerParcial);timerParcial=null;}
-        if(resultado)timerParcial=setTimeout(function(){timerParcial=null;terminarResultado();},650);
+        if(parcial)timerParcial=setTimeout(function(){
+          timerParcial=null;
+          if(turno!==secuencia || reconocimiento!==rec)return;
+          try{rec.stop();}catch(e){estado("No se pudo cerrar la frase del micrófono: "+e.message);}
+        },2200);
       }
     };
     rec.onerror=function(e){if(turno===secuencia)fallo="Micrófono: "+(e.error||"error")+". Comprueba permisos o escribe la consulta.";};
     rec.onend=function(){
       if(turno!==secuencia)return;
-      if(temporizador){clearTimeout(temporizador);temporizador=null;}reconocimiento=null;
+      reconocimiento=null;
       if(timerParcial){clearTimeout(timerParcial);timerParcial=null;}
       if(fallo)estado(fallo);else if(resultado) procesar(resultado,moto,enGaraje);
       else estado("No se entendió la consulta. Inténtalo de nuevo o escríbela.");
     };
     try {
       rec.start();
-      estado("Escuchando hasta 12 segundos. El reconocimiento puede enviar voz al servicio de tu navegador.");
-      temporizador=setTimeout(function(){if(reconocimiento===rec)try{rec.stop();}catch(e){estado("No se pudo detener el micrófono: "+e.message);}},12000);
+      estado("Escuchando. El reconocimiento puede enviar voz al servicio de tu navegador.");
     } catch(e) {reconocimiento=null;estado("No se pudo iniciar el micrófono: "+e.message+". Escribe tu consulta.");}
   }
   function abrir(conMicro) {
@@ -1220,7 +1216,7 @@ var mxIngeniero = (function() {
     },formulario:formulario,previsualizar:previsualizar,aplicarVisual:aplicarVisual,fichaActual:fichaActual,resumenSetup:resumenSetup,
     abrir:abrir,cerrar:cerrar,escuchar:escuchar,interrumpirEscucha:interrumpirEscucha,
     escuchando:function(){return !!(reconocimiento || liberandoReconocimiento);},consultarTexto:consultarTexto,
-    mostrarRespuesta:function(texto,etiqueta){responder(texto,true,false,null,null,etiqueta);},
+    mostrarRespuesta:function(texto,etiqueta,hablar){responder(texto,hablar!==false,false,null,null,etiqueta);},
     resumenMantenimiento:function(){
       var moto=cfg.moto()||{}, datos=moto.mantenimiento, contexto=cfg.contextoPista?cfg.contextoPista():null;
       var texto=datos?"Uso registrado: "+(Number(datos.total)||0)+" vueltas.": "No hay datos de mantenimiento registrados.";
