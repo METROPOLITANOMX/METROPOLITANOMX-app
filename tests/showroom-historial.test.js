@@ -21,20 +21,24 @@ test("un fallo del visor conserva la foto y no bloquea la inicialización", () =
   assert.equal(errores.length,1);
 });
 
-test("el tintado suave conserva los materiales protegidos y su color original", () => {
-  const codigo=leer("mx-piloto.js"), ctx={};
+test("cambiar el color guardado no altera los materiales ni la textura del modelo", () => {
+  const codigo=leer("mx-piloto.js"), moto={disc:"MX",color3d:"#ff0000"}, llamadas=[];
+  const ctx={document:{getElementById:()=>({})},console:{error:err=>{throw err;}},
+    mxGar:{_s:{motos:[moto],idx:0},colorMoto3D:m=>m.color3d}};
   vm.createContext(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("var _visor3DP = null;"),codigo.indexOf("function pintarShowroom()")),ctx);
-  let color, rueda;
-  ctx._visor3DP={visor:{model:{}},materiales:[
-    {nombre:"material",original:[0.8,1,1,1],pbr:{setBaseColorFactor:v=>{color=Array.from(v);}}},
-    {nombre:"tire",original:[1,1,1,1],pbr:{setBaseColorFactor:v=>{rueda=v;}}}
-  ]};
-  ctx.aplicarColorMoto3D("#ff0000");
-  assert.deepEqual(color,[0.8,0.35,0.35,1]);
-  assert.equal(rueda,undefined);
-  ctx.aplicarColorMoto3D("#ffffff");
-  assert.deepEqual(color,[0.8,1,1,1]);
+  const pbr={
+    setBaseColorFactor:()=>llamadas.push("factor"),baseColorTexture:{setTexture:()=>llamadas.push("textura")}
+  };
+  ctx._visor3DP={disc:"MX",visor:{model:{materials:[{pbrMetallicRoughness:pbr}]}},
+    materiales:[{nombre:"material",pbr,original:[1,1,1,1]}]};
+  ctx.actualizarModoVistaMotoP=()=>{};
+  ctx.ubicarVisor3DP=()=>{};
+  ctx.actualizarVistaSetup3DP=()=>{};
+  ctx.actualizarVisor3DP(moto);
+  moto.color3d="#00ff00";
+  ctx.actualizarVisor3DP(moto);
+  assert.deepEqual(llamadas,[]);
 });
 
 test("alternar vista guarda la preferencia y requiere un recorte lateral", () => {

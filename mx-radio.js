@@ -121,8 +121,9 @@ var mxRadio = (function() {
           if (!resultado || !resultado.isFinal || !resultado[0] || procesados[i]) continue;
           procesados[i] = true;
           var texto = resultado[0].transcript, combinado = nombrePendiente && Date.now() <= nombreHasta ? nombrePendiente + " " + texto : "";
-          var comando = cfg.atajo && (cfg.atajo(texto) || (combinado && cfg.atajo(combinado)));
-          if (!comando && cfg.nombreAtajo && cfg.nombreAtajo(texto)) {
+          var comando = cfg.comandoPrioritario && ((combinado && cfg.comandoPrioritario(combinado)) || cfg.comandoPrioritario(texto));
+          if (!comando && cfg.atajo) comando = cfg.atajo(texto) || (combinado && cfg.atajo(combinado));
+          if (!comando && ((cfg.nombreAtajo && cfg.nombreAtajo(texto)) || (cfg.prefijoConsulta && cfg.prefijoConsulta(texto)))) {
             nombrePendiente = texto; nombreHasta = Date.now() + 3000; continue;
           }
           nombrePendiente = ""; nombreHasta = 0;

@@ -35,7 +35,7 @@ function entorno(procesarNotaVoz, opciones={}) {
   ctx.mxIngeniero.init({nombre:()=>"Jarvis",trato:()=>"Ana",uid:()=>"piloto-test",moto:()=>actual,
     enGaraje:()=>garaje,enPista:()=>pista,vozSegura:()=>seguro,procesarNotaVoz,
     offline:opciones.offline||(()=>false),telemetria:opciones.telemetria,
-    contextoPista:opciones.contextoPista,coordenadas:opciones.coordenadas,estadoRadio:opciones.estadoRadio,alResponder:opciones.alResponder,
+    contextoPista:opciones.contextoPista,contextoJefe:opciones.contextoJefe,coordenadas:opciones.coordenadas,estadoRadio:opciones.estadoRadio,alResponder:opciones.alResponder,
     estiloVozPersonalizado:opciones.estiloVozPersonalizado});
   return {ctx,el:elementos,voces,listeners,get rec(){return rec;},setMoto:m=>actual=m,setGaraje:v=>garaje=v,setSeguro:v=>seguro=v,setPista:v=>pista=v,
     texto(t){elementos.ingenieroTexto.value=t;ctx.mxIngeniero.consultarTexto();}};
@@ -486,6 +486,25 @@ test("Gemini usa contexto, humaniza la respuesta y deja ajustes permitidos para 
   assert.match(e.el.ingenieroRespuesta.textContent,/Diagnóstico:/);
   assert.match(e.el.ingenieroRespuesta.textContent,/límite diario alcanzado/);
   assert.deepEqual(JSON.parse(storage._data["mx_gemini_uso_piloto-test"]),{fecha:new Date().getFullYear()+"-"+String(new Date().getMonth()+1).padStart(2,"0")+"-"+String(new Date().getDate()).padStart(2,"0"),consultas:1});
+});
+test("el Jefe consulta Gemini con setup guardado y contexto de tanda, y comunica el límite",async()=>{
+  let cuerpo;
+  const fetch=async(url,opt)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>1};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{temperature_2m:20}})};
+    if(url.includes("generateContent")){cuerpo=JSON.parse(opt.body);return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Mantén un ritmo constante."}'}]}}]})};}
+    throw new Error("URL externa inesperada");
+  };
+  const e=entorno(null,{fetch,contextoJefe:()=>({moto:{modelo:"Promoto"},tanda:{vueltas:[{ms:30000,incidente:"caida"}]},lipo:{tiempoUsoMs:120000}})});
+  e.el.setup_precargaTras.value="12 mm";
+  await e.ctx.mxIngeniero.consultarJefe("analiza mis últimas vueltas",false,true);
+  const prompt=cuerpo.contents[0].parts[0].text;
+  assert.match(prompt,/7 mm/);assert.doesNotMatch(prompt,/12 mm/);
+  assert.match(prompt,/Promoto/);assert.match(prompt,/caida/);assert.match(prompt,/120000/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/Jefe\/a · Gemini/);
+  await e.ctx.mxIngeniero.consultarJefe("otra consulta",false,true);
+  assert.match(e.el.ingenieroRespuesta.textContent,/límite diario alcanzado/);
 });
 test("una consulta hecha antes de acabar la carga de Firebase espera la clave y no la filtra con reglas locales",async()=>{
   const llamadas=[];let liberarClave;

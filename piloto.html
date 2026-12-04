@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Piloto Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202612080200">
+<link rel="stylesheet" href="mx.css?v=202612080300">
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js" onerror="errorVisor3DP(new Error('No se pudo cargar model-viewer.'))"></script>
 <style>
   #vivoReloj,#vivoPos,#relBol,#lblDeltaVivo,#lblUltimaVivo,#lblMejorVivo{font-variant-numeric:tabular-nums}
@@ -357,6 +357,7 @@
     <section class="ingeniero-tarjeta">
       <h3>Consultas rápidas</h3>
       <div class="ingeniero-rapidas">
+        <button type="button" onclick="mxIngeniero.abrir(false,true)">👑 Consultar Jefe/a de Equipo</button>
         <button type="button" onclick="consultaRapidaIngenieroP('tanda')">📊 Analizar última tanda</button>
         <button type="button" onclick="consultaRapidaIngenieroP('mantenimiento')">🔧 Revisar desgaste y LiPo</button>
         <button type="button" onclick="consultaRapidaIngenieroP('clima')">🌤️ Consejo de pista hoy</button>
@@ -388,6 +389,7 @@
       </div>
       <div id="contenidoComandosP" class="comandos-contenido" tabindex="0">
         <p>Di primero <b id="nombreIngenieroGuiaP">el nombre de tu ingeniero</b> y después el comando.</p>
+        <p>👑 «Jefe / Jefa, [consulta libre]» consulta Gemini con la moto, el setup y la tanda. Las preguntas abiertas sin prefijo también pueden enviarse a Gemini.</p>
         <section class="comandos-grupo comandos-personales">
           <h3>⭐ Mis Atajos Personalizados</h3>
           <p id="sinAtajosGuiaP">Todavía no tienes atajos. Puedes añadirlos en Configurar.</p>
@@ -423,7 +425,7 @@
   <div id="ingenieroModal" class="ingeniero-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="ingenieroTitulo">
     <div class="ingeniero-dialogo">
       <div class="ingeniero-dialogo-cabecera"><h2 id="ingenieroTitulo">🎙️ Ingeniero MX</h2><button type="button" onclick="mxIngeniero.cerrar()" aria-label="Cerrar consulta">✕</button></div>
-      <p>Consulta desde casa o pista. El reconocimiento puede enviar la voz al servicio de tu navegador.</p>
+      <p>Las consultas al Jefe/a se envían a Gemini con el contexto de la moto, la tanda y la batería. El reconocimiento puede enviar la voz al servicio de tu navegador.</p>
       <div id="ingenieroRespuesta" class="ingeniero-vista" role="status" aria-live="polite"></div>
       <button type="button" class="ingeniero-hablar" onclick="mxIngeniero.escuchar()">🎙️ Escuchar consulta</button>
       <button type="button" onclick="radioComandoP({tipo:'prueba_radio'})">📻 Probar recepción de voz</button>
@@ -435,15 +437,15 @@
 
 <script src="mx-core.js?v=202612062121"></script>
 <script src="mx-ficha.js?v=202612060900"></script>
-<script src="mx-ingeniero.js?v=202612070300"></script>
-<script src="mx-radio.js?v=202612070100"></script>
+<script src="mx-ingeniero.js?v=202612080400"></script>
+<script src="mx-radio.js?v=202612080400"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
 <script src="mx-monitor.js?v=202612060600"></script>
-<script src="mx-garaje.js?v=202612070600"></script>
+<script src="mx-garaje.js?v=202612080300"></script>
 <script src="mx-garaje-color.js?v=202612070600"></script>
 <script src="mx-tiempos.js?v=202612070100"></script>
-<script src="mx-piloto.js?v=202612080200"></script>
-<script src="mx-radio-piloto.js?v=202612070100"></script>
+<script src="mx-piloto.js?v=202612080400"></script>
+<script src="mx-radio-piloto.js?v=202612080400"></script>
 <script src="mx-atajos.js?v=202612042000"></script>
 <script src="mx-permisos.js?v=202612042300"></script>
 <script src="mx-push.js?v=202612060700"></script>

@@ -165,12 +165,7 @@ var mxGar = (function() {
           '</div>' +
           (_s.cfg.allowEditNom ? '<div><label style="font-size:10px;color:#0dcaf0">NOMBRE EN PARRILLA</label><input id="gNomPil" placeholder="Nombre Piloto"></div>' : '') +
           '<select id="selMotoGar" onchange="mxGar.cambiarMoto(this.value)"></select>' +
-          (_s.cfg.galeriaUnificada ? '<div id="garajeVisor3D" class="garaje-visor3d" aria-label="Vista de la moto en el taller"></div>' +
-          '<div class="garaje-pintura3d"><b>🎨 Pintura 3D</b><div role="group" aria-label="Colores de la moto 3D">' +
-          [["Rojo","#e52b2b"],["Azul","#1674d1"],["Verde","#35a853"],["Naranja","#ef791c"],["Amarillo","#f1cf25"],["Blanco","#ffffff"],["Negro","#181818"]].map(function(c){
-            return '<button type="button" class="pintura3d-muestra" style="--pintura:'+c[1]+'" title="'+c[0]+'" aria-label="'+c[0]+'" onclick="mxGar.cambiarPintura3D(\''+c[1]+'\')"></button>';
-          }).join("") + '<label for="pintura3DLibre">Color libre</label><input id="pintura3DLibre" type="color" value="#ffffff" oninput="mxGar.cambiarPintura3D(this.value)"></div>' +
-          '<small>En modelos con una sola textura, el tinte suave afecta también a otras piezas.</small><div id="estadoPintura3D" role="status" aria-live="polite"></div></div>' : '') +
+          (_s.cfg.galeriaUnificada ? '<div id="garajeVisor3D" class="garaje-visor3d" aria-label="Vista de la moto en el taller"></div>' : '') +
           (_s.cfg.galeriaUnificada ? '<div class="garaje-carrusel" role="region" aria-label="Motos guardadas" onscroll="mxGar.desplazarCarrusel()"></div>' : '') +
           '<div class="setup-tools"><button onclick="mxGar.actualizarMotos()">🔄 ACTUALIZAR TODAS MIS MOTOS AL FORMATO PRO</button><label for="selClonarSetup">Copiar reglajes desde</label><select id="selClonarSetup"></select><button onclick="mxGar.clonarSetup()">📋 CLONAR SETUP DE OTRA MOTO</button></div>' +
           '<div id="escenaGaraje"></div>' +
@@ -579,8 +574,6 @@ var mxGar = (function() {
       var s = document.getElementById("selMotoGar"); if (!s) return;
       s.innerHTML = _s.motos.map(function(m, i){ return '<option value="' + i + '"' + (i === _s.idx ? ' selected' : '') + '>' + esc(m.modelo) + ' (#' + esc(m.dorsal || '--') + ')</option>'; }).join("");
       var m = migrarReglajesLosi(_s.motos[_s.idx] || _s.motos[0]), st = m.setup;
-      var pintura = document.getElementById("pintura3DLibre");
-      if (pintura) pintura.value = colorMoto3D(m);
       var clonar = document.getElementById("selClonarSetup");
       if (clonar) clonar.innerHTML = _s.motos.map(function(b, i){ return i === _s.idx ? "" : '<option value="' + i + '">' + esc(b.modelo || "Moto") + ' (#' + esc(b.dorsal || "--") + ')</option>'; }).join("");
       if (!Array.isArray(m.fotos)) m.fotos = ["", "", "", ""];
@@ -630,23 +623,19 @@ var mxGar = (function() {
       var indice=Number(ix) || 0;
       if (indice !== _s.idx) {
         _fotoCarrusel=null;
-        var estado=document.getElementById("estadoPintura3D"); if (estado) estado.textContent="";
       }
       _s.idx=indice; this.pintarGaraje(); this.subirNube();
     },
     cambiarPintura3D: function(color) {
       if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error("Color 3D no válido.");
-      var moto = _s.motos[_s.idx], anterior = moto.color3d, estado = document.getElementById("estadoPintura3D");
+      var moto = _s.motos[_s.idx], anterior = moto.color3d;
       moto.color3d = color.toLowerCase();
       if (!saveMotos()) { moto.color3d = anterior; return false; }
-      var selector = document.getElementById("pintura3DLibre"); if (selector) selector.value = moto.color3d;
       if (_s.cfg.onGarageChange) _s.cfg.onGarageChange();
-      if (estado) estado.textContent = "Color guardado en este móvil; sincronizando… El tintado se ve en la vista 3D, no en la foto real.";
       if (_timerPintura3D) clearTimeout(_timerPintura3D);
       _timerPintura3D = setTimeout(function(){
         _timerPintura3D = null;
         if (_s.motos[_s.idx] === moto) mxGar.subirNube();
-        if (estado) estado.textContent = "Color guardado en este móvil. Consulta el estado de sincronización del garaje.";
       }, 500);
       return true;
     },

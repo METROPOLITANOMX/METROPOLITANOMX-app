@@ -83,6 +83,32 @@ test("el micrófono en pista exige el nombre configurado aunque reciba alias",as
   await Promise.resolve();assert.equal(comandos[1].tipo,"finalizar_tanda");micro.apagar();
 });
 
+test("Jefe y Jefa activan la consulta libre, incluso con una pausa, sin desplazar órdenes locales",async()=>{
+  let rec,config; const comandos=[];
+  class SR {constructor(){rec=this;} start(){} abort(){}}
+  const c={window:{SpeechRecognition:SR,addEventListener(){}},document:{visibilityState:"visible",addEventListener(){}},
+    console,Promise,setTimeout,clearTimeout,Date,FB_ROOT:"/mx",circId:"x",nombreIngenieroP:"Jarvis",
+    cargarAliasIngenieroP:()=>[],_salidaVozLipoPendienteP:false};
+  vm.createContext(c);vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),c);
+  const crear=c.mxRadio.crearMicrofono;
+  c.mxRadio.crearFeed=()=>({});c.mxRadio.crearMicrofono=cfg=>{config=cfg;return {};};
+  const piloto=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8");
+  vm.runInContext(piloto.slice(0,piloto.indexOf("window.mxRadioPausarVoz")),c);
+  config.procesar=x=>comandos.push(x);config.estado=()=>{};
+  const micro=crear(config);micro.alternar();
+  function decir(i,t){const results=Array(i).fill(null);results.push({0:{transcript:t},isFinal:true});rec.onresult({resultIndex:i,results});}
+  decir(0,"Jefe");decir(1,"¿Qué estrategia sigo?");
+  decir(2,"Jefa, analiza mis vueltas");
+  decir(3,"¿Qué estrategia sigo?");
+  decir(4,"¿Cómo voy de batería?");
+  decir(5,"Jarvis caída");
+  decir(6,"¿Puedes parar la manga?");
+  await Promise.resolve();
+  assert.deepEqual(comandos.map(x=>x.tipo),["jefe","jefe","jefe","bateria","incidente","finalizar_tanda"]);
+  assert.match(comandos[0].texto,/estrategia sigo/);
+  micro.apagar();
+});
+
 test("el micrófono ignora resultados tardíos y espera a que termine el audio antes de reiniciar",async()=>{
   const instancias=[], temporizadores=[], estados=[], comandos=[];
   class Reconocimiento {

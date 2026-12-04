@@ -15,6 +15,7 @@ var mxIngeniero = (function() {
     direccion:{texto:"Revisa holguras y varillaje; considera un salvaservos Treal de aluminio con muelle medio o duro, compatible con tu servo.",campos:{salvaservos:"Treal Aluminio",muelleSalva:"Treal Medio (Negro)"}}
   };
   var cfg = null, reconocimiento = null, temporizador = null, secuencia = 0, ultima = null, esperandoRadio = false, disciplinaVisual = "";
+  var modoJefe = false, secuenciaJefe = 0;
   var _geminiApiKey = "", _geminiLimiteDiario = 15, _geminiConfigPromise = Promise.resolve();
   var _geminiConfigCargada = false, _geminiConfigEnCurso = false, _geminiConfigError = "";
   var _geminiClaveModelos = "", _geminiModelos = null, _geminiModelo = "", _geminiCargaModelos = null;
@@ -313,6 +314,10 @@ var mxIngeniero = (function() {
       if(!reservarConsultaGemini())return fallback("límite diario alcanzado");
       var enPista=!!(cfg.enPista&&cfg.enPista()), nombreIng=String((cfg.nombre&&cfg.nombre())||"Ingeniero");
       return recopilarContextoPista().then(function(contexto){
+      if(opciones.jefe) {
+        contexto.ficha=fichaActual(true);
+        contexto.jefeEquipo=cfg.contextoJefe ? cfg.contextoJefe() : null;
+      }
       var sistema=opciones.sistema||("Eres "+nombreIng+", Jefa de Equipo, Telemetrista e Ingeniera Mecánica de Metropolitano MX, especialista en estrategia de carrera y gestión de manga, análisis de vueltas, sectores, regularidad y gaps con rivales, y reglajes, mantenimiento, desgaste y clima para motos RC Losi Promoto-MX (tierra) y Losi Promoto-SM (supermoto asfalto). Responde en español natural, directo y cercano: máximo "+(enPista?"2 frases cortas si el piloto está en pista":"3 frases si está en boxes o en el garaje")+", sin asteriscos ni listas markdown, optimizado para ser leído por voz. Usa todos los datos reales de carrera, gaps, moto, desgaste y clima adjuntos. Devuelve únicamente un objeto JSON con las propiedades respuesta (texto hablado) y ajustes (objeto opcional con claves de ficha y valores exactamente permitidos). Los valores válidos son: "+JSON.stringify(opcionesFichaGemini())+". No inventes ajustes si no son necesarios.");
       var clave=_geminiApiKey;
       return asegurarModelosGemini(clave).then(function(modelos){
@@ -1044,7 +1049,7 @@ var mxIngeniero = (function() {
     estado("Consultando al Ingeniero...");
     notificarEstadoRadio(desdeRadio,"Consultando al Ingeniero.");
     var motivoFallback="Gemini no disponible";
-    consultarIA(texto,{onFallback:function(motivo){motivoFallback=motivo;}}).then(function(ia){
+    consultarIA(texto,{jefe:true,onFallback:function(motivo){motivoFallback=motivo;}}).then(function(ia){
       if(!ia) {
         if(esFalloGemini(motivoFallback))avisarProblemasRadio(vozPermitida,desdeRadio,motivoFallback);
         else responderConsultaLocalVisible(texto,vozPermitida,nombre,desdeRadio,motivoFallback);
@@ -1057,6 +1062,32 @@ var mxIngeniero = (function() {
       notificarEstadoRadio(desdeRadio,ia.respuesta,"✨ IA");
     }).catch(function(err){
       console.error("No se pudo mostrar la respuesta del Ingeniero:",err);
+    });
+  }
+  function consultarJefe(texto, vozPermitida, desdeRadio) {
+    texto=String(texto||"").trim();
+    if(!texto) {
+      responder("Indica tu consulta para el Jefe o la Jefa de Equipo.",vozPermitida,false);
+      return Promise.resolve();
+    }
+    var turno=++secuenciaJefe, motivo="Gemini no disponible";
+    ultima=null;
+    estado("Consultando al Jefe/a de Equipo...");
+    notificarEstadoRadio(desdeRadio,"Consultando al Jefe/a de Equipo.");
+    var sistema="Eres el Jefe o la Jefa de Equipo de motocross y supermoto RC. Da consejo estratégico, cercano y práctico usando exclusivamente los datos reales adjuntos. El tiempo de uso LiPo no mide la carga. No inventes datos y señala lo que falta. No apliques cambios de setup. Responde en español, máximo tres frases breves, sin listas ni markdown. Devuelve únicamente JSON con la propiedad respuesta.";
+    return consultarIA(texto,{jefe:true,sistema:sistema,onFallback:function(razon){motivo=razon;}}).then(function(ia){
+      if(turno!==secuenciaJefe)return;
+      var respuesta=ia&&ia.respuesta ? limitarFrases(ia.respuesta,3) : "Jefe/a de Equipo no disponible: "+motivo+".";
+      var etiqueta=ia&&ia.respuesta ? "👑 Jefe/a · Gemini" : "⚠️ Jefe/a";
+      prepararLocucionUnica(vozPermitida);
+      responder(respuesta,vozPermitida,false,null,null,etiqueta);
+      notificarEstadoRadio(desdeRadio,respuesta,etiqueta);
+    }).catch(function(err){
+      if(turno!==secuenciaJefe)return;
+      console.error("No se pudo consultar al Jefe/a de Equipo:",err);
+      var mensaje="No se pudo consultar al Jefe/a de Equipo: "+err.message;
+      responder(mensaje,vozPermitida,false,null,null,"⚠️ Jefe/a");
+      notificarEstadoRadio(desdeRadio,mensaje,"⚠️ Jefe/a");
     });
   }
   function briefingPostManga(datos, respaldo, vozPermitida, alCompletar) {
@@ -1196,7 +1227,10 @@ var mxIngeniero = (function() {
     rec.onend=function(){
       if(turno!==secuencia)return;
       if(temporizador){clearTimeout(temporizador);temporizador=null;}reconocimiento=null;
-      if(fallo)estado(fallo);else if(resultado)procesar(resultado,moto,enGaraje);else estado("No se entendió la consulta. Inténtalo de nuevo o escríbela.");
+      if(fallo)estado(fallo);else if(resultado) {
+        if(modoJefe)consultarJefe(resultado);
+        else procesar(resultado,moto,enGaraje);
+      } else estado("No se entendió la consulta. Inténtalo de nuevo o escríbela.");
     };
     try {
       rec.start();
@@ -1204,11 +1238,14 @@ var mxIngeniero = (function() {
       temporizador=setTimeout(function(){if(reconocimiento===rec)try{rec.stop();}catch(e){estado("No se pudo detener el micrófono: "+e.message);}},12000);
     } catch(e) {reconocimiento=null;estado("No se pudo iniciar el micrófono: "+e.message+". Escribe tu consulta.");}
   }
-  function abrir(conMicro) {
+  function abrir(conMicro, jefe) {
+    modoJefe=!!jefe;
     var libre=typeof window.mxRadioTallerCambio==="function"?window.mxRadioTallerCambio(true):null, turno=++secuencia;
     esperandoRadio=!!libre;
     document.getElementById("ingenieroModal").style.display="flex";
-    estado("Consulta neumáticos o reglajes. El reconocimiento de voz depende del navegador y puede usar un servicio externo.");
+    var titulo=document.getElementById("ingenieroTitulo");
+    if(titulo)titulo.textContent=modoJefe?"👑 Jefe/a de Equipo":"🎙️ Ingeniero MX";
+    estado(modoJefe?"Escribe o dicta tu consulta al Jefe/a de Equipo. Se enviará a Gemini con el contexto de la moto y la tanda.":"Consulta neumáticos o reglajes. El reconocimiento de voz depende del navegador y puede usar un servicio externo.");
     desbloquearAudioCore();
     if(libre)Promise.resolve(libre).then(function(){
       if(turno!==secuencia)return;
@@ -1220,7 +1257,8 @@ var mxIngeniero = (function() {
     var el=document.getElementById("ingenieroTexto"), texto=el.value.trim();
     if(!texto){estado("Escribe una consulta o usa el micrófono.");return;}
     if(reconocimiento){estado("Espera a que termine el micrófono antes de enviar texto.");return;}
-    procesar(texto,cfg.moto(),cfg.enGaraje());
+    if(modoJefe)consultarJefe(texto);
+    else procesar(texto,cfg.moto(),cfg.enGaraje());
   }
   return {init:function(opciones){
       cfg=opciones;
@@ -1228,7 +1266,8 @@ var mxIngeniero = (function() {
       document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible" && reconocimiento)cerrar();});
       window.addEventListener("pagehide",function(){if(reconocimiento)cerrar();});
     },formulario:formulario,previsualizar:previsualizar,aplicarVisual:aplicarVisual,fichaActual:fichaActual,resumenSetup:resumenSetup,
-    abrir:abrir,cerrar:cerrar,escuchar:escuchar,interrumpirEscucha:interrumpirEscucha,consultarTexto:consultarTexto,
+    abrir:abrir,cerrar:cerrar,escuchar:escuchar,interrumpirEscucha:interrumpirEscucha,consultarTexto:consultarTexto,consultarJefe:consultarJefe,
+    cancelarConsultaJefe:function(){secuenciaJefe++;},
     mostrarRespuesta:function(texto,etiqueta){responder(texto,false,false,null,null,etiqueta);},
     resumenMantenimiento:function(){
       var moto=cfg.moto()||{}, datos=moto.mantenimiento, contexto=cfg.contextoPista?cfg.contextoPista():null;
