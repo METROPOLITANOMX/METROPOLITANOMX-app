@@ -23,6 +23,7 @@ var _radioMicroP = mxRadio.crearMicrofono({
   nombreAtajo:function(texto){ return typeof mxAtajosP !== "undefined" && mxAtajosP.esNombre(texto); },
   sinPrefijo:function(texto){
     var t=String(texto||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[¡!¿?;:,.]/g," ").replace(/\s+/g," ").trim();
+    var pack=mxRadio.identificarBateria(texto);if(pack)return pack;
     if(/^(?:nueva bateria|reset bateria|reiniciar bateria|cambio de bateria)$/.test(t))return {tipo:"reiniciar_bateria"};
     if(/^(?:salida|dar salida|iniciar (?:la )?tanda|empezar (?:la )?carrera)$/.test(t))return {tipo:"salida_solo"};
     if(_salidaVozLipoPendienteP&&/^(?:si|no)$/.test(t))return {tipo:"confirmacion_lipo",reiniciar:t==="si"};
@@ -57,6 +58,7 @@ function radioContextoP() {
     piloto:monitor ? (monitor.participantes || {})[uid] : pilotos[uid] };
 }
 function radioActualizarP(sala, amistosa) {
+  if(typeof modoDemo!=="undefined" && modoDemo)return;
   var sesion=mxRadio.sesion(sala,amistosa ? amistosaId : "oficial");
   if(_radioSesionP!==sesion){
     _radioSesionP=sesion;
@@ -123,12 +125,18 @@ function radioEnviarEventoP(c,ctx) {
     }
   });
 }
+function consejoCaidasP(cantidad) {
+  var n=Math.max(1,Number(cantidad)||1);
+  return " Pérdida orientativa: "+(n*6)+" segundos, estimando 6 por caída; no se ha medido. Medio segundo de margen durante "+(n*12)+" vueltas equivale a ese tiempo."+
+    (n>=2?" Dosifica el gas y revisa giroscopio y precarga en boxes.":"");
+}
 function confirmarIncidenteRadioP(ctx, incidente) {
   var mensaje="Anotado "+(incidente==="caida"?"caída":"tráfico")+" en esta vuelta.";
   if(incidente==="caida") {
-    _radioCaidasP[ctx.id]=(_radioCaidasP[ctx.id]||0)+1;
+    _radioCaidasP[ctx.id]=ctx.solo?Object.keys(ctx.piloto.incidentesRadio||{}).filter(function(k){return ctx.piloto.incidentesRadio[k]==="caida";}).length:(_radioCaidasP[ctx.id]||0)+1;
     if(typeof tonoEscuderiaP==="function")
       mensaje+=tonoEscuderiaP(" Revisa la moto cuando sea seguro."," Cuando sea seguro, revisa la moto: el box tiene herramientas, no una bola de cristal.");
+    if(typeof consejoCaidasP==="function")mensaje+=consejoCaidasP(_radioCaidasP[ctx.id]);
   }
   radioResponderP(mensaje);
 }
@@ -261,7 +269,10 @@ function registrarCaidaManualP() {
       var datos=resultado&&resultado.resultado||{}, texto="Caída anotada";
       if(datos.vidas!==null&&datos.vidas!==undefined)texto+=", te quedan "+datos.vidas+" vidas";
       if(datos.eliminado)texto+=". Has quedado eliminado";
-      radioResponderP(texto+"."+ (typeof tonoEscuderiaP==="function"?tonoEscuderiaP(" Revisa la moto cuando sea seguro."," Cuando sea seguro, revisa la moto: el box tiene herramientas, no una bola de cristal."):""),1);
+      var cantidad=ctx.solo?Object.keys(ctx.piloto.incidentesRadio||{}).filter(function(k){return ctx.piloto.incidentesRadio[k]==="caida";}).length:Number(datos.caidas)||(_radioCaidasP[ctx.id]||0)+1;
+      _radioCaidasP[ctx.id]=cantidad;
+      radioResponderP(texto+"."+ (typeof tonoEscuderiaP==="function"?tonoEscuderiaP(" Revisa la moto cuando sea seguro."," Cuando sea seguro, revisa la moto: el box tiene herramientas, no una bola de cristal."):"")+
+        (typeof consejoCaidasP==="function"?consejoCaidasP(cantidad):""),1);
     }).catch(function(err){ radioResponderP("No se pudo anotar la caída: "+err.message,1); });
   } catch(err) { radioResponderP("No se pudo anotar la caída: "+err.message,1); }
 }
@@ -281,8 +292,12 @@ function radioEnviarBanderaP(c,ctx, silenciarPropia) {
 }
 function radioCaidaDirectorP(c,ctx) {
   var incidente=Promise.resolve().then(function(){return radioMarcarIncidenteP(ctx,"caida");})
-    .then(function(){_radioCaidasP[ctx.id]=(_radioCaidasP[ctx.id]||0)+1;});
-  if(ctx.solo)return incidente.then(function(){radioResponderP("Anotado caída en esta vuelta, "+getTratoPiloto()+".");});
+    .then(function(resultado){
+      if(resultado && !resultado.cambiado)throw new Error("La caída ya estaba registrada.");
+      _radioCaidasP[ctx.id]=ctx.solo?Object.keys(ctx.piloto.incidentesRadio||{}).filter(function(k){return ctx.piloto.incidentesRadio[k]==="caida";}).length:
+        Number(resultado&&resultado.resultado&&resultado.resultado.caidas)||(_radioCaidasP[ctx.id]||0)+1;
+    });
+  if(ctx.solo)return incidente.then(function(){radioResponderP("Anotado caída en esta vuelta, "+getTratoPiloto()+"."+(typeof consejoCaidasP==="function"?consejoCaidasP(_radioCaidasP[ctx.id]):""));});
   var bandera=Promise.resolve().then(function(){
     if(!ctx.piloto)throw new Error("No hay una sala compartida disponible.");
     if(!rootCache.radioControl||rootCache.radioControl.permitir!==true)throw new Error("La radio compartida está bloqueada o no está configurada por Dirección.");
@@ -297,6 +312,7 @@ function radioCaidaDirectorP(c,ctx) {
     else if(!errores[0]) mensaje=trato+", bandera amarilla lanzada en "+c.zona+", pero no se pudo anotar la caída: "+errores[1].message;
     else if(!errores[1]) mensaje=trato+", caída anotada en tu vuelta, pero no se pudo lanzar la bandera amarilla: "+errores[0].message;
     else mensaje=trato+", no se pudo lanzar la bandera amarilla: "+errores[0].message+" Tampoco se pudo anotar la caída: "+errores[1].message;
+    if(!errores[1] && typeof consejoCaidasP==="function")mensaje+=consejoCaidasP(_radioCaidasP[ctx.id]);
     radioResponderP(mensaje,1);
   });
 }
@@ -309,10 +325,14 @@ function radioComandoP(c) {
   if(c.tipo==="leer_notas") { radioResponderP(leerNotasVozP(),undefined,undefined,"siempre",lecturaNotasPermitidaP()?lecturaNotasPermitidaP:null); return; }
   if(c.tipo==="prueba_radio") { radioResponderP("Te recibo alto y claro. Micrófono y audio operativos.",1); return; }
   if(c.tipo==="salida_solo") { pedirConfirmacionSalidaLipoVozP(); return; }
-  if(c.tipo==="reiniciar_bateria") { reiniciarLipoP(); return; }
+  if(c.tipo==="reiniciar_bateria") { if(typeof confirmarReinicioLipoP==="function")confirmarReinicioLipoP();else reiniciarLipoP(); return; }
+  if(c.tipo==="cambiar_pack") {
+    if(typeof cambiarBateriaP!=="function"){radioResponderP("El parque de baterías no está disponible.",1);return;}
+    cambiarBateriaP(c.id);radioResponderP(document.getElementById("estadoLipoP").textContent,1);return;
+  }
   if(c.tipo==="confirmacion_lipo") { resolverConfirmacionSalidaLipoVozP(c.reiniciar); return; }
   if(c.tipo==="boxes" && c.bateria) {
-    if(!reiniciarLipoP()) return;
+    if(!(typeof confirmarReinicioLipoP==="function"?confirmarReinicioLipoP():reiniciarLipoP())) return;
     marcarBoxesLipoP(ctx);
     if(ctx.solo || !ctx.piloto) return;
     if(!rootCache.radioControl || rootCache.radioControl.permitir!==true) {
@@ -377,11 +397,13 @@ function radioComandoP(c) {
   if(c.tipo==="incidente"){
     return radioMarcarIncidenteP(ctx,c.incidente).then(function(resultado){
       if(c.incidente==="caida"&&resultado&&resultado.resultado){
+        if(!resultado.cambiado){radioResponderP("La caída ya se registró hace unos segundos.",1);return;}
         _radioCaidasP[ctx.id]=(_radioCaidasP[ctx.id]||0)+1;
         var caida=resultado.resultado, aviso="Caída anotada";
         if(caida.vidas!==null&&caida.vidas!==undefined)aviso+=", te quedan "+caida.vidas+" vidas";
         if(caida.eliminado)aviso+=". Has quedado eliminado";
-        radioResponderP(aviso+"."+(typeof tonoEscuderiaP==="function"?tonoEscuderiaP(" Revisa la moto cuando sea seguro."," Cuando sea seguro, revisa la moto: el box tiene herramientas, no una bola de cristal."):""),1);
+        radioResponderP(aviso+"."+(typeof tonoEscuderiaP==="function"?tonoEscuderiaP(" Revisa la moto cuando sea seguro."," Cuando sea seguro, revisa la moto: el box tiene herramientas, no una bola de cristal."):"")+
+          (typeof consejoCaidasP==="function"?consejoCaidasP(caida.caidas||_radioCaidasP[ctx.id]):""),1);
       }else confirmarIncidenteRadioP(ctx,c.incidente);
     });
   }

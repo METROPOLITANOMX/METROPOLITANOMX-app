@@ -312,16 +312,6 @@
   }
 
   Object.assign(mxGar, {
-    actualizarRango: function() {
-      var tot = _s.hist.reduce(function(s, d){ return s + (d.vtas ? d.vtas.length : 0); }, 0);
-      var rng = tot >= 400 ? "LEYENDA MX" : (tot >= 150 ? "PRO RIDER" : (tot >= 50 ? "AMATEUR" : "ROOKIE"));
-      var nivel=tot>=400?"Leyenda":tot>=150?"Pro":tot>=50?"Amateur":"Rookie";
-      ["badgeRango", "badgeRangoDir"].forEach(function(id){
-        var el=document.getElementById(id);
-        if(el)el.textContent=id==="badgeRango"&&el.classList&&el.classList.contains("piloto-rango-badge")?nivel:rng;
-      });
-      return { tot: tot, rng: rng };
-    },
     procesarMiVuelta: function(lap, mej, pils, lblDeltaId, deltaBolId) {
       var salaActual = (_s.cfg.getRoot().sala || {});
       if (salaActual.monitor && salaActual.monitor.modo === "ENTRENAMIENTO") {

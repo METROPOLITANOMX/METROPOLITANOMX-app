@@ -3,6 +3,13 @@ var mxRadio = (function() {
     return String(texto || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
       .replace(/[¡!¿?;:]/g, " ").replace(/\s+/g, " ").trim();
   }
+  function identificarBateria(texto) {
+    var t=normalizar(texto).replace(/[,.]/g," ").replace(/\s+/g," ").trim();
+    var m=t.match(/^(?:monto|montar|cambio a|cambiar a)\s+(?:la\s+)?(?:bateria|lipo)\s+(?:numero\s+)?#?(\d+|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)(?:\s+por favor)?$/);
+    if(!m)return null;
+    var numeros={uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10};
+    return {tipo:"cambiar_pack",id:String(numeros[m[1]]||Number(m[1]))};
+  }
   function separar(texto, ingeniero, alias) {
     var t = normalizar(texto), nombre = normalizar(ingeniero), palabras = [
       { canal:"director", prefijo:"director" },
@@ -42,6 +49,8 @@ var mxRadio = (function() {
     else if (comando.canal === "pique") return { tipo:"pique", texto:t.slice(0, 120) };
     else if (comando.canal === "boxes" && !/^(?:nota|anota|apunta|recuerda|lee|que anote|notas de hoy)(?:[\s,]|$)/.test(t) && /\b(entro|cambio de bateria)\b/.test(t)) return /\bcambio de bateria\b/.test(t) ? { tipo:"boxes", bateria:true } : { tipo:"boxes" };
     else if (comando.canal === "ingeniero" || comando.canal === "boxes") {
+      var pack=identificarBateria(t);
+      if(pack)return pack;
       if (activarIngeniero && /\b(me recibes|prueba de radio|prueba radio|comprobar microfono|comprobar micro)\b/.test(t)) return {tipo:"prueba_radio"};
       var caidaNatural=activarIngeniero && t.match(/^(?:apuntale una caida a|se ha caido)\s+(.+)$/);
       if(caidaNatural)return {tipo:"reporte_caida",objetivo:caidaNatural[1].slice(0,80).trim()};
@@ -236,6 +245,6 @@ var mxRadio = (function() {
       return typeof v==="object" && v ? Object.assign({},v,{incidente:incidente}) : {ms:Number(v),incidente:incidente};
     });
   }
-  return { normalizar:normalizar, analizar:analizar, crearMicrofono:crearMicrofono,
+  return { normalizar:normalizar, analizar:analizar, identificarBateria:identificarBateria, crearMicrofono:crearMicrofono,
     sesion:sesion, crearFeed:crearFeed, enBoxes:enBoxes, vueltasConIncidentes:vueltasConIncidentes };
 })();

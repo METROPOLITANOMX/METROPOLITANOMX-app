@@ -1145,6 +1145,12 @@ var mxIngeniero = (function() {
     });
   }
   function consultarJefe(texto, vozPermitida, desdeRadio) {
+    if(cfg.demo) {
+      var avisoDemo="Jefe/a de Equipo no disponible en la demo. El Ingeniero local sigue disponible.";
+      responder(avisoDemo,vozPermitida,false,null,null,"👑 Demo");
+      notificarEstadoRadio(desdeRadio,avisoDemo,"👑 Demo");
+      return Promise.resolve();
+    }
     texto=String(texto||"").trim();
     if(!texto) {
       responder("Indica tu consulta para el Jefe o la Jefa de Equipo.",vozPermitida,false);
@@ -1155,7 +1161,7 @@ var mxIngeniero = (function() {
     estado("Consultando al Jefe/a de Equipo...");
     notificarEstadoRadio(desdeRadio,"Consultando al Jefe/a de Equipo.");
     var divertido=cfg.modoEscuderia && cfg.modoEscuderia()==="divertido";
-    var sistema="Eres el Jefe o la Jefa de Equipo de motocross y supermoto RC. Da consejo estratégico, cercano y práctico usando exclusivamente los datos reales adjuntos. "+(divertido?"Usa humor sano de paddock, sin insultos ni restar importancia a la seguridad.":"Usa tono profesional de competición.")+" El tiempo de uso LiPo no mide la carga. No inventes datos y señala lo que falta. No apliques cambios de setup. Responde en español, máximo tres frases breves, sin listas ni markdown. Devuelve únicamente JSON con la propiedad respuesta.";
+    var sistema="Eres el Jefe o la Jefa de Equipo de motocross y supermoto RC. Da consejo estratégico, cercano y práctico usando exclusivamente los datos reales adjuntos. Prioriza pilotaje limpio, cero caídas y regularidad frente a arriesgar por una vuelta rápida; las caídas son solo las notificadas y seis segundos por caída es una estimación, no una medición. "+(divertido?"Usa humor sano de paddock, sin insultos ni restar importancia a la seguridad.":"Usa tono profesional de competición.")+" El tiempo de uso LiPo no mide la carga. No inventes datos y señala lo que falta. No apliques cambios de setup. Responde en español, máximo tres frases breves, sin listas ni markdown. Devuelve únicamente JSON con la propiedad respuesta.";
     return asegurarConfigGemini().then(function(){return leerCuotaJefa();}).then(function(cupo){
       if(cupo.usadas>=cupo.limite)throw new Error(mensajeCupoAgotadoJefa(cupo.usadas,cupo.limite));
       var bloqueo=motivoBloqueoGemini();
@@ -1182,7 +1188,7 @@ var mxIngeniero = (function() {
   function briefingPostManga(datos, respaldo, vozPermitida, alCompletar) {
     datos=datos||{};
     var nombreIng=String((cfg.nombre&&cfg.nombre())||"Ingeniero");
-    var sistema="Eres "+nombreIng+", Jefa de Equipo, Telemetrista e Ingeniera Mecánica de Metropolitano MX. Analiza el briefing post-manga con criterio de competición y mecánica para Losi Promoto-MX y Promoto-SM. Usa exclusivamente las vueltas, sectores, gaps, incidencias, desgaste, LiPo y contexto adjuntos; no inventes datos. Responde en español natural, con un veredicto de máximo 3 frases cortas, sin listas ni markdown, listo para voz. Devuelve únicamente JSON con una propiedad respuesta.";
+    var sistema="Eres "+nombreIng+", Jefa de Equipo, Telemetrista e Ingeniera Mecánica de Metropolitano MX. Analiza el briefing post-manga con criterio de competición y mecánica para Losi Promoto-MX y Promoto-SM. Prioriza regularidad, pilotaje limpio y evitar caídas frente a arriesgar por una vuelta rápida. Usa exclusivamente las vueltas, sectores, gaps, incidencias, desgaste, LiPo y contexto adjuntos; no inventes datos. Responde en español natural, con un veredicto de máximo 3 frases cortas, sin listas ni markdown, listo para voz. Devuelve únicamente JSON con una propiedad respuesta.";
     var pregunta="Genera el briefing post-manga a partir de estos datos completos: "+JSON.stringify(datos);
     function terminar(texto,esGemini) {
       if(typeof alCompletar!=="function")return;
@@ -1351,9 +1357,13 @@ var mxIngeniero = (function() {
   }
   return {init:function(opciones){
       cfg=opciones;
-      _geminiConfigPromise=cargarConfigGemini();
-      try {iniciarCuotaJefa();}
-      catch(err){console.error("No se pudo iniciar el contador de Jefe/a:",err);pintarCuotaJefa(err.message);}
+      if(!cfg.demo) {
+        _geminiConfigPromise=cargarConfigGemini();
+        try {iniciarCuotaJefa();}
+        catch(err){console.error("No se pudo iniciar el contador de Jefe/a:",err);pintarCuotaJefa(err.message);}
+      } else {
+        var cuota=document.getElementById("cuotaJefaP");if(cuota)cuota.textContent="Disponible al crear tu perfil.";
+      }
       document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible" && reconocimiento)cerrar();});
       window.addEventListener("pagehide",function(){if(reconocimiento)cerrar();});
     },formulario:formulario,previsualizar:previsualizar,aplicarVisual:aplicarVisual,fichaActual:fichaActual,resumenSetup:resumenSetup,

@@ -570,14 +570,33 @@ var mxGar = (function() {
     },
     getDorsal: function() { return String((_s.motos[_s.idx] && _s.motos[_s.idx].dorsal) || "").trim() || "1"; },
     actualizarRango: function() {
-      var tot = _s.hist.reduce(function(s, d){ return s + (d.vtas ? d.vtas.length : 0); }, 0);
-      var rng = tot >= 400 ? "LEYENDA MX" : (tot >= 150 ? "PRO RIDER" : (tot >= 50 ? "AMATEUR" : "ROOKIE"));
-      var nivel=tot>=400?"Leyenda":tot>=150?"Pro":tot>=50?"Amateur":"Rookie";
+      var tot=0, evaluadas=0, limpias=0;
+      _s.hist.forEach(function(d){
+        var vueltas=Array.isArray(d.vtas)?d.vtas:[], conocidas={};
+        tot+=vueltas.filter(function(v){return Number(v&&typeof v==="object"?v.ms:v)>0;}).length;
+        (Array.isArray(d.tandas)?d.tandas:[]).forEach(function(t){
+          if(!t||!Array.isArray(t.incidentes))return;
+          var desde=Number(t.desde),hasta=Number(t.hasta);
+          if(!Number.isInteger(desde)||!Number.isInteger(hasta)||desde<0||hasta<=desde)return;
+          for(var i=desde;i<Math.min(hasta,vueltas.length);i++){
+            if(i-desde>=t.incidentes.length||!(Number(vueltas[i]&&typeof vueltas[i]==="object"?vueltas[i].ms:vueltas[i])>0))continue;
+            var incidente=t.incidentes[i-desde], tipo=typeof incidente==="string"?incidente:incidente&&(incidente.tipo||incidente.incidente||incidente.texto)||"";
+            conocidas[i]=conocidas[i]!==false && !/ca[ií]da/i.test(String(tipo));
+          }
+        });
+        Object.keys(conocidas).forEach(function(k){evaluadas++;if(conocidas[k])limpias++;});
+      });
+      var porcentaje=evaluadas?limpias*100/evaluadas:null;
+      var nivel=evaluadas>=400&&porcentaje>=90?"Leyenda":evaluadas>=150&&porcentaje>=85?"Factory":evaluadas>=50&&porcentaje>=80?"Amateur":"Rookie";
+      var rng=nivel==="Leyenda"?"LEYENDA MX":nivel.toUpperCase();
+      var siguiente=nivel==="Leyenda"?0:nivel==="Factory"?400:nivel==="Amateur"?150:50;
+      var objetivo=nivel==="Factory"?90:nivel==="Amateur"?85:80;
+      var progreso=siguiente?Math.min(evaluadas/siguiente,porcentaje===null?0:porcentaje/objetivo)*100:100;
       ["badgeRango", "badgeRangoDir"].forEach(function(id){
         var el=document.getElementById(id);
         if(el)el.textContent=id==="badgeRango"&&el.classList&&el.classList.contains("piloto-rango-badge")?nivel:rng;
       });
-      return { tot: tot, rng: rng };
+      return {tot:tot,rng:rng,nivel:nivel,evaluadas:evaluadas,limpias:limpias,porcentaje:porcentaje,siguiente:siguiente,objetivo:objetivo,progreso:progreso};
     },
     pintarGaraje: function() {
       var s = document.getElementById("selMotoGar"); if (!s) return;
@@ -708,6 +727,11 @@ var mxGar = (function() {
     },
     subirNube: function() {
       var m = migrarReglajesLosi(_s.motos[_s.idx] || _s.motos[0]), secuencia = ++_syncSetup, estado = document.getElementById("gEstadoSetup");
+      if(_s.cfg.demo) {
+        _estadoSetup="Reglajes de demostración guardados solo en memoria; se perderán al salir.";
+        if(estado)estado.textContent=_estadoSetup;
+        return;
+      }
       var datos = { modelo: m.modelo, dorsal: this.getDorsal(), disc: m.disc || "MX", motoId: m.podioMotoId || null, colores: m.colores || [], color3d: colorMoto3D(m), setupTxt: setupTxt(m).slice(0, 290), setup: mxFichaPublica(m.setup), ts: ahoraSrv() };
       _estadoSetup = "Sincronizando reglajes con el circuito…";
       if (estado) estado.textContent = _estadoSetup;

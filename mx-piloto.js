@@ -38,6 +38,7 @@ var _salaOficialActivaP = false, _relojFramePiloto = 0, _anclaRelojPiloto = null
 var _intervalosPiloto = [], _lipoActivoP = false, _lipoMarcaP = 0, _lipoUltimaSesionP = "", _lipoUltimasVueltasP = 0, _lipoUltimoGuardadoP = 0, _lipoBoxesP = null, _lipoUltimoPasoP = "", _lipoFinVentanaP = 0;
 var _mantenimientoReintentoP = 0;
 var _lipoP = {ms:0,vueltas:0,avisada:false}, _pilotoCerrandoP = false, _lipoConfirmacionCallbackP = null;
+var _bateriasListasP=false, _bateriasErrorHastaP=0, _bateriasUltimaObservacionP=0, _lipoBloqueadaP=false;
 var nombreIngenieroP = localStorage.getItem("nombreIngeniero") || localStorage.getItem("mxp_nombre_ingeniero_" + uid) || "Boxes";
 var _modoEscuderiaP=localStorage.getItem("mxp_escuderia_"+uid)==="divertido"?"divertido":"pro";
 function cambiarModoEscuderiaP(modo) {
@@ -261,6 +262,7 @@ function cargarLipoP() {
     if (!guardado || !Number.isFinite(guardado.ms) || guardado.ms<0 || !Number.isInteger(guardado.vueltas) || guardado.vueltas<0) throw new Error("Datos de batería inválidos");
     _lipoP={ms:guardado.ms,vueltas:guardado.vueltas,avisada:guardado.avisada===true};
   } catch(err) {
+    _lipoBloqueadaP=true;
     console.error("No se pudo leer el contador LiPo:",err);
     document.getElementById("estadoLipoP").textContent="No se pudo leer el contador de batería. Comprueba el almacenamiento.";
   }
@@ -268,7 +270,9 @@ function cargarLipoP() {
 function guardarLipoP() {
   _lipoUltimoGuardadoP=performance.now();
   try {
-    localStorage.setItem("mxp_lipo_"+uid,JSON.stringify(_lipoP));
+    if(typeof _lipoBloqueadaP!=="undefined" && _lipoBloqueadaP)throw new Error("Los datos anteriores no pudieron leerse.");
+    if(typeof _bateriasListasP!=="undefined" && _bateriasListasP)mxBaterias.guardarUso(_lipoP);
+    else localStorage.setItem("mxp_lipo_"+uid,JSON.stringify(_lipoP));
     return true;
   } catch(err) {
     console.error("No se pudo guardar el contador LiPo:",err);
@@ -276,7 +280,51 @@ function guardarLipoP() {
     return false;
   }
 }
-function actualizarLipoP() {
+function pintarBateriasP() {
+  if(!_bateriasListasP)return;
+  var packs=mxBaterias.packs(), activa=mxBaterias.activa();
+  ["selLipoP","selLipoModalP"].forEach(function(id){
+    var sel=document.getElementById(id);if(!sel)return;
+    var previo=id==="selLipoModalP" && document.getElementById("modalConfirmarLipoP").style.display==="flex"?sel.value:activa.id;
+    sel.innerHTML=packs.map(function(p){return '<option value="'+esc(p.id)+'">'+esc(p.nombre)+'</option>';}).join("");
+    sel.value=packs.some(function(p){return p.id===previo;})?previo:activa.id;
+  });
+  var nombre=document.getElementById("nombreLipoP");if(nombre)nombre.textContent="🔋 "+activa.nombre;
+  var lista=document.getElementById("listaBateriasP");if(!lista)return;
+  lista.innerHTML=packs.map(function(p){
+    var r=mxBaterias.resumen(p);
+    return '<div><b>'+esc(p.nombre)+'</b>'+(p.id===activa.id?' · MONTADA':'')+' · '+(p.mah?esc(String(p.mah))+' mAh':'capacidad sin indicar')+' · '+esc(p.destino)+
+      '<br>'+r.tandas+' tandas · mejor '+(r.mejor?esc(fmt(r.mejor)):'—')+' · '+(r.vueltas?Math.round(r.limpias/r.vueltas*100)+'%':'—')+' vueltas sin caída notificada</div>';
+  }).join("");
+}
+function guardarBateriaParqueP(editar) {
+  if(!_bateriasListasP){alert("El parque de baterías no está disponible.");return;}
+  try {
+    var nombre=document.getElementById("nombreBateriaP").value, mah=document.getElementById("mahBateriaP").value, destino=document.getElementById("usoBateriaP").value;
+    if(editar)mxBaterias.editarActiva(nombre,mah,destino);else mxBaterias.agregar(nombre,mah,destino);
+    pintarBateriasP();document.getElementById("estadoLipoP").textContent=editar?"Pack actualizado.":"Pack añadido al parque.";
+  } catch(err){console.error("No se pudo guardar el pack:",err);alert("No se pudo guardar el pack: "+err.message);}
+}
+function cambiarBateriaP(id) {
+  if(!_bateriasListasP){document.getElementById("estadoLipoP").textContent="El parque de baterías no está disponible.";return false;}
+  if(String(id)===mxBaterias.activa().id){document.getElementById("estadoLipoP").textContent=mxBaterias.activa().nombre+" ya está montada.";return true;}
+  actualizarLipoP(true);
+  if(!guardarLipoP()){pintarBateriasP();return false;}
+  var ctx=typeof radioContextoP==="function"?radioContextoP():null;
+  try {
+    var tanda=ctx&&typeof tandaActualParaCompartir==="function"?tandaActualParaCompartir():null;
+    _lipoP=mxBaterias.seleccionar(String(id),ctx&&ctx.id,!!(tanda&&tanda.vueltaActiva));
+    _lipoMarcaP=performance.now();
+    pintarBateriasP();actualizarLipoP();
+    document.getElementById("estadoLipoP").textContent="Montada "+mxBaterias.activa().nombre+"; se conserva su contador.";
+    return true;
+  } catch(err) {
+    console.error("No se pudo cambiar de batería:",err);
+    document.getElementById("estadoLipoP").textContent="No se pudo cambiar de batería: "+err.message;
+    pintarBateriasP();return false;
+  }
+}
+function actualizarLipoP(forzarEstadisticas) {
   var ahora=performance.now(), anterior=_lipoActivoP;
   var ctx=typeof radioContextoP==="function"?radioContextoP():null;
   var id=ctx&&ctx.id||"", vueltas=Number(ctx&&ctx.piloto&&ctx.piloto.vueltas)||0;
@@ -308,6 +356,27 @@ function actualizarLipoP() {
   if(pasoNuevo){_lipoUltimoPasoP=pasoKey;_lipoFinVentanaP=pasoMono+120000;}
   if (id && id===_lipoUltimaSesionP && anterior && activo && vueltas>_lipoUltimasVueltasP) _lipoP.vueltas+=vueltas-_lipoUltimasVueltasP;
   _lipoUltimaSesionP=id;_lipoUltimasVueltasP=vueltas;_lipoActivoP=!!activo;_lipoMarcaP=ahora;
+  if(typeof _bateriasUltimaObservacionP!=="undefined" &&
+    (forzarEstadisticas || performance.now()-_bateriasUltimaObservacionP>=1000) && ctx && ctx.piloto &&
+    (ctx.solo ? ctx.piloto.fase==="en_curso" : ctx.sala && (ctx.sala.estado==="EN_CURSO" || ctx.sala.monitor && ctx.sala.monitor.estado==="ACTIVO"))) {
+    _bateriasUltimaObservacionP=performance.now();
+    try {
+      var tanda=typeof tandaActualParaCompartir==="function"?tandaActualParaCompartir():null;
+      if(tanda && tanda.id===id) {
+        try {actualizarMisionLimpiaP(tanda);}
+        catch(errorMision) {
+          console.error("No se pudo actualizar la misión técnica:",errorMision);
+          var estadoMision=document.getElementById("misionLimpiaP");
+          if(estadoMision)estadoMision.textContent="No se pudo guardar la misión técnica en este dispositivo.";
+        }
+        if(_bateriasListasP && performance.now()>=_bateriasErrorHastaP &&
+          mxBaterias.observar(id,tanda.vueltas,new Date(Number(tanda.inicio)||Date.now()).toLocaleDateString("es-ES")))pintarBateriasP();
+      }
+    } catch(err) {
+      _bateriasErrorHastaP=performance.now()+5000;console.error("No se pudo registrar la tanda del pack:",err);
+      document.getElementById("estadoLipoP").textContent="No se pudieron guardar estadísticas de batería: "+err.message;
+    }
+  }
   if (!_lipoP.avisada && _lipoP.ms>=720000) {
     _lipoP.avisada=true;mxHablar(typeof tonoEscuderiaP==="function"?tonoEscuderiaP("Llevas 12 minutos rodando, revisa batería LiPo","Doce minutos de uso. Al box a revisar la LiPo, que aquí no adivinamos su carga."):"Llevas 12 minutos rodando, revisa bateria LiPo",vozP);
   }
@@ -315,6 +384,57 @@ function actualizarLipoP() {
   if (barra) {barra.style.width=Math.min(100,minutos/12*100)+"%";barra.style.background=minutos>=11?"#ff4d5e":minutos>=8.5?"#ffa94d":"#20c997";}
   if (etiqueta) etiqueta.textContent=formatearMinutosSegundos(_lipoP.ms).replace(/\.\d{3}$/,"")+" / 12:00 · "+_lipoP.vueltas+" vueltas";
   if ((anterior && !activo) || (_lipoP.ms>0 && ahora-_lipoUltimoGuardadoP>=5000)) guardarLipoP();
+}
+var _rachaLimpiaAvisadaP={};
+function resumenLimpiezaP(valores) {
+  var validas=(Array.isArray(valores)?valores:[]).filter(function(v){
+    return Number(v&&typeof v==="object"?v.ms:v)>0 && !(v&&typeof v==="object"&&(v.manual||v.invalidada));
+  });
+  var limpias=validas.filter(function(v){
+    var i=v&&typeof v==="object"&&v.incidente, tipo=typeof i==="string"?i:i&&(i.tipo||i.incidente||i.texto)||"";
+    return !/ca[ií]da/i.test(String(tipo));
+  }).length;
+  return {vueltas:validas.length,limpias:limpias};
+}
+function actualizarMisionLimpiaP(tanda) {
+  var el=document.getElementById("misionLimpiaP");if(!el)return;
+  var fecha=new Date().toLocaleDateString("es-ES"),clave="mxp_mision_limpia_"+uid, cumplida=localStorage.getItem(clave)===fecha;
+  var vueltas=Array.isArray(tanda.vueltas)?tanda.vueltas:[], racha=0, tiempos=[];
+  if(new Date(Number(tanda.inicio)||Date.now()).toLocaleDateString("es-ES")!==fecha)vueltas=[];
+  for(var i=vueltas.length-1;i>=0;i--){
+    var v=vueltas[i],ms=Number(v&&typeof v==="object"?v.ms:v),incidente=v&&typeof v==="object"&&v.incidente;
+    var tipo=typeof incidente==="string"?incidente:incidente&&(incidente.tipo||incidente.incidente||incidente.texto)||"";
+    if(!(ms>0)||v&&typeof v==="object"&&(v.manual||v.invalidada)||/ca[ií]da/i.test(String(tipo)))break;
+    racha++;tiempos.push(ms);
+  }
+  el.textContent=cumplida?"🏁 Misión técnica del día completada: 5 vueltas seguidas sin caídas notificadas.":
+    "🎯 Misión técnica del día: 5 vueltas seguidas sin caídas notificadas · "+Math.min(racha,5)+"/5";
+  var mensaje="";
+  if(racha>=5&&!cumplida){
+    localStorage.setItem(clave,fecha);
+    mensaje=tonoEscuderiaP("Misión técnica cumplida: cinco vueltas seguidas sin caídas notificadas. Ritmo sólido.","Misión cumplida: cinco vueltas sin caída notificada. ¡El box celebra esa cabeza fría!");
+    var logrado=resumenLimpiezaP(vueltas), variacion=Math.max.apply(null,tiempos)-Math.min.apply(null,tiempos);
+    mensaje+=" Fiabilidad: "+Math.round(logrado.limpias*100/logrado.vueltas)+"% de "+logrado.vueltas+" vueltas válidas; variación de la racha "+(variacion/1000).toFixed(2)+" segundos.";
+    el.textContent="🏁 "+mensaje;
+  } else if((racha===3||racha===5)&&(_rachaLimpiaAvisadaP[tanda.id]||0)<racha) {
+    var r=resumenLimpiezaP(vueltas), rango=Math.max.apply(null,tiempos)-Math.min.apply(null,tiempos);
+    mensaje=racha+" vueltas seguidas sin caída notificada. Índice de fiabilidad: "+Math.round(r.limpias*100/r.vueltas)+"% de "+r.vueltas+" vueltas válidas; variación de la racha "+(rango/1000).toFixed(2)+" segundos.";
+    el.textContent+=" · "+mensaje;
+  }
+  _rachaLimpiaAvisadaP[tanda.id]=racha;
+  if(mensaje && vozP&&vozConsultaIngenieroSegura())hablarEnCola(mensaje,3,{valido:vozConsultaIngenieroSegura});
+}
+function mostrarInformeTecnicoSoloP(s) {
+  var el=document.getElementById("informeTecnicoSoloP");if(!el)return;
+  var vueltas=typeof mxRadio!=="undefined"?mxRadio.vueltasConIncidentes(s.tiempos,s.incidentesRadio,true):s.tiempos;
+  var r=resumenLimpiezaP(vueltas), marcas=s.incidentesRadio||{};
+  var caidas=Object.keys(marcas).filter(function(k){return /ca[ií]da/i.test(String(marcas[k]||""));}).length;
+  var estable=_bateriasListasP?mxBaterias.masEstable(new Date(Number(s.hora_inicio||s.fecha)||Date.now()).toLocaleDateString("es-ES")):null;
+  var valoracion=r.vueltas?(r.limpias===r.vueltas?tonoEscuderiaP("Tanda sólida; conserva el ritmo y la regularidad.","¡Box contento! Conserva esa cabeza fría."):tonoEscuderiaP("Prioriza el control y una trazada constante.","Menos visitas al suelo y más ritmo de box.")):"Sin vueltas válidas para valorar.";
+  el.textContent="📋 Informe Técnico de Test · "+(r.vueltas?Math.round(r.limpias*100/r.vueltas)+"% sin caída notificada ("+r.limpias+"/"+r.vueltas+" vueltas válidas)":"Limpieza: sin datos")+
+    " · Caídas notificadas: "+caidas+" · Tiempo perdido orientativo: "+(caidas*6)+" s (estimación, no medición). "+
+    (estable?"LiPo más estable por tiempos: "+estable.pack.nombre+" (variación "+(estable.resumen.rango/1000).toFixed(2)+" s, "+estable.resumen.vueltas+" vueltas).":"LiPo más estable: datos insuficientes (mínimo dos vueltas).")+" "+valoracion;
+  el.hidden=false;
 }
 function marcarBoxesLipoP(ctx) {
   actualizarLipoP();
@@ -335,6 +455,13 @@ function reiniciarLipoP(sinAviso) {
   if (!sinAviso && typeof radioResponderP==="function") radioResponderP(mensaje,1);
   else if (!sinAviso && vozP) hablarEnCola(mensaje,1);
   return true;
+}
+function confirmarReinicioLipoP() {
+  if(!confirm("¿Has cargado o montado una batería nueva? Se pondrá a cero el contador del pack montado.")) {
+    document.getElementById("estadoLipoP").textContent="Reinicio cancelado; se conserva el contador.";
+    return false;
+  }
+  return reiniciarLipoP();
 }
 function pedirConfirmacionLipoSalidaP(continuar) {
   actualizarLipoP();
@@ -358,6 +485,7 @@ function resolverConfirmacionLipoP(nueva) {
   _lipoConfirmacionCallbackP=null;
   if(modal)modal.style.display="none";
   if(!continuar)return;
+  if(nueva && typeof _bateriasListasP!=="undefined" && _bateriasListasP && !cambiarBateriaP(document.getElementById("selLipoModalP").value))return;
   if(nueva&&!reiniciarLipoP(true))return;
   continuar();
 }
@@ -1349,11 +1477,7 @@ function actualizarCabeceraPilotoP(rango) {
   var disciplina=String(moto.disc||"MX").toUpperCase()==="SM"?"SM":"MX";
   var stats=estadisticasHistoricasPilotoP(disciplina);
   rango=rango||mxGar.actualizarRango();
-  var total=Number(rango.tot)||0,nivel,siguiente,minimo,progreso;
-  if(total>=400){nivel="Leyenda";siguiente=0;minimo=400;progreso=100;}
-  else if(total>=150){nivel="Pro";siguiente=400;minimo=150;progreso=(total-minimo)/(siguiente-minimo)*100;}
-  else if(total>=50){nivel="Amateur";siguiente=150;minimo=50;progreso=(total-minimo)/(siguiente-minimo)*100;}
-  else{nivel="Rookie";siguiente=50;minimo=0;progreso=total/siguiente*100;}
+  var total=Number(rango.tot)||0,nivel=rango.nivel,progreso=rango.progreso;
   var rangoEl=document.getElementById("badgeRango");
   if(rangoEl)rangoEl.textContent=nivel;
   var modelo=document.getElementById("motoActivaTopP");
@@ -1363,13 +1487,15 @@ function actualizarCabeceraPilotoP(rango) {
   var recordEl=document.getElementById("statRecordPilotoP");
   if(recordEl)recordEl.textContent=stats.mejor?fmt(stats.mejor):"—";
   var limpiezaEl=document.getElementById("statLimpiezaPilotoP");
-  if(limpiezaEl)limpiezaEl.textContent=stats.vueltas?Math.round(stats.limpias/stats.vueltas*100)+"%":"—";
+  if(limpiezaEl)limpiezaEl.textContent=rango.porcentaje===null?"—":Math.round(rango.porcentaje)+"%";
   var fill=document.getElementById("progresoNivelFillP"), barra=document.getElementById("barraNivelP");
   progreso=Math.max(0,Math.min(100,progreso||0));
   if(fill)fill.style.width=progreso+"%";
   if(barra)barra.setAttribute("aria-valuenow",String(Math.round(progreso)));
   var texto=document.getElementById("progresoNivelTextoP");
-  if(texto)texto.textContent=siguiente?total.toLocaleString("es-ES")+"/"+siguiente:total.toLocaleString("es-ES")+"/400";
+  if(texto)texto.textContent=rango.siguiente?rango.evaluadas+"/"+rango.siguiente+" · "+(rango.porcentaje===null?"—":Math.round(rango.porcentaje)+"%")+"/"+rango.objetivo+"%":rango.evaluadas+"/400";
+  var pulso=document.getElementById("pulsoIndividualP");
+  if(pulso)pulso.textContent="Pulso individual: "+rango.evaluadas+" vueltas con incidencias registrables de "+total+" · "+(rango.porcentaje===null?"limpieza sin datos":Math.round(rango.porcentaje)+"% sin caída notificada")+" · "+nivel+".";
 }
 var _visor3DP = null;
 function errorVisor3DP(err) {
@@ -2885,7 +3011,7 @@ function actualizarSalidaIndividual() {
 function detenerSalidaIndividual(motivo, solicitada) {
   var s = _soloIndividual;
   if (!s) return;
-  actualizarLipoP();
+  actualizarLipoP(true);
   clearInterval(s.timer);
   mxCancelarVoz();
   if(s.hora_inicio || solicitada){s.hora_inicio=s.hora_inicio||s.fecha;s.hora_fin=ahoraSrv();}
@@ -2922,6 +3048,14 @@ function detenerSalidaIndividual(motivo, solicitada) {
   pintarSalaUI();
   var mensaje = motivo + (s.inicio ? " " + textoTiemposIndividual(s) : "") + (!guardado || !historialGuardado ? " " + aviso : "");
   document.getElementById("resultadoIndividual").textContent = mensaje;
+  if(s.hora_inicio) {
+    try {mostrarInformeTecnicoSoloP(s);}
+    catch(err) {
+      console.error("No se pudo preparar el informe técnico:",err);
+      var informe=document.getElementById("informeTecnicoSoloP");
+      if(informe){informe.hidden=false;informe.textContent="No se pudo preparar el informe técnico: "+err.message;}
+    }
+  }
   var briefing=cerrarTandaIngeniero(s.sessionId,typeof mxRadio!=="undefined"?mxRadio.vueltasConIncidentes(s.tiempos,s.incidentesRadio,true):s.tiempos,solicitada?"detenida":"fin",s);
   if(!solicitada&&!briefing)mxHablar(motivo,vozP);
   if(mxGar.actualizarCompartirTanda)mxGar.actualizarCompartirTanda();
@@ -3905,7 +4039,7 @@ function contextoJefeEquipoP() {
       setupAnterior:{terreno:setup.terr||"",horquilla:setup.horq||"",amortiguador:setup.amort||"",transmision:setup.des||"",neumaticos:setup.neum||"",giroscopio:setup.gyro||""}},
     tanda:tanda ? {origen:tanda===actual?"actual":"última guardada",vueltas:vueltas,caidasEnVueltas:caidas,
       caidasSesion:tanda===actual?caidasSesion:null} : null,
-    lipo:{tiempoUsoMs:Number(_lipoP.ms)||0,vueltas:Number(_lipoP.vueltas)||0,
+    lipo:{pack:_bateriasListasP?mxBaterias.activa().nombre:null,tiempoUsoMs:Number(_lipoP.ms)||0,vueltas:Number(_lipoP.vueltas)||0,
       avisoOrientativoMs:720000,nota:"Tiempo de uso estimado; no mide la carga."}};
 }
 mxIngeniero.init({nombre:function(){return nombreIngenieroP;},trato:getTratoPiloto,uid:function(){return uid;},
@@ -3963,6 +4097,13 @@ conectarSseUnico();
 recuperarSalaAmistosa();
 mostrarResultadoIndividual();
 cargarLipoP();
+try {
+  if(_lipoBloqueadaP&&!localStorage.getItem("mxp_baterias_"+uid))throw new Error("El contador anterior no puede migrarse sin revisarlo.");
+  _lipoP=mxBaterias.iniciar(uid,_lipoP);_lipoBloqueadaP=false;_bateriasListasP=true;pintarBateriasP();
+}
+catch(err){console.error("No se pudo cargar el parque de baterías:",err);document.getElementById("estadoLipoP").textContent="Parque de baterías no disponible: "+err.message;}
+try {actualizarMisionLimpiaP({id:"",vueltas:[],inicio:Date.now()});}
+catch(err){console.error("No se pudo cargar la misión técnica:",err);document.getElementById("misionLimpiaP").textContent="No se pudo cargar la misión técnica en este dispositivo.";}
 actualizarLipoP();
 actualizarModoOfflineUIP();
 if(conexionDisponiblePiloto())sincronizarColaOfflineP();

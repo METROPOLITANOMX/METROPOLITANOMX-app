@@ -9,7 +9,7 @@ function mxRolClaveInstalacion(clave) {
   return s.indexOf("DIRECCION") >= 0 ? "DIRECCION" : "";
 }
 
-fetch(FB_BASE + ".info/serverTimeOffset.json")
+if (typeof modoDemo==="undefined" || !modoDemo) fetch(FB_BASE + ".info/serverTimeOffset.json")
   .then(function(r){ return r.ok ? r.json() : 0; })
   .then(function(o){ if (typeof o === "number") _offSrv = o; })
   .catch(function(){});
@@ -45,7 +45,7 @@ function mxAvisarNuevaVersion() {
   comprobarActualizacion();
   setInterval(comprobarActualizacion, 300000);
 }
-mxAvisarNuevaVersion();
+if (typeof modoDemo==="undefined" || !modoDemo) mxAvisarNuevaVersion();
 
 var _mxUltimaVibracion = 0;
 function vibrar(ms) {

@@ -8,7 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Piloto Pro - Metropolitano MX</title>
 <link rel="stylesheet" href="mx.css?v=202612080500">
-<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js" onerror="errorVisor3DP(new Error('No se pudo cargar model-viewer.'))"></script>
+<script src="mx-demo.js?v=202612080700"></script>
+<script>if(typeof modoDemo==="undefined")var modoDemo=new URLSearchParams(location.search).get("demo")==="1";</script>
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js" onerror="if(typeof errorVisor3DP==='function')errorVisor3DP(new Error('No se pudo cargar model-viewer.'))"></script>
 <style>
   #vivoReloj,#vivoPos,#relBol,#lblDeltaVivo,#lblUltimaVivo,#lblMejorVivo{font-variant-numeric:tabular-nums}
 </style>
@@ -49,6 +51,8 @@
     <div class="modal-box lipo-confirm-modal">
       <b id="tituloConfirmarLipoP">🔋 Batería LiPo en uso</b>
       <p id="textoConfirmarLipoP">Esta batería ya tiene tiempo acumulado. ¿Qué quieres hacer antes de salir?</p>
+      <label for="selLipoModalP">Pack montado si eliges batería nueva</label>
+      <select id="selLipoModalP"></select>
       <div class="lipo-confirm-actions">
         <button type="button" class="lipo-confirm-new" onclick="resolverConfirmacionLipoP(true)">🔋 Nueva Batería (Poner a 0)</button>
         <button type="button" class="lipo-confirm-keep" onclick="resolverConfirmacionLipoP(false)">Seguir con esta batería</button>
@@ -62,8 +66,9 @@
       <button onclick="vibrar();document.body.classList.toggle('sol')" style="background:#eee;color:#000;padding:6px 7px;font-size:14px">☀️</button>
       <button onclick="vibrar();abrirClimaP()" style="background:#b8e4fa;color:#000;padding:6px 7px;font-size:14px">🌤️ Clima</button>
       <button id="btnVozP" onclick="vibrar();toggleVozP()" style="background:#20c997;color:#000;padding:6px 8px;font-size:14px">Voz ON</button>
-      <button onclick="vibrar();salirPiloto()" style="background:#dc3545;color:#fff;padding:6px 8px;font-size:14px">Salir</button>
+      <button id="btnSalirPiloto" onclick="vibrar();salirPiloto()" style="background:#dc3545;color:#fff;padding:6px 8px;font-size:14px">Salir</button>
     </div>
+    <div id="avisoDemoP" role="status" hidden style="position:relative;z-index:3;background:#302600;color:#fff;padding:7px;text-align:center;font-size:14px"></div>
   </div>
   <section class="card piloto-identidad-card" aria-label="Progreso y estadísticas del piloto">
     <div class="piloto-banner-top">
@@ -193,6 +198,7 @@
   </section>
   <div id="sec_sala" style="display:none">
     <div id="pitBoardP" class="pit-board-p" role="status" aria-live="polite" hidden></div>
+    <div id="vueltasDemoP" class="card" hidden></div>
     <button id="btnUnlockAudioP" onclick="vibrar();desbloquearAudioP(true)" class="btn-shine" style="width:100%;max-width:560px;margin:0 auto 8px;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;display:block;padding:12px;font-size:14px;box-shadow:0 4px 0 #8a5600">🔊 TOCA AQUI PARA ACTIVAR AUDIO Y VOZ EN PISTA</button>
     <button id="btnIngenieroP" class="ingeniero-toggle" onclick="vibrar();toggleIngenieroP()" aria-pressed="true">🎙️ Ingeniero: ON</button>
     <button id="btnMicroRadioP" class="ingeniero-toggle" onclick="vibrar();toggleMicroRadioP()" aria-pressed="false">🎤 Micrófono Boxes: OFF</button>
@@ -228,17 +234,20 @@
         <button onclick="vibrar(25);sumarVueltaManual()" class="btn-shine" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;font-size:14px;padding:11px 4px;box-shadow:0 4px 0 #087f5b">+ VUELTA</button>
         <button type="button" onclick="vibrar();registrarCaidaManualP()" style="background:#c92a2a;color:#fff;padding:10px">💥 REGISTRAR CAÍDA</button>
         <button id="btnModoOfflineP" type="button" onclick="vibrar();alternarModoOfflineP()" style="background:#25303b;color:#fff;padding:10px">☁️ MODO OFFLINE: DESACTIVADO</button>
-        <button id="btnResetLipoP" type="button" onclick="vibrar();reiniciarLipoP()" style="background:#263b32;color:#bce6c8;padding:10px">🔋 RESET LIPO</button>
+        <button id="btnResetLipoP" type="button" onclick="vibrar();confirmarReinicioLipoP()" style="background:#263b32;color:#bce6c8;padding:10px">🔋 RESET LIPO</button>
       </div>
       <div id="estadoModoOfflineP" role="status" aria-live="polite" style="font-size:14px;color:#ffc107"></div>
     </div>
 
     <div class="card pista-lipo" aria-label="Uso de batería LiPo">
-      <div class="pista-lipo-info"><span>🔋 LiPo</span><b id="lblLipoP">00:00 / 12:00 · 0 vueltas</b></div>
+      <div class="pista-lipo-info"><span id="nombreLipoP">🔋 LiPo</span><b id="lblLipoP">00:00 / 12:00 · 0 vueltas</b></div>
       <div class="lipo-wrap"><div id="barLipoP" class="lipo-fill"></div></div>
+      <label for="selLipoP">Pack montado</label><select id="selLipoP" onchange="cambiarBateriaP(this.value)"></select>
       <button type="button" onclick="vibrar();verFotoFinish()">📸 Foto-Finish</button>
       <div id="estadoLipoP" role="status" aria-live="polite"></div>
     </div>
+    <div class="card" id="misionLimpiaP" role="status" aria-live="polite">🎯 Misión técnica del día: 5 vueltas seguidas sin caídas notificadas.</div>
+    <div class="card" id="pulsoIndividualP">Pulso individual: esperando datos de vueltas.</div>
     <div id="cardClasificacionOficial" class="card">
       <div class="pista-circuito-heading"><img src="logo.png" alt=""><b>METROPOLITANO CIRCUIT (MADRID)</b></div>
       <div class="pista-lista-titulo"><b id="titListaPiloto">PILOTOS EN PISTA</b><span id="lblPistaStatus">Comprobando pista...</span></div>
@@ -247,6 +256,7 @@
     </div>
 
     <div id="resultadoIndividual" role="status" style="max-width:560px;margin:0 auto 7px;color:#0dcaf0;font-size:14px"></div>
+    <div id="informeTecnicoSoloP" class="card" role="status" hidden></div>
     <div id="recuperarIndividual" style="display:none;max-width:560px;margin:0 auto 7px">
       <button type="button" onclick="reintentarGuardadoIndividual()">Reintentar guardado</button>
       <button type="button" onclick="descargarResultadoIndividualPendiente()">Descargar respaldo JSON</button>
@@ -353,7 +363,16 @@
 
   </div>
 
-  <div id="sec_garaje" style="display:none"><button type="button" onclick="abrirConfigIngenieroP()">🎙️ Configurar Ingeniero</button><div id="slotGaraje"></div></div>
+  <div id="sec_garaje" style="display:none"><button type="button" onclick="abrirConfigIngenieroP()">🎙️ Configurar Ingeniero</button>
+    <details class="card"><summary>🔋 Mis Baterías LiPo</summary>
+      <div id="listaBateriasP" aria-live="polite"></div>
+      <label for="nombreBateriaP">Nombre del pack</label><input id="nombreBateriaP" maxlength="40" placeholder="LiPo #2">
+      <label for="mahBateriaP">Capacidad (mAh)</label><input id="mahBateriaP" type="number" min="1" max="100000" step="1" placeholder="5000">
+      <label for="usoBateriaP">Uso</label><select id="usoBateriaP"><option>Entreno</option><option>Carrera</option></select>
+      <button type="button" onclick="guardarBateriaParqueP(false)">➕ Añadir pack</button>
+      <button type="button" onclick="guardarBateriaParqueP(true)">💾 Actualizar pack montado</button>
+      <p>Estadísticas de vueltas registradas en este dispositivo; la ausencia de aviso no detecta caídas automáticamente.</p>
+    </details><div id="slotGaraje"></div></div>
   <div id="sec_ingeniero" style="display:none">
     <section class="ingeniero-tarjeta">
       <h3>Consultas rápidas</h3>
@@ -411,6 +430,7 @@
             <li>⏹️ «parar» · detiene la tanda; en una manga compartida la detiene para todos.</li>
             <li>💥 «caída» o «tráfico» · anota un incidente en la vuelta; «caída Carlos» registra la caída del piloto indicado.</li>
             <li>🔋 «cambio de batería» · reinicia el contador LiPo.</li>
+            <li>🔋 «monto batería 1» / «cambio a batería 2» · selecciona el pack sin borrar su contador.</li>
             <li>📊 «cómo voy», «gaps», «batería» o «tiempo restante» · consulta la radio.</li>
             <li>🎯 «objetivo 30», «modo ataque» o «gestionar» · configura la radio.</li>
             <li>📝 «anota ...» o «lee mis notas» · guarda o consulta notas.</li>
@@ -444,19 +464,20 @@
     </div>
   </div>
 
-<script src="mx-core.js?v=202612062121"></script>
-<script src="mx-ficha.js?v=202612060900"></script>
-<script src="mx-ingeniero.js?v=202612080500"></script>
-<script src="mx-radio.js?v=202612080400"></script>
-<script src="mx-presencia.js?v=202611300200"></script>
-<script src="mx-monitor.js?v=202612060600"></script>
-<script src="mx-garaje.js?v=202612080500"></script>
-<script src="mx-garaje-color.js?v=202612070600"></script>
-<script src="mx-tiempos.js?v=202612070100"></script>
-<script src="mx-piloto.js?v=202612080500"></script>
-<script src="mx-radio-piloto.js?v=202612080500"></script>
-<script src="mx-atajos.js?v=202612042000"></script>
-<script src="mx-permisos.js?v=202612042300"></script>
-<script src="mx-push.js?v=202612060700"></script>
+<script>
+if (new URLSearchParams(location.search).get("demo") !== "1" || (typeof mxDemo !== "undefined" && mxDemo)) {
+  ["mx-core.js?v=202612080700","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612080700",
+   "mx-radio.js?v=202612080600","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612060600",
+   "mx-garaje.js?v=202612080700","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612080600",
+   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612080700","mx-radio-piloto.js?v=202612080700",
+   "mx-atajos.js?v=202612042000","mx-permisos.js?v=202612042300"].forEach(function(src){
+    document.write('<script src="'+src+'"><\/script>');
+  });
+  if (!modoDemo) document.write('<script src="mx-push.js?v=202612060700"><\/script>');
+} else {
+  document.getElementById("avisoDemoP").hidden=false;
+  document.getElementById("avisoDemoP").textContent="No se pudo iniciar la demo de forma aislada. Comprueba los permisos del navegador.";
+}
+</script>
 </body>
 </html>

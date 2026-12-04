@@ -55,6 +55,7 @@
 </style>
 <noscript><style>#mxSplash{display:none}</style></noscript>
 <script>
+if (new URLSearchParams(location.search).get("demo") === "1") location.replace("piloto.html?demo=1");
 if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElement.classList.add("mx-restricted-install");
 </script>
 </head>
@@ -261,9 +262,12 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
     <button id="btnGuiaCer" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:15px" onclick="vibrar();abrir('menu')">CERRAR</button>
   </div>
 
-<script src="mx-core.js?v=202612060600"></script>
-<script src="mx-ficha.js?v=202611302000"></script>
-<script src="mx-presencia.js?v=202611300200"></script>
-<script src="mx-index.js?v=202612012000"></script>
+<script>
+if (new URLSearchParams(location.search).get("demo") !== "1") {
+  ["mx-core.js?v=202612060600","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-index.js?v=202612080700"].forEach(function(src){
+    document.write('<script src="'+src+'"><\/script>');
+  });
+}
+</script>
 </body>
 </html>
