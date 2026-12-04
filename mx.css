@@ -683,6 +683,11 @@ body.piloto-hud .taller-panoramica{
   margin:auto;background:#090a0c url("garaje-hud-fondo.png") center / 100% 100% no-repeat
 }
 @media (orientation:landscape){
+  body.piloto-hud.showroom-activo .piloto-identidad-card{position:relative;z-index:5}
+  body.piloto-hud.showroom-activo #showroomEscena{
+    inset:var(--taller-inicio-horizontal,100px) 0 var(--taller-fin-horizontal,70px);
+    padding:0
+  }
   body.piloto-hud .taller-escena-wrapper{align-items:flex-end}
   body.piloto-hud .taller-panoramica{
     width:calc(100% * var(--taller-zoom,1));height:calc(100% * var(--taller-zoom,1));
@@ -703,6 +708,10 @@ body.piloto-hud .taller-panoramica .showroom-modelo3d{
 body.piloto-hud .taller-panoramica .giro-activo .showroom-modelo3d{pointer-events:auto}
 body.piloto-hud .taller-panoramica .vista-foto .mx-hangar-bike{visibility:visible;bottom:6%;width:92%;height:86%}
 body.piloto-hud .taller-panoramica .vista-foto .showroom-modelo3d{visibility:hidden;pointer-events:none}
+@media (orientation:landscape){
+  body.piloto-hud #showroomEscena .taller-panoramica .showroom-modelo3d{width:100%;height:100%;bottom:0}
+  body.piloto-hud #showroomEscena .taller-panoramica .vista-foto .mx-hangar-bike{width:100%;height:100%;bottom:0}
+}
 body.piloto-hud .taller-controles{
   position:absolute;bottom:8px;right:8px;z-index:5;display:flex;gap:4px
 }
