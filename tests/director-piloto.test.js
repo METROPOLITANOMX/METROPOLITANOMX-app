@@ -52,7 +52,7 @@ test("Director-Piloto usa la misma inscripción y cambia de vista sin desconecta
     set src(v){this.atributo=v;}};
   function elemento(id){return elementos[id] ||= {style:{},textContent:"",className:"",disabled:false};}
   elementos.pilotoIntegradoDir=frame;
-  const ctx={document:{getElementById:elemento},localStorage:{getItem:()=>"Ana"},uid:"ana",miNom:"Ana",FB:"/circuito",
+  const ctx={document:{getElementById:elemento},localStorage:{getItem:k=>k==="mxp_sesion_piloto"?"ana":"Ana"},uid:"ana",miNom:"Ana",FB:"/circuito",
     dirPilotoOn:false,_tabDir:"control",_lastPilSig:"",rootCache:{pilotos:{}},
     mxGar:{_s:{idx:0},getDorsal:()=>"7",actualizarRango(){},subirNube(){},cerrarCamaras(){},pintarGaraje(){},pintarTiempos(){},recargarLocal(){}},
     mxInscribirPiloto:async (base,id,nombre,dorsal)=>{escrituras.push({base,id,nombre,dorsal});return {nombre,dorsal,vueltas:2};},
@@ -93,6 +93,7 @@ test("la cuenta de piloto vuelve a Dirección después de iniciar sesión",()=>{
   vm.runInContext(codigo.slice(codigo.indexOf("function finalizarAcceso("),codigo.indexOf("function recuperarClave()")),ctx);
   ctx.finalizarAcceso("ana",{nombre:"Ana"});
   assert.equal(valores.mxp_uid,"ana");assert.equal(valores.mxp_nom,"Ana");
+  assert.equal(valores.mxp_sesion_piloto,"ana");
   assert.equal(location.href,"director.html");
 });
 

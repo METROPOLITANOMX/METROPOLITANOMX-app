@@ -432,7 +432,7 @@ test("ranking mundial muestra vuelta y tiempo teórico con milésimas",async()=>
 test("la tanda activa se bloquea y se habilita al caducar o finalizar", () => {
   const codigo=leer("mx-piloto.js"), inicio=codigo.indexOf("function tandaActualParaCompartir()");
   const monitor={id:"m",estado:"ACTIVO",modo:"ENTRENAMIENTO",inicio:1000,inicioCrono:1000,participantes:{ana:{situacion:"ACTIVO",tsUltimoPaso:2000,tiempos:[{ms:700}]}}};
-  const ctx={console,comparativaGuardadaP:()=>null,comparativaActualP:()=>null,claveResultadoIndividual:()=>"individual",horaLocalTanda:ts=>ts?{hhmm:"10:00",timestamp:ts}:null,_soloIndividual:null,usarSalaAmistosa:()=>false,rootCache:{sala:{monitor},pilotos:{}},uid:"ana",circNom:"Circuito",circId:"c",
+  const ctx={console,modoDemo:false,comparativaGuardadaP:()=>null,comparativaActualP:()=>null,claveResultadoIndividual:()=>"individual",horaLocalTanda:ts=>ts?{hhmm:"10:00",timestamp:ts}:null,_soloIndividual:null,usarSalaAmistosa:()=>false,rootCache:{sala:{monitor},pilotos:{}},uid:"ana",circNom:"Circuito",circId:"c",
     ahoraSrv:()=>5000,mxMonitor:{maximoVuelta:()=>4000,limite:()=>0},performance:{now:()=>6000},localStorage:{getItem:()=>null},mxGar:{_s:{hist:[]}}};
   vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,codigo.indexOf("mxIngeniero.init(",inicio)),ctx);
   assert.equal(ctx.tandaActualParaCompartir().vueltaActiva,true);
@@ -493,7 +493,7 @@ test("las nuevas vueltas mantienen el formato anterior y guardan el rango y dist
   const hoy=new Date().toLocaleDateString("es-ES"), hist=[{fecha:hoy,vtas:[12000]}];
   const inicio=Date.now(),root={sala:{monitor:{id:"a",inicio,modo:"NORMAL"}},pilotos:{ana:{vueltas:1}}};
   const ctx={console,Date,Number,Array,Math,Promise,JSON,FB_ROOT:"/firebase",ahoraSrv:()=>1000,
-    mxGar:{_setupTxt:()=>"",_s:{hist,motos:[{vtas:0}],idx:0,cfg:{uid:"ana",circId:"c1",circNom:"Circuito",getNom:()=>"Ana",getRoot:()=>root,getCircMeta:()=>({metros:200,metrosConocidos:true,factor:1})}}},
+    mxGar:{_setupTxt:()=>"",actualizarRango(){},_s:{hist,motos:[{vtas:0}],idx:0,cfg:{uid:"ana",circId:"c1",circNom:"Circuito",getNom:()=>"Ana",getRoot:()=>root,getCircMeta:()=>({metros:200,metrosConocidos:true,factor:1})}}},
     document:{getElementById:()=>({})},localStorage:{setItem(){}},fmt:String,fmtVoz:String,mxBeep(){},flashRecord(){},
     mxTransaccionFirebase:()=>Promise.resolve(true),
     fetch:()=>Promise.resolve({ok:true})

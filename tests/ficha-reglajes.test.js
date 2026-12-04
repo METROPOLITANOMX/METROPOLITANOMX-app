@@ -192,7 +192,7 @@ test("el showroom refleja los reglajes guardados de la moto seleccionada",()=>{
   const {ctx}=entorno(), nodos={showroomHud:{},showroomEscena:{},showroomSetup:{}};
   ctx.document.getElementById=id=>nodos[id];
   ctx.miNom="Ana";ctx.mxPlacaTv=()=>"";ctx.mxHangarHtml=()=>"";ctx.mxFotoHangar=()=>"";
-  ctx.actualizarCabeceraPilotoP=()=>{};ctx.actualizarVisor3DP=()=>{};
+  ctx.actualizarCabeceraPilotoP=()=>{};ctx.actualizarVisor3DP=()=>{};ctx.actualizarControlesTallerP=()=>{};
   ctx.mxGar.actualizarRango=()=>({rng:"Pro"});
   const piloto=leer("mx-piloto.js");
   vm.runInContext(piloto.slice(piloto.indexOf("function pintarShowroom()"),piloto.indexOf("function verFotoFinish()")),ctx);

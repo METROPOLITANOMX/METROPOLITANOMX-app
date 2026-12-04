@@ -7,7 +7,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "mx-core.js"), "utf8");
-const functionSource = source.slice(source.indexOf("function mxAvisarNuevaVersion()"), source.indexOf("\nmxAvisarNuevaVersion();"));
+const functionSource = source.slice(source.indexOf("function mxAvisarNuevaVersion()"), source.indexOf('\nif (typeof modoDemo==="undefined" || !modoDemo) mxAvisarNuevaVersion();'));
 
 function setup(initialController) {
   const listeners = {};

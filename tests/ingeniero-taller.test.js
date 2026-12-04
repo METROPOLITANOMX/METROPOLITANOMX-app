@@ -281,7 +281,7 @@ test("perfiles y voces españolas se actualizan al cargarse y se aplican a la lo
   vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("function pintarNombreIngenieroP()")),ctx);
   const inicio=codigo.indexOf('if ("speechSynthesis" in window) {',codigo.indexOf("window.mxVozPiloto ="));
   ctx.pintarVocesIngenieroP();
-  vm.runInContext(codigo.slice(inicio,codigo.indexOf("_presenciaPiloto =",inicio)),ctx);
+  vm.runInContext(codigo.slice(inicio,codigo.indexOf("if(!modoDemo)",inicio)),ctx);
   assert.equal(select.children.length,2);assert.equal(select.value,"perfil_veterano");assert.match(estado.textContent,/todavía/);
   const voz={voiceURI:"es-mx",lang:"es-MX",name:"Paulina"};
   voces=[voz,{voiceURI:"en",lang:"en-US",name:"English"}];cambio();

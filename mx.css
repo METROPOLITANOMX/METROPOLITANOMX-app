@@ -756,7 +756,10 @@ body.piloto-hud .ingeniero-consola-cabecera{display:flex;align-items:center;just
 body.piloto-hud .ingeniero-consola-cabecera button{width:auto;min-width:85px;margin:0;padding:7px;font-size:14px}
 body.piloto-hud #ultimaRespuestaIngenieroP,body.piloto-hud #estadoConsolaIngenieroP,body.piloto-hud #estadoAvisosP{font-size:14px;line-height:1.45;overflow-wrap:anywhere}
 @media (max-width:480px){body.piloto-hud .ingeniero-rapidas{grid-template-columns:1fr}}
-body.piloto-hud #escenaGaraje,body.piloto-hud #sec_garaje>button{display:none}
+body.piloto-hud #sec_garaje #garajeVisor3D,
+body.piloto-hud #sec_garaje #escenaGaraje,
+body.piloto-hud #sec_garaje #slotGaraje>.card>div:first-child>b{display:none!important}
+body.piloto-hud #sec_garaje>button{display:none}
 body.piloto-hud #sec_garaje #selMotoGar,body.piloto-hud #sec_garaje .setup-tools>button:first-child{display:none}
 body.piloto-hud .garaje-carrusel{
   display:flex;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;

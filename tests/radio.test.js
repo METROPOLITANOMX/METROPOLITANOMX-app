@@ -88,7 +88,7 @@ test("Jefe y Jefa activan la consulta libre, incluso con una pausa, sin desplaza
   class SR {constructor(){rec=this;} start(){} abort(){}}
   const c={window:{SpeechRecognition:SR,addEventListener(){}},document:{visibilityState:"visible",addEventListener(){}},
     console,Promise,setTimeout,clearTimeout,Date,FB_ROOT:"/mx",circId:"x",nombreIngenieroP:"Jarvis",
-    cargarAliasIngenieroP:()=>[],_salidaVozLipoPendienteP:false};
+    cargarAliasIngenieroP:()=>[],_salidaVozLipoPendienteP:false,radioComandoP(){}};
   vm.createContext(c);vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),c);
   const crear=c.mxRadio.crearMicrofono;
   c.mxRadio.crearFeed=()=>({});c.mxRadio.crearMicrofono=cfg=>{config=cfg;return {};};
@@ -346,7 +346,7 @@ test("el piloto envía bandera y avisos solo con radio habilitada y no permite p
   contexto.actualizarSemaforoP();
   assert.equal(voces.filter(([t])=>/Atención, bandera amarilla/.test(t)).length,0);
   assert.equal(contexto.radioBanderaPropiaP("oficial:AMARILLA:10000"),false);
-  assert.ok(voces.some(([t,p])=>t==="Jefa, bandera amarilla lanzada en curva 5 y caída anotada en tu vuelta."&&p===1));
+  assert.ok(voces.some(([t,p])=>t==="Jefa, bandera amarilla lanzada en curva 5 y caída anotada en tu vuelta. Pérdida orientativa: 12 segundos, estimando 6 por caída; no se ha medido. Medio segundo de margen durante 24 vueltas equivale a ese tiempo. Dosifica el gas y revisa giroscopio y precarga en boxes."&&p===1));
   const vueltas=contexto.mxRadio.vueltasConIncidentes([{ms:20000,ts:29000}],contexto.rootCache.sala.monitor.participantes.ana.incidentesRadio,false);
   assert.equal(vueltas[0].incidente,"caida");
   await contexto.radioComandoP(contexto.mxRadio.analizar("Pilotos mucho polvo","Jarvis"));
@@ -365,10 +365,12 @@ test("Director anota la caída en solitario y el aviso privado no lanza bandera"
   await contexto.radioComandoP(contexto.mxRadio.analizar("Director peligro en curva 3","Jarvis"));
   assert.equal(contexto._soloIndividual.incidentesRadio["1"],"caida");
   assert.equal(contexto.mxRadio.vueltasConIncidentes([20000,21000],contexto._soloIndividual.incidentesRadio,true)[1].incidente,"caida");
-  assert.deepEqual(voces[0],["Anotado caída en esta vuelta, Jefa.",3]);
+  assert.deepEqual(voces[0],["Anotado caída en esta vuelta, Jefa. Pérdida orientativa: 6 segundos, estimando 6 por caída; no se ha medido. Medio segundo de margen durante 12 vueltas equivale a ese tiempo.",3]);
+  contexto._soloIndividual.vueltas=2;
   await contexto.radioComandoP(contexto.mxRadio.analizar("Jarvis me he caído","Jarvis"));
   assert.equal(contexto._radioCaidasP.solo1,2);
-  assert.match(voces[1][0],/dos ruedas/);
+  assert.equal(contexto._soloIndividual.incidentesRadio["2"],"caida");
+  assert.deepEqual(voces[1],["Anotado caída en esta vuelta. Pérdida orientativa: 12 segundos, estimando 6 por caída; no se ha medido. Medio segundo de margen durante 24 vueltas equivale a ese tiempo. Dosifica el gas y revisa giroscopio y precarga en boxes.",3]);
   assert.equal(peticiones.length,0);
 });
 test("la sala amistosa marca únicamente al autor y publica su zona",async()=>{

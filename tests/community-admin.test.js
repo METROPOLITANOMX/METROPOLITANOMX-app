@@ -22,6 +22,8 @@ function crearContexto(archivo) {
     FB_BASE:"https://firebase.test/", FB_ROOT:"https://firebase.test/mx_pro",
     FB_API_KEY:"test", MX_ADMIN_UID:"admin", ahoraSrv:() => now,
     setTimeout:() => 1, clearTimeout() {}, setInterval() {}, console, Promise,
+    URLSearchParams, location:{search:""}, sessionStorage:{getItem:() => null, setItem() {}},
+    mxRegistrarVisita:async () => {},
     fetch:async () => ({ ok:true, json:async () => null }),
     confirm:() => true, alert() {}
   };
