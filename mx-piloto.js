@@ -19,6 +19,15 @@ if (!uid) location.href = "index.html";
 document.getElementById("txtNomTop").textContent = miNom.toUpperCase();
 document.getElementById("txtCircTop").textContent = circNom;
 
+var estadoMicroSuperiorP = document.getElementById("estadoMicroRadioP"), timerEstadoMicroP = null;
+new MutationObserver(function() {
+  if (timerEstadoMicroP) clearTimeout(timerEstadoMicroP);
+  estadoMicroSuperiorP.hidden = !estadoMicroSuperiorP.textContent.trim();
+  if (!estadoMicroSuperiorP.hidden) timerEstadoMicroP = setTimeout(function() {
+    estadoMicroSuperiorP.hidden = true; timerEstadoMicroP = null;
+  }, 8000);
+}).observe(estadoMicroSuperiorP, {childList:true, characterData:true, subtree:true});
+
 var vozP = true, _tabAct = "showroom", _vistaPiloto = "showroom", rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {}, radioControl: {} };
 if(typeof modoDemo!=="undefined" && modoDemo) {
   rootCache.sala={estado:"ESPERA"};
@@ -1379,11 +1388,11 @@ window.addEventListener("beforeunload", function(e) {
     e.preventDefault(); e.returnValue = "";
   }
 });
-window.addEventListener("pagehide", function() {
+window.addEventListener("pagehide", function(ev) {
   actualizarLipoP(); _pilotoCerrandoP=true; _lipoActivoP=false; guardarLipoP();
   _intervalosPiloto.forEach(clearInterval); _intervalosPiloto=[];
   if (_tCal10) { clearInterval(_tCal10); _tCal10=null; }
-  if (typeof _radioMicroP!=="undefined") _radioMicroP.apagar("Micrófono desactivado al salir.");
+  if (!ev.persisted && typeof _radioMicroP!=="undefined") _radioMicroP.apagar("Micrófono desactivado al salir.");
   if (typeof _radioAvisoTimerP!=="undefined" && _radioAvisoTimerP) clearTimeout(_radioAvisoTimerP);
   if (typeof mxIngeniero!=="undefined") {
     var cierreMicroIngeniero=mxIngeniero.interrumpirEscucha();
@@ -4126,6 +4135,12 @@ mxIngeniero.init({demo:modoDemo,nombre:function(){return nombreIngenieroP;},trat
   enPista:ingenieroEnPistaP,offline:function(){return modoDemo || _modoOfflineP===true;},
   coordenadas:function(){return circMeta.gps;},vozSegura:vozConsultaIngenieroSegura,vozHabilitada:function(){return vozP;},estiloVozPersonalizado:estiloPersonalizadoIngenieroP,
   estadoRadio:function(texto){var el=document.getElementById("estadoMicroRadioP");if(el)el.textContent=texto;},
+  guiaComandos:function(texto){
+    if(typeof identificarGuiaIngenieroP!=="function")return false;
+    var guia=identificarGuiaIngenieroP(texto);
+    if(!guia)return false;
+    escucharComandosIngenieroP(guia.categoria);return true;
+  },
   alResponder:mostrarUltimaRespuestaIngenieroP,
   procesarNotaVoz:procesarNotaIngenieroP,telemetria:telemetriaIngenieroP,contextoEquipo:contextoEquipoIngenieroP,
   contextoPista:function(){return {bateriaLipoMinutos:Math.round((Number(_lipoP.ms)||0)/60000),modoOffline:_modoOfflineP===true};}});

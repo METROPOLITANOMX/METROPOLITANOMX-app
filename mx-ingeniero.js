@@ -1063,6 +1063,7 @@ var mxIngeniero = (function() {
     }
   }
   function procesar(texto, motoInicial, tabInicial, vozPermitida, desdeRadio) {
+    if(cfg.guiaComandos && cfg.guiaComandos(texto))return;
     if(cfg.procesarNotaVoz) {
       try {
         var nota=cfg.procesarNotaVoz(texto,!!desdeRadio);

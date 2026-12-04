@@ -153,7 +153,7 @@ else window.location.replace("index.html");
     <button id="tTmp" class="tab" onclick="vibrar();verTab('tiempos')"><span aria-hidden="true">⏱️</span><span>Tiempos</span></button>
   </div>
   <div id="presenciaPiloto" class="card" style="font-size:14px"></div>
-  <div id="estadoMicroRadioP" role="status" aria-live="polite"></div>
+  <div id="estadoMicroRadioP" role="status" aria-live="polite" hidden></div>
 
   <div id="showroomEscena">
     <div id="taller-escena-viewport" class="taller-escena-viewport">
@@ -412,6 +412,7 @@ else window.location.replace("index.html");
       <h3>Herramientas y ajustes</h3>
       <div class="ingeniero-herramientas">
         <button id="btnComandosIngenieroP" type="button" onclick="abrirComandosIngenieroP()">📋 Ver comandos</button>
+        <button type="button" onclick="escucharComandosIngenieroP()">📢 Escuchar Comandos</button>
         <button type="button" onclick="vibrar();abrirConfigIngenieroP()">⚙️ Configurar</button>
         <button id="btnPermisosP" type="button" onclick="mxPermisos.abrir()">🔐 Permisos</button>
         <button id="btnAvisosP" type="button" onclick="mxPush.alternar()" disabled>🔔 Avisos: no disponibles</button>
@@ -429,7 +430,7 @@ else window.location.replace("index.html");
       </div>
       <div id="contenidoComandosP" class="comandos-contenido" tabindex="0">
         <p>Di primero <b id="nombreIngenieroGuiaP">el nombre de tu ingeniero</b> y después el comando.</p>
-        <p>Las preguntas abiertas pueden enviarse al Ingeniero, que utiliza Gemini si está configurado.</p>
+        <p>También puedes decir «comandos», «comandos de pista» o «comandos de setup» para escuchar la guía. Las consultas se resuelven localmente.</p>
         <section class="comandos-grupo comandos-personales">
           <h3>⭐ Mis Atajos Personalizados</h3>
           <p id="sinAtajosGuiaP">Todavía no tienes atajos. Puedes añadirlos en Configurar.</p>
@@ -466,7 +467,7 @@ else window.location.replace("index.html");
   <div id="ingenieroModal" class="ingeniero-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="ingenieroTitulo">
     <div class="ingeniero-dialogo">
       <div class="ingeniero-dialogo-cabecera"><h2 id="ingenieroTitulo">🎙️ Ingeniero MX</h2><button type="button" onclick="mxIngeniero.cerrar()" aria-label="Cerrar consulta">✕</button></div>
-      <p>El Ingeniero puede enviar consultas a Gemini con el contexto de la moto, la tanda y la batería. El reconocimiento puede enviar la voz al servicio de tu navegador.</p>
+      <p>El Ingeniero resuelve consultas con los datos disponibles. El reconocimiento puede enviar la voz al servicio de tu navegador.</p>
       <div id="ingenieroRespuesta" class="ingeniero-vista" role="status" aria-live="polite"></div>
       <button type="button" class="ingeniero-hablar" onclick="mxIngeniero.escuchar()">🎙️ Escuchar consulta</button>
       <button type="button" onclick="radioComandoP({tipo:'prueba_radio'})">📻 Probar recepción de voz</button>
@@ -478,10 +479,10 @@ else window.location.replace("index.html");
 
 <script>
 if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && mxDemo))) {
-  ["mx-core.js?v=202612081309","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612081309",
-   "mx-radio.js?v=202612081309","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612060600",
+  ["mx-core.js?v=202612081309","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612081310",
+   "mx-radio.js?v=202612081310","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612060600",
    "mx-garaje.js?v=202612080700","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612080600",
-   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612081309","mx-radio-piloto.js?v=202612081309",
+   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612081310","mx-radio-piloto.js?v=202612081310",
    "mx-atajos.js?v=202612081303","mx-permisos.js?v=202612042300"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });

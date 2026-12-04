@@ -1,6 +1,13 @@
 var _radioDatosP = {}, _radioSesionP = "", _radioObjetivoP = null, _radioAtaqueP = null, _radioGestionP = null, _radioAvisoTimerP = null;
 var _radioCaidasP = {}, _radioBanderasPropiasP = {};
 var _salidaVozLipoPendienteP = false, _salidaVozLipoTimerP = null;
+function identificarGuiaIngenieroP(texto) {
+  var prefijado=mxRadio.analizar(texto,nombreIngenieroP);
+  if(prefijado && prefijado.tipo==="guia_comandos")return prefijado;
+  var t=String(texto||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[¡!¿?;:,.]/g," ").replace(/\s+/g," ").trim();
+  return /^(?:comandos(?: de (?:pista|setup))?|que te puedo decir|que comandos tienes|ayuda de voz)(?:\s+por favor)?$/.test(t) ?
+    mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP) : null;
+}
 var _radioFeedP = mxRadio.crearFeed(FB_ROOT + "/radio/" + encodeURIComponent(circId) + "/eventos", function(datos, nuevos) {
   _radioDatosP = datos;
   var estado=document.getElementById("estadoMicroRadioP");
@@ -12,8 +19,10 @@ var _radioFeedP = mxRadio.crearFeed(FB_ROOT + "/radio/" + encodeURIComponent(cir
 });
 var _radioMicroP = mxRadio.crearMicrofono({
   cierreRapido:true,
+  reinicioPersistente:true,
   nombre:function(){ return nombreIngenieroP; },
   alias:function(){ return cargarAliasIngenieroP(); },
+  guia:identificarGuiaIngenieroP,
   atajo:function(texto){ return typeof mxAtajosP !== "undefined" ? mxAtajosP.identificar(texto) : null; },
   nombreAtajo:function(texto){ return typeof mxAtajosP !== "undefined" && mxAtajosP.esNombre(texto); },
   sinPrefijo:function(texto){
@@ -70,6 +79,20 @@ function radioResponderP(texto, prioridad, textoVoz, trato, valido) {
   if(typeof mostrarUltimaRespuestaIngenieroP==="function")mostrarUltimaRespuestaIngenieroP(texto);
   if (vozP && prioridad===1) hablarEnCola(textoVoz||texto,1,{trato:trato,inmediato:true});
   else if (vozP && vozConsultaIngenieroSegura()) hablarEnCola(textoVoz||texto,3,{inmediato:true,valido:function(){return vozConsultaIngenieroSegura() && (!valido || valido());},trato:trato});
+}
+function escucharComandosIngenieroP(categoria) {
+  var guias = {
+    general:"Puedes decirme caída, o mi nombre seguido de caída y el nombre de un piloto; monto batería uno o dos; cómo voy de ritmo o de batería; o a cuánto voy del primero. También puedes describir qué hace la moto para revisar el setup. Para contar una vuelta por voz, configura un atajo. El micrófono Boxes admite órdenes sin nombre.",
+    pista:"En pista puedes decir caída, o mi nombre seguido de caída y el nombre de un piloto, monto batería uno o dos, cómo voy de ritmo, batería o a cuánto voy del primero. Para sumar una vuelta manual por voz, asigna antes un atajo.",
+    setup:"Para revisar el setup dime, por ejemplo, rebota de atrás, se va de delante, hace tope o no gira en curva lenta. También puedes preguntar por neumáticos o reglajes."
+  };
+  var texto=guias[categoria] || guias.general;
+  desbloquearAudioP(false);
+  radioResponderP(texto,3,undefined,"nunca");
+  if (document.getElementById("ingenieroModal").style.display === "flex") document.getElementById("ingenieroRespuesta").textContent=texto;
+  if (!vozP) document.getElementById("estadoMicroRadioP").textContent=texto+" Activa la voz para escucharla.";
+  else if (!vozConsultaIngenieroSegura()) document.getElementById("estadoMicroRadioP").textContent=texto+" Voz omitida por seguridad en pista.";
+  else if (!("speechSynthesis" in window)) document.getElementById("estadoMicroRadioP").textContent=texto+" La voz no está disponible en este navegador.";
 }
 function radioObjetivoTextoP(texto, lap) {
   if (!_radioObjetivoP || _radioObjetivoP.sesion !== radioContextoP().id || !(Number(lap) > 0)) return texto;
@@ -316,6 +339,7 @@ function radioCaidaDirectorP(c,ctx) {
 }
 function radioComandoP(c) {
   if(c.tipo==="atajo") return mxAtajosP.ejecutar(c.accion);
+  if(c.tipo==="guia_comandos") { escucharComandosIngenieroP(c.categoria); return; }
   var ctx=radioContextoP();
   if(c.tipo==="guardar_nota_voz") { radioResponderP(guardarNotaVozP(c.texto),1); return; }
   if(c.tipo==="leer_notas") { radioResponderP(leerNotasVozP(),undefined,undefined,"siempre",lecturaNotasPermitidaP()?lecturaNotasPermitidaP:null); return; }
