@@ -13,12 +13,6 @@ var _radioFeedP = mxRadio.crearFeed(FB_ROOT + "/radio/" + encodeURIComponent(cir
 var _radioMicroP = mxRadio.crearMicrofono({
   nombre:function(){ return nombreIngenieroP; },
   alias:function(){ return cargarAliasIngenieroP(); },
-  comandoPrioritario:function(texto){
-    var original=String(texto||""), match=original.match(/^\s*(?:jefe|jefa)(?=$|[\s,.:;!?¿¡-])/i);
-    var consulta=match && original.slice(match[0].length).replace(/^[\s,.:;!?¿¡-]+/,"").trim();
-    return consulta ? {tipo:"jefe",texto:consulta} : null;
-  },
-  prefijoConsulta:function(texto){return /^\s*(?:jefe|jefa)[\s,.:;!?¿¡-]*$/i.test(String(texto||""));},
   atajo:function(texto){ return typeof mxAtajosP !== "undefined" ? mxAtajosP.identificar(texto) : null; },
   nombreAtajo:function(texto){ return typeof mxAtajosP !== "undefined" && mxAtajosP.esNombre(texto); },
   sinPrefijo:function(texto){
@@ -33,7 +27,7 @@ var _radioMicroP = mxRadio.crearMicrofono({
       return mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
     if(/^(?:que|como|por que|cuando|donde|cual|cuanto|cuanta|debo|deberia|puedo|puedes|conviene|recomienda|recomiendas|recomiendame|explica|explicame|analiza|analizame)\b/.test(t)) {
       var directo=mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
-      return directo && directo.tipo!=="consulta" && directo.tipo!=="desconocido" ? directo : {tipo:"jefe",texto:texto};
+      return directo && directo.tipo!=="consulta" && directo.tipo!=="desconocido" ? directo : {tipo:"consulta",texto:texto};
     }
     return null;
   },
@@ -320,8 +314,6 @@ function radioCaidaDirectorP(c,ctx) {
   });
 }
 function radioComandoP(c) {
-  if(c.tipo==="jefe") return mxIngeniero.consultarJefe(c.texto,vozP,true);
-  if(typeof mxIngeniero!=="undefined" && typeof mxIngeniero.cancelarConsultaJefe==="function")mxIngeniero.cancelarConsultaJefe();
   if(c.tipo==="atajo") return mxAtajosP.ejecutar(c.accion);
   var ctx=radioContextoP();
   if(c.tipo==="guardar_nota_voz") { radioResponderP(guardarNotaVozP(c.texto),1); return; }

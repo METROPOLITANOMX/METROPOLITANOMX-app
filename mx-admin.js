@@ -640,14 +640,11 @@ function cargarConfiguracionGeminiAdmin() {
   var cache="?t="+Date.now();
   Promise.all([
     fbAdminJson(FB_ROOT+"/configuracionGlobal/geminiApiKey.json"+cache),
-    fbAdminJson(FB_ROOT+"/configuracionGlobal/geminiLimiteDiario.json"+cache),
-    fbAdminJson(FB_ROOT+"/configuracionGlobal/jefaLimiteDiario.json"+cache)
+    fbAdminJson(FB_ROOT+"/configuracionGlobal/geminiLimiteDiario.json"+cache)
   ]).then(function(config){
     document.getElementById("geminiApiKeyAdmin").value=typeof config[0]==="string"?config[0]:"";
     var limite=config[1]==null?15:Number(config[1]);
     document.getElementById("geminiLimiteDiarioAdmin").value=Number.isInteger(limite)&&limite>=0&&limite<=500?limite:15;
-    var limiteJefa=config[2]==null?15:Number(config[2]);
-    document.getElementById("jefaLimiteDiarioAdmin").value=Number.isInteger(limiteJefa)&&limiteJefa>=0&&limiteJefa<=500?limiteJefa:15;
     msg.style.color="#20c997";msg.textContent="Configuración IA cargada.";
   }).catch(function(err){
     msg.style.color="#ff6b6b";msg.textContent="No se pudo cargar la configuración IA: "+(err.message||"error");
@@ -662,21 +659,16 @@ function guardarConfiguracionGeminiAdmin() {
   var clave=document.getElementById("geminiApiKeyAdmin").value.trim();
   var valor=document.getElementById("geminiLimiteDiarioAdmin").value;
   var limite=Number(valor), msg=document.getElementById("estadoConfiguracionGeminiAdmin");
-  var valorJefa=document.getElementById("jefaLimiteDiarioAdmin").value, limiteJefa=Number(valorJefa);
   if(clave.length>256) {
     msg.style.color="#ff6b6b";msg.textContent="La clave API no puede superar 256 caracteres.";return;
   }
   if(!valor || !Number.isInteger(limite) || limite<0 || limite>500) {
     msg.style.color="#ff6b6b";msg.textContent="El límite debe ser un entero entre 0 y 500 consultas diarias.";return;
   }
-  if(!valorJefa || !Number.isInteger(limiteJefa) || limiteJefa<0 || limiteJefa>500) {
-    msg.style.color="#ff6b6b";msg.textContent="El cupo de Jefe/a debe ser un entero entre 0 y 500.";return;
-  }
   msg.style.color="#0dcaf0";msg.textContent="Guardando configuración IA...";
   Promise.all([
     fbAdminJson(FB_ROOT+"/configuracionGlobal/geminiApiKey.json",{method:"PUT",body:JSON.stringify(clave)}),
-    fbAdminJson(FB_ROOT+"/configuracionGlobal/geminiLimiteDiario.json",{method:"PUT",body:JSON.stringify(limite)}),
-    fbAdminJson(FB_ROOT+"/configuracionGlobal/jefaLimiteDiario.json",{method:"PUT",body:JSON.stringify(limiteJefa)})
+    fbAdminJson(FB_ROOT+"/configuracionGlobal/geminiLimiteDiario.json",{method:"PUT",body:JSON.stringify(limite)})
   ])
     .then(function(){
       msg.style.color="#20c997";msg.textContent="Configuración IA guardada.";

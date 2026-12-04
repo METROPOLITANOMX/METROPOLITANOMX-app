@@ -66,6 +66,25 @@ function firebaseSimulado(context, initial) {
   return state;
 }
 
+test("la configuración del Ingeniero funciona sin el cupo de Jefa",async()=>{
+  const {context:c,elementos}=crearContexto("mx-admin.js"), llamadas=[];
+  c.fbAdminJson=async(url,opt)=>{
+    llamadas.push({url,opt});
+    return url.includes("geminiApiKey")?"clave-prueba":12;
+  };
+  c.cargarConfiguracionGeminiAdmin();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(elementos.geminiApiKeyAdmin.value,"clave-prueba");
+  assert.equal(elementos.geminiLimiteDiarioAdmin.value,12);
+  c.guardarConfiguracionGeminiAdmin();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(llamadas.length,4);
+  assert.ok(llamadas.every(x=>!/jefa/i.test(x.url)));
+  assert.match(elementos.estadoConfiguracionGeminiAdmin.textContent,/guardada/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root,"admin.html"),"utf8"),/jefaLimiteDiarioAdmin/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root,"piloto.html"),"utf8"),/cuotaJefaP|consultar Jefe\/a/i);
+});
+
 test("borrar ranking usa la ruta real y el token administrador; informa de los errores",async()=>{
   const {context:c,elementos}=crearContexto("mx-admin.js"), llamadas=[], avisos=[];
   c.renovarTokenAdmin=async()=>"token";

@@ -24,7 +24,7 @@ if (!modoDemo) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace("index.html");
 </script>
-<link rel="stylesheet" href="mx.css?v=202612081200">
+<link rel="stylesheet" href="mx.css?v=202612081308">
 <script src="mx-demo.js?v=202612081300"></script>
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js" onerror="if(typeof errorVisor3DP==='function')errorVisor3DP(new Error('No se pudo cargar model-viewer.'))"></script>
 <style>
@@ -393,10 +393,6 @@ else window.location.replace("index.html");
     <section class="ingeniero-tarjeta">
       <h3>Consultas rápidas</h3>
       <div class="ingeniero-rapidas">
-        <div class="jefa-consulta">
-          <button type="button" onclick="mxIngeniero.abrir(false,true)">👑 Consultar Jefe/a de Equipo</button>
-          <span id="cuotaJefaP" role="status" aria-live="polite">📋 Consultando cupo...</span>
-        </div>
         <button type="button" onclick="consultaRapidaIngenieroP('tanda')">📊 Analizar última tanda</button>
         <button type="button" onclick="consultaRapidaIngenieroP('mantenimiento')">🔧 Revisar desgaste y LiPo</button>
         <button type="button" onclick="consultaRapidaIngenieroP('clima')">🌤️ Consejo de pista hoy</button>
@@ -433,7 +429,7 @@ else window.location.replace("index.html");
       </div>
       <div id="contenidoComandosP" class="comandos-contenido" tabindex="0">
         <p>Di primero <b id="nombreIngenieroGuiaP">el nombre de tu ingeniero</b> y después el comando.</p>
-        <p>👑 «Jefe / Jefa, [consulta libre]» consulta Gemini con la moto, el setup y la tanda. Las preguntas abiertas sin prefijo también pueden enviarse a Gemini.</p>
+        <p>Las preguntas abiertas pueden enviarse al Ingeniero, que utiliza Gemini si está configurado.</p>
         <section class="comandos-grupo comandos-personales">
           <h3>⭐ Mis Atajos Personalizados</h3>
           <p id="sinAtajosGuiaP">Todavía no tienes atajos. Puedes añadirlos en Configurar.</p>
@@ -470,7 +466,7 @@ else window.location.replace("index.html");
   <div id="ingenieroModal" class="ingeniero-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="ingenieroTitulo">
     <div class="ingeniero-dialogo">
       <div class="ingeniero-dialogo-cabecera"><h2 id="ingenieroTitulo">🎙️ Ingeniero MX</h2><button type="button" onclick="mxIngeniero.cerrar()" aria-label="Cerrar consulta">✕</button></div>
-      <p>Las consultas al Jefe/a se envían a Gemini con el contexto de la moto, la tanda y la batería. El reconocimiento puede enviar la voz al servicio de tu navegador.</p>
+      <p>El Ingeniero puede enviar consultas a Gemini con el contexto de la moto, la tanda y la batería. El reconocimiento puede enviar la voz al servicio de tu navegador.</p>
       <div id="ingenieroRespuesta" class="ingeniero-vista" role="status" aria-live="polite"></div>
       <button type="button" class="ingeniero-hablar" onclick="mxIngeniero.escuchar()">🎙️ Escuchar consulta</button>
       <button type="button" onclick="radioComandoP({tipo:'prueba_radio'})">📻 Probar recepción de voz</button>
@@ -482,10 +478,10 @@ else window.location.replace("index.html");
 
 <script>
 if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && mxDemo))) {
-  ["mx-core.js?v=202612081307","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612081306",
-   "mx-radio.js?v=202612081304","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612060600",
+  ["mx-core.js?v=202612081307","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612081308",
+   "mx-radio.js?v=202612081308","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612060600",
    "mx-garaje.js?v=202612080700","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612080600",
-   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612081307","mx-radio-piloto.js?v=202612081303",
+   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612081308","mx-radio-piloto.js?v=202612081308",
    "mx-atajos.js?v=202612081303","mx-permisos.js?v=202612042300"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });

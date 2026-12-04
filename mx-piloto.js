@@ -550,13 +550,13 @@ function vocesIngenieroP() {
   return "speechSynthesis" in window ? speechSynthesis.getVoices().filter(function(v){ return /^es/i.test(v.lang || ""); }) : [];
 }
 var perfilesVozIngenieroP = {
-  perfil_veterano:{texto:"🎙️ Jefe de Equipo (Voz Grave / Seria)",pitch:0.84,rate:0.98},
+  perfil_veterano:{texto:"🎙️ Ingeniero Veterano (Voz Grave / Seria)",pitch:0.84,rate:0.98},
   perfil_natural:{texto:"📻 Ingeniero Estándar (Equilibrado)",pitch:0.97,rate:1.03},
   perfil_agil:{texto:"⚡ Ingeniero Joven (Dinámico / Rápido)",pitch:1.14,rate:1.08},
   perfil_femenina:{texto:"🎧 Ingeniera de Pista (Voz Clara / Femenina)",pitch:1,rate:1.03}
 };
 var estilosRadioIngenieroP = {
-  jefa:{texto:"🎙️ Ingeniera Jefa (Equilibrada)",rate:1.03,pitch:1.05},
+  jefa:{texto:"🎙️ Ingeniera de Pista (Equilibrada)",rate:1.03,pitch:1.05},
   supercross:{texto:"🏁 Comentarista Supercross (Enérgica)",rate:1.18,pitch:1.22},
   mecanico:{texto:"🔧 Mecánico Veterano (Pausado / Grave)",rate:0.90,pitch:0.78},
   androide:{texto:"🤖 IA Futurista / Androide",rate:1.08,pitch:0.65},
@@ -1438,7 +1438,6 @@ function verTab(t) {
     actualizarLipoP();
   }
   _tabAct = siguiente; _vistaPiloto = t; if (t !== "garaje") mxGar.cerrarCamaras();
-  if(typeof mxIngeniero!=="undefined" && mxIngeniero.verCuotaJefa)mxIngeniero.verCuotaJefa(t==="ingeniero");
   document.body.classList.toggle("showroom-activo", t === "showroom");
   actualizarLipoP();
   var radioEnSolo = !!_soloIndividual && t === "ingeniero";
@@ -4107,7 +4106,7 @@ function telemetriaIngenieroP() {
       salaId:ctx.salaId||"solo"};
   } catch(err) { return null; }
 }
-function contextoJefeEquipoP() {
+function contextoEquipoIngenieroP() {
   actualizarLipoP();
   var moto=mxGar._s.motos[mxGar._s.idx] || {}, setup=moto.setup||{}, actual=tandaActualParaCompartir();
   var tanda=actual && Array.isArray(actual.vueltas) && actual.vueltas.length ? actual : ultimaTandaGuardadaIngenieroP();
@@ -4131,14 +4130,14 @@ function contextoJefeEquipoP() {
     lipo:{pack:_bateriasListasP?mxBaterias.activa().nombre:null,tiempoUsoMs:Number(_lipoP.ms)||0,vueltas:Number(_lipoP.vueltas)||0,
       avisoOrientativoMs:720000,nota:"Tiempo de uso estimado; no mide la carga."}};
 }
-mxIngeniero.init({demo:modoDemo,cuotaAlAbrir:true,nombre:function(){return nombreIngenieroP;},trato:getTratoPiloto,uid:function(){return uid;},
+mxIngeniero.init({demo:modoDemo,nombre:function(){return nombreIngenieroP;},trato:getTratoPiloto,uid:function(){return uid;},
   moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},
   alCambiarFicha:function(){mxGar.actualizarFichaCarrusel();actualizarVistaSetup3DP();},
   enPista:ingenieroEnPistaP,offline:function(){return modoDemo || _modoOfflineP===true;},
   coordenadas:function(){return circMeta.gps;},vozSegura:vozConsultaIngenieroSegura,vozHabilitada:function(){return vozP;},estiloVozPersonalizado:estiloPersonalizadoIngenieroP,
   estadoRadio:function(texto){var el=document.getElementById("estadoMicroRadioP");if(el)el.textContent=texto;},
   alResponder:mostrarUltimaRespuestaIngenieroP,
-  procesarNotaVoz:procesarNotaIngenieroP,telemetria:telemetriaIngenieroP,contextoJefe:contextoJefeEquipoP,modoEscuderia:function(){return _modoEscuderiaP;},
+  procesarNotaVoz:procesarNotaIngenieroP,telemetria:telemetriaIngenieroP,contextoEquipo:contextoEquipoIngenieroP,
   contextoPista:function(){return {bateriaLipoMinutos:Math.round((Number(_lipoP.ms)||0)/60000),modoOffline:_modoOfflineP===true};}});
 mxGar.init({
   uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: false, demo:modoDemo,

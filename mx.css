@@ -1085,5 +1085,3 @@ body.sol #configIngenieroP .box-sub label{color:#152f3a}
   pointer-events: none;
 }
 .pit-board-p[hidden] { display: none; }
-.jefa-consulta { display:flex; flex-wrap:wrap; align-items:center; gap:5px; min-width:0; }
-.jefa-consulta span { font-size:12px; }
