@@ -626,6 +626,14 @@ function mxAvisarErrorVoz(mensaje, destino) {
   }, 10000);
   _mxSpeechAvisos.push(aviso);
 }
+function mxMensajeErrorVoz(error) {
+  var codigo = error && error.error;
+  if (typeof codigo === "string" && /^[a-z-]{1,40}$/.test(codigo))
+    return "No se pudo reproducir la voz (error del navegador: " + codigo + ").";
+  if (error && typeof error.message === "string" && error.message)
+    return "No se pudo reproducir la voz: " + error.message;
+  return "El navegador no pudo reproducir la voz. Prueba otra voz del sistema.";
+}
 function mxAbrirBolsillo(onOpen) {
   if (typeof onOpen === "function") onOpen();
   var modal = document.getElementById("bolsillo");
@@ -672,7 +680,7 @@ function desbloquearAudioCore() {
   } catch (e) { console.warn("No se pudo activar el audio:", e); }
   if (!("speechSynthesis" in window)) return;
   try {
-    if (speechSynthesis.resume) speechSynthesis.resume();
+    if (speechSynthesis.paused && speechSynthesis.resume) speechSynthesis.resume();
   } catch (e) { console.warn("No se pudo activar la voz:", e); }
 }
 if (typeof document !== "undefined" && document.addEventListener) {
@@ -700,12 +708,12 @@ function hablarEnCola(texto, prioridad, opciones) {
   var claveVoz = String(texto).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w\s]/g, " ").replace(/\s+/g, " ").trim();
   var ahoraVoz = Date.now();
   Object.keys(_mxSpeechDedupe).forEach(function(k){ if (ahoraVoz - _mxSpeechDedupe[k] > 4000) delete _mxSpeechDedupe[k]; });
-  if (claveVoz && _mxSpeechDedupe[claveVoz] && ahoraVoz - _mxSpeechDedupe[claveVoz] < 2500) return;
+  if (!opciones.repetible && claveVoz && _mxSpeechDedupe[claveVoz] && ahoraVoz - _mxSpeechDedupe[claveVoz] < 2500) return;
   if (claveVoz && ((_mxSpeechActive && _mxSpeechActive.claveVoz === claveVoz) || _mxSpeechQueue.some(function(x){return x.claveVoz===claveVoz;}))) return;
   var item = {texto:String(texto), claveVoz:claveVoz, prioridad:prioridad === 3 ? 3 : prioridad === 2 ? 2 : 1,
     lang:opciones.lang || "es-ES", valido:opciones.valido, natural:!!opciones.natural,
     pitch:Number.isFinite(opciones.pitch)?opciones.pitch:null, rate:Number.isFinite(opciones.rate)?opciones.rate:null,
-    voice:opciones.voice || null, onerror:opciones.onerror,
+    voice:opciones.voice || null, vozIndicada:Object.prototype.hasOwnProperty.call(opciones,"voice"), onerror:opciones.onerror,
     trato:opciones.trato || (window.mxRespuestaDirectaRadioP ? "siempre" : "auto"),
     listoDesde:Date.now() + (prioridad === 3 ? 5000 : 0)};
   if (_mxSpeechTimer && (!_mxSpeechActive || item.prioridad < _mxSpeechActive.prioridad)) { clearTimeout(_mxSpeechTimer); _mxSpeechTimer = null; }
@@ -767,7 +775,6 @@ function reproducirSiguienteMx() {
   if (item.valido && !item.valido()) { reproducirSiguienteMx(); return; }
   var terminado = false, generacion = _mxSpeechGeneration;
   _mxSpeechActive = item;
-  if(item.claveVoz)_mxSpeechDedupe[item.claveVoz]=Date.now();
   var finalizar = function() {
     if (terminado || generacion !== _mxSpeechGeneration) return;
     terminado = true; _mxSpeechActive = null;
@@ -793,6 +800,7 @@ function reproducirSiguienteMx() {
       u.onstart = function(){
         if (intentoCerrado || terminado || generacion !== _mxSpeechGeneration) return;
         empezo = true;
+        if(item.claveVoz)_mxSpeechDedupe[item.claveVoz]=Date.now();
         mxLimpiarAvisosVoz();
         if (_mxSpeechWatchdog) clearTimeout(_mxSpeechWatchdog);
         _mxSpeechWatchdog = setTimeout(recuperar, Math.max(15000, Math.min(120000, frases[indiceFrase].length * 250 + 10000)));
@@ -813,18 +821,12 @@ function reproducirSiguienteMx() {
       if (!reintentoVoz && /^es/i.test(item.lang) && typeof window.mxVozPiloto === "function") {
         try {
           var seleccion = window.mxVozPiloto();
-          if (!u.voice && seleccion && seleccion.voice) u.voice = seleccion.voice;
+          if (!item.vozIndicada && seleccion && seleccion.voice) u.voice = seleccion.voice;
           if (seleccion && Number.isFinite(seleccion.rate)) u.rate = seleccion.rate;
           if (seleccion && Number.isFinite(seleccion.pitch)) u.pitch = seleccion.pitch;
         } catch (errorVoz) {
           console.warn("No se pudo seleccionar la voz; se usará la predeterminada:", errorVoz);
         }
-      }
-      if (!reintentoVoz && !u.voice && speechSynthesis.getVoices) {
-        var voces = speechSynthesis.getVoices(), idioma = item.lang.toLowerCase();
-        var vozDisponible = voces.find(function(v){ return (v.lang || "").toLowerCase() === idioma; }) ||
-          voces.find(function(v){ return (v.lang || "").toLowerCase().split("-")[0] === idioma.split("-")[0]; });
-        if (vozDisponible) u.voice = vozDisponible;
       }
       if(item.pitch!==null)u.pitch=item.pitch;
       if(item.rate!==null)u.rate=item.rate;
@@ -843,20 +845,21 @@ function reproducirSiguienteMx() {
         }
         intentoCerrado = true;
         console.warn("No se pudo reproducir el aviso de voz:", e.error || e);
-        mxAvisarErrorVoz(); if (item.onerror) item.onerror(e);
+        mxAvisarErrorVoz(mxMensajeErrorVoz(e)); if (item.onerror) item.onerror(e);
         finalizar();
       };
-      if (speechSynthesis.resume) speechSynthesis.resume();
+      if (speechSynthesis.paused && speechSynthesis.resume) speechSynthesis.resume();
       function recuperar(){
         if (intentoCerrado || generacion !== _mxSpeechGeneration || terminado) return;
-        if (!empezo && !reintentoVoz) {
+        if (!empezo && !reintentoVoz && u.voice) {
           console.warn("La voz no ha comenzado; se recupera la síntesis y se prueba la voz predeterminada.");
           reintentar(true); return;
         }
         intentoCerrado = true;
         console.warn("La locución no terminó; se recupera la cola de audio.");
-        mxAvisarErrorVoz();
-        if (item.onerror) item.onerror(new Error("La locución no terminó."));
+        var errorTiempo = new Error(empezo ? "La locución no terminó." : "El navegador no inició la voz.");
+        mxAvisarErrorVoz(mxMensajeErrorVoz(errorTiempo));
+        if (item.onerror) item.onerror(errorTiempo);
         item.utterance = null;
         _mxSpeechGeneration++; _mxSpeechActive = null; _mxSpeechWatchdog = null;
         mxCortarLocucion();
@@ -870,7 +873,7 @@ function reproducirSiguienteMx() {
       speechSynthesis.speak(u);
     } catch (e) {
       console.error("No se pudo reproducir el aviso de voz:", e);
-      mxAvisarErrorVoz();
+      mxAvisarErrorVoz(mxMensajeErrorVoz(e));
       if (item.onerror) item.onerror(e);
       finalizar();
     }

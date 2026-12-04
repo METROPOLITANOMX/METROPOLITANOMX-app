@@ -597,7 +597,7 @@ function vozIngenieroSeleccionadaP(elegida, estiloElegido) {
     if(anterior==="perfil_femenina" && elegida==="perfil_femenina" && !femenina)perfil={rate:perfil.rate,pitch:1.22};
   }
   perfil=perfil || estilosRadioIngenieroP.jefa;
-  return {voice:voz||mejor,rate:perfil.rate,pitch:perfil.pitch};
+  return {voice:elegida==="auto" ? null : voz||mejor,rate:perfil.rate,pitch:perfil.pitch};
 }
 var vozIngenieroBorradorP = null;
 var _recargaVocesTimerP = null;
@@ -743,11 +743,11 @@ function probarRadioP() {
     desbloquearAudioP(false);
     var seleccion=vozIngenieroSeleccionadaP(document.getElementById("vozIngenieroP").value,document.getElementById("estiloIngenieroP").value);
     hablarEnCola("Hola " + trato + ", soy " + nombre + ", tu ingeniero de pista. Radio comprobada y lista para salir a rodar.",1,{
-      trato:"nunca",voice:seleccion.voice,pitch:seleccion.pitch,rate:seleccion.rate,
-      onerror:function(){mxAvisarErrorVoz("No se pudo reproducir la prueba de radio.",document.getElementById("estadoVozIngenieroP"));}
+      trato:"nunca",voice:seleccion.voice,pitch:seleccion.pitch,rate:seleccion.rate,repetible:true,
+      onerror:function(error){mxAvisarErrorVoz(mxMensajeErrorVoz(error),document.getElementById("estadoVozIngenieroP"));}
     });
   } catch(err) {
-    mxAvisarErrorVoz("No se pudo reproducir la prueba de radio.",document.getElementById("estadoVozIngenieroP"));
+    mxAvisarErrorVoz(mxMensajeErrorVoz(err),document.getElementById("estadoVozIngenieroP"));
     console.error("No se pudo probar la voz del ingeniero:",err);
   }
 }

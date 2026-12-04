@@ -111,6 +111,7 @@ test("una voz del sistema fallida se reintenta con la voz predeterminada",()=>{
 });
 test("una locución atascada antes de empezar se reintenta sin bloquear la cola",()=>{
   const c=cola(),q=c.ctx,original=q.speechSynthesis.speak,intentos=[];
+  q.window.mxVozPiloto=()=>({voice:{lang:"es-ES"}});
   q.speechSynthesis.speak=u=>{
     intentos.push(u);
     if(intentos.length>1)original(u);
@@ -135,13 +136,43 @@ test("cancelar consejos no bloquea la recuperación de una locución de pista",(
 });
 test("si tampoco arranca la voz predeterminada informa y libera la radio",()=>{
   const c=cola(),q=c.ctx,estado={textContent:""},pausas=[];
+  q.window.mxVozPiloto=()=>({voice:{lang:"es-ES"}});
   q.document={getElementById:()=>estado};
   q.window.mxRadioPausarVoz=pausa=>{pausas.push(pausa);};
   q.speechSynthesis.speak=()=>{};
   q.hablarEnCola("Pista abierta",1);c.tick(6000);c.tick(120);c.tick(6000);
-  assert.match(estado.textContent,/no pudo reproducir/);
+  assert.match(estado.textContent,/no inició la voz/);
   assert.deepEqual(pausas,[true,false]);assert.equal(q._mxSpeechActive,null);
   c.tick(10000);assert.equal(estado.textContent,"");
+});
+test("un fallo de síntesis informa del código y permite repetir inmediatamente",()=>{
+  const c=cola(),q=c.ctx,estado={textContent:""};let intentos=0;
+  q.document={getElementById:()=>estado};
+  q.speechSynthesis.speak=u=>{intentos++;u.onerror({error:"not-allowed"});};
+  q.hablarEnCola("Radio lista",1);
+  assert.match(estado.textContent,/not-allowed/);
+  q.hablarEnCola("Radio lista",1);
+  assert.equal(intentos,2);
+});
+test("la voz automática usa la predeterminada sin forzar otra voz ni reanudar si no está pausada",()=>{
+  const c=cola(),q=c.ctx;let reanudaciones=0;
+  q.speechSynthesis.getVoices=()=>[{lang:"es-ES"}];
+  q.speechSynthesis.resume=()=>{reanudaciones++;};
+  q.window.mxVozPiloto=()=>({voice:{lang:"es-ES"}});
+  q.desbloquearAudioCore();
+  q.hablarEnCola("Radio lista",1,{voice:null});
+  assert.equal(c.locuciones[0].voice,undefined);
+  assert.equal(reanudaciones,0);c.fin();
+  q.speechSynthesis.paused=true;
+  q.desbloquearAudioCore();assert.equal(reanudaciones,1);
+});
+test("si la voz predeterminada no comienza no se repite el mismo intento",()=>{
+  const c=cola(),q=c.ctx,estado={textContent:""};let intentos=0;
+  q.document={getElementById:()=>estado};
+  q.speechSynthesis.speak=()=>{intentos++;};
+  q.hablarEnCola("Radio lista",1);c.tick(6000);
+  assert.equal(intentos,1);assert.match(estado.textContent,/no inició la voz/);
+  assert.equal(q._mxSpeechActive,null);
 });
 test("los avisos de audio caducan sin borrar estados nuevos y se limpian al empezar la voz",()=>{
   const c=cola(),q=c.ctx,estado={textContent:""};

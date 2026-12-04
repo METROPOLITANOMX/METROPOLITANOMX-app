@@ -349,11 +349,16 @@ test("las voces instaladas se distinguen y el estilo se combina con la voz en pr
   els.vozIngenieroP.value=els.vozIngenieroP.children[2].value;els.estiloIngenieroP.value="androide";
   ctx.probarRadioP();assert.equal(habladas[0].voice,voces[1]);assert.equal(habladas[0].rate,1.08);assert.equal(habladas[0].pitch,0.65);
   habladas[0].onend();
-  assert.equal(datos.vozIngeniero,undefined);assert.equal(datos.estiloIngeniero,undefined);
-  datos.vozIngeniero=els.vozIngenieroP.value;datos.estiloIngeniero="spotter";
+  datos.vozIngeniero=els.vozIngenieroP.children[2].value;
+  ctx.window.mxVozPiloto=ctx.vozIngenieroSeleccionadaP;
+  els.vozIngenieroP.value="auto";
+  ctx.probarRadioP();assert.equal(habladas[1].voice,undefined);
+  habladas[1].onend();
+  assert.equal(datos.vozIngeniero,els.vozIngenieroP.children[2].value);assert.equal(datos.estiloIngeniero,undefined);
+  datos.vozIngeniero=els.vozIngenieroP.children[2].value;datos.estiloIngeniero="spotter";
   ctx.window.mxVozPiloto=ctx.vozIngenieroSeleccionadaP;
   ctx.hablarEnCola("Prueba en cola",2);
-  assert.equal(habladas[1].voice,voces[1]);assert.equal(habladas[1].rate,1.28);assert.equal(habladas[1].pitch,1.10);
+  assert.equal(habladas[2].voice,voces[1]);assert.equal(habladas[2].rate,1.28);assert.equal(habladas[2].pitch,1.10);
   assert.equal(ctx.estiloPersonalizadoIngenieroP(),true);
 });
 test("la carga tardía y una voz ausente conservan las preferencias y los borradores",()=>{
