@@ -1407,29 +1407,26 @@ function alternarGiroMoto3DP() {
 function centrarTaller3DP(wrapper) {
   requestAnimationFrame(function(){
     wrapper.scrollLeft=Math.max(0,(wrapper.scrollWidth-wrapper.clientWidth)/2);
-    wrapper.scrollTop=Math.max(0,wrapper.scrollHeight-wrapper.clientHeight);
+    wrapper.scrollTop=Math.max(0,(wrapper.scrollHeight-wrapper.clientHeight)/2);
   });
 }
-function ajustarLimitesTallerHorizontalP() {
-  if (_visor3DP && _visor3DP.visor && _visor3DP.visor.loaded)
-    _visor3DP.visor.setAttribute("field-of-view",_vistaPiloto==="showroom" && window.matchMedia("(orientation: landscape)").matches ? "8deg" : "18deg");
-  if (!window.matchMedia("(orientation: landscape)").matches || _vistaPiloto!=="showroom") return;
-  var tarjeta=document.querySelector(".piloto-identidad-card"), tabs=document.querySelector(".tabs");
-  if (!tarjeta || !tabs) return;
-  var inicio=Math.max(0,tarjeta.getBoundingClientRect().bottom);
-  var fin=Math.max(0,window.innerHeight-tabs.getBoundingClientRect().top);
-  document.body.style.setProperty("--taller-inicio-horizontal",inicio+"px");
-  document.body.style.setProperty("--taller-fin-horizontal",fin+"px");
+function actualizarControlesTallerP() {
+  var tabs=document.querySelector(".tabs");
+  if (!tabs || _vistaPiloto!=="showroom") return;
+  var rect=tabs.getBoundingClientRect();
+  var distancia=rect.top>=0 && rect.top<=window.innerHeight ? window.innerHeight-rect.top : rect.height;
+  document.body.style.setProperty("--taller-tabs-bottom",Math.max(0,distancia)+"px");
 }
-function observarLimitesTallerP() {
-  var tarjeta=document.querySelector(".piloto-identidad-card"), tabs=document.querySelector(".tabs");
+function observarTallerP(wrapper) {
+  var tabs=document.querySelector(".tabs"), viewport=document.getElementById("taller-escena-viewport");
   if (typeof ResizeObserver!=="undefined") {
-    var observador=new ResizeObserver(ajustarLimitesTallerHorizontalP);
-    if (tarjeta) observador.observe(tarjeta);
-    if (tabs) observador.observe(tabs);
+    var medidas=new ResizeObserver(function(){centrarTaller3DP(wrapper); actualizarControlesTallerP();});
+    if (viewport) medidas.observe(viewport);
+    if (tabs) medidas.observe(tabs);
   }
-  window.addEventListener("resize",ajustarLimitesTallerHorizontalP);
-  ajustarLimitesTallerHorizontalP();
+  window.addEventListener("resize",function(){centrarTaller3DP(wrapper); actualizarControlesTallerP();});
+  window.addEventListener("scroll",actualizarControlesTallerP,true);
+  actualizarControlesTallerP();
 }
 function iniciarGestosTaller3DP(wrapper,panoramica) {
   if (wrapper._mxGestosTaller) return;
@@ -1468,7 +1465,7 @@ function ubicarVisor3DP() {
     var viewport=document.getElementById("taller-escena-viewport");
     var destino = document.getElementById(_vistaPiloto === "garaje" ? "garajeVisor3D" : "showroomEscena");
     if (wrapper && viewport && destino && viewport.parentNode !== destino) { destino.appendChild(viewport); centrarTaller3DP(wrapper); }
-    ajustarLimitesTallerHorizontalP();
+    actualizarControlesTallerP();
   } catch(err) { errorVisor3DP(err); }
 }
 function aplicarColorMoto3D(hexColor) {
@@ -1590,7 +1587,7 @@ function actualizarVisor3DP(moto) {
     try { if (localStorage.getItem("mxp_vista_moto_"+uid)==="foto") vistaGuardada="foto"; }
     catch(err) { console.error("No se pudo leer la vista guardada de la moto:",err); avisoVista="No se pudo leer la vista guardada en este dispositivo."; }
     _visor3DP = {escena:escena,visor:visor,disc:"",color:"#ffffff",webgl:!!gl,vista:vistaGuardada,avisoVista:avisoVista};
-    observarLimitesTallerP();
+    observarTallerP(wrapper);
     visor.addEventListener("load",function(){
       try {
       escena.classList.add("modelo3d-listo");
@@ -1598,7 +1595,7 @@ function actualizarVisor3DP(moto) {
         var pbr=material.pbrMetallicRoughness, factor=pbr&&pbr.baseColorFactor;
         return {nombre:String(material.name||""),pbr:pbr,original:factor?Array.from(factor):[1,1,1,1]};
       });
-      ajustarLimitesTallerHorizontalP();
+      visor.setAttribute("field-of-view","18deg");
       _visor3DP.color=mxGar.colorMoto3D(mxGar._s.motos[mxGar._s.idx] || {});
       aplicarColorMoto3D(_visor3DP.color);
       prepararTexturaMoto3DP(visor,_visor3DP.materiales);
@@ -1650,7 +1647,7 @@ function pintarShowroom() {
   hud.innerHTML = '<div class="showroom-pilot">' + mxPlacaTv(moto.dorsal, moto) + '<strong>' + esc(miNom) + '</strong><span>' + esc(rango.rng) + '</span></div>' +
     '<div class="showroom-info">' + esc(moto.modelo || "Losi Promoto-MX") + ' · ' + esc(moto.disc || "MX") + '<br>Cadena: ' + vueltas + '/40v · MS6X: ' + vueltas + '/100v</div>';
   actualizarVisor3DP(moto);
-  ajustarLimitesTallerHorizontalP();
+  actualizarControlesTallerP();
   var resumen=document.getElementById("showroomSetup"), ficha=moto.setup && moto.setup.ficha || {};
   if(resumen) {
     var valor=function(k){return ficha[k] && ficha[k]!=="Sin especificar" ? String(ficha[k]) : "Sin especificar";};
