@@ -1,10 +1,11 @@
 var modoDemo = new URLSearchParams(location.search).get("demo") === "1";
 var mxDemo = null;
 if (modoDemo) {
+  (function() {
   try {
     var politica = document.createElement("meta");
     politica.httpEquiv = "Content-Security-Policy";
-    politica.content = "connect-src 'self' blob:; frame-src 'none'; worker-src 'none'; form-action 'none'";
+    politica.content = "connect-src 'self' blob: https://metropolitano-mx-circuit-default-rtdb.firebaseio.com; frame-src 'none'; worker-src 'none'; form-action 'none'";
     document.head.appendChild(politica);
 
     function almacenamientoDemo() {
@@ -32,6 +33,8 @@ if (modoDemo) {
     };
     window.EventSource=function(){throw new Error("Conexión desactivada en modo demo.");};
     window.WebSocket=function(){throw new Error("Conexión desactivada en modo demo.");};
+    if (typeof navigator.sendBeacon==="function")
+      navigator.sendBeacon=function(){throw new Error("Conexión desactivada en modo demo.");};
     var abrirXHRDemo=XMLHttpRequest.prototype.open;
     XMLHttpRequest.prototype.open=function(metodo,direccion){
       var url=new URL(direccion,location.href);
@@ -40,7 +43,14 @@ if (modoDemo) {
       return abrirXHRDemo.apply(this,arguments);
     };
     window.open=function(){alert("La conexión externa no está disponible en modo demo.");return null;};
-    mxDemo={preparar:function(){
+    mxDemo={registrarVisita:function(){
+      var ts=Date.now(), id="v_"+ts+"_"+Math.random().toString(36).slice(2,12);
+      var visita={ts:ts,fecha:new Date(ts).toLocaleString("es-ES"),rol:"DEMO",tipo:"demo",
+        circ:"METROPOLITANO",nom:"PILOTO INVITADO"};
+      return fetchOriginalDemo("https://metropolitano-mx-circuit-default-rtdb.firebaseio.com/mx_pro/visitas/"+id+".json",{
+        method:"PUT",keepalive:true,body:JSON.stringify(visita)
+      }).then(function(res){if(!res.ok)throw new Error("Firebase HTTP "+res.status);});
+    },preparar:function(){
       var uid="demo99", ahora=Date.now(), fecha=new Date(ahora).toLocaleDateString("es-ES");
       var ficha={};
       MX_FICHA_GRUPOS.forEach(function(g){g.campos.forEach(function(c){
@@ -76,4 +86,5 @@ if (modoDemo) {
     console.error("No se pudo aislar la demo:",error);
     window.mxDemoError=error;
   }
+  })();
 }

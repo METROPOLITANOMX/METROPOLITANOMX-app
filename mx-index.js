@@ -547,9 +547,14 @@ function modoAuth(m) {
 }
 
 function registrarVisita(rol, nom) {
-  try { if (rol === "PORTADA" && sessionStorage.getItem("mxp_vis_ok")) return; if (rol === "PORTADA") sessionStorage.setItem("mxp_vis_ok", "1"); } catch (e) {}
-  var ts = ahoraSrv(), idV = "v_" + ts + "_" + Math.random().toString(36).slice(2, 5);
-  fetch(FB_ROOT + "/visitas/" + idV + ".json", { method: "PUT", body: JSON.stringify({ ts: ts, fecha: new Date(ts).toLocaleString(esIngles ? "en-US" : "es-ES"), rol: rol, circ: circAct, nom: String(nom || "Visitante").slice(0, 40) }) }).catch(function(){});
+  try { if (rol === "PORTADA" && sessionStorage.getItem("mxp_vis_ok")) return; }
+  catch (err) { console.warn("No se pudo leer el estado de la visita:",err); }
+  return mxRegistrarVisita(rol,nom,circAct).then(function() {
+    if (rol === "PORTADA") {
+      try { sessionStorage.setItem("mxp_vis_ok","1"); }
+      catch (err) { console.warn("No se pudo guardar el estado de la visita:",err); }
+    }
+  }).catch(function(err){console.error("No se pudo registrar la visita:",err);});
 }
 function prepararPruebaRegistroDemo() {
   var dispositivo=obtenerDeviceId(), ruta=FB_BASE+"pruebas_gratuitas/"+encodeURIComponent(dispositivo)+".json";
@@ -642,7 +647,7 @@ function finalizarAcceso(uid, u) {
   localStorage.setItem("mxp_nom", u.nombre);
   if (rolSel === "PILOTO") localStorage.setItem("mxp_sesion_piloto", uid);
   else localStorage.removeItem("mxp_sesion_piloto");
-  registrarVisita(rolSel, u.nombre);
+  if (rolSel !== "PILOTO") registrarVisita(rolSel, u.nombre);
   if (rolSel === "PILOTO" && new URLSearchParams(location.search).get("directorPiloto") === "1" &&
       localStorage.getItem("mxp_inst_role") === "DIRECCION" && localStorage.getItem("mxp_dir_ok") === "1") {
     location.href = "director.html"; return;

@@ -992,8 +992,17 @@ body.piloto-hud .piloto-identidad-card,body.piloto-hud:not(.sol) .piloto-identid
 .piloto-estadistica b{color:#f2f5f8;font-size:12px;line-height:1;white-space:nowrap}
 @media(orientation:landscape){
   body.piloto-hud .piloto-identidad-card,body.piloto-hud:not(.sol) .piloto-identidad-card{
-    position:fixed;left:8px;bottom:calc(var(--taller-tabs-bottom,80px) + 8px);
-    width:min(32vw,260px);max-width:32vw;margin:0
+    position:fixed;left:8px;bottom:8px;z-index:20;
+    width:min(30vw,245px);max-width:245px;margin:0;padding:5px 8px;font-size:.68rem;gap:2px
+  }
+  body.piloto-hud .piloto-identidad-card #txtNomTop{font-size:10px!important}
+  body.piloto-hud .piloto-identidad-card .piloto-moto-activa,
+  body.piloto-hud .piloto-identidad-card .piloto-circuito-activo{font-size:9.5px}
+  body.piloto-hud .piloto-identidad-card .piloto-estadistica .piloto-stat-label,
+  body.piloto-hud .piloto-identidad-card .piloto-estadistica b{font-size:10px}
+  body.piloto-hud .tabs,body.piloto-hud.sol .tabs{
+    width:min(360px,calc(100% - min(30vw,245px) - 8px));
+    margin:auto max(0px,calc(50% - min(15vw,122.5px) - 184px)) 0 auto
   }
 }
 @media(max-width:480px){

@@ -11,6 +11,8 @@ var circNom = localStorage.getItem("mxp_circ_nom") || "METROPOLITANO CIRCUIT";
 var FB = FB_ROOT + "/circuitos/" + circId;
 var FB_FF = FB_ROOT + "/foto_finish/" + circId + ".json";
 var uid = localStorage.getItem("mxp_uid"), miNom = String(localStorage.getItem("mxp_nom") || "").trim().slice(0, 40) || "Piloto";
+var visitaPiloto = modoDemo ? mxDemo.registrarVisita() : mxRegistrarVisita("PILOTO",miNom,circId);
+visitaPiloto.catch(function(err){console.error("No se pudo registrar la visita de piloto:",err);});
 var _pilotoEnDireccion = window.parent !== window && new URLSearchParams(location.search).get("modo") === "director";
 if (!uid) location.href = "index.html";
 

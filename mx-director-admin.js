@@ -79,7 +79,7 @@ function delRepDir(k) { fetch(FB_ROOT + "/reportes/" + k + ".json", { method: "D
 function cargarVisitasDir() {
   var bx = document.getElementById("boxClubDir"); bx.style.display = (bx.style.display === "block") ? "none" : "block"; if (bx.style.display === "none") return;
   fbJson(FB_ROOT + "/visitas.json").then(function(vs) {
-    vs = vs || {}; var ks = Object.keys(vs).sort().reverse().slice(0, 15);
+    vs = vs || {}; var ks = Object.keys(vs).sort(function(a,b){return (Number(vs[b].ts)||0)-(Number(vs[a].ts)||0) || b.localeCompare(a);}).slice(0, 15);
     bx.innerHTML = "<div style='color:#0dcaf0;margin-bottom:6px'>Visitas: <b>" + Object.keys(vs).length + "</b></div>" + ks.map(function(vk){ var v = vs[vk]; return "<div style='font-size:10px;color:#aaa;border-bottom:1px solid #222;padding:4px 0'>" + esc(v.fecha) + " — <b>" + esc(v.nom) + "</b> (" + esc(v.rol) + ")</div>"; }).join("");
   }).catch(function(){ bx.innerHTML = "<div style='color:#ff4d5e'>Error</div>"; });
 }

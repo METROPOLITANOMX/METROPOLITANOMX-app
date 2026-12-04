@@ -323,6 +323,16 @@ function fbJson(url, opt) {
     return r.json();
   });
 }
+function mxRegistrarVisita(rol, nombre, circuito) {
+  var ts=ahoraSrv(), id="v_"+ts+"_"+Math.random().toString(36).slice(2,12);
+  var visita={ts:ts,fecha:new Date(ts).toLocaleString("es-ES"),rol:rol,tipo:String(rol).toLowerCase(),
+    circ:circuito || "",nom:String(nombre || "Visitante").slice(0,40)};
+  return fetch(FB_ROOT+"/visitas/"+id+".json",{
+    method:"PUT",keepalive:true,body:JSON.stringify(visita)
+  }).then(function(res){
+    if (!res.ok) throw new Error("Firebase HTTP "+res.status);
+  });
+}
 function mxTransaccionFirebase(url, modificar, intento) {
   intento = intento || 0;
   if (intento >= 15) return Promise.reject(new Error("Demasiados cambios simultáneos; inténtalo de nuevo"));
