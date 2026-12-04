@@ -49,6 +49,11 @@
           ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
           ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 500 && newData.val() % 1 === 0"
         },
+        "jefaLimiteDiario": {
+          ".read": true,
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 500 && newData.val() % 1 === 0"
+        },
         "pushHabilitado": {
           ".read": true,
           ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
@@ -66,6 +71,12 @@
         },
         "$other": {
           ".write": false
+        }
+      },
+      "jefaCuotaDiaria": {
+        "$fecha": {
+          ".read": true,
+          ".write": "$fecha.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) && newData.isNumber() && newData.val() % 1 === 0 && ((!data.exists() && newData.val() === 1) || (data.isNumber() && newData.val() === data.val() + 1)) && newData.val() <= (root.child('mx_pro/configuracionGlobal/jefaLimiteDiario').exists() ? root.child('mx_pro/configuracionGlobal/jefaLimiteDiario').val() : 15)"
         }
       },
       "pilotosNotificaciones": {

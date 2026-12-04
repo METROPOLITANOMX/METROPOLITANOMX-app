@@ -1048,3 +1048,22 @@ body.sol #configIngenieroP .box-sub label{color:#152f3a}
 .comandos-lista li{display:flex;align-items:center;gap:9px;min-width:0;padding:9px;background:#203641;border-radius:7px;color:#fff;font-size:15px;overflow-wrap:anywhere}
 .comandos-icono{flex:none;font-size:28px;line-height:1}
 .comandos-personales .comandos-lista li::before{content:"🎙️";flex:none;font-size:28px;line-height:1}
+.pit-board-p {
+  position: fixed;
+  left: 50%;
+  bottom: 86px;
+  transform: translateX(-50%);
+  z-index: 90;
+  padding: 10px 18px;
+  border: 3px solid #ffc107;
+  border-radius: 6px;
+  background: #101218;
+  color: #fff;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.pit-board-p[hidden] { display: none; }
+.jefa-consulta { display:flex; flex-wrap:wrap; align-items:center; gap:5px; min-width:0; }
+.jefa-consulta span { font-size:12px; }

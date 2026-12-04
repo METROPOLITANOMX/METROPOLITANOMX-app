@@ -118,6 +118,86 @@ var mxIngeniero = (function() {
     var d=new Date();
     return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
   }
+  function fechaCuotaJefa() {
+    var fecha=new Date(typeof ahoraSrv==="function"?ahoraSrv():Date.now());
+    var partes=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Madrid",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(fecha);
+    var valores={};partes.forEach(function(p){valores[p.type]=p.value;});
+    return valores.year+"-"+valores.month+"-"+valores.day;
+  }
+  var cuotaJefa={fecha:"",fechaFuente:"",limite:null,usadas:null,fuentes:[],timer:null,lectura:0,directo:false};
+  function pintarCuotaJefa(error) {
+    var el=document.getElementById("cuotaJefaP");
+    if(!el)return;
+    if(error || cuotaJefa.limite===null || cuotaJefa.usadas===null) {
+      el.textContent="📋 Cupo no disponible"+(error?": "+error:"");
+      el.style.color="#ff6b6b";return;
+    }
+    var disponibles=Math.max(0,cuotaJefa.limite-cuotaJefa.usadas);
+    el.textContent="📋 Disponibles hoy: "+disponibles+"/"+cuotaJefa.limite;
+    el.style.color=disponibles===0?"#ff6b6b":disponibles<=5?"#ffc107":"#20c997";
+  }
+  function leerCuotaJefa() {
+    var fecha=fechaCuotaJefa(), sufijo="?t="+Date.now(), lectura=++cuotaJefa.lectura;
+    return Promise.all([
+      fetch(FB_ROOT+"/configuracionGlobal/jefaLimiteDiario.json"+sufijo,{cache:"no-store"}),
+      fetch(FB_ROOT+"/jefaCuotaDiaria/"+fecha+".json"+sufijo,{cache:"no-store"})
+    ]).then(function(res){
+      if(!res[0].ok || !res[1].ok)throw new Error("Firebase HTTP "+(!res[0].ok?res[0].status:res[1].status));
+      return Promise.all(res.map(function(r){return r.json();}));
+    }).then(function(datos){
+      var limite=datos[0]===null?15:datos[0], usadas=datos[1]===null?0:datos[1];
+      if(!Number.isInteger(limite)||limite<0||limite>500||!Number.isInteger(usadas)||usadas<0)
+        throw new Error("datos de cuota inválidos");
+      if(fecha===fechaCuotaJefa() && lectura===cuotaJefa.lectura) {
+        cuotaJefa.fecha=fecha;cuotaJefa.limite=limite;cuotaJefa.usadas=usadas;pintarCuotaJefa();
+      }
+      return {fecha:fecha,limite:limite,usadas:usadas};
+    });
+  }
+  function iniciarCuotaJefa() {
+    if(!document.getElementById("cuotaJefaP"))return;
+    cuotaJefa.fuentes.forEach(function(f){f.close();});cuotaJefa.fuentes=[];
+    var fecha=fechaCuotaJefa();cuotaJefa.fecha=fecha;cuotaJefa.fechaFuente=fecha;cuotaJefa.limite=null;cuotaJefa.usadas=null;pintarCuotaJefa();
+    function actualizar(){leerCuotaJefa().catch(function(err){console.warn("Cuota Jefe/a:",err);pintarCuotaJefa(err.message);});}
+    actualizar();
+    cuotaJefa.directo=false;
+    if(typeof EventSource==="function") {
+      try {
+        ["/configuracionGlobal/jefaLimiteDiario","/jefaCuotaDiaria/"+fecha].forEach(function(ruta){
+          var fuente=new EventSource(FB_ROOT+ruta+".json");
+          cuotaJefa.fuentes.push(fuente);
+          fuente.addEventListener("put",actualizar);fuente.addEventListener("patch",actualizar);
+          fuente.addEventListener("cancel",function(){pintarCuotaJefa("lectura rechazada por Firebase");});
+          fuente.onerror=function(){pintarCuotaJefa("sin conexión en tiempo real");};
+        });
+        cuotaJefa.directo=true;
+      } catch(err) {
+        cuotaJefa.fuentes.forEach(function(f){f.close();});cuotaJefa.fuentes=[];
+        console.warn("No se pudo abrir la cuota en tiempo real; se actualizará periódicamente:",err);
+      }
+    }
+    if(cuotaJefa.timer)clearInterval(cuotaJefa.timer);
+    cuotaJefa.timer=setInterval(function(){
+      if(cuotaJefa.fechaFuente!==fechaCuotaJefa())iniciarCuotaJefa();
+      else if(!cuotaJefa.directo)actualizar();
+    },15000);
+  }
+  function mensajeCupoAgotadoJefa(usadas,limite) {
+    return "Cupo diario agotado ("+usadas+"/"+limite+"). ¡No molestes más a la Jefa hoy o acabas barriendo el box y despedido antes de la final!";
+  }
+  function reservarCuotaJefa(cupo) {
+    var observadas=cupo.usadas;
+    return mxTransaccionFirebase(FB_ROOT+"/jefaCuotaDiaria/"+cupo.fecha+".json",function(actual){
+      if(cupo.fecha!==fechaCuotaJefa())throw new Error("Ha cambiado el día; vuelve a consultar.");
+      if(actual!==null && (!Number.isInteger(actual)||actual<0))throw new Error("Contador de Jefe/a inválido.");
+      observadas=actual===null?0:actual;
+      if(observadas>=cupo.limite)return undefined;
+      return observadas+1;
+    }).then(function(reservada){
+      if(!reservada)throw new Error(mensajeCupoAgotadoJefa(observadas,cupo.limite));
+      if(cupo.fecha===fechaCuotaJefa()){cuotaJefa.lectura++;cuotaJefa.fecha=cupo.fecha;cuotaJefa.limite=cupo.limite;cuotaJefa.usadas=observadas+1;pintarCuotaJefa();}
+    });
+  }
   function usoDiarioGemini(uid) {
     var hoy=fechaLocalGemini(), clave="mx_gemini_uso_"+String(uid||"anon");
     try {
@@ -1074,8 +1154,17 @@ var mxIngeniero = (function() {
     ultima=null;
     estado("Consultando al Jefe/a de Equipo...");
     notificarEstadoRadio(desdeRadio,"Consultando al Jefe/a de Equipo.");
-    var sistema="Eres el Jefe o la Jefa de Equipo de motocross y supermoto RC. Da consejo estratégico, cercano y práctico usando exclusivamente los datos reales adjuntos. El tiempo de uso LiPo no mide la carga. No inventes datos y señala lo que falta. No apliques cambios de setup. Responde en español, máximo tres frases breves, sin listas ni markdown. Devuelve únicamente JSON con la propiedad respuesta.";
-    return consultarIA(texto,{jefe:true,sistema:sistema,onFallback:function(razon){motivo=razon;}}).then(function(ia){
+    var divertido=cfg.modoEscuderia && cfg.modoEscuderia()==="divertido";
+    var sistema="Eres el Jefe o la Jefa de Equipo de motocross y supermoto RC. Da consejo estratégico, cercano y práctico usando exclusivamente los datos reales adjuntos. "+(divertido?"Usa humor sano de paddock, sin insultos ni restar importancia a la seguridad.":"Usa tono profesional de competición.")+" El tiempo de uso LiPo no mide la carga. No inventes datos y señala lo que falta. No apliques cambios de setup. Responde en español, máximo tres frases breves, sin listas ni markdown. Devuelve únicamente JSON con la propiedad respuesta.";
+    return asegurarConfigGemini().then(function(){return leerCuotaJefa();}).then(function(cupo){
+      if(cupo.usadas>=cupo.limite)throw new Error(mensajeCupoAgotadoJefa(cupo.usadas,cupo.limite));
+      var bloqueo=motivoBloqueoGemini();
+      if(bloqueo)throw new Error(bloqueo);
+      if(!_geminiConfigCargada || !_geminiApiKey)throw new Error(_geminiConfigError||"Gemini sin API key");
+      return reservarCuotaJefa(cupo);
+    }).then(function(){
+      return consultarIA(texto,{jefe:true,sistema:sistema,onFallback:function(razon){motivo=razon;}});
+    }).then(function(ia){
       if(turno!==secuenciaJefe)return;
       var respuesta=ia&&ia.respuesta ? limitarFrases(ia.respuesta,3) : "Jefe/a de Equipo no disponible: "+motivo+".";
       var etiqueta=ia&&ia.respuesta ? "👑 Jefe/a · Gemini" : "⚠️ Jefe/a";
@@ -1263,6 +1352,8 @@ var mxIngeniero = (function() {
   return {init:function(opciones){
       cfg=opciones;
       _geminiConfigPromise=cargarConfigGemini();
+      try {iniciarCuotaJefa();}
+      catch(err){console.error("No se pudo iniciar el contador de Jefe/a:",err);pintarCuotaJefa(err.message);}
       document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible" && reconocimiento)cerrar();});
       window.addEventListener("pagehide",function(){if(reconocimiento)cerrar();});
     },formulario:formulario,previsualizar:previsualizar,aplicarVisual:aplicarVisual,fichaActual:fichaActual,resumenSetup:resumenSetup,

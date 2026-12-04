@@ -39,6 +39,15 @@ var _intervalosPiloto = [], _lipoActivoP = false, _lipoMarcaP = 0, _lipoUltimaSe
 var _mantenimientoReintentoP = 0;
 var _lipoP = {ms:0,vueltas:0,avisada:false}, _pilotoCerrandoP = false, _lipoConfirmacionCallbackP = null;
 var nombreIngenieroP = localStorage.getItem("nombreIngeniero") || localStorage.getItem("mxp_nombre_ingeniero_" + uid) || "Boxes";
+var _modoEscuderiaP=localStorage.getItem("mxp_escuderia_"+uid)==="divertido"?"divertido":"pro";
+function cambiarModoEscuderiaP(modo) {
+  if(modo!=="pro" && modo!=="divertido")return;
+  try {localStorage.setItem("mxp_escuderia_"+uid,modo);_modoEscuderiaP=modo;}
+  catch(err){document.getElementById("modoEscuderiaP").value=_modoEscuderiaP;alert("No se pudo guardar la personalidad: "+err.message);}
+}
+var selectorEscuderiaP=document.getElementById("modoEscuderiaP");
+if(selectorEscuderiaP)selectorEscuderiaP.value=_modoEscuderiaP;
+function tonoEscuderiaP(pro, divertido){return _modoEscuderiaP==="divertido"?divertido:pro;}
 function conexionDisponiblePiloto() { return typeof navigator === "undefined" || navigator.onLine !== false; }
 function avisarEntradaPistaP(sesion) {
   if (!sesion || sesion === _entradaPushSesion || _entradaPushPendiente || Date.now() - _entradaPushIntento < 60000 ||
@@ -300,7 +309,7 @@ function actualizarLipoP() {
   if (id && id===_lipoUltimaSesionP && anterior && activo && vueltas>_lipoUltimasVueltasP) _lipoP.vueltas+=vueltas-_lipoUltimasVueltasP;
   _lipoUltimaSesionP=id;_lipoUltimasVueltasP=vueltas;_lipoActivoP=!!activo;_lipoMarcaP=ahora;
   if (!_lipoP.avisada && _lipoP.ms>=720000) {
-    _lipoP.avisada=true;mxHablar("Llevas 12 minutos rodando, revisa bateria LiPo",vozP);
+    _lipoP.avisada=true;mxHablar(typeof tonoEscuderiaP==="function"?tonoEscuderiaP("Llevas 12 minutos rodando, revisa batería LiPo","Doce minutos de uso. Al box a revisar la LiPo, que aquí no adivinamos su carga."):"Llevas 12 minutos rodando, revisa bateria LiPo",vozP);
   }
   var barra=document.getElementById("barLipoP"), etiqueta=document.getElementById("lblLipoP"), minutos=_lipoP.ms/60000;
   if (barra) {barra.style.width=Math.min(100,minutos/12*100)+"%";barra.style.background=minutos>=11?"#ff4d5e":minutos>=8.5?"#ffa94d":"#20c997";}
@@ -361,6 +370,12 @@ function registrarUsoMantenimientoP(id, vueltas) {
     console.error("No se pudo registrar el uso de mantenimiento:",err);
     document.getElementById("estadoLipoP").textContent="No se pudo guardar el uso de mantenimiento: "+err.message;
   }
+}
+function registrarCaidasMantenimientoP(id, caidas) {
+  if(!mxGar.registrarCaidasMantenimiento)return;
+  if(performance.now()<_mantenimientoReintentoP)return;
+  try {mxGar.registrarCaidasMantenimiento(id,caidas);}
+  catch(err){_mantenimientoReintentoP=performance.now()+5000;console.error("No se pudieron registrar las caídas de mantenimiento:",err);document.getElementById("estadoLipoP").textContent="No se pudieron guardar las caídas de mantenimiento: "+err.message;}
 }
 var ultimoUsoNombreMs = 0;
 function puedeUsarTratoPiloto() {
@@ -766,6 +781,33 @@ function toggleIngenieroP() {
 function hablarVueltaP(texto, lap, record) {
   if(vozP)hablarEnCola(record && typeof radioObjetivoTextoP==="function" ? radioObjetivoTextoP(texto,lap) : texto,2,{trato:record?"auto":"nunca"});
 }
+var _pitBoardTimerP=null, _pitBoardSesionP="", _pitBoardVueltasP=0;
+function mostrarPitBoardP(record, vueltas) {
+  var board=document.getElementById("pitBoardP");
+  if(!board)return;
+  var texto="VUELTA "+vueltas;
+  if(_lipoP.ms>=600000)texto="⚠️ BOX: REVISAR LIPO (USO)";
+  else if(record)texto="🏁 RÉCORD DE TANDA";
+  else if(typeof radioContextoP==="function" && typeof radioClasificacionP==="function") {
+    var ctx=radioContextoP(), clas=radioClasificacionP(ctx), yo=clas.lista[clas.indice], primero=clas.lista[0];
+    var gap=radioDiferenciaP(yo,primero);
+    if(clas.indice===0)texto="P1";
+    else if(gap!==null)texto="+"+(gap/1000).toFixed(2)+"s P1";
+  }
+  board.textContent=texto;board.hidden=false;
+  if(_pitBoardTimerP)clearTimeout(_pitBoardTimerP);
+  _pitBoardTimerP=setTimeout(function(){board.hidden=true;},3500);
+}
+function actualizarPitBoardP(id,piloto,activo) {
+  var vueltas=Number(piloto&&piloto.vueltas)||0;
+  if(!id || id!==_pitBoardSesionP){_pitBoardSesionP=id;_pitBoardVueltasP=vueltas;return;}
+  if(activo && vueltas>_pitBoardVueltasP && piloto && Number(piloto.ultimaMs)>0) {
+    var tiempos=piloto.tiempos||[], ultima=tiempos[tiempos.length-1];
+    if(ahoraSrv()-Number(piloto.tsUltimoPaso)>=0 && ahoraSrv()-Number(piloto.tsUltimoPaso)<10000)
+      mostrarPitBoardP(!(ultima&&ultima.manual)&&esRecordTandaP(tiempos,piloto.ultimaMs),vueltas);
+  }
+  _pitBoardVueltasP=vueltas;
+}
 function esRecordTandaP(tiempos, lap) {
   var ultima=Array.isArray(tiempos) && tiempos.length ? tiempos[tiempos.length-1] : null;
   if(ultima && typeof ultima==="object" && (ultima.manual || ultima.invalidada || ultima.incidente))return false;
@@ -808,6 +850,7 @@ function evaluarIngeniero(id, valores, paso, activo, reloj, esManual) {
   else if((!consejo || /constante/i.test(consejo)) && laps.length>=4 && typeof mxEstadisticasTanda==="function" && mxEstadisticasTanda(laps.slice(-4)).regularidad>95)
     consejo="Ritmo muy constante, buen trabajo.";
   if(!consejo)return;
+  if(typeof _modoEscuderiaP!=="undefined" && _modoEscuderiaP==="divertido")consejo+=" Box atento, cuidamos la moto.";
   var media=laps.reduce(function(a,b){return a+b;},0)/laps.length||30000;
   _ingenieroUltimoConsejo=laps.length;
   if(typeof mostrarUltimaRespuestaIngenieroP==="function")mostrarUltimaRespuestaIngenieroP(consejo);
@@ -1207,7 +1250,7 @@ window.addEventListener("pagehide", function() {
   else fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", keepalive: true, body: JSON.stringify({ enPista: false, tsActivo: 0 }) }).catch(function(){});
 });
 
-function desbloquearAudioP(av) { desbloquearAudioCore(); _audioActivadoP=true; activarWakeLock(); var b = document.getElementById("btnUnlockAudioP"); if (b) b.style.display = "none"; if (av) { mxBeep(880, 90); mxHablar("Audio de pista y delta al oido activados", vozP); } }
+function desbloquearAudioP(av) { desbloquearAudioCore(); _audioActivadoP=true; activarWakeLock(); var b = document.getElementById("btnUnlockAudioP"); if (b) b.style.display = "none"; if (av) { mxBeep(880, 90); mxHablar(tonoEscuderiaP("Telemetría lista, audio de pista y delta activados.","Box preparado. A ver si hoy gastamos más rueda que manillar."), vozP); } }
 function toggleVozP() { desbloquearAudioP(false); vozP = !vozP; var b = document.getElementById("btnVozP"); b.textContent = vozP ? "Voz ON" : "Voz OFF"; b.style.background = vozP ? "#20c997" : "#444"; }
 function abrirBolsillo() { mxAbrirBolsillo(function(){ desbloquearAudioP(false); }); }
 function iniciarUnlockBol(ev) { mxIniciarUnlockBolsillo(ev); }
@@ -2988,6 +3031,7 @@ window.addEventListener("message", function(ev) {
       s.mejor = s.mejor ? Math.min(s.mejor, lap) : lap;s.tiempos.push(lap);
       if (typeof guardarHotlapP === "function") guardarHotlapP("solo:" + s.sessionId, lap, ahoraSrv(), s.moto_snapshot);
     }
+    if(typeof mostrarPitBoardP==="function")mostrarPitBoardP(record,s.vueltas);
     document.getElementById("tiemposIndividual").textContent = textoTiemposIndividual(s);
     pintarVueltasSoloP();
     guardarResultadoIndividual(s); sincronizarHistorialIndividual(s);
@@ -3161,6 +3205,7 @@ function sumarVueltaManual() {
     p.ultimoPaso=performance.now();p.vueltas++;p.ultima=lap;p.tiempos.push({ms:lap,manual:true});p.baseManual=true;
     if (p.vueltasFisicas !== undefined) p.vueltasFisicas++;
     registrarUsoMantenimientoP(p.sessionId,p.vueltasFisicas === undefined ? p.vueltas : p.vueltasFisicas);
+    if(typeof mostrarPitBoardP==="function")mostrarPitBoardP(false,p.vueltas);
     document.getElementById("tiemposIndividual").textContent=textoTiemposIndividual(p);
     guardarResultadoIndividual(p);sincronizarHistorialIndividual(p);
     document.getElementById("estadoIndividual").textContent="Vuelta manual anotada; tiempo aproximado.";
@@ -3424,7 +3469,11 @@ function pintarSalaUI() {
   var usoPiloto=usaAmistosa?(amistosaCache.pilotos||{})[uid]:s.monitor?(s.monitor.participantes||{})[uid]:(rootCache.pilotos||{})[uid];
   comprobarEntradaPushP();
   comprobarHotlapP();
-  if (s.estado==="EN_CURSO" && usoPiloto) registrarUsoMantenimientoP(mxRadio.sesion(s,usaAmistosa?amistosaId:"oficial"),Number(usoPiloto.vueltas)||0);
+  if (s.estado==="EN_CURSO" && usoPiloto) {
+    var sesionMantenimiento=mxRadio.sesion(s,usaAmistosa?amistosaId:"oficial");
+    registrarUsoMantenimientoP(sesionMantenimiento,Number(usoPiloto.vueltas)||0);
+    if(Number.isInteger(usoPiloto.caidas))registrarCaidasMantenimientoP(sesionMantenimiento,usoPiloto.caidas);
+  }
   actualizarBotonParadaPersonalP();
   if(typeof radioActualizarP==="function")radioActualizarP(s,usaAmistosa);
   if (usaAmistosa) cantarVueltaAmistosa(s, (amistosaCache.pilotos || {})[uid], amistosaId);
@@ -3503,6 +3552,7 @@ function pintarSalaUI() {
   document.getElementById("lblMejorVivo").textContent="Mejor: "+fmt(fuenteIngeniero && fuenteIngeniero.mejorMs);
   var idIngeniero=usaAmistosa?"amistosa:"+amistosaId+":"+(s.heatId||s.tsInicio):s.monitor?"monitor:"+s.monitor.id:"salida:"+s.tsInicio;
   var activoIngeniero=!!fuenteIngeniero && (s.monitor&&!usaAmistosa?s.monitor.estado==="ACTIVO"&&fuenteIngeniero.situacion==="ACTIVO":s.estado==="EN_CURSO") && !fuenteIngeniero.detencionTs && !fuenteIngeniero.vueltaInvalidada && !fuenteIngeniero.eliminado;
+  actualizarPitBoardP(idIngeniero,fuenteIngeniero,activoIngeniero);
   var vueltasIngeniero=fuenteIngeniero&&(typeof mxRadio!=="undefined"?mxRadio.vueltasConIncidentes(fuenteIngeniero.tiempos,fuenteIngeniero.incidentesRadio,false):fuenteIngeniero.tiempos);
   if(activoIngeniero) _resumenIngenieroSesion={id:idIngeniero,vueltas:vueltasIngeniero};
   else if(_resumenIngenieroSesion && _resumenIngenieroSesion.id===idIngeniero &&
@@ -3782,10 +3832,30 @@ function copiarCronicaP() {
   var rapidos=datos.lista.filter(function(p){return Number(p.mejorMs)>0;}).sort(function(a,b){return Number(a.mejorMs)-Number(b.mejorMs);});
   texto+=rapidos.length?"⚡ Vuelta rápida: "+rapidos.filter(function(p){return Number(p.mejorMs)===Number(rapidos[0].mejorMs);}).map(function(p){return p.nombre;}).join(", ")+" · "+fmt(rapidos[0].mejorMs)+"\n":"⚡ Vuelta rápida no disponible\n";
   var conCaidas=datos.lista.map(function(p){return {nombre:p.nombre,valor:(datos.participantes[p.id]||{}).caidas};});
-  if(conCaidas.length&&conCaidas.every(function(p){return p.valor!==undefined&&p.valor!==null&&Number.isFinite(Number(p.valor));})){
+  var caidasCompletas=conCaidas.length&&conCaidas.every(function(p){return p.valor!==undefined&&p.valor!==null&&Number.isFinite(Number(p.valor));});
+  if(caidasCompletas){
     var min=Math.min.apply(null,conCaidas.map(function(p){return Number(p.valor);}));
     texto+="🎯 Menos caídas registradas: "+conCaidas.filter(function(p){return Number(p.valor)===min;}).map(function(p){return p.nombre;}).join(", ")+" ("+min+")";
   } else texto+="🎯 Caídas registradas: datos incompletos";
+  var consistentes=datos.lista.map(function(p){
+    var participante=datos.participantes[p.id]||{}, vueltas=typeof mxRadio!=="undefined"?mxRadio.vueltasConIncidentes(participante.tiempos,participante.incidentesRadio,false):participante.tiempos;
+    var tiempos=(Array.isArray(vueltas)?vueltas:[]).map(function(v){return v&&typeof v==="object"?(v.manual||v.invalidada||v.incidente?NaN:Number(v.ms)):Number(v);}).filter(function(v){return Number.isFinite(v)&&v>0;});
+    return {nombre:p.nombre,rango:tiempos.length>=2?Math.max.apply(null,tiempos)-Math.min.apply(null,tiempos):null};
+  }).filter(function(p){return p.rango!==null;});
+  var mejorConsistencia=consistentes.length?Math.min.apply(null,consistentes.map(function(p){return p.rango;})):null;
+  var nombresConsistencia=consistentes.filter(function(p){return p.rango===mejorConsistencia;}).map(function(p){return p.nombre;}).join(", ");
+  if(_modoEscuderiaP==="divertido") {
+    texto+="\n😎 Manos de Oro: "+(nombresConsistencia||"sin tiempos suficientes");
+    if(caidasCompletas) {
+      var max=Math.max.apply(null,conCaidas.map(function(p){return Number(p.valor);}));
+      texto+="\n🛠️ Abonado al Suelo: "+(max>0?conCaidas.filter(function(p){return Number(p.valor)===max;}).map(function(p){return p.nombre;}).join(", ")+" ("+max+")":"sin caídas registradas");
+    } else texto+="\n🛠️ Abonado al Suelo: datos incompletos";
+    texto+="\n🔋 Exprimidor de LiPos: sin datos comparables de uso";
+  } else {
+    texto+="\n🏆 Mejor Consistencia: "+(nombresConsistencia||"sin tiempos suficientes");
+    if(caidasCompletas)texto+="\n✨ Piloto Más Limpio: "+(min===0?conCaidas.filter(function(p){return Number(p.valor)===0;}).map(function(p){return p.nombre;}).join(", ")+" (sin caídas)":"ninguno sin caídas registradas");
+    else texto+="\n✨ Piloto Más Limpio: datos incompletos";
+  }
   if(!navigator.clipboard||!navigator.clipboard.writeText){alert("No está disponible el portapapeles en este navegador.");return;}
   navigator.clipboard.writeText(texto).then(function(){alert("Crónica copiada al portapapeles.");}).catch(function(err){console.error("No se pudo copiar la crónica:",err);alert("No se pudo copiar la crónica: "+err.message);});
 }
@@ -3845,7 +3915,7 @@ mxIngeniero.init({nombre:function(){return nombreIngenieroP;},trato:getTratoPilo
   coordenadas:function(){return circMeta.gps;},vozSegura:vozConsultaIngenieroSegura,estiloVozPersonalizado:estiloPersonalizadoIngenieroP,
   estadoRadio:function(texto){var el=document.getElementById("estadoMicroRadioP");if(el)el.textContent=texto;},
   alResponder:mostrarUltimaRespuestaIngenieroP,
-  procesarNotaVoz:procesarNotaIngenieroP,telemetria:telemetriaIngenieroP,contextoJefe:contextoJefeEquipoP,
+  procesarNotaVoz:procesarNotaIngenieroP,telemetria:telemetriaIngenieroP,contextoJefe:contextoJefeEquipoP,modoEscuderia:function(){return _modoEscuderiaP;},
   contextoPista:function(){return {bateriaLipoMinutos:Math.round((Number(_lipoP.ms)||0)/60000),modoOffline:_modoOfflineP===true};}});
 mxGar.init({
   uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: false,

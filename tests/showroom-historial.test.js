@@ -661,6 +661,29 @@ test("mantenimiento cuenta vueltas una vez por sesión y reinicia piezas indepen
   assert.equal(otra.mantenimiento.total,5);
   assert.equal(moto.mantenimiento.total,17);
 });
+test("las caídas de mantenimiento son idempotentes y quedan asociadas a la moto activa",()=>{
+  const datos={},ctx={console,JSON,Number,Array,Object,String,Math,Date,Promise,esc:String,alert(){},
+    document:{getElementById:()=>null},localStorage:{setItem:(k,v)=>datos[k]=v}};
+  vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+  const primera={vtas:0},segunda={vtas:0};ctx.mxGar._s.motos=[primera,segunda];ctx.mxGar._s.cfg={uid:"ana"};
+  ctx.mxGar.registrarCaidasMantenimiento("tanda",0);
+  ctx.mxGar.registrarCaidasMantenimiento("tanda",1);
+  ctx.mxGar.registrarCaidasMantenimiento("tanda",1);
+  ctx.mxGar._s.idx=1;ctx.mxGar.registrarCaidasMantenimiento("tanda",1);
+  ctx.mxGar.registrarCaidasMantenimiento("tanda",2);
+  assert.equal(primera.mantenimiento.caidas,1);assert.equal(segunda.mantenimiento.caidas,1);
+  assert.equal(JSON.parse(datos.mxp_gar_ana)[1].mantenimiento.caidas,1);
+});
+test("la pizarra prioriza la revisión LiPo sin afirmar que mide la carga",()=>{
+  const codigo=leer("mx-piloto.js"),board={hidden:true,textContent:""};
+  const ctx={document:{getElementById:()=>board},_lipoP:{ms:0},setTimeout:()=>1,clearTimeout(){}};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("var _pitBoardTimerP="),codigo.indexOf("function esRecordTandaP(")),ctx);
+  ctx.mostrarPitBoardP(true,3);assert.match(board.textContent,/RÉCORD/);
+  ctx._lipoP.ms=600000;ctx.mostrarPitBoardP(true,4);
+  assert.match(board.textContent,/REVISAR LIPO/);assert.doesNotMatch(board.textContent,/LIPO BAJA/);
+  assert.equal(board.hidden,false);
+});
 
 test("LiPo cuenta solo pista visible, pausa en boxes y persiste el reset",()=>{
   const codigo=leer("mx-piloto.js"), almacen={},dichos=[],elementos={estadoLipoP:{},barLipoP:{style:{}},lblLipoP:{}};

@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Piloto Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202612080300">
+<link rel="stylesheet" href="mx.css?v=202612080500">
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js" onerror="errorVisor3DP(new Error('No se pudo cargar model-viewer.'))"></script>
 <style>
   #vivoReloj,#vivoPos,#relBol,#lblDeltaVivo,#lblUltimaVivo,#lblMejorVivo{font-variant-numeric:tabular-nums}
@@ -192,6 +192,7 @@
     <button class="showroom-go" onclick="vibrar();verTab('sala')">🏁 SALIR A PISTA</button>
   </section>
   <div id="sec_sala" style="display:none">
+    <div id="pitBoardP" class="pit-board-p" role="status" aria-live="polite" hidden></div>
     <button id="btnUnlockAudioP" onclick="vibrar();desbloquearAudioP(true)" class="btn-shine" style="width:100%;max-width:560px;margin:0 auto 8px;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;display:block;padding:12px;font-size:14px;box-shadow:0 4px 0 #8a5600">🔊 TOCA AQUI PARA ACTIVAR AUDIO Y VOZ EN PISTA</button>
     <button id="btnIngenieroP" class="ingeniero-toggle" onclick="vibrar();toggleIngenieroP()" aria-pressed="true">🎙️ Ingeniero: ON</button>
     <button id="btnMicroRadioP" class="ingeniero-toggle" onclick="vibrar();toggleMicroRadioP()" aria-pressed="false">🎤 Micrófono Boxes: OFF</button>
@@ -357,11 +358,19 @@
     <section class="ingeniero-tarjeta">
       <h3>Consultas rápidas</h3>
       <div class="ingeniero-rapidas">
-        <button type="button" onclick="mxIngeniero.abrir(false,true)">👑 Consultar Jefe/a de Equipo</button>
+        <div class="jefa-consulta">
+          <button type="button" onclick="mxIngeniero.abrir(false,true)">👑 Consultar Jefe/a de Equipo</button>
+          <span id="cuotaJefaP" role="status" aria-live="polite">📋 Consultando cupo...</span>
+        </div>
         <button type="button" onclick="consultaRapidaIngenieroP('tanda')">📊 Analizar última tanda</button>
         <button type="button" onclick="consultaRapidaIngenieroP('mantenimiento')">🔧 Revisar desgaste y LiPo</button>
         <button type="button" onclick="consultaRapidaIngenieroP('clima')">🌤️ Consejo de pista hoy</button>
       </div>
+      <label for="modoEscuderiaP">🏁 Personalidad de la escudería</label>
+      <select id="modoEscuderiaP" onchange="cambiarModoEscuderiaP(this.value)">
+        <option value="pro">🏆 Modo Pro</option>
+        <option value="divertido">😎 Modo Divertido</option>
+      </select>
     </section>
     <section class="ingeniero-tarjeta">
       <div class="ingeniero-consola-cabecera"><h3>Última respuesta del Ingeniero</h3><button id="btnRepetirIngenieroP" type="button" onclick="repetirIngenieroP()" disabled>🔊 Repetir</button></div>
@@ -437,15 +446,15 @@
 
 <script src="mx-core.js?v=202612062121"></script>
 <script src="mx-ficha.js?v=202612060900"></script>
-<script src="mx-ingeniero.js?v=202612080400"></script>
+<script src="mx-ingeniero.js?v=202612080500"></script>
 <script src="mx-radio.js?v=202612080400"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
 <script src="mx-monitor.js?v=202612060600"></script>
-<script src="mx-garaje.js?v=202612080300"></script>
+<script src="mx-garaje.js?v=202612080500"></script>
 <script src="mx-garaje-color.js?v=202612070600"></script>
 <script src="mx-tiempos.js?v=202612070100"></script>
-<script src="mx-piloto.js?v=202612080400"></script>
-<script src="mx-radio-piloto.js?v=202612080400"></script>
+<script src="mx-piloto.js?v=202612080500"></script>
+<script src="mx-radio-piloto.js?v=202612080500"></script>
 <script src="mx-atajos.js?v=202612042000"></script>
 <script src="mx-permisos.js?v=202612042300"></script>
 <script src="mx-push.js?v=202612060700"></script>

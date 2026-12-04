@@ -127,8 +127,8 @@ function confirmarIncidenteRadioP(ctx, incidente) {
   var mensaje="Anotado "+(incidente==="caida"?"caída":"tráfico")+" en esta vuelta.";
   if(incidente==="caida") {
     _radioCaidasP[ctx.id]=(_radioCaidasP[ctx.id]||0)+1;
-    if(_radioCaidasP[ctx.id]>=2 && (ctx.solo || ctx.salaId!=="oficial" || ctx.sala.modoJuego==="ENTRENAMIENTO"))
-      mensaje="Anotado caída. Intenta dejar las dos ruedas en el suelo esta vez.";
+    if(typeof tonoEscuderiaP==="function")
+      mensaje+=tonoEscuderiaP(" Revisa la moto cuando sea seguro."," Cuando sea seguro, revisa la moto: el box tiene herramientas, no una bola de cristal.");
   }
   radioResponderP(mensaje);
 }
@@ -206,7 +206,7 @@ function radioReportarCaidaP(ctx, objetivo) {
     var datos = res.resultado || {}, mensaje = "Caída anotada para " + afectado.nombre;
     if (datos.vidas !== null && datos.vidas !== undefined) mensaje += ", le quedan " + datos.vidas + " vidas";
     if (datos.eliminado) mensaje += ". " + afectado.nombre + " queda eliminado de la manga";
-    radioResponderP(mensaje + ".", 1);
+    radioResponderP(mensaje + "."+(typeof tonoEscuderiaP==="function"?tonoEscuderiaP(" Precaución y revisión en boxes."," Precaución, que en boxes tenemos herramientas listas."):""), 1);
   });
 }
 function radioBanderaPropiaP(clave) {
@@ -222,8 +222,12 @@ function radioMarcarIncidenteP(ctx, incidente) {
     if(ctx.piloto.fase!=="en_curso"||ctx.piloto.pausado||!ctx.piloto.ultimoPaso||ctx.piloto.vueltaInvalidada||
       (ctx.piloto.maxLapMs&&performance.now()-ctx.piloto.ultimoPaso>ctx.piloto.maxLapMs))throw new Error("No hay una vuelta válida en curso.");
     var marcas=ctx.piloto.incidentesRadio||(ctx.piloto.incidentesRadio={}), clave=String(ctx.piloto.vueltas), anterior=marcas[clave];
+    if(incidente==="caida" && typeof registrarCaidasMantenimientoP==="function")
+      registrarCaidasMantenimientoP(ctx.id,Object.keys(marcas).filter(function(k){return marcas[k]==="caida";}).length);
     marcas[clave]=incidente;
     if(!guardarResultadoIndividual(ctx.piloto)){if(anterior)marcas[clave]=anterior;else delete marcas[clave];throw new Error("No se pudo guardar el incidente.");}
+    if(incidente==="caida" && typeof registrarCaidasMantenimientoP==="function")
+      registrarCaidasMantenimientoP(ctx.id,Object.keys(marcas).filter(function(k){return marcas[k]==="caida";}).length);
     promesa=Promise.resolve();
   }else{
     var p=ctx.piloto,m=ctx.sala.monitor, paso=Number(p&&p.tsUltimoPaso)||0, actual=tandaActualParaCompartir();
@@ -257,7 +261,7 @@ function registrarCaidaManualP() {
       var datos=resultado&&resultado.resultado||{}, texto="Caída anotada";
       if(datos.vidas!==null&&datos.vidas!==undefined)texto+=", te quedan "+datos.vidas+" vidas";
       if(datos.eliminado)texto+=". Has quedado eliminado";
-      radioResponderP(texto+".",1);
+      radioResponderP(texto+"."+ (typeof tonoEscuderiaP==="function"?tonoEscuderiaP(" Revisa la moto cuando sea seguro."," Cuando sea seguro, revisa la moto: el box tiene herramientas, no una bola de cristal."):""),1);
     }).catch(function(err){ radioResponderP("No se pudo anotar la caída: "+err.message,1); });
   } catch(err) { radioResponderP("No se pudo anotar la caída: "+err.message,1); }
 }
@@ -349,7 +353,7 @@ function radioComandoP(c) {
   if(c.tipo==="bateria"){
     var m=ctx.sala.monitor, inicio=m?mxMonitor.inicioCrono(m):Number(ctx.sala.inicioCrono||ctx.sala.tsInicio), duracion=Number(m?m.duracionMin:ctx.sala.duracionMin);
     actualizarLipoP();
-    var bateria="Tiempo registrado de batería: "+(fmtVoz(_lipoP.ms)||"cero minutos y cero segundos")+"; "+_lipoP.vueltas+" vueltas. Hasta el aviso orientativo de 12 minutos quedan "+(fmtVoz(Math.max(0,720000-_lipoP.ms))||"cero segundos")+". No mide la carga.";
+    var bateria="Tiempo registrado de batería: "+(fmtVoz(_lipoP.ms)||"cero minutos y cero segundos")+"; "+_lipoP.vueltas+" vueltas. Hasta el aviso orientativo de 12 minutos quedan "+(fmtVoz(Math.max(0,720000-_lipoP.ms))||"cero segundos")+". No mide la carga."+(typeof tonoEscuderiaP==="function"?tonoEscuderiaP(" Box preparado para revisarla."," El cargador espera en boxes, sin adivinar la carga."):"");
     radioResponderP((inicio&&duracion?"Quedan "+Math.ceil(Math.max(0,inicio+duracion*60000-ahoraSrv())/60000)+" minutos de manga. ":"")+bateria,undefined,undefined,"siempre");return;
   }
   if(c.tipo==="objetivo"){_radioObjetivoP={sesion:ctx.id,ms:c.ms};radioResponderP("Objetivo fijado en "+formatearMinutosSegundos(c.ms)+".",3,"Objetivo fijado en "+fmtVoz(c.ms)+".");return;}
@@ -377,7 +381,7 @@ function radioComandoP(c) {
         var caida=resultado.resultado, aviso="Caída anotada";
         if(caida.vidas!==null&&caida.vidas!==undefined)aviso+=", te quedan "+caida.vidas+" vidas";
         if(caida.eliminado)aviso+=". Has quedado eliminado";
-        radioResponderP(aviso+".",1);
+        radioResponderP(aviso+"."+(typeof tonoEscuderiaP==="function"?tonoEscuderiaP(" Revisa la moto cuando sea seguro."," Cuando sea seguro, revisa la moto: el box tiene herramientas, no una bola de cristal."):""),1);
       }else confirmarIncidenteRadioP(ctx,c.incidente);
     });
   }

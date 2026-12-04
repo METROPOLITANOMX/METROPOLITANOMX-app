@@ -371,9 +371,10 @@ test("las respuestas del ingeniero respetan el estilo elegido sin cambiar las op
   anterior.texto("me recibes");
   assert.equal(anterior.voces[0].o.pitch,0.86);assert.equal(anterior.voces[0].o.rate,0.96);
 });
-test("el cierre cuenta solo vueltas válidas y el humor queda fuera de mangas oficiales",()=>{
+test("el cierre cuenta solo vueltas válidas y las caídas respetan la personalidad elegida",()=>{
   const piloto=leer("mx-piloto.js"), radio=leer("mx-radio-piloto.js"), voces=[], respuestas=[];
-  const ctx={Number,Array,Math,window:{},vozP:true,_cierresIngeniero:{},_radioCaidasP:{},
+  let divertido=false;
+  const ctx={Number,Array,Math,window:{},vozP:true,_cierresIngeniero:{},_radioCaidasP:{},tonoEscuderiaP:(pro,fun)=>divertido?fun:pro,
     hablarEnCola:(t,p)=>voces.push({t,p}),radioResponderP:t=>respuestas.push(t),
     getTratoPiloto:()=>"Jefe",fmtVoz:n=>(n/1000).toFixed(2)};
   vm.createContext(ctx);
@@ -385,10 +386,11 @@ test("el cierre cuenta solo vueltas válidas y el humor queda fuera de mangas of
   assert.equal(voces.length,1);assert.match(voces[0].t,/Jefe.*30\.00/);assert.equal(voces[0].p,2);
   const oficial={id:"oficial",salaId:"oficial",sala:{modoJuego:"NORMAL"}};
   ctx.confirmarIncidenteRadioP(oficial,"caida");ctx.confirmarIncidenteRadioP(oficial,"caida");
-  assert.doesNotMatch(respuestas[1],/ruedas/);
+  assert.match(respuestas[1],/Revisa la moto/);
+  divertido=true;
   const amistosa={id:"amistosa",salaId:"1234",sala:{}};
   ctx.confirmarIncidenteRadioP(amistosa,"caida");ctx.confirmarIncidenteRadioP(amistosa,"caida");
-  assert.match(respuestas[3],/ruedas/);
+  assert.match(respuestas[3],/herramientas/);
 });
 test("el tono usa marcas reales y conserva los avisos de seguridad",()=>{
   const codigo=leer("mx-piloto.js"), voces=[];
@@ -488,15 +490,18 @@ test("Gemini usa contexto, humaniza la respuesta y deja ajustes permitidos para 
   assert.deepEqual(JSON.parse(storage._data["mx_gemini_uso_piloto-test"]),{fecha:new Date().getFullYear()+"-"+String(new Date().getMonth()+1).padStart(2,"0")+"-"+String(new Date().getDate()).padStart(2,"0"),consultas:1});
 });
 test("el Jefe consulta Gemini con setup guardado y contexto de tanda, y comunica el límite",async()=>{
-  let cuerpo;
+  let cuerpo, cuota=0;
   const fetch=async(url,opt)=>{
     if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
     if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>1};
+    if(url.includes("jefaLimiteDiario.json"))return {ok:true,json:async()=>null};
+    if(url.includes("jefaCuotaDiaria/"))return {ok:true,json:async()=>cuota};
     if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{temperature_2m:20}})};
     if(url.includes("generateContent")){cuerpo=JSON.parse(opt.body);return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Mantén un ritmo constante."}'}]}}]})};}
     throw new Error("URL externa inesperada");
   };
   const e=entorno(null,{fetch,contextoJefe:()=>({moto:{modelo:"Promoto"},tanda:{vueltas:[{ms:30000,incidente:"caida"}]},lipo:{tiempoUsoMs:120000}})});
+  e.ctx.mxTransaccionFirebase=async(url,modificar)=>{const siguiente=modificar(cuota||null);if(siguiente===undefined)return false;cuota=siguiente;return true;};
   e.el.setup_precargaTras.value="12 mm";
   await e.ctx.mxIngeniero.consultarJefe("analiza mis últimas vueltas",false,true);
   const prompt=cuerpo.contents[0].parts[0].text;
@@ -505,6 +510,25 @@ test("el Jefe consulta Gemini con setup guardado y contexto de tanda, y comunica
   assert.match(e.el.ingenieroRespuesta.textContent,/Jefe\/a · Gemini/);
   await e.ctx.mxIngeniero.consultarJefe("otra consulta",false,true);
   assert.match(e.el.ingenieroRespuesta.textContent,/límite diario alcanzado/);
+  assert.equal(cuota,1);
+});
+test("el cupo compartido de Jefe/a impide consultas concurrentes al agotarse",async()=>{
+  let cuota=0,llamadas=0;
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("jefaLimiteDiario.json"))return {ok:true,json:async()=>1};
+    if(url.includes("jefaCuotaDiaria/"))return {ok:true,json:async()=>cuota};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{temperature_2m:20}})};
+    if(url.includes("generateContent")){llamadas++;return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Ritmo constante."}'}]}}]})};}
+    throw new Error("URL externa inesperada");
+  };
+  const a=entorno(null,{fetch}),b=entorno(null,{fetch});
+  const transaccion=async(url,modificar)=>{const valor=modificar(cuota||null);if(valor===undefined)return false;cuota=valor;return true;};
+  a.ctx.mxTransaccionFirebase=transaccion;b.ctx.mxTransaccionFirebase=transaccion;
+  await Promise.all([a.ctx.mxIngeniero.consultarJefe("estrategia",false),b.ctx.mxIngeniero.consultarJefe("ritmo",false)]);
+  assert.equal(cuota,1);assert.equal(llamadas,1);
+  assert.match(a.el.ingenieroRespuesta.textContent+" "+b.el.ingenieroRespuesta.textContent,/Cupo diario agotado \(1\/1\)/);
 });
 test("una consulta hecha antes de acabar la carga de Firebase espera la clave y no la filtra con reglas locales",async()=>{
   const llamadas=[];let liberarClave;
