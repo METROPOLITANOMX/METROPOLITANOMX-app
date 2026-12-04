@@ -1408,7 +1408,7 @@ function salirPiloto() {
   var sala = rootCache.sala || {}, inscrito = sala.monitor && sala.monitor.estado === "ACTIVO" && (sala.monitor.participantes || {})[uid];
   var conservar = yo && (yo.vueltas > 0 || inscrito || ["WARMUP","SALIDA_30","VALLA_MX","EN_CURSO"].indexOf(sala.estado) >= 0);
   var op = conservar ? fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: false, tsActivo: 0 }) }) : fetch(FB + "/pilotos/" + uid + ".json", { method: "DELETE" });
-  op.catch(function(){}).finally(function(){ localStorage.removeItem("mxp_uid"); location.href = "index.html"; });
+  op.catch(function(){}).finally(function(){ localStorage.removeItem("mxp_sesion_piloto"); localStorage.removeItem("mxp_uid"); location.href = "index.html"; });
 }
 
 function ayudaTab() {

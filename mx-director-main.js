@@ -128,7 +128,7 @@ function toggleDirPiloto() {
       .catch(function(err){console.error("No se pudo actualizar la señal de Dirección-Piloto:",err);estado.textContent="No se pudo desactivar la señal de piloto: "+err.message;})
       .finally(function(){boton.disabled=false;_lastPilSig="";pintarDirUI();});
   }
-  if (!uid || uid === "director" || !String(localStorage.getItem("mxp_nom") || "").trim()) {
+  if (!uid || uid === "director" || localStorage.getItem("mxp_sesion_piloto") !== uid || !String(localStorage.getItem("mxp_nom") || "").trim()) {
     estado.textContent="Inicia sesión con tu cuenta de piloto para correr desde Dirección.";
     acceso.style.display="inline-block";
     boton.disabled=false;

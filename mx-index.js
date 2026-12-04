@@ -640,6 +640,8 @@ function finalizarAcceso(uid, u) {
   localStorage.setItem("mxp_rec_nom", u.nombre);
   localStorage.setItem("mxp_uid", uid);
   localStorage.setItem("mxp_nom", u.nombre);
+  if (rolSel === "PILOTO") localStorage.setItem("mxp_sesion_piloto", uid);
+  else localStorage.removeItem("mxp_sesion_piloto");
   registrarVisita(rolSel, u.nombre);
   if (rolSel === "PILOTO" && new URLSearchParams(location.search).get("directorPiloto") === "1" &&
       localStorage.getItem("mxp_inst_role") === "DIRECCION" && localStorage.getItem("mxp_dir_ok") === "1") {

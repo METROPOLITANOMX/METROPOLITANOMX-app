@@ -7,9 +7,25 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Piloto Pro - Metropolitano MX</title>
+<style>html{visibility:hidden}</style>
+<script>
+var modoDemo = new URLSearchParams(location.search).get("demo") === "1";
+var mxAccesoPilotoPermitido = modoDemo;
+if (!modoDemo) {
+  try {
+    var uidAccesoPiloto = localStorage.getItem("mxp_uid");
+    mxAccesoPilotoPermitido = !!uidAccesoPiloto &&
+      !!String(localStorage.getItem("mxp_nom") || "").trim() &&
+      localStorage.getItem("mxp_sesion_piloto") === uidAccesoPiloto;
+  } catch (errorAccesoPiloto) {
+    console.error("No se pudo comprobar la sesión de piloto:", errorAccesoPiloto);
+  }
+}
+if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
+else window.location.replace("index.html");
+</script>
 <link rel="stylesheet" href="mx.css?v=202612080800">
 <script src="mx-demo.js?v=202612080700"></script>
-<script>if(typeof modoDemo==="undefined")var modoDemo=new URLSearchParams(location.search).get("demo")==="1";</script>
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js" onerror="if(typeof errorVisor3DP==='function')errorVisor3DP(new Error('No se pudo cargar model-viewer.'))"></script>
 <style>
   #vivoReloj,#vivoPos,#relBol,#lblDeltaVivo,#lblUltimaVivo,#lblMejorVivo{font-variant-numeric:tabular-nums}
@@ -465,16 +481,16 @@
   </div>
 
 <script>
-if (new URLSearchParams(location.search).get("demo") !== "1" || (typeof mxDemo !== "undefined" && mxDemo)) {
+if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && mxDemo))) {
   ["mx-core.js?v=202612080800","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612080700",
    "mx-radio.js?v=202612080600","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612060600",
    "mx-garaje.js?v=202612080700","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612080600",
-   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612080700","mx-radio-piloto.js?v=202612080700",
+   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612080900","mx-radio-piloto.js?v=202612080700",
    "mx-atajos.js?v=202612042000","mx-permisos.js?v=202612042300"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
   if (!modoDemo) document.write('<script src="mx-push.js?v=202612060700"><\/script>');
-} else {
+} else if (modoDemo) {
   document.getElementById("avisoDemoP").hidden=false;
   document.getElementById("avisoDemoP").textContent="No se pudo iniciar la demo de forma aislada. Comprueba los permisos del navegador.";
 }
