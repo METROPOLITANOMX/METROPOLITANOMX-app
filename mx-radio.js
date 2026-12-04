@@ -120,7 +120,10 @@ var mxRadio = (function() {
       var SR = window.SpeechRecognition || window.webkitSpeechRecognition, actual;
       if (!SR) { activo = false; estado("El navegador no admite reconocimiento de voz."); return; }
       try { actual = new SR(); } catch (e) { activo = false; estado("No se pudo abrir el micrófono: " + e.message); return; }
-      rec = actual; actual.lang = "es-ES"; actual.continuous = true; actual.interimResults = false; actual.maxAlternatives = 1;
+      rec = actual; actual.lang = "es-ES";
+      actual.continuous = !(typeof navigator !== "undefined" &&
+        (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") || /Macintosh/i.test(navigator.userAgent || "") && navigator.maxTouchPoints > 1));
+      actual.interimResults = false; actual.maxAlternatives = 1;
       actual.invalidado = false;
       var procesados = {};
       actual.onresult = function(ev) {
@@ -136,7 +139,8 @@ var mxRadio = (function() {
             nombrePendiente = texto; nombreHasta = Date.now() + 3000; continue;
           }
           nombrePendiente = ""; nombreHasta = 0;
-          if (!comando) comando = analizar(texto, cfg.nombre(), cfg.alias ? cfg.alias() : []);
+          if (!comando) comando = (combinado && analizar(combinado, cfg.nombre(), cfg.alias ? cfg.alias() : [])) ||
+            analizar(texto, cfg.nombre(), cfg.alias ? cfg.alias() : []);
           if (!comando && typeof cfg.sinPrefijo === "function") comando = cfg.sinPrefijo(texto);
           if (comando) {
             Promise.resolve().then(function(c){ return function(){ return cfg.procesar(c); }; }(comando))
@@ -161,27 +165,38 @@ var mxRadio = (function() {
     function apagar(mensaje) {
       activo = false; cancelarTimer(); detenerReconocimiento(); estado(mensaje || "Micrófono desactivado.");
     }
+    function esperarLiberacion() {
+      if (!rec) return null;
+      return new Promise(function(resolve,reject){
+        var fin = false, timeout = setTimeout(function(){
+          if (fin) return; fin = true;
+          var indice = esperando.indexOf(liberado); if (indice >= 0) esperando.splice(indice,1);
+          var error = new Error("El micrófono de radio no se ha liberado. Ciérralo y vuelve a intentarlo.");
+          estado(error.message);
+          reject(error);
+        },3000);
+        function liberado(){ if (fin) return; fin=true; clearTimeout(timeout); resolve(); }
+        esperando.push(liberado);
+      });
+    }
     document.addEventListener("visibilitychange", function(){ if (document.visibilityState !== "visible" && activo) apagar("Micrófono desactivado al salir de la aplicación."); });
     window.addEventListener("pagehide", function(){ if (activo) apagar("Micrófono desactivado."); });
     return {
-      alternar:function() { if (activo) apagar(); else { activo = true; iniciar(); } },
-      voz:function(pausa) { pausadoVoz = !!pausa; if (pausadoVoz) { cancelarTimer(); detenerReconocimiento(); } else reanudar(); },
+      alternar:function() { if (activo) apagar(); else { activo = true; if (pausadoVoz || pausadoTaller) estado("Micrófono preparado; esperando a que termine el audio."); else iniciar(); } },
+      voz:function(pausa) {
+        pausadoVoz = !!pausa;
+        if (pausadoVoz) { cancelarTimer(); detenerReconocimiento(); return esperarLiberacion(); }
+        reanudar(); return null;
+      },
       taller:function(pausa) {
         pausadoTaller = !!pausa;
         if (pausadoTaller) {
           cancelarTimer(); detenerReconocimiento();
-          return rec ? new Promise(function(resolve,reject){
-            var fin = false, timeout = setTimeout(function(){
-              if (fin) return; fin = true;
-              var indice = esperando.indexOf(liberado); if (indice >= 0) esperando.splice(indice,1);
-              reject(new Error("El micrófono de radio no se ha liberado. Ciérralo y vuelve a intentarlo."));
-            },3000);
-            function liberado(){ if (fin) return; fin=true; clearTimeout(timeout); resolve(); }
-            esperando.push(liberado);
-          }) : Promise.resolve();
+          return esperarLiberacion() || Promise.resolve();
         }
         reanudar(); return Promise.resolve();
       },
+      escuchando:function(){ return !!rec; },
       apagar:apagar
     };
   }

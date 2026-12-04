@@ -14,7 +14,7 @@ var mxIngeniero = (function() {
     deslizante:{texto:"Poco agarre: Punch 2–3, MS6X 60–75 %, horquilla 150–200 cSt y amortiguador 450–500 cSt; en tierra, modo Dirt.",campos:{escPunch:"Nivel 2",ganancia:"65",aceiteDel:"150 cSt",aceiteTras:"450 cSt"}},
     direccion:{texto:"Revisa holguras y varillaje; considera un salvaservos Treal de aluminio con muelle medio o duro, compatible con tu servo.",campos:{salvaservos:"Treal Aluminio",muelleSalva:"Treal Medio (Negro)"}}
   };
-  var cfg = null, reconocimiento = null, temporizador = null, secuencia = 0, ultima = null, esperandoRadio = false, disciplinaVisual = "";
+  var cfg = null, reconocimiento = null, liberandoReconocimiento = null, temporizador = null, secuencia = 0, ultima = null, esperandoRadio = false, disciplinaVisual = "";
   var modoJefe = false, secuenciaJefe = 0;
   var _geminiApiKey = "", _geminiLimiteDiario = 15, _geminiConfigPromise = Promise.resolve();
   var _geminiConfigCargada = false, _geminiConfigEnCurso = false, _geminiConfigError = "";
@@ -1077,11 +1077,11 @@ var mxIngeniero = (function() {
   function responder(texto, vozPermitida, requiereParado, trato, valido, etiqueta) {
     estado(texto,etiqueta);
     if(cfg.alResponder)cfg.alResponder(texto,etiqueta);
-    if(vozPermitida===false)return;
+    if(vozPermitida===false || (cfg.vozHabilitada && !cfg.vozHabilitada()))return;
     if(!("speechSynthesis" in window)){estado(texto+" La voz no está disponible en este navegador.",etiqueta);return;}
     if(!cfg.vozSegura()){estado(texto+" Voz omitida por seguridad cerca de meta; la respuesta permanece en pantalla.",etiqueta);return;}
     var opciones={natural:!!requiereParado,trato:trato,valido:function(){
-      var seguro=cfg.vozSegura() && (!valido || valido()) && !(requiereParado && cfg.enPista && cfg.enPista());
+      var seguro=(!cfg.vozHabilitada || cfg.vozHabilitada()) && cfg.vozSegura() && (!valido || valido()) && !(requiereParado && cfg.enPista && cfg.enPista());
       if(!seguro)estado(texto+" Voz omitida por seguridad en pista; la respuesta permanece en pantalla.",etiqueta);
       return seguro;
     }};
@@ -1113,15 +1113,11 @@ var mxIngeniero = (function() {
     if(!desdeRadio || !cfg.estadoRadio)return;
     cfg.estadoRadio(etiqueta?etiqueta+" · "+texto:texto);
   }
-  function prepararLocucionUnica(vozPermitida) {
-    if(vozPermitida!==false && cfg.vozSegura() && "speechSynthesis" in window && typeof mxCancelarVoz==="function")mxCancelarVoz();
-  }
   function esFalloGemini(motivo) {
     return /^(?:Gemini |tiempo agotado|error de red|error al preparar)/.test(String(motivo||""));
   }
   function avisarProblemasRadio(vozPermitida, desdeRadio, motivo) {
     var texto="Ahora mismo hay problemas con la radio, estamos arreglándolo en el equipo.", etiqueta="⚠️ Radio (motivo: "+motivo+")";
-    prepararLocucionUnica(vozPermitida);
     responder(texto,vozPermitida,false,null,null,etiqueta);
     notificarEstadoRadio(desdeRadio,texto,etiqueta);
   }
@@ -1138,7 +1134,6 @@ var mxIngeniero = (function() {
       }
       ultima={moto:motoConsulta,recomendacion:{campos:ia.campos,disc:fichaConsulta.disc,actual:fichaJson,
         texto:ia.respuesta,textoBreve:ia.respuesta}};
-      prepararLocucionUnica(vozPermitida);
       responder(ia.respuesta,vozPermitida,!(cfg.enPista&&cfg.enPista()),null,null,"✨ IA");
       notificarEstadoRadio(desdeRadio,ia.respuesta,"✨ IA");
     }).catch(function(err){
@@ -1175,7 +1170,6 @@ var mxIngeniero = (function() {
       if(turno!==secuenciaJefe)return;
       var respuesta=ia&&ia.respuesta ? limitarFrases(ia.respuesta,3) : "Jefe/a de Equipo no disponible: "+motivo+".";
       var etiqueta=ia&&ia.respuesta ? "👑 Jefe/a · Gemini" : "⚠️ Jefe/a";
-      prepararLocucionUnica(vozPermitida);
       responder(respuesta,vozPermitida,false,null,null,etiqueta);
       notificarEstadoRadio(desdeRadio,respuesta,etiqueta);
     }).catch(function(err){
@@ -1200,7 +1194,6 @@ var mxIngeniero = (function() {
     function responderBriefing(ia) {
       var texto=ia&&ia.respuesta?limitarFrases(ia.respuesta,3):String(respaldo||"Tanda finalizada.");
       var esGemini=!!(ia&&ia.respuesta), etiqueta=esGemini?"✨ IA":"📴 Local (motivo: "+motivoFallback+")";
-      prepararLocucionUnica(vozPermitida);
       responder(texto,vozPermitida,false,null,null,etiqueta);
       terminar(texto,esGemini);
       return {texto:texto,gemini:esGemini};
@@ -1227,11 +1220,9 @@ var mxIngeniero = (function() {
     var etiqueta="📴 Local (motivo: "+motivo+")";
     try {
       var local=resolverConsultaLocal(texto,analizar(texto),nombre);
-      prepararLocucionUnica(vozPermitida);
       responder(local.texto,vozPermitida,local.parado,null,null,etiqueta);
       notificarEstadoRadio(desdeRadio,local.texto,etiqueta);
     } catch(err) {
-      prepararLocucionUnica(vozPermitida);
       responder(err.message,vozPermitida,false,null,null,etiqueta);
       notificarEstadoRadio(desdeRadio,err.message,etiqueta);
     }
@@ -1295,20 +1286,35 @@ var mxIngeniero = (function() {
     secuencia++;
     esperandoRadio=false;
     if(temporizador){clearTimeout(temporizador);temporizador=null;}
-    if(reconocimiento){try{reconocimiento.abort();}catch(e){console.warn("No se pudo detener el micrófono:",e);}reconocimiento=null;}
+    var cierre=interrumpirEscucha();
     document.getElementById("ingenieroModal").style.display="none";
-    if(typeof window.mxRadioTallerCambio==="function")window.mxRadioTallerCambio(false);
+    var turno=secuencia;
+    function reanudarRadio(){
+      if(turno===secuencia && typeof window.mxRadioTallerCambio==="function")window.mxRadioTallerCambio(false);
+    }
+    if(cierre)cierre.then(reanudarRadio,function(e){console.warn("No se pudo detener el micrófono:",e);notificarEstadoRadio(true,"No se pudo liberar el micrófono de consulta; vuelve a abrir la aplicación.");});
+    else reanudarRadio();
   }
   function interrumpirEscucha() {
-    if(!reconocimiento)return;
+    if(!reconocimiento)return liberandoReconocimiento;
     secuencia++;
     if(temporizador){clearTimeout(temporizador);temporizador=null;}
-    try {reconocimiento.abort();}catch(e){console.warn("No se pudo detener el micrófono:",e);}
+    var rec=reconocimiento;
     reconocimiento=null;
     estado("Escucha interrumpida por un aviso de pista. Vuelve a tocar el micrófono cuando termine.");
+    var resolver, rechazar, fin=false;
+    liberandoReconocimiento=new Promise(function(resolve,reject){resolver=resolve;rechazar=reject;});
+    var espera=liberandoReconocimiento, timer=setTimeout(function(){
+      if(fin)return;fin=true;
+      rechazar(new Error("El micrófono de consulta no se ha liberado."));
+    },3000);
+    rec.onend=function(){liberandoReconocimiento=null;if(fin)return;fin=true;clearTimeout(timer);resolver();};
+    try {rec.abort();}catch(e){if(!fin){fin=true;clearTimeout(timer);rechazar(e);}}
+    return espera;
   }
   function escuchar() {
     if(esperandoRadio){estado("Esperando a que se libere el micrófono de radio. También puedes escribir la consulta.");return;}
+    if(liberandoReconocimiento){estado("Espera a que se libere el micrófono anterior.");return;}
     var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
     if(!SR){estado("El navegador no admite reconocimiento de voz. Escribe tu consulta abajo.");return;}
     if(reconocimiento){estado("Ya estoy escuchando.");return;}
@@ -1368,7 +1374,8 @@ var mxIngeniero = (function() {
       document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible" && reconocimiento)cerrar();});
       window.addEventListener("pagehide",function(){if(reconocimiento)cerrar();});
     },formulario:formulario,previsualizar:previsualizar,aplicarVisual:aplicarVisual,fichaActual:fichaActual,resumenSetup:resumenSetup,
-    abrir:abrir,cerrar:cerrar,escuchar:escuchar,interrumpirEscucha:interrumpirEscucha,consultarTexto:consultarTexto,consultarJefe:consultarJefe,
+    abrir:abrir,cerrar:cerrar,escuchar:escuchar,interrumpirEscucha:interrumpirEscucha,
+    escuchando:function(){return !!(reconocimiento || liberandoReconocimiento);},consultarTexto:consultarTexto,consultarJefe:consultarJefe,
     cancelarConsultaJefe:function(){secuenciaJefe++;},
     mostrarRespuesta:function(texto,etiqueta){responder(texto,false,false,null,null,etiqueta);},
     resumenMantenimiento:function(){

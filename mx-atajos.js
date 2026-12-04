@@ -113,6 +113,7 @@ var mxAtajosP = (function() {
     sesion.finalizar=function() {
       if(sesion.terminada)return;
       sesion.terminada=true; clearTimeout(sesion.timer);
+      if(sesion.quitarCaptura)sesion.quitarCaptura();
       if(captura===sesion)captura=null;
       boton.disabled=false;
       if(typeof window.mxRadioTallerCambio==="function")window.mxRadioTallerCambio(false);
@@ -121,6 +122,7 @@ var mxAtajosP = (function() {
       return typeof window.mxRadioTallerCambio==="function" ? window.mxRadioTallerCambio(true) : undefined;
     }).then(function() {
       if(sesion.cancelada){sesion.finalizar();return;}
+      if(_mxSpeechActive){estado("Espera a que termine el aviso de voz y vuelve a intentarlo.");sesion.finalizar();return;}
       var rec=new SR(); sesion.rec=rec;
       rec.lang="es-ES";rec.continuous=false;rec.interimResults=false;rec.maxAlternatives=1;
       rec.onresult=function(ev) {
@@ -132,6 +134,10 @@ var mxAtajosP = (function() {
       };
       rec.onerror=function(ev){if(!sesion.cancelada)estado("No se pudo capturar la frase: "+(ev.error||"error"));};
       rec.onend=sesion.finalizar;
+      sesion.quitarCaptura=mxRegistrarCapturaVoz(rec,function(){
+        sesion.cancelada=true;
+        estado("Captura interrumpida por un aviso de voz. Vuelve a intentarlo.");
+      });
       rec.start(); estado("Escuchando la frase...");
       if(!sesion.terminada)sesion.timer=setTimeout(function(){
         if(sesion.terminada)return;

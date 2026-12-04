@@ -46,6 +46,7 @@ function toggleDictadoMicro() {
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition, lbl = document.getElementById("lblMicroEst"), btn = document.getElementById("btnMicroDir");
   if (!SR) { lbl.style.color = "#ff6b6b"; lbl.textContent = "Tu navegador no soporta dictado directo."; return; }
   if (_escuchandoMicro && _recogMicro) { try { _recogMicro.stop(); } catch (e) {} return; }
+  if (_mxSpeechActive) { lbl.textContent = "Espera a que termine el aviso de voz."; return; }
   _recogMicro = new SR(); _recogMicro.lang = "es-ES"; _recogMicro.interimResults = false; _recogMicro.maxAlternatives = 1;
   _escuchandoMicro = true; btn.textContent = "🔴 ESCUCHANDO..."; btn.style.background = "#ffc107"; btn.style.color = "#000";
   lbl.style.color = "#20c997"; lbl.textContent = "🎙️ Habla ahora...";
@@ -62,7 +63,14 @@ function toggleDictadoMicro() {
   };
   _recogMicro.onerror = function(e) { lbl.style.color = "#ff6b6b"; lbl.textContent = "Error microfono (" + (e.error || "permiso") + ")"; };
   _recogMicro.onend = function() { _escuchandoMicro = false; btn.textContent = "🎙️ HABLAR"; btn.style.background = "linear-gradient(180deg,#ff6b6b,#e03131)"; btn.style.color = "#fff"; };
-  try { _recogMicro.start(); } catch (e) { _escuchandoMicro = false; }
+  var quitarCaptura = mxRegistrarCapturaVoz(_recogMicro, function(){
+    lbl.textContent = "Micrófono interrumpido mientras se reproduce un aviso.";
+  });
+  try { _recogMicro.start(); } catch (e) {
+    quitarCaptura(); _escuchandoMicro = false;
+    btn.textContent = "🎙️ HABLAR"; btn.style.background = "linear-gradient(180deg,#ff6b6b,#e03131)"; btn.style.color = "#fff";
+    lbl.style.color = "#ff6b6b"; lbl.textContent = "No se pudo iniciar el micrófono: " + e.message;
+  }
 }
 
 function abrirBolsillo() { mxAbrirBolsillo(function(){ desbloquearAudioD(false); }); }

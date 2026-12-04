@@ -82,6 +82,17 @@ test("el micrófono en pista exige el nombre configurado aunque reciba alias",as
   rec.onresult({resultIndex:2,results:[null,null,{0:{transcript:"Yiyi stop"},isFinal:true}]});
   await Promise.resolve();assert.equal(comandos[1].tipo,"finalizar_tanda");micro.apagar();
 });
+test("el nombre del ingeniero y el comando pueden reconocerse por separado",async()=>{
+  let rec;const comandos=[];
+  class SR {constructor(){rec=this;} start(){} abort(){}}
+  const c={window:{SpeechRecognition:SR,addEventListener(){}},document:{visibilityState:"visible",addEventListener(){}},console,setTimeout,clearTimeout,Promise};
+  vm.createContext(c);vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),c);
+  const micro=c.mxRadio.crearMicrofono({nombre:()=>"Yiyi",nombreAtajo:t=>t==="Yiyi",estado(){},procesar:x=>comandos.push(x)});
+  micro.alternar();
+  rec.onresult({resultIndex:0,results:[{0:{transcript:"Yiyi"},isFinal:true}]});
+  rec.onresult({resultIndex:1,results:[null,{0:{transcript:"batería"},isFinal:true}]});
+  await Promise.resolve();assert.equal(comandos[0].tipo,"bateria");micro.apagar();
+});
 
 test("Jefe y Jefa activan la consulta libre, incluso con una pausa, sin desplazar órdenes locales",async()=>{
   let rec,config; const comandos=[];
@@ -103,8 +114,10 @@ test("Jefe y Jefa activan la consulta libre, incluso con una pausa, sin desplaza
   decir(4,"¿Cómo voy de batería?");
   decir(5,"Jarvis caída");
   decir(6,"¿Puedes parar la manga?");
+  decir(7,"caída");
+  decir(8,"batería");
   await Promise.resolve();
-  assert.deepEqual(comandos.map(x=>x.tipo),["jefe","jefe","jefe","bateria","incidente","finalizar_tanda"]);
+  assert.deepEqual(comandos.map(x=>x.tipo),["jefe","jefe","jefe","bateria","incidente","finalizar_tanda","incidente","bateria"]);
   assert.match(comandos[0].texto,/estrategia sigo/);
   micro.apagar();
 });
@@ -128,16 +141,17 @@ test("el micrófono ignora resultados tardíos y espera a que termine el audio a
   const primero=instancias[0];
   assert.equal(primero.lang,"es-ES");
   assert.equal(primero.continuous,true);
-  micro.voz(true);
+  const liberacion=micro.voz(true);
   assert.equal(primero.abortado,true);
   primero.onresult({resultIndex:0,results:[{0:{transcript:"Director caída"},isFinal:true}]});
   await Promise.resolve();
   assert.equal(comandos.length,0);
   micro.voz(false);
-  assert.equal(temporizadores.length,0);
-  primero.onend();
   assert.equal(temporizadores.length,1);
-  temporizadores[0]();
+  primero.onend();
+  await liberacion;
+  assert.equal(temporizadores.length,2);
+  temporizadores[1]();
   const segundo=instancias[1];
   segundo.onresult({resultIndex:0,results:[{0:{transcript:"Jarvis modo ataque"},isFinal:true}]});
   await Promise.resolve();

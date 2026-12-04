@@ -639,6 +639,7 @@ function entrenarNombreIngenieroP() {
     if(sesion.terminada)return;
     sesion.terminada=true;
     if(sesion.timer)clearTimeout(sesion.timer);
+    if(sesion.quitarCaptura)sesion.quitarCaptura();
     if(_entrenamientoIngenieroP===sesion)_entrenamientoIngenieroP=null;
     boton.disabled=false;
     if(typeof window.mxRadioTallerCambio==="function")window.mxRadioTallerCambio(false);
@@ -647,6 +648,7 @@ function entrenarNombreIngenieroP() {
     return typeof window.mxRadioTallerCambio==="function" ? window.mxRadioTallerCambio(true) : undefined;
   }).then(function(){
     if(sesion.cancelada){sesion.finalizar();return;}
+    if(_mxSpeechActive){estado.textContent="Espera a que termine el aviso de voz y vuelve a intentarlo.";sesion.finalizar();return;}
     var rec=new SR();sesion.rec=rec;
     rec.lang="es-ES";rec.continuous=false;rec.interimResults=false;rec.maxAlternatives=10;
     rec.onresult=function(ev){
@@ -680,6 +682,10 @@ function entrenarNombreIngenieroP() {
       sesion.finalizar();
     };
     estado.textContent="Di ahora el nombre de tu Ingeniero (ej. Yiyi, Jarvis...)";
+    sesion.quitarCaptura=mxRegistrarCapturaVoz(rec,function(){
+      sesion.cancelada=true;
+      estado.textContent="Entrenamiento interrumpido por un aviso de voz. Vuelve a intentarlo.";
+    });
     rec.start();
     if(!sesion.terminada)sesion.timer=setTimeout(function(){
       if(sesion.rec && !sesion.terminada)try{sesion.rec.stop();}catch(err){console.error("No se pudo finalizar el entrenamiento:",err);estado.textContent="No se pudo finalizar el reconocimiento.";sesion.finalizar();}
@@ -735,13 +741,11 @@ function probarRadioP() {
   var trato=document.getElementById("apodoIngenieroP").value.trim() || String(miNom || "Piloto").trim() || "Piloto";
   try {
     desbloquearAudioP(false);
-    mxCancelarVoz();
-    var u=new SpeechSynthesisUtterance("Hola " + trato + ", soy " + nombre + ", tu ingeniero de pista. Radio comprobada y lista para salir a rodar.");
     var seleccion=vozIngenieroSeleccionadaP(document.getElementById("vozIngenieroP").value,document.getElementById("estiloIngenieroP").value);
-    u.lang="es-ES";if(seleccion.voice)u.voice=seleccion.voice;u.pitch=seleccion.pitch;u.rate=seleccion.rate;
-    u.onstart=function(){window.mxRegistrarTratoPiloto(u.text);};
-    u.onerror=function(){document.getElementById("estadoVozIngenieroP").textContent="No se pudo reproducir la prueba de radio.";};
-    speechSynthesis.speak(u);
+    hablarEnCola("Hola " + trato + ", soy " + nombre + ", tu ingeniero de pista. Radio comprobada y lista para salir a rodar.",1,{
+      trato:"nunca",voice:seleccion.voice,pitch:seleccion.pitch,rate:seleccion.rate,
+      onerror:function(){document.getElementById("estadoVozIngenieroP").textContent="No se pudo reproducir la prueba de radio.";}
+    });
   } catch(err) {
     document.getElementById("estadoVozIngenieroP").textContent="No se pudo reproducir la prueba de radio.";
     console.error("No se pudo probar la voz del ingeniero:",err);
@@ -1381,7 +1385,10 @@ window.addEventListener("pagehide", function() {
   if (_tCal10) { clearInterval(_tCal10); _tCal10=null; }
   if (typeof _radioMicroP!=="undefined") _radioMicroP.apagar("Micrófono desactivado al salir.");
   if (typeof _radioAvisoTimerP!=="undefined" && _radioAvisoTimerP) clearTimeout(_radioAvisoTimerP);
-  if (typeof mxIngeniero!=="undefined") mxIngeniero.interrumpirEscucha();
+  if (typeof mxIngeniero!=="undefined") {
+    var cierreMicroIngeniero=mxIngeniero.interrumpirEscucha();
+    if(cierreMicroIngeniero) cierreMicroIngeniero.catch(function(err){console.warn("No se pudo cerrar el micrófono:",err);});
+  }
   mxCancelarVoz();
   if (_esRoot) try { _esRoot.close(); } catch (e) {}
   if (_esAmistosa) try { _esAmistosa.close(); } catch (e) {}
@@ -1397,7 +1404,7 @@ window.addEventListener("pagehide", function() {
 });
 
 function desbloquearAudioP(av) { desbloquearAudioCore(); _audioActivadoP=true; activarWakeLock(); var b = document.getElementById("btnUnlockAudioP"); if (b) b.style.display = "none"; if (av) { mxBeep(880, 90); mxHablar(tonoEscuderiaP("Telemetría lista, audio de pista y delta activados.","Box preparado. A ver si hoy gastamos más rueda que manillar."), vozP); } }
-function toggleVozP() { desbloquearAudioP(false); vozP = !vozP; var b = document.getElementById("btnVozP"); b.textContent = vozP ? "Voz ON" : "Voz OFF"; b.style.background = vozP ? "#20c997" : "#444"; }
+function toggleVozP() { desbloquearAudioP(false); vozP = !vozP; if (!vozP) mxCancelarVoz(); var b = document.getElementById("btnVozP"); b.textContent = vozP ? "Voz ON" : "Voz OFF"; b.style.background = vozP ? "#20c997" : "#444"; }
 function abrirBolsillo() { mxAbrirBolsillo(function(){ desbloquearAudioP(false); }); }
 function iniciarUnlockBol(ev) { mxIniciarUnlockBolsillo(ev); }
 function cancelarUnlockBol(ev) { mxCancelarUnlockBolsillo(ev); }
@@ -4118,7 +4125,7 @@ mxIngeniero.init({demo:modoDemo,nombre:function(){return nombreIngenieroP;},trat
   moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},
   alCambiarFicha:function(){mxGar.actualizarFichaCarrusel();actualizarVistaSetup3DP();},
   enPista:ingenieroEnPistaP,offline:function(){return modoDemo || _modoOfflineP===true;},
-  coordenadas:function(){return circMeta.gps;},vozSegura:vozConsultaIngenieroSegura,estiloVozPersonalizado:estiloPersonalizadoIngenieroP,
+  coordenadas:function(){return circMeta.gps;},vozSegura:vozConsultaIngenieroSegura,vozHabilitada:function(){return vozP;},estiloVozPersonalizado:estiloPersonalizadoIngenieroP,
   estadoRadio:function(texto){var el=document.getElementById("estadoMicroRadioP");if(el)el.textContent=texto;},
   alResponder:mostrarUltimaRespuestaIngenieroP,
   procesarNotaVoz:procesarNotaIngenieroP,telemetria:telemetriaIngenieroP,contextoJefe:contextoJefeEquipoP,modoEscuderia:function(){return _modoEscuderiaP;},

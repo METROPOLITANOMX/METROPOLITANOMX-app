@@ -58,12 +58,14 @@ test("la cola prioriza Dirección, conserva la vuelta y separa el consejo cinco 
   const c=cola(), q=c.ctx;
   q.hablarEnCola("vuelta",2);q.hablarEnCola("consejo",3);
   q.hablarEnCola("dirección",1);
+  c.tick(120);
   assert.deepEqual(c.dichos,["vuelta","dirección"]);assert.equal(c.cancelaciones,1);
   c.fin();assert.deepEqual(c.dichos,["vuelta","dirección","vuelta"]);
   c.fin();c.tick(4999);assert.equal(c.dichos.length,3);
   c.tick(1);c.tick(149);assert.equal(c.dichos.length,3);
   c.tick(1);assert.equal(c.dichos[3],"consejo");
   q.hablarEnCola("siguiente vuelta",2);
+  c.tick(120);
   assert.equal(c.dichos[4],"siguiente vuelta");assert.equal(c.cancelaciones,2);
   q.mxCancelarIngeniero();assert.equal(c.dichos[4],"siguiente vuelta");
 });
@@ -80,6 +82,27 @@ test("la cola omite una locución idéntica recibida de megafonía y del ingenie
   c.fin();
   q.hablarEnCola("Vuelta 4, treinta segundos.",1);
   assert.deepEqual(c.dichos,["Vuelta 4, treinta segundos"]);
+});
+test("la locución espera a que el micrófono se libere y lo reanuda al terminar",async()=>{
+  const c=cola(),pausas=[];let liberar;
+  c.ctx.window.mxRadioPausarVoz=pausa=>{
+    pausas.push(pausa);
+    return pausa?new Promise(resolve=>{liberar=resolve;}):null;
+  };
+  c.ctx.hablarEnCola("Pista abierta",1);
+  assert.deepEqual(c.dichos,[]);
+  liberar();await new Promise(setImmediate);
+  assert.deepEqual(c.dichos,["Pista abierta"]);
+  assert.equal(c.locuciones[0].volume,1);
+  c.fin();assert.deepEqual(pausas,[true,false]);
+});
+test("la cola se recupera si el navegador no termina una locución",()=>{
+  const c=cola();
+  c.ctx.hablarEnCola("Primera vuelta",2);
+  c.ctx.hablarEnCola("Segunda vuelta",2);
+  c.tick(15000);assert.equal(c.cancelaciones,1);
+  c.tick(120);assert.deepEqual(c.dichos,["Primera vuelta","Segunda vuelta"]);
+  c.fin();
 });
 test("el pulso Bluetooth dura 150 ms y el apagado no borra avisos obligatorios",()=>{
   const c=cola(),q=c.ctx,tiempos=[];
@@ -122,7 +145,8 @@ function entrenamiento() {
   let rec,falla=false;
   class SR {constructor(){rec=this;} start(){this.iniciado=true;} stop(){this.detenido=true;this.onend();} abort(){this.abortado=true;this.onend();}}
   const c={console,Promise,Array,JSON,String,window:{SpeechRecognition:SR,mxRadioTallerCambio:p=>{pausas.push(p);return Promise.resolve();}},
-    document:{getElementById:id=>elementos[id]},nombreIngenieroP:"Yiyi",
+    document:{getElementById:id=>elementos[id]},nombreIngenieroP:"Yiyi",_mxSpeechActive:null,
+    mxRegistrarCapturaVoz:()=>()=>{},
     localStorage:{getItem:k=>datos[k]||null,setItem:(k,v)=>{if(falla)throw Error("sin espacio");datos[k]=v;}},
     setTimeout:(f,ms)=>{timers.push({f,ms});return timers.length;},clearTimeout(){}};
   vm.createContext(c);const codigo=leer("mx-piloto.js");
@@ -165,7 +189,7 @@ test("la cola avisa al dictado antes de mensajes prioritarios",()=>{
   const c=cola();let cortes=0;c.ctx.mxIngeniero={interrumpirEscucha:()=>cortes++};
   c.ctx.hablarEnCola("consejo",3);assert.equal(cortes,0);
   c.ctx.hablarEnCola("vuelta",2);assert.equal(cortes,1);
-  c.ctx.hablarEnCola("dirección",1);assert.equal(cortes,2);
+  c.ctx.hablarEnCola("dirección",1);c.tick(120);assert.equal(cortes,2);
 });
 test("el trato respeta la pausa de 45 segundos y las excepciones",()=>{
   const c=cola(),codigo=leer("mx-piloto.js");

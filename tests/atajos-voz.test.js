@@ -20,7 +20,8 @@ function preparar() {
   const storage={getItem:k=>datos[k]||null,setItem:(k,v)=>{datos[k]=v;}};
   const ctx={document,localStorage:storage,window:{addEventListener(){}},console,setTimeout,clearTimeout,Promise,
     uid:"ana",nombreIngenieroP:"Yiyi",cargarAliasIngenieroP:()=>["yigi","director","boxes"],
-    _soloIndividual:null,_lipoBoxesP:null,_tabAct:"garaje",_vistaPiloto:"ingeniero",
+    _soloIndividual:null,_lipoBoxesP:null,_tabAct:"garaje",_vistaPiloto:"ingeniero",_mxSpeechActive:null,
+    mxRegistrarCapturaVoz:()=>()=>{},
     performance:{now:()=>20000},actualizarLipoP(){},radioContextoP:()=>({solo:!!ctx._soloIndividual,piloto:ctx._soloIndividual,sala:{}}),
     radioResponderP:t=>respuestas.push(t),radioComandoP:c=>comandos.push(c),
     textoTiemposIndividual:s=>String(s.vueltas),guardarResultadoIndividual:()=>true,sincronizarHistorialIndividual:()=>true};

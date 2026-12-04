@@ -27,6 +27,8 @@ var _radioMicroP = mxRadio.crearMicrofono({
     if(/^(?:nueva bateria|reset bateria|reiniciar bateria|cambio de bateria)$/.test(t))return {tipo:"reiniciar_bateria"};
     if(/^(?:salida|dar salida|iniciar (?:la )?tanda|empezar (?:la )?carrera)$/.test(t))return {tipo:"salida_solo"};
     if(_salidaVozLipoPendienteP&&/^(?:si|no)$/.test(t))return {tipo:"confirmacion_lipo",reiniciar:t==="si"};
+    if(/^(?:caida|me he caido|me cai|bateria|tiempo restante|gaps|diferencias|como voy|posicion|resumen|me recibes|prueba de radio)$/.test(t))
+      return mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
     if(/\b(?:a cuanto voy del primero|cuanto me saca el lider|como voy de bateria|cuanto me queda de (?:lipo|bateria)|cual es mi mejor vuelta|como voy de ritmo|apuntale una caida a|se ha caido|rebota de atras|se va de delante|nervios[ao] en recta|no gira en curva lenta|toca el suelo|hace tope|se cae en curvas cerradas)\b/.test(t))
       return mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
     if(/^(?:que|como|por que|cuando|donde|cual|cuanto|cuanta|debo|deberia|puedo|puedes|conviene|recomienda|recomiendas|recomiendame|explica|explicame|analiza|analizame)\b/.test(t)) {
@@ -43,8 +45,9 @@ var _radioMicroP = mxRadio.crearMicrofono({
     document.getElementById("estadoMicroRadioP").textContent = texto;
   }
 });
-window.mxRadioPausarVoz = function(pausa){ _radioMicroP.voz(pausa); };
+window.mxRadioPausarVoz = function(pausa){ return _radioMicroP.voz(pausa); };
 window.mxRadioTallerCambio = function(pausa){ return _radioMicroP.taller(pausa); };
+window.mxRadioMicroActivo = function(){ return _radioMicroP.escuchando(); };
 if (_mxSpeechActive) _radioMicroP.voz(true);
 window.addEventListener("pagehide", function(){ _radioFeedP.cerrar(); });
 

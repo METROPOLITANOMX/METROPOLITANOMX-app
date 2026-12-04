@@ -147,7 +147,7 @@ else window.location.replace("index.html");
 
   <div class="tabs">
     <button id="tShow" class="tab act" onclick="vibrar();verTab('showroom')"><span aria-hidden="true">🏍️</span><span>Showroom</span></button>
-    <button id="tSala" class="tab" onclick="vibrar();verTab('sala')"><span aria-hidden="true">🏁</span><span>Pista</span></button>
+    <button id="tSala" class="tab" onclick="vibrar();desbloquearAudioP(false);verTab('sala')"><span aria-hidden="true">🏁</span><span>Pista</span></button>
     <button id="tGar" class="tab" onclick="vibrar();verTab('garaje')"><span aria-hidden="true">🔧</span><span>Garaje</span></button>
     <button id="tIng" class="tab" onclick="vibrar();verTab('ingeniero')"><span aria-hidden="true">🎙️</span><span>Ingeniero</span></button>
     <button id="tTmp" class="tab" onclick="vibrar();verTab('tiempos')"><span aria-hidden="true">⏱️</span><span>Tiempos</span></button>
@@ -210,7 +210,7 @@ else window.location.replace("index.html");
       <button onclick="vibrar();verTab('tiempos')">⏱️ TIEMPOS / HISTORIAL</button>
       <a class="showroom-link" href="index.html#paddock" target="_blank" rel="noopener">🌍 PADDOCK MUNDIAL</a>
     </div>
-    <button class="showroom-go" onclick="vibrar();verTab('sala')">🏁 SALIR A PISTA</button>
+    <button class="showroom-go" onclick="vibrar();desbloquearAudioP(false);verTab('sala')">🏁 SALIR A PISTA</button>
   </section>
   <div id="sec_sala" style="display:none">
     <div id="pitBoardP" class="pit-board-p" role="status" aria-live="polite" hidden></div>
@@ -482,11 +482,11 @@ else window.location.replace("index.html");
 
 <script>
 if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && mxDemo))) {
-  ["mx-core.js?v=202612081300","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612080700",
-   "mx-radio.js?v=202612080600","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612060600",
+  ["mx-core.js?v=202612081303","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612081303",
+   "mx-radio.js?v=202612081303","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612060600",
    "mx-garaje.js?v=202612080700","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612080600",
-   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612081300","mx-radio-piloto.js?v=202612080700",
-   "mx-atajos.js?v=202612042000","mx-permisos.js?v=202612042300"].forEach(function(src){
+   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612081303","mx-radio-piloto.js?v=202612081303",
+   "mx-atajos.js?v=202612081303","mx-permisos.js?v=202612042300"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
   if (!modoDemo) document.write('<script src="mx-push.js?v=202612060700"><\/script>');

@@ -325,6 +325,7 @@ test("las voces instaladas se distinguen y el estilo se combina con la voz en pr
   }
   els.vozIngenieroP.value=els.vozIngenieroP.children[2].value;els.estiloIngenieroP.value="androide";
   ctx.probarRadioP();assert.equal(habladas[0].voice,voces[1]);assert.equal(habladas[0].rate,1.08);assert.equal(habladas[0].pitch,0.65);
+  habladas[0].onend();
   assert.equal(datos.vozIngeniero,undefined);assert.equal(datos.estiloIngeniero,undefined);
   datos.vozIngeniero=els.vozIngenieroP.value;datos.estiloIngeniero="spotter";
   ctx.window.mxVozPiloto=ctx.vozIngenieroSeleccionadaP;
@@ -874,7 +875,7 @@ test("briefing post-manga Gemini usa todas las métricas y solo encola su veredi
   assert.equal(resultado.gemini,true);assert.equal(completado.gemini,true);
   assert.doesNotMatch(completado.texto,/Cuida la LiPo/);
   assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,1.05);assert.equal(e.voces[0].o.rate,1.03);
-  assert.match(e.voces[0].t,/M S 6 equis/);assert.equal(cancelaciones,1);
+  assert.match(e.voces[0].t,/M S 6 equis/);assert.equal(cancelaciones,0);
 });
 test("briefing post-manga sin conexión usa y locuta solo el resumen local",async()=>{
   const e=entorno(null,{navigator:{onLine:false}});let completado;

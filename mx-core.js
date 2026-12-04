@@ -563,9 +563,50 @@ document.addEventListener("visibilitychange", function(){
   if (document.visibilityState === "visible") activarWakeLock();
 });
 
-var _mxAudioCtx = null;
+var _mxAudioCtx = null, _mxSpeechUnlocked = false, _mxSpeechUnlockUtterance = null, _mxSpeechWatchdog = null;
 var _mxSpeechQueue = [], _mxSpeechActive = null, _mxSpeechGeneration = 0, _mxSpeechTimer = null, _mxUltimaVozVuelta = 0, _mxUltimaVozFin = 0;
+var _mxSpeechBloqueoHasta = 0, _mxCapturasVoz = [];
 var _mxPocketTimer = null, _mxPocketStart = 0, _mxPocketPointerId = null, _mxPocketKey = "";
+function mxRegistrarCapturaVoz(rec, alInterrumpir) {
+  var captura = {rec:rec, alInterrumpir:alInterrumpir, espera:null}, anterior = rec.onend;
+  _mxCapturasVoz.push(captura);
+  function quitar() {
+    var indice = _mxCapturasVoz.indexOf(captura);
+    if (indice >= 0) _mxCapturasVoz.splice(indice,1);
+  }
+  rec.onend = function(ev) {
+    quitar();
+    try { if (anterior) anterior.call(rec,ev); }
+    finally { if (captura.liberar) captura.liberar(); }
+  };
+  return quitar;
+}
+function mxInterrumpirCapturasVoz() {
+  var esperas = _mxCapturasVoz.slice().map(function(captura) {
+    if (captura.espera) return captura.espera;
+    captura.espera = new Promise(function(resolve,reject) {
+      var fin=false, timer=setTimeout(function(){
+        if(fin)return;fin=true;reject(new Error("Una captura de voz no ha liberado el micrófono."));
+      },3000);
+      captura.liberar=function(){if(fin)return;fin=true;clearTimeout(timer);resolve();};
+      try {
+        if(captura.alInterrumpir)captura.alInterrumpir();
+        captura.rec.abort();
+      } catch(err) { if(!fin){fin=true;clearTimeout(timer);reject(err);} }
+    });
+    return captura.espera;
+  });
+  return esperas.length ? Promise.all(esperas) : null;
+}
+function mxCortarLocucion() {
+  _mxSpeechBloqueoHasta = Date.now() + 120;
+  speechSynthesis.cancel();
+}
+function mxAvisarErrorVoz(mensaje) {
+  if (typeof document === "undefined" || !document.getElementById) return;
+  var estado = document.getElementById("estadoMicroRadioP") || document.getElementById("estadoVozIngenieroP");
+  if (estado) estado.textContent = mensaje || "No se pudo reproducir el audio. Comprueba el volumen y vuelve a activar la voz.";
+}
 function mxAbrirBolsillo(onOpen) {
   if (typeof onOpen === "function") onOpen();
   var modal = document.getElementById("bolsillo");
@@ -603,9 +644,35 @@ function mxCancelarUnlockBolsillo(ev) {
 }
 function desbloquearAudioCore() {
   try {
-    if (!_mxAudioCtx) _mxAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (_mxAudioCtx && _mxAudioCtx.state === "suspended") _mxAudioCtx.resume();
-  } catch (e) {}
+    var AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!_mxAudioCtx && AudioCtx) _mxAudioCtx = new AudioCtx();
+    if (_mxAudioCtx && _mxAudioCtx.state === "suspended") {
+      var reanudacion = _mxAudioCtx.resume();
+      if (reanudacion && reanudacion.catch) reanudacion.catch(function(err){ console.warn("No se pudo activar el audio:", err); });
+    }
+  } catch (e) { console.warn("No se pudo activar el audio:", e); }
+  if (!("speechSynthesis" in window)) return;
+  try {
+    if (speechSynthesis.resume) speechSynthesis.resume();
+    if (!_mxSpeechUnlocked && !_mxSpeechActive && !_mxCapturasVoz.length &&
+        !(typeof window.mxRadioMicroActivo === "function" && window.mxRadioMicroActivo()) &&
+        !(typeof mxIngeniero !== "undefined" && mxIngeniero.escuchando && mxIngeniero.escuchando()) &&
+        !(typeof _escuchandoMicro !== "undefined" && _escuchandoMicro) &&
+        !speechSynthesis.speaking && !speechSynthesis.pending) {
+      _mxSpeechUnlocked = true;
+      var u = new SpeechSynthesisUtterance(".");
+      u.volume = 0; u.lang = "es-ES";
+      _mxSpeechUnlockUtterance = u;
+      u.onend = function(){ _mxSpeechUnlockUtterance = null; };
+      u.onerror = function(e){ _mxSpeechUnlocked = false; _mxSpeechUnlockUtterance = null; console.warn("No se pudo desbloquear la voz:", e.error || e); };
+      speechSynthesis.speak(u);
+    }
+  } catch (e) { _mxSpeechUnlocked = false; console.warn("No se pudo desbloquear la voz:", e); }
+}
+if (typeof document !== "undefined" && document.addEventListener) {
+  ["pointerdown", "touchstart", "click"].forEach(function(tipo) {
+    document.addEventListener(tipo, desbloquearAudioCore, {once:true, capture:true, passive:true});
+  });
 }
 function mxBeep(freq, ms) {
   try {
@@ -632,14 +699,17 @@ function hablarEnCola(texto, prioridad, opciones) {
   var item = {texto:String(texto), claveVoz:claveVoz, prioridad:prioridad === 3 ? 3 : prioridad === 2 ? 2 : 1,
     lang:opciones.lang || "es-ES", valido:opciones.valido, natural:!!opciones.natural,
     pitch:Number.isFinite(opciones.pitch)?opciones.pitch:null, rate:Number.isFinite(opciones.rate)?opciones.rate:null,
+    voice:opciones.voice || null, onerror:opciones.onerror,
     trato:opciones.trato || (window.mxRespuestaDirectaRadioP ? "siempre" : "auto"),
     listoDesde:Date.now() + (prioridad === 3 ? 5000 : 0)};
-  if(item.prioridad<3 && typeof mxIngeniero!=="undefined" && mxIngeniero.interrumpirEscucha) mxIngeniero.interrumpirEscucha();
   if (_mxSpeechTimer && (!_mxSpeechActive || item.prioridad < _mxSpeechActive.prioridad)) { clearTimeout(_mxSpeechTimer); _mxSpeechTimer = null; }
   if (_mxSpeechActive && item.prioridad < _mxSpeechActive.prioridad) {
     var interrumpido = _mxSpeechActive;
     _mxSpeechGeneration++; _mxSpeechActive = null;
-    speechSynthesis.cancel();
+    if (_mxSpeechWatchdog) { clearTimeout(_mxSpeechWatchdog); _mxSpeechWatchdog = null; }
+    if (interrumpido.emitido) mxCortarLocucion();
+    interrumpido.emitido = false;
+    interrumpido.utterance = null;
     if (interrumpido.prioridad === 2) _mxSpeechQueue.unshift(interrumpido);
   }
   var pos = _mxSpeechQueue.findIndex(function(x){return x.prioridad > item.prioridad;});
@@ -649,16 +719,22 @@ function hablarEnCola(texto, prioridad, opciones) {
 function mxCancelarIngeniero() {
   _mxSpeechQueue = _mxSpeechQueue.filter(function(item){return item.prioridad !== 3;});
   if (_mxSpeechActive && _mxSpeechActive.prioridad === 3) {
-    _mxSpeechGeneration++; _mxSpeechActive = null; speechSynthesis.cancel();
+    if (_mxSpeechWatchdog) { clearTimeout(_mxSpeechWatchdog); _mxSpeechWatchdog = null; }
+    var emitido = _mxSpeechActive.emitido;
+    _mxSpeechActive.utterance = null;
+    _mxSpeechGeneration++; _mxSpeechActive = null; if (emitido) mxCortarLocucion();
   }
   if (_mxSpeechTimer) { clearTimeout(_mxSpeechTimer); _mxSpeechTimer = null; }
   reproducirSiguienteMx();
   if (!_mxSpeechActive && typeof window.mxRadioPausarVoz === "function") window.mxRadioPausarVoz(false);
 }
 function mxCancelarVoz() {
+  var habiaVoz = !!(_mxSpeechActive && _mxSpeechActive.emitido);
+  if (_mxSpeechActive) _mxSpeechActive.utterance = null;
   _mxSpeechQueue.length = 0; _mxSpeechGeneration++; _mxSpeechActive = null;
   if (_mxSpeechTimer) { clearTimeout(_mxSpeechTimer); _mxSpeechTimer = null; }
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if (_mxSpeechWatchdog) { clearTimeout(_mxSpeechWatchdog); _mxSpeechWatchdog = null; }
+  if (habiaVoz && "speechSynthesis" in window) mxCortarLocucion();
   if (typeof window.mxRadioPausarVoz === "function") window.mxRadioPausarVoz(false);
 }
 function mxDespertarBluetooth() {
@@ -673,7 +749,8 @@ function mxDespertarBluetooth() {
 }
 function reproducirSiguienteMx() {
   if (_mxSpeechActive || !_mxSpeechQueue.length || !("speechSynthesis" in window)) return;
-  var item = _mxSpeechQueue[0], espera = item.prioridad === 3 ? Math.max(item.listoDesde, _mxUltimaVozVuelta + 5000, _mxUltimaVozFin + 5000) - Date.now() : 0;
+  var item = _mxSpeechQueue[0], espera = Math.max(0, _mxSpeechBloqueoHasta - Date.now(),
+    item.prioridad === 3 ? Math.max(item.listoDesde, _mxUltimaVozVuelta + 5000, _mxUltimaVozFin + 5000) - Date.now() : 0);
   if (espera > 0) {
     _mxSpeechTimer = setTimeout(function(){ _mxSpeechTimer = null; reproducirSiguienteMx(); }, espera);
     return;
@@ -683,10 +760,11 @@ function reproducirSiguienteMx() {
   var terminado = false, generacion = _mxSpeechGeneration;
   _mxSpeechActive = item;
   if(item.claveVoz)_mxSpeechDedupe[item.claveVoz]=Date.now();
-  if (typeof window.mxRadioPausarVoz === "function") window.mxRadioPausarVoz(true);
   var finalizar = function() {
     if (terminado || generacion !== _mxSpeechGeneration) return;
     terminado = true; _mxSpeechActive = null;
+    item.utterance = null;
+    if (_mxSpeechWatchdog) { clearTimeout(_mxSpeechWatchdog); _mxSpeechWatchdog = null; }
     _mxUltimaVozFin = Date.now();
     if (item.prioridad === 2) _mxUltimaVozVuelta = Date.now();
     reproducirSiguienteMx();
@@ -696,40 +774,91 @@ function reproducirSiguienteMx() {
   var frases=item.natural ? (textoVoz.match(/[^.!?;]+(?:[.!?;]+|$)/g) || [textoVoz]).map(function(t){return t.trim();}).filter(Boolean) : [textoVoz];
   var indiceFrase=0;
   function iniciar() {
-    if (generacion !== _mxSpeechGeneration) return;
+    if (terminado || generacion !== _mxSpeechGeneration) return;
     if (item.valido && !item.valido()) { finalizar(); return; }
     try {
       var u = new SpeechSynthesisUtterance(frases[indiceFrase]);
-      u.lang = item.lang; u.rate = item.natural ? 1.03 : 1.06;
+      item.utterance = u;
+      u.lang = item.lang; u.volume = 1; u.rate = item.natural ? 1.03 : 1.06;
+      if (item.voice) u.voice = item.voice;
       u.onstart = function(){if(generacion===_mxSpeechGeneration && typeof window.mxRegistrarTratoPiloto==="function")window.mxRegistrarTratoPiloto(u.text);};
       if(item.natural)u.pitch=1.02;
       u.onend = function() {
-        if(generacion!==_mxSpeechGeneration)return;
+        if(terminado || generacion!==_mxSpeechGeneration)return;
+        item.emitido = false;
+        item.utterance = null;
+        if (_mxSpeechWatchdog) { clearTimeout(_mxSpeechWatchdog); _mxSpeechWatchdog = null; }
         indiceFrase++;
         if(indiceFrase>=frases.length){finalizar();return;}
         _mxSpeechTimer=setTimeout(function(){_mxSpeechTimer=null;iniciar();},250);
       };
-      if (typeof window.mxVozPiloto === "function") {
+      if (/^es/i.test(item.lang) && typeof window.mxVozPiloto === "function") {
         try {
           var seleccion = window.mxVozPiloto();
-          if (seleccion && seleccion.voice) u.voice = seleccion.voice;
+          if (!u.voice && seleccion && seleccion.voice) u.voice = seleccion.voice;
           if (seleccion && Number.isFinite(seleccion.rate)) u.rate = seleccion.rate;
           if (seleccion && Number.isFinite(seleccion.pitch)) u.pitch = seleccion.pitch;
         } catch (errorVoz) {
           console.warn("No se pudo seleccionar la voz; se usará la predeterminada:", errorVoz);
         }
       }
+      if (!u.voice && speechSynthesis.getVoices) {
+        var voces = speechSynthesis.getVoices(), idioma = item.lang.toLowerCase();
+        var vozDisponible = voces.find(function(v){ return (v.lang || "").toLowerCase() === idioma; }) ||
+          voces.find(function(v){ return (v.lang || "").toLowerCase().split("-")[0] === idioma.split("-")[0]; });
+        if (vozDisponible) u.voice = vozDisponible;
+      }
       if(item.pitch!==null)u.pitch=item.pitch;
       if(item.rate!==null)u.rate=item.rate;
-      u.onerror = function(e){ if(generacion===_mxSpeechGeneration) console.warn("No se pudo reproducir el aviso de voz:", e.error || e); finalizar(); };
+      u.onerror = function(e){ if(!terminado && generacion===_mxSpeechGeneration) { console.warn("No se pudo reproducir el aviso de voz:", e.error || e); mxAvisarErrorVoz(); if (item.onerror) item.onerror(e); } finalizar(); };
+      if (speechSynthesis.resume) speechSynthesis.resume();
+      _mxSpeechWatchdog = setTimeout(function(){
+        if (generacion !== _mxSpeechGeneration || terminado) return;
+        console.warn("La locución no terminó; se recupera la cola de audio.");
+        mxAvisarErrorVoz();
+        if (item.onerror) item.onerror(new Error("La locución no terminó."));
+        item.utterance = null;
+        _mxSpeechGeneration++; _mxSpeechActive = null; _mxSpeechWatchdog = null;
+        mxCortarLocucion();
+        _mxUltimaVozFin = Date.now();
+        if (item.prioridad === 2) _mxUltimaVozVuelta = _mxUltimaVozFin;
+        reproducirSiguienteMx();
+        if (!_mxSpeechActive && typeof window.mxRadioPausarVoz === "function") window.mxRadioPausarVoz(false);
+      }, Math.max(15000, Math.min(120000, frases[indiceFrase].length * 250 + 10000)));
+      item.emitido = true;
       speechSynthesis.speak(u);
     } catch (e) {
       console.error("No se pudo reproducir el aviso de voz:", e);
+      mxAvisarErrorVoz();
+      if (item.onerror) item.onerror(e);
       finalizar();
     }
   }
-  if (item.prioridad === 3) { mxDespertarBluetooth(); _mxSpeechTimer = setTimeout(function(){ _mxSpeechTimer = null; iniciar(); }, 150); }
-  else iniciar();
+  function empezarCuandoLibre() {
+    if (terminado || generacion !== _mxSpeechGeneration) return;
+    if (item.prioridad === 3) { mxDespertarBluetooth(); _mxSpeechTimer = setTimeout(function(){ _mxSpeechTimer = null; iniciar(); }, 150); }
+    else iniciar();
+  }
+  try {
+    var pausas = [];
+    if (typeof window.mxRadioPausarVoz === "function") pausas.push(window.mxRadioPausarVoz(true));
+    if (typeof mxIngeniero !== "undefined" && mxIngeniero.interrumpirEscucha) pausas.push(mxIngeniero.interrumpirEscucha());
+    pausas.push(mxInterrumpirCapturasVoz());
+    pausas = pausas.filter(function(p){ return p && typeof p.then === "function"; });
+    if (pausas.length) Promise.all(pausas).then(empezarCuandoLibre, function(err){
+      if (terminado || generacion !== _mxSpeechGeneration) return;
+      console.error("No se pudo liberar el micrófono para la locución:", err);
+      mxAvisarErrorVoz("No se pudo liberar el micrófono para el audio: " + err.message);
+      if (item.onerror) item.onerror(err);
+      finalizar();
+    });
+    else empezarCuandoLibre();
+  } catch (err) {
+    console.error("No se pudo preparar el micrófono para la locución:", err);
+    mxAvisarErrorVoz("No se pudo preparar el micrófono para el audio: " + err.message);
+    if (item.onerror) item.onerror(err);
+    finalizar();
+  }
 }
 
 function flashRecord(tipo) {
