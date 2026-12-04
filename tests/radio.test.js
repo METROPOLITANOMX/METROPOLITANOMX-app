@@ -184,6 +184,64 @@ test("el micrófono se apaga ante permisos denegados y al ocultar la página",()
   assert.equal(instancias[1].abortado,true);
   assert.equal(estados[estados.length-1][1],false);
 });
+test("en móvil mantiene escucha continua y no repite el mensaje en cada reinicio",()=>{
+  const instancias=[], temporizadores=[], estados=[];
+  class Reconocimiento {constructor(){instancias.push(this);} start(){} abort(){}}
+  const contexto={window:{SpeechRecognition:Reconocimiento,addEventListener(){}},
+    navigator:{userAgent:"Mozilla/5.0 (Linux; Android 14) Chrome/130"},document:{visibilityState:"visible",addEventListener(){}},
+    console,setTimeout:fn=>{temporizadores.push(fn);return temporizadores.length;},clearTimeout(){}};
+  vm.createContext(contexto);vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),contexto);
+  const micro=contexto.mxRadio.crearMicrofono({nombre:()=>"Boxes",estado:t=>estados.push(t),procesar(){}});
+  micro.alternar();assert.equal(instancias[0].continuous,true);
+  instancias[0].onstart();instancias[0].onend();temporizadores[0]();
+  instancias[1].onstart();
+  assert.equal(estados.filter(t=>/Micrófono activo/.test(t)).length,1);
+  micro.apagar();
+});
+test("los cierres inmediatos repetidos detienen el bucle y permiten reintentar",()=>{
+  const instancias=[], temporizadores=[], estados=[];
+  class Reconocimiento {constructor(){instancias.push(this);} start(){} abort(){}}
+  const contexto={window:{SpeechRecognition:Reconocimiento,addEventListener(){}},
+    document:{visibilityState:"visible",addEventListener(){}},console,
+    setTimeout:fn=>{temporizadores.push(fn);return temporizadores.length;},clearTimeout(){}};
+  vm.createContext(contexto);vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),contexto);
+  const micro=contexto.mxRadio.crearMicrofono({nombre:()=>"Boxes",estado:(t,a)=>estados.push([t,a]),procesar(){}});
+  micro.alternar();
+  for(let i=0;i<3;i++){instancias[i].onstart();instancias[i].onend();if(i<2)temporizadores[i]();}
+  assert.equal(temporizadores.length,2);
+  assert.match(estados[estados.length-1][0],/detenido repetidamente/);
+  assert.equal(estados[estados.length-1][1],false);
+  micro.alternar();assert.equal(instancias.length,4);micro.apagar();instancias[3].onend();
+});
+test("la locución puede esperar a audioend sin esperar un onend tardío",async()=>{
+  const instancias=[];
+  class Reconocimiento {constructor(){instancias.push(this);} start(){} abort(){}}
+  const contexto={window:{SpeechRecognition:Reconocimiento,addEventListener(){}},
+    document:{visibilityState:"visible",addEventListener(){}},console,setTimeout,clearTimeout,Promise};
+  vm.createContext(contexto);vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),contexto);
+  const micro=contexto.mxRadio.crearMicrofono({nombre:()=>"Boxes",estado(){},procesar(){}});
+  micro.alternar();
+  const libre=micro.voz(true);let liberado=false;libre.then(()=>{liberado=true;});
+  await Promise.resolve();assert.equal(liberado,false);
+  instancias[0].onaudioend();await libre;assert.equal(liberado,true);
+  micro.voz(false);assert.equal(instancias.length,1);
+  instancias[0].onend();micro.apagar();
+});
+test("si no llega ninguna señal de liberación se informa del fallo sin solapar audio",async()=>{
+  const instancias=[], temporizadores=[], estados=[];
+  class Reconocimiento {constructor(){instancias.push(this);} start(){} abort(){}}
+  const contexto={window:{SpeechRecognition:Reconocimiento,addEventListener(){}},
+    document:{visibilityState:"visible",addEventListener(){}},console,Promise,
+    setTimeout:fn=>{temporizadores.push(fn);return temporizadores.length;},clearTimeout(){}};
+  vm.createContext(contexto);vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),contexto);
+  const micro=contexto.mxRadio.crearMicrofono({nombre:()=>"Boxes",estado:t=>estados.push(t),procesar(){}});
+  micro.alternar();
+  const libre=micro.voz(true);
+  temporizadores[0]();
+  await assert.rejects(libre,/no se ha liberado/);
+  assert.match(estados[estados.length-1],/no se ha liberado/);
+  micro.apagar();instancias[0].onend();
+});
 test("el taller espera a que el reconocimiento continuo haya liberado el micrófono",async()=>{
   const instancias=[];
   class Reconocimiento {constructor(){instancias.push(this);} start(){} abort(){this.abortado=true;}}

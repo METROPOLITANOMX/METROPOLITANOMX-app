@@ -96,6 +96,25 @@ test("la locución espera a que el micrófono se libere y lo reanuda al terminar
   assert.equal(c.locuciones[0].volume,1);
   c.fin();assert.deepEqual(pausas,[true,false]);
 });
+test("radio y cola coordinan audioend, locución y reinicio después de onend",async()=>{
+  const c=cola(),q=c.ctx,instancias=[],comandos=[];
+  class Reconocimiento {constructor(){instancias.push(this);} start(){} abort(){this.abortado=true;}}
+  q.window.SpeechRecognition=Reconocimiento;q.window.addEventListener=()=>{};
+  q.document={visibilityState:"visible",addEventListener(){},getElementById(){return null;}};
+  vm.runInContext(leer("mx-radio.js"),q);
+  const micro=q.mxRadio.crearMicrofono({nombre:()=>"Boxes",estado(){},procesar:x=>comandos.push(x.tipo)});
+  q.window.mxRadioPausarVoz=pausa=>micro.voz(pausa);
+  micro.alternar();instancias[0].onstart();
+  instancias[0].onresult({resultIndex:0,results:[{0:{transcript:"Boxes me recibes"},isFinal:true}]});
+  await new Promise(setImmediate);assert.deepEqual(comandos,["prueba_radio"]);
+  q.hablarEnCola("Radio recibida",1);
+  assert.equal(instancias[0].abortado,true);assert.deepEqual(c.dichos,[]);
+  instancias[0].onaudioend();await new Promise(setImmediate);
+  assert.deepEqual(c.dichos,["Radio recibida"]);
+  c.fin();c.tick(500);assert.equal(instancias.length,1);
+  instancias[0].onend();c.tick(300);assert.equal(instancias.length,2);
+  micro.apagar();instancias[1].onend();
+});
 test("la cola se recupera si el navegador no termina una locución",()=>{
   const c=cola();
   c.ctx.hablarEnCola("Primera vuelta",2);

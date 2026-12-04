@@ -102,7 +102,7 @@ var mxRadio = (function() {
     return { tipo:"desconocido" };
   }
   function crearMicrofono(cfg) {
-    var activo = false, pausadoVoz = false, pausadoTaller = false, rec = null, timer = null, esperando = [], nombrePendiente = "", nombreHasta = 0;
+    var activo = false, pausadoVoz = false, pausadoTaller = false, rec = null, timer = null, esperando = [], nombrePendiente = "", nombreHasta = 0, escuchaConfirmada = false, cierresRapidos = 0;
     function estado(texto) { cfg.estado(texto, activo); }
     function detenerReconocimiento() {
       nombrePendiente = ""; nombreHasta = 0;
@@ -121,10 +121,22 @@ var mxRadio = (function() {
       if (!SR) { activo = false; estado("El navegador no admite reconocimiento de voz."); return; }
       try { actual = new SR(); } catch (e) { activo = false; estado("No se pudo abrir el micrófono: " + e.message); return; }
       rec = actual; actual.lang = "es-ES";
-      actual.continuous = !(typeof navigator !== "undefined" &&
-        (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") || /Macintosh/i.test(navigator.userAgent || "") && navigator.maxTouchPoints > 1));
+      var inicio = Date.now();
+      actual.continuous = true;
       actual.interimResults = false; actual.maxAlternatives = 1;
-      actual.invalidado = false;
+      actual.invalidado = false; actual.audioLiberado = false;
+      actual.onstart = function() {
+        if (rec === actual && activo && !actual.invalidado && !escuchaConfirmada) {
+          escuchaConfirmada = true;
+          estado("Micrófono activo; esperando comandos.");
+        }
+      };
+      actual.onaudiostart = function(){ actual.audioLiberado = false; };
+      actual.onaudioend = function() {
+        actual.audioLiberado = true;
+        if (rec === actual && actual.invalidado)
+          esperando.splice(0).forEach(function(resolver){ resolver(); });
+      };
       var procesados = {};
       actual.onresult = function(ev) {
         if (!activo || rec !== actual || actual.invalidado || pausadoVoz || pausadoTaller) return;
@@ -157,16 +169,23 @@ var mxRadio = (function() {
         if (rec !== actual) return;
         rec = null;
         esperando.splice(0).forEach(function(resolver){ resolver(); });
-        if (activo) { estado("Micrófono activo; esperando comandos."); reanudar(); }
+        if (activo) {
+          if (!actual.invalidado && Date.now() - inicio < 1500) cierresRapidos++;
+          else cierresRapidos = 0;
+          if (cierresRapidos >= 3) {
+            activo = false; escuchaConfirmada = false;
+            estado("El reconocimiento se ha detenido repetidamente. Comprueba los permisos, la conexión y el navegador; vuelve a activar el micrófono.");
+          } else reanudar();
+        }
       };
-      try { actual.start(); estado("Micrófono activo. La voz puede enviarse al servicio de reconocimiento del navegador."); }
+      try { actual.start(); }
       catch (e) { rec = null; activo = false; estado("No se pudo iniciar el micrófono: " + e.message); }
     }
     function apagar(mensaje) {
-      activo = false; cancelarTimer(); detenerReconocimiento(); estado(mensaje || "Micrófono desactivado.");
+      activo = false; escuchaConfirmada = false; cancelarTimer(); detenerReconocimiento(); estado(mensaje || "Micrófono desactivado.");
     }
     function esperarLiberacion() {
-      if (!rec) return null;
+      if (!rec || rec.audioLiberado) return null;
       return new Promise(function(resolve,reject){
         var fin = false, timeout = setTimeout(function(){
           if (fin) return; fin = true;
@@ -182,7 +201,14 @@ var mxRadio = (function() {
     document.addEventListener("visibilitychange", function(){ if (document.visibilityState !== "visible" && activo) apagar("Micrófono desactivado al salir de la aplicación."); });
     window.addEventListener("pagehide", function(){ if (activo) apagar("Micrófono desactivado."); });
     return {
-      alternar:function() { if (activo) apagar(); else { activo = true; if (pausadoVoz || pausadoTaller) estado("Micrófono preparado; esperando a que termine el audio."); else iniciar(); } },
+      alternar:function() {
+        if (activo) apagar();
+        else {
+          activo = true; escuchaConfirmada = false; cierresRapidos = 0;
+          if (pausadoVoz || pausadoTaller) estado("Micrófono preparado; esperando a que termine el audio.");
+          else { estado("Activando micrófono; la voz puede enviarse al servicio del navegador."); iniciar(); }
+        }
+      },
       voz:function(pausa) {
         pausadoVoz = !!pausa;
         if (pausadoVoz) { cancelarTimer(); detenerReconocimiento(); return esperarLiberacion(); }
