@@ -744,10 +744,10 @@ function probarRadioP() {
     var seleccion=vozIngenieroSeleccionadaP(document.getElementById("vozIngenieroP").value,document.getElementById("estiloIngenieroP").value);
     hablarEnCola("Hola " + trato + ", soy " + nombre + ", tu ingeniero de pista. Radio comprobada y lista para salir a rodar.",1,{
       trato:"nunca",voice:seleccion.voice,pitch:seleccion.pitch,rate:seleccion.rate,
-      onerror:function(){document.getElementById("estadoVozIngenieroP").textContent="No se pudo reproducir la prueba de radio.";}
+      onerror:function(){mxAvisarErrorVoz("No se pudo reproducir la prueba de radio.",document.getElementById("estadoVozIngenieroP"));}
     });
   } catch(err) {
-    document.getElementById("estadoVozIngenieroP").textContent="No se pudo reproducir la prueba de radio.";
+    mxAvisarErrorVoz("No se pudo reproducir la prueba de radio.",document.getElementById("estadoVozIngenieroP"));
     console.error("No se pudo probar la voz del ingeniero:",err);
   }
 }

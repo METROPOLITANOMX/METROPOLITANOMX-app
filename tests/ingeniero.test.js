@@ -96,6 +96,53 @@ test("la locución espera a que el micrófono se libere y lo reanuda al terminar
   assert.equal(c.locuciones[0].volume,1);
   c.fin();assert.deepEqual(pausas,[true,false]);
 });
+test("una voz del sistema fallida se reintenta con la voz predeterminada",()=>{
+  const c=cola(),q=c.ctx,original=q.speechSynthesis.speak,voz={lang:"es-ES"},intentos=[];
+  q.window.mxVozPiloto=()=>({voice:voz});
+  q.speechSynthesis.speak=u=>{
+    intentos.push(u);
+    if(intentos.length===1)u.onerror({error:"voice-unavailable"});
+    else original(u);
+  };
+  q.hablarEnCola("Radio lista",1);
+  assert.equal(intentos[0].voice,voz);c.tick(120);
+  assert.equal(intentos.length,2);assert.equal(intentos[1].voice,undefined);
+  assert.deepEqual(c.dichos,["Radio lista"]);c.fin();
+});
+test("la locución recupera una activación silenciosa atascada antes de hablar",()=>{
+  const c=cola(),q=c.ctx,original=q.speechSynthesis.speak,intentos=[];
+  q.speechSynthesis.speak=u=>{
+    intentos.push(u);
+    if(intentos.length>2)original(u);
+  };
+  q.desbloquearAudioCore();
+  q.hablarEnCola("Pista abierta",1);
+  assert.equal(intentos[0].volume,0);assert.deepEqual(c.dichos,[]);
+  c.tick(6000);assert.equal(c.cancelaciones,1);
+  c.tick(120);assert.deepEqual(c.dichos,["Pista abierta"]);
+  intentos[1].onerror({error:"interrupted"});intentos[1].onend();
+  assert.equal(q._mxSpeechActive.texto,"Pista abierta");c.fin();
+});
+test("si tampoco arranca la voz predeterminada informa y libera la radio",()=>{
+  const c=cola(),q=c.ctx,estado={textContent:""},pausas=[];
+  q.document={getElementById:()=>estado};
+  q.window.mxRadioPausarVoz=pausa=>{pausas.push(pausa);};
+  q.speechSynthesis.speak=()=>{};
+  q.hablarEnCola("Pista abierta",1);c.tick(6000);c.tick(120);c.tick(6000);
+  assert.match(estado.textContent,/no pudo reproducir/);
+  assert.deepEqual(pausas,[true,false]);assert.equal(q._mxSpeechActive,null);
+  c.tick(10000);assert.equal(estado.textContent,"");
+});
+test("los avisos de audio caducan sin borrar estados nuevos y se limpian al empezar la voz",()=>{
+  const c=cola(),q=c.ctx,estado={textContent:""};
+  q.document={getElementById:()=>estado};
+  q.mxAvisarErrorVoz();assert.match(estado.textContent,/navegador/);
+  estado.textContent="Micrófono activo";c.tick(10000);assert.equal(estado.textContent,"Micrófono activo");
+  q.mxAvisarErrorVoz();c.tick(9999);assert.notEqual(estado.textContent,"");
+  c.tick(1);assert.equal(estado.textContent,"");
+  q.mxAvisarErrorVoz();q.hablarEnCola("Radio lista",1);
+  assert.equal(estado.textContent,"");c.fin();
+});
 test("radio y cola coordinan audioend, locución y reinicio después de onend",async()=>{
   const c=cola(),q=c.ctx,instancias=[],comandos=[];
   class Reconocimiento {constructor(){instancias.push(this);} start(){} abort(){this.abortado=true;}}
