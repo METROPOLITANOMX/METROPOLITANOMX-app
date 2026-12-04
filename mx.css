@@ -683,19 +683,17 @@ body.piloto-hud .taller-panoramica{
   height:auto;aspect-ratio:1365 / 768;margin:auto;
   background:#090a0c url("garaje-hud-fondo.png") center / cover no-repeat
 }
-body.piloto-hud .taller-panoramica .mx-hangar{width:100%;height:100%;margin:0;border:0;border-radius:0;background:transparent}
+body.piloto-hud .taller-panoramica .mx-hangar{width:100%;height:100%;margin:0;border:0;border-radius:0;background:transparent;overflow:visible}
 body.piloto-hud .taller-panoramica .mx-hangar::before,body.piloto-hud .taller-panoramica .mx-hangar-platform{display:none}
 body.piloto-hud .taller-panoramica .mx-hangar-bike,
 body.piloto-hud .taller-panoramica .showroom-modelo3d{
-  position:absolute;left:50%;bottom:20%;width:86.25%;height:59.8%;z-index:1;
+  position:absolute;left:50%;bottom:20%;width:86.25%;height:66%;z-index:1;
   transform:translateX(-50%) translateY(var(--ajuste-altura-3d,0%))
 }
 body.piloto-hud .taller-panoramica .mx-hangar-bike{
-  left:50%;bottom:20%;width:86.25%;height:59.8%;
-  transform:translateX(-50%) translateY(var(--ajuste-altura-3d,0%));
   max-width:none;max-height:none;object-fit:contain;object-position:center bottom
 }
-body.piloto-hud .taller-panoramica .showroom-modelo3d{pointer-events:none;touch-action:none}
+body.piloto-hud .taller-panoramica .showroom-modelo3d{overflow:visible;pointer-events:none;touch-action:none}
 .modelo3d-listo .mx-hangar-bike{visibility:hidden}
 body.piloto-hud .taller-panoramica .giro-activo .showroom-modelo3d{pointer-events:auto}
 body.piloto-hud .taller-panoramica .vista-foto .mx-hangar-bike{visibility:visible}
