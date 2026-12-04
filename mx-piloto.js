@@ -1532,10 +1532,62 @@ function mostrarEstadoVistaMotoP(texto) {
   var estado=document.getElementById("estadoVistaMotoP");
   if (estado) { estado.hidden=!texto; estado.textContent=texto || ""; }
 }
+function recortarMargenFotoTallerP(fuente) {
+  return new Promise(function(resolve,reject) {
+    var imagen=new Image();
+    imagen.onload=function() {
+      try {
+        var ancho=imagen.naturalWidth, alto=imagen.naturalHeight;
+        if (!ancho || !alto) throw new Error("La foto no tiene dimensiones válidas.");
+        var canvas=document.createElement("canvas");
+        canvas.width=ancho;canvas.height=alto;
+        var ctx=canvas.getContext("2d",{willReadFrequently:true});
+        if (!ctx) throw new Error("El navegador no permite procesar la foto.");
+        ctx.drawImage(imagen,0,0);
+        var datos=ctx.getImageData(0,0,ancho,alto).data;
+        var minX=ancho,minY=alto,maxX=-1,maxY=-1;
+        for (var y=0;y<alto;y++) for (var x=0;x<ancho;x++) {
+          if (datos[(y*ancho+x)*4+3]>20) {
+            minX=Math.min(minX,x);minY=Math.min(minY,y);
+            maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);
+          }
+        }
+        if (maxX<0) throw new Error("La foto no contiene píxeles visibles.");
+        var salida=document.createElement("canvas");
+        salida.width=maxX-minX+1;salida.height=maxY-minY+1;
+        var destino=salida.getContext("2d");
+        if (!destino) throw new Error("El navegador no permite recortar la foto.");
+        destino.drawImage(canvas,minX,minY,salida.width,salida.height,0,0,salida.width,salida.height);
+        var resultado=salida.toDataURL("image/png");
+        if (!/^data:image\/png;base64,/i.test(resultado)) throw new Error("El navegador no pudo generar la foto recortada.");
+        resolve(resultado);
+      } catch(err) { reject(err); }
+    };
+    imagen.onerror=function(){reject(new Error("No se pudo abrir la foto recortada."));};
+    imagen.src=fuente;
+  });
+}
+function prepararFotoTallerP(fuente) {
+  if (_visor3DP.recorteTaller && _visor3DP.recorteTaller.fuente===fuente) return _visor3DP.recorteTaller;
+  var estado={fuente:fuente,resultado:"",error:"",pendiente:true};
+  _visor3DP.recorteTaller=estado;
+  recortarMargenFotoTallerP(fuente).then(function(resultado) {
+    estado.resultado=resultado;
+  }).catch(function(err) {
+    console.error("No se pudo ajustar la foto del taller:",err);
+    estado.error="No se pudo ajustar la foto: "+err.message;
+  }).finally(function() {
+    estado.pendiente=false;
+    if (_visor3DP && _visor3DP.recorteTaller===estado && _visor3DP.vista==="foto")
+      actualizarModoVistaMotoP(mxGar._s.motos[mxGar._s.idx] || {});
+  });
+  return estado;
+}
 function actualizarModoVistaMotoP(moto) {
   if (!_visor3DP) return;
   var recorte=fotoLateralRecortadaP(moto), fotoVisible=_visor3DP.vista==="foto" && !!recorte;
-  var foto=fotoVisible ? recorte : mxFotoHangar(moto), img=_visor3DP.escena.querySelector(".mx-hangar-bike");
+  var ajuste=fotoVisible ? prepararFotoTallerP(recorte) : null;
+  var foto=fotoVisible ? (ajuste.resultado || recorte) : mxFotoHangar(moto), img=_visor3DP.escena.querySelector(".mx-hangar-bike");
   if (img) {
     foto=mxFotoDataValida(foto) ? foto : "logo.png";
     if (img.getAttribute("src")!==foto) img.setAttribute("src",foto);
@@ -1550,7 +1602,7 @@ function actualizarModoVistaMotoP(moto) {
     boton.setAttribute("aria-pressed",String(fotoVisible));
   }
   actualizarControlGiroMoto3DP();
-  mostrarEstadoVistaMotoP(_visor3DP.avisoVista || (_visor3DP.vista==="foto" && !recorte ?
+  mostrarEstadoVistaMotoP(_visor3DP.avisoVista || (ajuste && (ajuste.error || (ajuste.pendiente && "Preparando la foto para el taller."))) || (_visor3DP.vista==="foto" && !recorte ?
     "Añade y recorta una foto lateral en el Garaje para mostrarla aquí." : ""));
 }
 function alternarVistaMotoP() {
