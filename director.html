@@ -22,6 +22,11 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
   .cam-card{background:linear-gradient(180deg,#151b26,#0e121a);border:1px solid #2e3d52;border-radius:10px;padding:10px}
   .visor-dir{position:relative;width:100%;aspect-ratio:16/9;height:auto;background:#000;border-radius:9px;overflow:hidden;border:1px solid #444;margin:6px 0}
   .visor-dir img{width:100%;height:100%;object-fit:contain;display:block}
+  .zona-marco-dir{position:absolute;overflow:hidden;pointer-events:none;z-index:1}
+  .zona-pista-dir{position:absolute;box-sizing:border-box;border:2px dashed #00e676;box-shadow:0 0 0 2000px rgba(0,0,0,.4)}
+  .zona-pista-dir span{position:absolute;bottom:2px;left:2px;background:#000;color:#00e676;font-size:12px;font-weight:bold;white-space:nowrap}
+  .zona-controles-dir label{display:grid;grid-template-columns:80px 1fr 40px;gap:8px;align-items:center;font-size:13px}
+  #labCamaras.sliders-locked input.zona-control{opacity:1;pointer-events:auto}
   .color-readout{display:flex;align-items:center;gap:6px;min-height:25px;padding:4px 7px;margin:4px 0 7px;background:#101218;border:1px solid #343a40;border-radius:6px;font-size:14px;text-align:left}
   .color-dot{width:13px;height:13px;flex-shrink:0;border:1px solid #fff;border-radius:50%;background:#343a40}
   .color-readout b{color:#fff}
@@ -246,6 +251,17 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           <span id="arw_acc_lab">▼</span>
         </button>
         <div id="acc_lab" class="acc-body">
+          <div class="box-sub zona-controles-dir">
+            <b style="color:#00e676">🟩 ZONA DE PISTA</b>
+            <div style="font-size:12px;color:#bbb">Mismo recorte para todas las antenas de esta sala. Incluye la línea de meta y vuelve a calibrar tras cambiarlo.</div>
+            <label for="zonaTop">Arriba <input class="zona-control" id="zonaTop" type="range" min="0" max="99" step="1"><output id="zonaTopValor"></output></label>
+            <label for="zonaBottom">Abajo <input class="zona-control" id="zonaBottom" type="range" min="1" max="100" step="1"><output id="zonaBottomValor"></output></label>
+            <label for="zonaLeft">Izquierda <input class="zona-control" id="zonaLeft" type="range" min="0" max="99" step="1"><output id="zonaLeftValor"></output></label>
+            <label for="zonaRight">Derecha <input class="zona-control" id="zonaRight" type="range" min="1" max="100" step="1"><output id="zonaRightValor"></output></label>
+            <div id="zonaAvisoDir" role="status" style="color:#ffc107"></div>
+            <div id="zonaEstadoDir" role="status" aria-live="polite"></div>
+            <button type="button" id="zonaReintentarDir" onclick="guardarZonaPistaDir()" hidden>🔄 Reintentar sincronización</button>
+          </div>
           <div id="dualCamsSlot" class="dual-cams"></div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">
             <button id="btnLockSliders" onclick="vibrar(25);toggleLockSliders()" style="flex:1;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">🔒 CONTROLES BLOQUEADOS</button>
@@ -439,6 +455,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
   </div>
 
 <script src="mx-core.js?v=202612081330"></script>
+<script src="mx-zona-pista.js?v=202612082100"></script>
 <script src="mx-radio.js?v=202612081500"></script>
 <script src="mx-auth.js?v=202611301300"></script>
 <script src="mx-ficha.js?v=202611302000"></script>
@@ -447,12 +464,12 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
 <script src="mx-garaje.js?v=202612081800"></script>
 <script src="mx-garaje-color.js?v=202612070600"></script>
 <script src="mx-tiempos.js?v=202612081600"></script>
-<script src="mx-director-cam.js?v=202612082000"></script>
+<script src="mx-director-cam.js?v=202612082100"></script>
 <script src="mx-director-carrera.js?v=202612081900"></script>
 <script src="mx-director-admin.js?v=202612081300"></script>
 <script src="mx-director-radio.js?v=202612081900"></script>
 <script src="mx-director-monitor.js?v=202612081900"></script>
-<script src="mx-director-main.js?v=202612082000"></script>
+<script src="mx-director-main.js?v=202612082100"></script>
 <script src="mx-radio-vistas.js?v=202611301400"></script>
 </body>
 </html>

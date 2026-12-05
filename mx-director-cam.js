@@ -10,7 +10,7 @@ document.getElementById("dualCamsSlot").innerHTML = ["ant_1", "ant_2"].map(funct
   var fields = [["rx", "TUNEL X", 30, 0, 85], ["ry", "TUNEL Y", 15, 0, 85], ["rw", "ANCHO W", 25, 10, 80], ["rh", "ALTO H", 65, 10, 85]];
   return '<div class="cam-card">' +
     '<div style="display:flex;justify-content:space-between;align-items:center"><b style="color:' + col + ';font-size:12px">' + tit + '</b><button onclick="vibrar();calibrarUna(\'' + aid + '\')" style="background:' + col + ';color:#000;padding:5px 8px;font-size:10px">📍 CALIBRAR ' + (ix + 1) + '</button></div>' +
-    '<div class="visor-dir"><img id="img_' + aid + '" alt="Sin señal"><div id="trig_' + aid + '" class="trig-line"></div><div id="roi_' + aid + '" class="roi-tunnel"><span class="roi-lbl">TUNEL ROI</span></div><div id="tel_' + aid + '" class="tel-bar">Esperando antena...</div></div>' +
+    '<div class="visor-dir"><img id="img_' + aid + '" alt="Sin señal"><div id="zonaMarco_' + aid + '" class="zona-marco-dir"><div id="zonaCaja_' + aid + '" class="zona-pista-dir"><span>🟩 ZONA DE PISTA</span></div></div><div id="trig_' + aid + '" class="trig-line"></div><div id="roi_' + aid + '" class="roi-tunnel"><span class="roi-lbl">TUNEL ROI</span></div><div id="tel_' + aid + '" class="tel-bar">Esperando antena...</div></div>' +
     '<div class="color-readout"><span id="colorDot_' + aid + '" class="color-dot"></span><b id="colorTxt_' + aid + '">ESPERANDO COLOR VIVO</b><span id="colorPct_' + aid + '"></span></div>' +
     '<div style="font-size:10px;color:#ff6b6b;display:flex;justify-content:space-between"><span>LINEA ROJA DISPARO:</span><b id="lblPos_' + aid + '">50%</b></div>' +
     '<div class="rng-row"><button class="btn-step" onclick="stepRoi(\'' + aid + '\',\'pos\',-1)">-</button><input id="pos_' + aid + '" type="range" min="10" max="90" value="50" oninput="previewRoi(\'' + aid + '\')" onchange="enviarRoiAnt(\'' + aid + '\')"><button class="btn-step" onclick="stepRoi(\'' + aid + '\',\'pos\',1)">+</button></div>' +
@@ -21,12 +21,138 @@ document.getElementById("dualCamsSlot").innerHTML = ["ant_1", "ant_2"].map(funct
     '<div class="grid3"><button onclick="vibrar();presetTunel(\'' + aid + '\',\'IZQ\')" style="background:#262626;color:#0dcaf0;padding:6px;font-size:9px">⬅️ TRAS IZQ</button><button onclick="vibrar();presetTunel(\'' + aid + '\',\'CEN\')" style="background:#262626;color:#ffc107;padding:6px;font-size:9px">🎯 CENTRO</button><button onclick="vibrar();presetTunel(\'' + aid + '\',\'DER\')" style="background:#262626;color:#0dcaf0;padding:6px;font-size:9px">TRAS DER ➡️</button></div></div>';
 }).join("");
 
+var _zonaPistaDir = { top:0, bottom:100, left:0, right:100 };
+var _feedZonaDir = null, _zonaDirPendiente = null, _zonaDirGuardando = false, _zonaDirTimer = null, _zonaDirErrorLocal = "";
+function ajustarMarcoZonaDir(aid) {
+  var img = document.getElementById("img_" + aid), marco = document.getElementById("zonaMarco_" + aid);
+  var ancho = img.clientWidth, alto = img.clientHeight;
+  if (img.naturalWidth && img.naturalHeight && ancho && alto) {
+    var escala = Math.min(ancho / img.naturalWidth, alto / img.naturalHeight);
+    var w = img.naturalWidth * escala, h = img.naturalHeight * escala;
+    marco.style.left = ((ancho - w) / 2) + "px"; marco.style.top = ((alto - h) / 2) + "px";
+    marco.style.width = w + "px"; marco.style.height = h + "px";
+  } else {
+    marco.style.left = "0"; marco.style.top = "0"; marco.style.width = "100%"; marco.style.height = "100%";
+  }
+}
+function pintarZonaPistaDir() {
+  var z = _zonaPistaDir;
+  ["ant_1", "ant_2"].forEach(function(aid) {
+    var caja = document.getElementById("zonaCaja_" + aid);
+    caja.style.left = z.left + "%"; caja.style.top = z.top + "%";
+    caja.style.width = (z.right - z.left) + "%"; caja.style.height = (z.bottom - z.top) + "%";
+    ajustarMarcoZonaDir(aid);
+  });
+  ["Top", "Bottom", "Left", "Right"].forEach(function(nombre) {
+    var clave = nombre.toLowerCase();
+    document.getElementById("zona" + nombre).value = z[clave];
+    document.getElementById("zona" + nombre + "Valor").textContent = z[clave] + "%";
+  });
+  document.getElementById("zonaTop").max = z.bottom - 1;
+  document.getElementById("zonaBottom").min = z.top + 1;
+  document.getElementById("zonaLeft").max = z.right - 1;
+  document.getElementById("zonaRight").min = z.left + 1;
+  var horizontal = (rootCache.sala || {}).orientacion === "H";
+  var fuera = ["ant_1", "ant_2"].some(function(aid) {
+    var linea = Number(document.getElementById("pos_" + aid).value);
+    return horizontal ? linea < z.top || linea > z.bottom : linea < z.left || linea > z.right;
+  });
+  var ancho = Math.floor(z.right * 192 / 100) - Math.ceil(z.left * 192 / 100);
+  var alto = Math.floor(z.bottom * 108 / 100) - Math.ceil(z.top * 108 / 100);
+  document.getElementById("zonaAvisoDir").textContent = !ancho || !alto ?
+    "Zona demasiado pequeña para el análisis; amplíala." :
+    (fuera ? "Una línea de meta queda fuera de la zona; amplíala para detectar los pasos." : "");
+}
+function estadoZonaDir(texto, error) {
+  if (!error && _zonaDirErrorLocal) { texto += " No se pudo guardar la copia local: " + _zonaDirErrorLocal; error = true; }
+  var el = document.getElementById("zonaEstadoDir");
+  el.textContent = texto; el.style.color = error ? "#ff6b6b" : "#20c997";
+  document.getElementById("zonaReintentarDir").hidden = !error || !_zonaDirPendiente;
+}
+function aplicarZonaServidorDir(zona) {
+  if (!mxZonaPista.validar(zona)) throw new Error("Zona de pista recibida no válida.");
+  _zonaPistaDir = mxZonaPista.copiar(zona); pintarZonaPistaDir();
+  try { mxZonaPista.guardar(circId, zona); _zonaDirErrorLocal = ""; }
+  catch (err) { _zonaDirErrorLocal = err.message; console.error("No se pudo guardar la zona de pista local:", err); }
+}
+function guardarZonaPistaDir(soloSiVacia) {
+  if (_zonaDirTimer) { clearTimeout(_zonaDirTimer); _zonaDirTimer = null; }
+  if (_zonaDirGuardando || !_zonaDirPendiente) return;
+  var zona = _zonaDirPendiente; _zonaDirPendiente = null; _zonaDirGuardando = true;
+  estadoZonaDir("Sincronizando zona de pista...", false);
+  var controlador = soloSiVacia && typeof AbortController !== "undefined" ? new AbortController() : null;
+  var timeout = controlador ? setTimeout(function() { controlador.abort(); }, 7000) : null;
+  var escritura = soloSiVacia ?
+    mxTransaccionFirebase(mxZonaPista.url(circId), function(actual) { return actual === null ? zona : undefined; }, 0, controlador ? controlador.signal : undefined) :
+    mxFetchConTimeout(mxZonaPista.url(circId), { method:"PUT", body:JSON.stringify(zona) }, 7000)
+      .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); });
+  escritura
+    .then(function(creada) {
+      if (!soloSiVacia || creada !== false || _zonaDirPendiente) return;
+      return mxFetchConTimeout(mxZonaPista.url(circId), { cache:"no-store" }, 7000)
+        .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function(actual) { if (!_zonaDirPendiente) aplicarZonaServidorDir(actual); });
+    })
+    .then(function() {
+      _zonaDirGuardando = false;
+      if (_zonaDirPendiente) guardarZonaPistaDir();
+      else estadoZonaDir("Zona sincronizada. Calibra las cámaras con la pista vacía.", false);
+    }).catch(function(err) {
+      _zonaDirGuardando = false;
+      if (!_zonaDirPendiente) _zonaDirPendiente = zona;
+      console.error("No se pudo sincronizar la zona de pista:", err);
+      estadoZonaDir("No se pudo sincronizar la zona; las antenas pueden usar otro recorte. " + err.message, true);
+    }).finally(function() { if (timeout) clearTimeout(timeout); });
+}
+function prepararZonaPistaDir() {
+  try { _zonaPistaDir = mxZonaPista.leer(circId); }
+  catch (err) { console.error("No se pudo leer la zona de pista:", err); _zonaDirErrorLocal = err.message; estadoZonaDir("No se pudo leer la zona guardada: " + err.message, true); }
+  pintarZonaPistaDir();
+  ["Top", "Bottom", "Left", "Right"].forEach(function(nombre) {
+    var control = document.getElementById("zona" + nombre), clave = nombre.toLowerCase();
+    control.addEventListener("input", function() {
+      var valor = Number(control.value);
+      if (!Number.isInteger(valor) || valor === _zonaPistaDir[clave]) return;
+      _zonaPistaDir[clave] = valor;
+      pintarZonaPistaDir();
+      try { mxZonaPista.guardar(circId, _zonaPistaDir); _zonaDirErrorLocal = ""; }
+      catch (err) { _zonaDirErrorLocal = err.message; console.error("No se pudo guardar la zona de pista local:", err); estadoZonaDir("No se pudo guardar la zona en este dispositivo: " + err.message, true); }
+      _zonaDirPendiente = mxZonaPista.copiar(_zonaPistaDir);
+      if (_zonaDirTimer) clearTimeout(_zonaDirTimer);
+      _zonaDirTimer = setTimeout(guardarZonaPistaDir, 250);
+    });
+  });
+  ["ant_1", "ant_2"].forEach(function(aid) {
+    var img = document.getElementById("img_" + aid);
+    img.addEventListener("load", function() { ajustarMarcoZonaDir(aid); });
+    img.addEventListener("error", function() { ajustarMarcoZonaDir(aid); });
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(function() { ajustarMarcoZonaDir(aid); }).observe(img);
+  });
+  window.addEventListener("resize", function() { ["ant_1", "ant_2"].forEach(ajustarMarcoZonaDir); });
+}
+function conectarZonaPistaDir() {
+  if (_feedZonaDir) return;
+  _feedZonaDir = mxZonaPista.observar(circId, function(zona) {
+    if (_zonaDirGuardando || _zonaDirPendiente) return;
+    if (!zona) {
+      _zonaDirPendiente = mxZonaPista.copiar(_zonaPistaDir);
+      guardarZonaPistaDir(true);
+      return;
+    }
+    aplicarZonaServidorDir(zona);
+    estadoZonaDir("Zona sincronizada.", false);
+  }, function(err) {
+    console.error("No se pudo recibir la zona de pista:", err);
+    estadoZonaDir("No se pudo recibir la zona de pista: " + err.message, true);
+  });
+}
+
 function aplicarLockSlidersUI() {
   var lab = document.getElementById("labCamaras"), b = document.getElementById("btnLockSliders");
   lab.classList.toggle("sliders-locked", _slidersLocked);
   b.textContent = _slidersLocked ? "🔒 CONTROLES BLOQUEADOS" : "🔓 EDITANDO CONTROLES";
   b.style.background = _slidersLocked ? "linear-gradient(180deg,#ffe066,#f59f00)" : "linear-gradient(180deg,#4be5b6,#12b886)";
-  var rngs = lab.querySelectorAll("input[type=range],select#selAntiViento");
+  var rngs = lab.querySelectorAll("input[type=range]:not(.zona-control),select#selAntiViento");
   for (var i = 0; i < rngs.length; i++) rngs[i].disabled = _slidersLocked;
 }
 function toggleLockSliders() { _slidersLocked = !_slidersLocked; aplicarLockSlidersUI(); }
@@ -50,6 +176,7 @@ function previewRoi(aid) {
   if (ori === "H") { tr.style.left = "0"; tr.style.right = "0"; tr.style.width = "100%"; tr.style.height = "4px"; tr.style.top = pos + "%"; tr.style.bottom = "auto"; }
   else { tr.style.top = "0"; tr.style.bottom = "0"; tr.style.height = "100%"; tr.style.width = "4px"; tr.style.left = pos + "%"; tr.style.right = "auto"; }
   var bx = document.getElementById("roi_" + aid); bx.style.left = rx + "%"; bx.style.top = ry + "%"; bx.style.width = rw + "%"; bx.style.height = rh + "%";
+  pintarZonaPistaDir();
 }
 function presetTunel(aid, lado) {
   var pos = Number(document.getElementById("pos_" + aid).value || 50), ori = (rootCache.sala && rootCache.sala.orientacion) || "V", rx = 30, ry = 15, rw = 26, rh = 68;

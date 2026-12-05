@@ -59,6 +59,7 @@ function prepararSubtabsDireccion() {
   antenas.insertBefore(document.getElementById("labCamaras"), antenas.firstChild);
   antenas.appendChild(document.getElementById("acc_chk").parentNode);
   antenas.appendChild(document.getElementById("radarPuestoEstadoDir").parentNode);
+  prepararZonaPistaDir();
   pintarControlRadioDir();
 }
 
@@ -140,6 +141,7 @@ function abrirPanelDireccion(nombre, mantenerAbierto) {
     document.getElementById(id).hidden=!abierto;
     document.querySelector('[aria-controls="'+id+'"]').setAttribute("aria-expanded",String(abierto));
   });
+  if(siguiente==="antenas")pintarZonaPistaDir();
   if(siguiente==="capturas" && anterior!=="capturas"){
     conectarFotoFinishDirectaDir();
     if(document.getElementById("acc_wu").style.display!=="none")refrescarWarmupManual();
@@ -160,6 +162,7 @@ window.addEventListener("beforeunload", function(e) {
 });
 window.addEventListener("pagehide", function() {
   cerrarFotoFinishDirectaDir();
+  if (_feedZonaDir) { _feedZonaDir.close(); _feedZonaDir = null; }
   if (_timerCronosDir) clearInterval(_timerCronosDir); _timerCronosDir=0;
   if (_relojFrameDir) cancelAnimationFrame(_relojFrameDir); _relojFrameDir=0;
   if (_dirIniciado && rootCache.sala && rootCache.sala.dirSession === dirSessionId) fetch(FB + "/sala.json", { method: "PATCH", keepalive: true, body: JSON.stringify({ dirSession: "", dirTs: 0 }) }).catch(function(){});
@@ -169,6 +172,7 @@ window.addEventListener("pagehide", function() {
 });
 window.addEventListener("pageshow",function(ev){
   if(ev.persisted && _dirIniciado){
+    conectarZonaPistaDir();
     sincronizarCronosDireccion();
     if(_panelDireccion==="capturas")conectarFotoFinishDirectaDir();
   }
@@ -524,7 +528,7 @@ function iniciarDirector() {
   var elRDInit = document.getElementById("inpRadarDist"), dLoc = localStorage.getItem("mxp_radar_dist");
   if (elRDInit && dLoc) elRDInit.value = dLoc;
   fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ dirSession: dirSessionId, dirTs: ahoraSrv() }) }).catch(function(){});
-  aplicarLockSlidersUI(); aplicarModoDirPilotoUI(false); cargarListaPerfiles(); conectarSseStreams();
+  aplicarLockSlidersUI(); aplicarModoDirPilotoUI(false); cargarListaPerfiles(); conectarSseStreams(); conectarZonaPistaDir();
 
   setInterval(function() {
     fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ dirSession: dirSessionId, dirTs: ahoraSrv() }) }).catch(function(){});

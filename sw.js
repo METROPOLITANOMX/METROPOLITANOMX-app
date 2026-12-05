@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612082000-direccion-antena";
+var CACHE_NAME = "mxp-cache-v202612082100-zona-direccion";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
@@ -16,6 +16,7 @@ var ESSENTIAL_SHELL = [
   "./garaje-hud-fondo.png",
   "./models/promoto-mx.glb",
   "./mx-core.js",
+  "./mx-zona-pista.js",
   "./mx-modelos.js",
   "./mx-auth.js",
   "./mx-ficha.js",

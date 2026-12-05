@@ -107,6 +107,20 @@
           ".write": "newData.val() === null || (newData.hasChildren(['nombre', 'pais']) && newData.child('nombre').isString() && newData.child('nombre').val().length <= 50 && newData.child('pais').isString() && newData.child('pais').val().length <= 50)"
         }
       },
+      "salas": {
+        "$salaId": {
+          "zonaPista": {
+            ".read": true,
+            ".write": "newData.exists()",
+            ".validate": "newData.hasChildren(['top', 'bottom', 'left', 'right']) && newData.child('top').isNumber() && newData.child('bottom').isNumber() && newData.child('left').isNumber() && newData.child('right').isNumber() && newData.child('top').val() >= 0 && newData.child('bottom').val() <= 100 && newData.child('left').val() >= 0 && newData.child('right').val() <= 100 && newData.child('top').val() % 1 === 0 && newData.child('bottom').val() % 1 === 0 && newData.child('left').val() % 1 === 0 && newData.child('right').val() % 1 === 0 && newData.child('top').val() < newData.child('bottom').val() && newData.child('left').val() < newData.child('right').val()",
+            "top": { ".validate": true },
+            "bottom": { ".validate": true },
+            "left": { ".validate": true },
+            "right": { ".validate": true },
+            "$other": { ".validate": false }
+          }
+        }
+      },
       "circuitos": {
         "$circId": {
           ".read": true,

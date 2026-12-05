@@ -81,7 +81,9 @@ var cfg = {
   roi: { posX: 50, x: 30, y: 15, w: 25, h: 65 }, garajes: {}
 };
 
-var _claveZonaPistaAnt = "mx_antena_zona_pista_v1";
+var _circuitoZonaAnt = _esAmistosaAnt ? circId + "_amistosa_" + _amistosaIdAnt : circId;
+var _feedZonaAnt = null;
+var _zonaSincronizadaAnt = _esSoloPilotoAnt;
 var _zonaPistaAnt = { top:0, bottom:100, left:0, right:100 };
 var _limitesPistaAnt = { x:0, y:0, w:PW, h:PH };
 function actualizarLimitesPistaAnt() {
@@ -115,61 +117,32 @@ function ajustarMarcoImagenAnt() {
     marco.style.left = "0"; marco.style.top = "0"; marco.style.width = "100%"; marco.style.height = "100%";
   }
 }
-function pintarZonaPistaAnt() {
-  var z = _zonaPistaAnt, caja = document.getElementById("zonaPistaBox");
-  caja.style.left = z.left + "%"; caja.style.top = z.top + "%";
-  caja.style.width = (z.right-z.left) + "%"; caja.style.height = (z.bottom-z.top) + "%";
-  ["Top","Bottom","Left","Right"].forEach(function(nombre) {
-    var clave = nombre.toLowerCase(), control = document.getElementById("pista"+nombre);
-    control.value = z[clave];
-    document.getElementById("pista"+nombre+"Valor").textContent = z[clave] + "%";
-  });
-  document.getElementById("pistaTop").max = z.bottom - 1;
-  document.getElementById("pistaBottom").min = z.top + 1;
-  document.getElementById("pistaLeft").max = z.right - 1;
-  document.getElementById("pistaRight").min = z.left + 1;
-  var linea = Number(cfg.roi && cfg.roi.posX) || 50;
-  var fuera = cfg.orientacion === "H" ? linea < z.top || linea > z.bottom : linea < z.left || linea > z.right;
-  var centro = cfg.orientacion === "H" ? Math.max(10, Math.min(PH - 10, Math.round(linea * PH / 100))) :
-    Math.max(12, Math.min(PW - 12, Math.round(linea * PW / 100)));
-  var franja = cfg.orientacion === "H" ? interseccionPistaAnt(16,centro-8,PW-32,17) :
-    interseccionPistaAnt(centro-9,12,19,PH-24);
-  document.getElementById("pistaAviso").textContent = fuera ?
-    "La línea de meta queda fuera de la zona; amplíala para detectar los pasos." :
-    (!_limitesPistaAnt.w || !_limitesPistaAnt.h ? "Zona demasiado pequeña para el análisis de vídeo; amplíala." :
-      (!franja.w || !franja.h ? "La zona no cubre el área de detección de meta; amplíala." : ""));
-}
 function prepararZonaPistaAnt() {
   try {
-    var valor = localStorage.getItem(_claveZonaPistaAnt);
-    if (valor) {
-      var guardada = JSON.parse(valor);
-      if (!guardada || !["top","bottom","left","right"].every(function(k){return Number.isInteger(guardada[k]) && guardada[k] >= 0 && guardada[k] <= 100;}) ||
-          guardada.top >= guardada.bottom || guardada.left >= guardada.right) throw new Error("los bordes guardados no son válidos");
-      _zonaPistaAnt = { top:guardada.top, bottom:guardada.bottom, left:guardada.left, right:guardada.right };
-    }
+    _zonaPistaAnt = mxZonaPista.leer(_circuitoZonaAnt);
   } catch (err) {
     console.error("No se pudo leer la zona de pista:", err);
     mostrarAvisoAnt("No se pudo leer la zona guardada; comprueba los bordes antes de calibrar.");
   }
-  actualizarLimitesPistaAnt(); pintarZonaPistaAnt(); ajustarMarcoImagenAnt();
-  ["Top","Bottom","Left","Right"].forEach(function(nombre) {
-    var control = document.getElementById("pista"+nombre), clave = nombre.toLowerCase();
-    control.addEventListener("input", function() {
-      var valor = Number(control.value);
-      if (!Number.isInteger(valor) || valor === _zonaPistaAnt[clave]) return;
-      _zonaPistaAnt[clave] = valor;
-      actualizarLimitesPistaAnt(); pintarZonaPistaAnt();
-      if (calibradaOk || est === "CAL") invalidarCalibracionCamaraAntena("Zona de pista cambiada. Calibra de nuevo con la pista vacía.");
-      try { localStorage.setItem(_claveZonaPistaAnt, JSON.stringify(_zonaPistaAnt)); }
-      catch (err) { console.error("No se pudo guardar la zona de pista:", err); mostrarAvisoAnt("No se pudo guardar la zona de pista en este dispositivo."); }
-    });
-  });
+  actualizarLimitesPistaAnt(); ajustarMarcoImagenAnt();
   var video = document.getElementById("vid");
   video.addEventListener("loadedmetadata", ajustarMarcoImagenAnt);
   video.addEventListener("resize", ajustarMarcoImagenAnt);
   window.addEventListener("resize", ajustarMarcoImagenAnt);
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(ajustarMarcoImagenAnt).observe(video);
+}
+function conectarZonaPistaAnt() {
+  if (_esSoloPilotoAnt || _feedZonaAnt || !antenaPuedeOperar()) return;
+  _feedZonaAnt = mxZonaPista.observar(_circuitoZonaAnt, function(zona) {
+    _zonaSincronizadaAnt = true;
+    if (!zona) return;
+    var cambio = ["top","bottom","left","right"].some(function(k) { return zona[k] !== _zonaPistaAnt[k]; });
+    _zonaPistaAnt = zona;
+    actualizarLimitesPistaAnt();
+    try { mxZonaPista.guardar(_circuitoZonaAnt, zona); }
+    catch (err) { reportarErrorRedAnt("No se pudo guardar la zona de pista local", err); }
+    if (cambio && (calibradaOk || est === "CAL")) invalidarCalibracionCamaraAntena("Zona de pista cambiada desde Dirección. Calibra de nuevo con la pista vacía.");
+  }, function(err) { reportarErrorRedAnt("No se pudo sincronizar la zona de pista", err); });
 }
 
 function umbralDesdeSensibilidad(nivel) {
@@ -181,6 +154,7 @@ activarWakeLock();
 window.addEventListener("beforeunload", function() {
   _cerrandoAntena = true;
   if (!antenaPuedeOperar()) return;
+  if (_feedZonaAnt) _feedZonaAnt.close();
   if (_esSala) try { _esSala.close(); } catch (e) {}
   detenerStreamCamaraAntena();
   if (_esSoloPilotoAnt) return;
@@ -189,6 +163,12 @@ window.addEventListener("beforeunload", function() {
     fetch(FB_IMG + "/" + antId + ".json", { method: "DELETE", keepalive: true }).catch(function(){});
   }
   if (_esAmistosaAnt) fetch(FB + "/rolesAntena/" + antId + ".json", { method: "DELETE", keepalive: true }).catch(function(){});
+});
+window.addEventListener("pagehide", function() {
+  if (_feedZonaAnt) { _feedZonaAnt.close(); _feedZonaAnt = null; }
+});
+window.addEventListener("pageshow", function(ev) {
+  if (ev.persisted) conectarZonaPistaAnt();
 });
 
 function hablarAnt(texto, urgente, prioridad) {
@@ -259,6 +239,7 @@ function abrirSelectorSectores() {
 function elegirTemporal() { if (rolInstalacionAntena === "ANTENA") return; var n = prompt("Nombre para esta antena temporal:", "Antena Invitada"); if (!n) return; elegirRanura("tmp_" + Math.random().toString(36).slice(2, 6), n.trim().toUpperCase()); }
 function iniciarModoSolo() {
   if (rolInstalacionAntena === "ANTENA") return;
+  _zonaSincronizadaAnt = true;
   desbloquearAudio(false); antId = "ant_1"; antNom = "ANTENA 1 (SOLO)";
   localStorage.setItem("mxp_ant_id", antId); localStorage.setItem("mxp_ant_nom", antNom);
   document.getElementById("modalRanura").style.display = "none"; document.getElementById("lblNomAnt").textContent = "📡 " + antNom;
@@ -286,10 +267,13 @@ function pintarOverlaysVisor() {
   if (cfg.orientacion === "H") { lin.style.left = "0"; lin.style.right = "0"; lin.style.width = "100%"; lin.style.height = "4px"; lin.style.top = (r.posX || 50) + "%"; lin.style.bottom = "auto"; }
   else { lin.style.top = "0"; lin.style.bottom = "0"; lin.style.height = "100%"; lin.style.width = "4px"; lin.style.left = (r.posX || 50) + "%"; lin.style.right = "auto"; }
   var rb = document.getElementById("roiBox"); rb.style.left = (r.x || 0) + "%"; rb.style.top = (r.y || 0) + "%"; rb.style.width = (r.w || 25) + "%"; rb.style.height = (r.h || 65) + "%";
-  pintarZonaPistaAnt();
 }
 
 function calibrarFondo() {
+  if (!_zonaSincronizadaAnt) {
+    invalidarCalibracionCamaraAntena("Esperando la zona de pista de la sala. Comprueba la conexión y vuelve a calibrar.");
+    return;
+  }
   if (!_limitesPistaAnt.w || !_limitesPistaAnt.h) {
     invalidarCalibracionCamaraAntena("Zona de pista demasiado pequeña. Amplíala antes de calibrar.");
     return;
@@ -302,6 +286,7 @@ function calibrarFondo() {
 }
 function salirAntena() {
   if (_esSala) try { _esSala.close(); } catch (e) {}
+  if (_feedZonaAnt) _feedZonaAnt.close();
   detenerStreamCamaraAntena();
   if (antId) {
     var borrar = [fetch(FB + "/antenas/" + antId + ".json", { method: "DELETE" }), fetch(FB_IMG + "/" + antId + ".json", { method: "DELETE" })];
@@ -1704,6 +1689,7 @@ function aplicarAjustesCamaraAntena(track, recalibrar) {
 
 prepararZonaPistaAnt();
 crearPanelCamaraAntena();
+conectarZonaPistaAnt();
 
 function iniciarCamaraAntena(reinicio) {
   if (!antenaPuedeOperar()) return Promise.resolve(false);
@@ -1807,6 +1793,7 @@ if (_esSoloPilotoAnt) {
 } else if (_esAmistosaAnt) {
   validarAccesoAntenaAmistosa().then(function() {
     conectarSseSala();
+    conectarZonaPistaAnt();
     mxPresencia.crear({ elemento:"presenciaAntena" });
     setInterval(function() {
       if (!antenaPuedeOperar()) return;
