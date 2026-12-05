@@ -892,6 +892,13 @@ function verSubGlobal(sub) {
   if (sub === "MUN") { cargarMundial(); conectarRankingEnVivo(); }
   else { cerrarRankingEnVivo(); cargarPaddock(); }
 }
+window.addEventListener("pagehide",cerrarRankingEnVivo);
+window.addEventListener("pageshow",function(ev){
+  if(ev.persisted && document.getElementById("pGlobal").style.display!=="none" &&
+    document.getElementById("subGMun").style.display==="block") {
+    cargarMundial();conectarRankingEnVivo();
+  }
+});
 
 function cargarMundial() {
   var consulta=++_mundialConsulta, fil = document.getElementById("filSupMun").value, ord = document.getElementById("ordMun").value, bx = document.getElementById("listaMundial");

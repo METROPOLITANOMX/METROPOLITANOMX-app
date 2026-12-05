@@ -16,7 +16,7 @@ function mxBorrarRegionFoto(raw, mask, ancho, alto, sx, sy, tolerancia) {
 function mxOptimizarFoto(origen, ancho, alto, maxCaracteres) {
   if (!(ancho > 0 && alto > 0)) throw new Error("La imagen no tiene dimensiones válidas.");
   var limite = maxCaracteres || 250 * 1024;
-  var escala = Math.min(1, 1080 / Math.max(ancho, alto)), cv = document.createElement("canvas");
+  var escala = Math.min(1, 1024 / Math.max(ancho, alto)), cv = document.createElement("canvas");
   function dibujar(factor) {
     cv.width = Math.max(1, Math.round(ancho * factor));
     cv.height = Math.max(1, Math.round(alto * factor));
@@ -30,9 +30,9 @@ function mxOptimizarFoto(origen, ancho, alto, maxCaracteres) {
     escala = Math.min(escala, 900 / Math.max(ancho, alto)); dibujar(escala);
   }
   for (;;) {
-    var resultado = cv.toDataURL("image/webp", 0.82);
+    var resultado = cv.toDataURL("image/webp", 0.80);
     if (!/^data:image\/webp;base64,/i.test(resultado))
-      resultado = cv.toDataURL(transparente ? "image/png" : "image/jpeg", 0.82);
+      resultado = cv.toDataURL(transparente ? "image/png" : "image/jpeg", 0.80);
     if (!/^data:image\/(?:webp|png|jpeg);base64,/i.test(resultado)) throw new Error("El navegador no pudo comprimir la imagen.");
     if (resultado.length < limite) return resultado;
     if (cv.width === 1 && cv.height === 1) throw new Error("No se pudo reducir la foto a menos de 250 KB.");

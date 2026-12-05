@@ -17,7 +17,7 @@
 <meta name="twitter:title" content="METROPOLITANO MX — Cronometraje y Telemetría RC">
 <meta name="twitter:description" content="Cronómetro por cámara, Radar de velocidad y Dirección de carrera para Losi Promoto-MX y Supermoto. ¡Prueba 1 mes gratis!">
 <meta name="twitter:image" content="https://metropolitanomx.github.io/METROPOLITANOMX-app/logo.png">
-<link rel="stylesheet" href="mx.css?v=202612031926">
+<link rel="stylesheet" href="mx.css?v=202612081800">
 <style>
   body{
     min-height:100vh;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;padding:58px 16px 22px
@@ -32,11 +32,10 @@
   .box{width:100%;max-width:390px;display:flex;flex-direction:column;gap:9px;animation:fadeUp 0.25s ease}
   #menu{max-width:500px;display:none}
   @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-  .b-pil{background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;font-size:20px;padding:16px;box-shadow:0 5px 0 #8a5600,0 0 18px rgba(255,193,7,0.28),inset 0 1px 0 rgba(255,255,255,0.65)}
-  .b-afi{background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;padding:14px;box-shadow:0 5px 0 #087f5b,inset 0 1px 0 rgba(255,255,255,0.45)}
+  .b-pil{background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;font-size:20px;padding:16px;box-shadow:0 3px 4px rgba(0,0,0,.4)}
+  .b-afi{background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;padding:14px;box-shadow:0 3px 4px rgba(0,0,0,.4)}
   .b-glo{background:linear-gradient(180deg,#253244,#151d28);color:#3bc9db;border:1px solid #0dcaf0;padding:12px;font-size:15px;box-shadow:0 4px 0 #083d4c}
-  .b-vivo{display:block;background:linear-gradient(180deg,#ff5c6c,#c92a2a);color:#fff;box-shadow:0 5px 0 #701010,0 0 18px rgba(255,77,94,0.45);animation:pulse 1.4s infinite}
-  @keyframes pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.2)}}
+  .b-vivo{display:block;background:linear-gradient(180deg,#ff5c6c,#c92a2a);color:#fff;box-shadow:0 3px 4px rgba(0,0,0,.4)}
   .banner{background:linear-gradient(180deg,rgba(26,29,36,0.95),rgba(14,16,20,0.97));border:1px solid #353b47;border-radius:10px;padding:9px;font-size:14px;color:#3bc9db;box-shadow:0 3px 10px rgba(0,0,0,0.5)}
   .circ-pill{background:linear-gradient(180deg,rgba(28,31,38,0.95),rgba(15,17,22,0.97));border:1px solid #3e4554;border-radius:11px;padding:6px 10px;display:flex;align-items:center;gap:8px}
   .circ-pill select{margin:0;padding:6px 8px;font-size:14px;border:none;background:transparent;box-shadow:none;color:#ffc107;font-weight:bold}
@@ -277,7 +276,7 @@ if (demoEntrada !== "1" && demoEntrada !== "rally" && localStorage.getItem("mxp_
 
 <script>
 if (demoEntrada !== "1" && demoEntrada !== "rally") {
-  ["mx-core.js?v=202612081330","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-index.js?v=202612081300"].forEach(function(src){
+  ["mx-core.js?v=202612081330","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-index.js?v=202612081800"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
 }

@@ -70,11 +70,20 @@ function actualizarRelojMonitorDir() {
   });
 }
 function iniciarRelojMonitorDir() {
+  var sala=rootCache.sala || {}, activo=sala.estado==="WARMUP" || !!(sala.monitor && sala.monitor.estado==="ACTIVO");
+  if (!activo || document.visibilityState!=="visible") {
+    if (_relojFrameDir) { cancelAnimationFrame(_relojFrameDir); _relojFrameDir=0; }
+    if(document.visibilityState==="visible")actualizarRelojMonitorDir();
+    return;
+  }
   if (_relojFrameDir) return;
-  document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")_relojAnclaDir=null;});
   function fotograma() { actualizarRelojMonitorDir(); _relojFrameDir=requestAnimationFrame(fotograma); }
   _relojFrameDir=requestAnimationFrame(fotograma);
 }
+document.addEventListener("visibilitychange",function(){
+  if(document.visibilityState==="visible")_relojAnclaDir=null;
+  if(_dirIniciado)iniciarRelojMonitorDir();
+});
 
 function errorMonitorDir(err) {
   console.error("Puesto de mando:", err);

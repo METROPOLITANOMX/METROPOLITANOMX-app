@@ -21,7 +21,7 @@ var rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}
 var warmupCaps = {}, perfilesCam = {}, circMeta = { metros: 200, factor: 1.0, metrosConocidos:false };
 var testOn = false, _slidersLocked = true, _tabDir = "control", _dirIniciado = false;
 var _ultEvD = {}, _ultCruceAntD = {}, _lockVtaD = {}, _ultRondaElim = 0, _ultRondaRuleta = 0, _ultMovida = {};
-var _tCalAmbas = null, _esRoot = null, _esImg1 = null, _esImg2 = null, _esWu = null;
+var _tCalAmbas = null, _esRoot = null, _esImg1 = null, _esImg2 = null, _esWu = null, _timerCronosDir = 0;
 var _dirRootPollBusy = false;
 var _roiInit = false, _recogMicro = null, _escuchandoMicro = false;
 var _ultVtasSinc = -1, _ultLapSinc = 0, _bombaExplotada = false, avisoLipoP = false, avisoFinManga = false;
@@ -61,11 +61,14 @@ window.addEventListener("beforeunload", function(e) {
   if (_dirIniciado && !_saliendoDirector && sesionDirectorEnCurso()) { e.preventDefault(); e.returnValue = ""; }
 });
 window.addEventListener("pagehide", function() {
+  if (_timerCronosDir) clearInterval(_timerCronosDir); _timerCronosDir=0;
+  if (_relojFrameDir) cancelAnimationFrame(_relojFrameDir); _relojFrameDir=0;
   if (_dirIniciado && rootCache.sala && rootCache.sala.dirSession === dirSessionId) fetch(FB + "/sala.json", { method: "PATCH", keepalive: true, body: JSON.stringify({ dirSession: "", dirTs: 0 }) }).catch(function(){});
   if (dirPilotoOn) {
     fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", keepalive: true, body: JSON.stringify({ enPista: false, tsActivo: 0 }) }).catch(function(err){console.error("No se pudo actualizar la señal de Dirección-Piloto:",err);});
   }
 });
+window.addEventListener("pageshow",function(ev){if(ev.persisted && _dirIniciado)sincronizarCronosDireccion();});
 document.addEventListener("visibilitychange", function() {
   if (!dirPilotoOn) return;
   var visible=document.visibilityState==="visible";
@@ -223,6 +226,7 @@ function pintarControlCarreraDir() {
 }
 
 function pintarDirUI() {
+  sincronizarCronosDireccion();
   var s = rootCache.sala || {}, pils = ordenarPilotos(rootCache.pilotos, s, true), gar = rootCache.garaje || {}, ah = ahoraSrv();
   if(typeof radioActualizarVista==="function")radioActualizarVista(s);
   pintarControlRadioDir();
@@ -461,7 +465,10 @@ function iniciarDirector() {
   }, 5000);
 
   setInterval(function(){ pintarAntenasTel(); pintarChecklist(); pintarControlCarreraDir(); mxMonitor.vigilar(FB, rootCache.sala || {}, errorMonitorDir); if (rootCache.sala && rootCache.sala.monitor && rootCache.sala.monitor.cierreTs) finalizarMonitorDir(false); guardarResultadosAutomaticosDir(); if (_tabDir === "tiempos") mxGar.actualizarCompartirTanda(); }, 1000);
-  setInterval(function() {
+  sincronizarCronosDireccion();
+}
+
+function actualizarTandaDirector() {
     actualizarCronosDir();
     if (!dirPilotoOn) return;
     var s = rootCache.sala || {}, yo = (rootCache.pilotos || {})[uid] || {};
@@ -489,7 +496,18 @@ function iniciarDirector() {
       el.textContent = "💀 " + fmtCrono(60 - ((ahoraSrv() - Number((s.monitor && mxMonitor.inicioCrono(s.monitor)) || s.tsInicio || b)) / 1000) % 60); if (rb) rb.textContent = el.textContent;
     } else { var txtC = fmtCrono(d); el.textContent = txtC; if (rb) rb.textContent = txtC; }
     if (!document.getElementById("pilotoIntegradoDir").getAttribute("src") && s.tsInicio && (ahoraSrv() - Number(s.tsInicio)) >= 720000 && !avisoLipoP) { avisoLipoP = true; mxHablar("Llevas 12 minutos rodando, revisa bateria LiPo"); }
-  }, 120);
+}
+function sincronizarCronosDireccion() {
+  if (!_dirIniciado) return;
+  var sala=rootCache.sala || {};
+  var activo=["WARMUP","SALIDA_30","VALLA_MX","EN_CURSO"].indexOf(sala.estado)>=0 ||
+    !!(sala.monitor && sala.monitor.estado==="ACTIVO") || Date.now()<_salidaShowHasta;
+  if (activo && !_timerCronosDir) _timerCronosDir=setInterval(function(){actualizarTandaDirector();sincronizarCronosDireccion();},120);
+  else if (!activo && _timerCronosDir) {
+    clearInterval(_timerCronosDir);_timerCronosDir=0;
+    actualizarTandaDirector();
+  }
+  iniciarRelojMonitorDir();
 }
 
 prepararSubtabsDireccion();

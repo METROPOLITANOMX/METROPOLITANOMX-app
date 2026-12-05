@@ -84,7 +84,8 @@ function verFotoFinish() {
     if (!ff || !ff.img) { document.getElementById("txtFfInfo").textContent = "Aun no hay Foto-Finish."; return; }
     document.getElementById("imgFf").src = ff.img;
     var nomP = (ff.pid && pils[ff.pid]) ? pils[ff.pid].nombre : (ff.modo === "TODO" ? "Cualquier moto" : "Paso en meta");
-    document.getElementById("txtFfInfo").textContent = (ff.antNom || "Meta") + " • " + nomP + " • " + new Date(ff.ts).toLocaleTimeString("es-ES");
+    document.getElementById("txtFfInfo").textContent = (ff.antNom || "Meta") + " • " + nomP + " • Paso " + new Date(ff.ts).toLocaleTimeString("es-ES") +
+      (ff.tsCaptura ? " • Foto " + Math.max(0,Number(ff.retrasoCapturaMs)||0) + " ms después del paso" : "");
   }).catch(function(){ document.getElementById("txtFfInfo").textContent = "Sin foto."; });
 }
 

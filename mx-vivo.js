@@ -5,7 +5,7 @@ var FB = FB_ROOT + "/circuitos/" + circId;
 var FB_FF = FB_ROOT + "/foto_finish/" + circId + ".json";
 var miNomV = localStorage.getItem("mxp_nom") || "Aficionado";
 var votoHecho = false, votoMvpHecho = false, ultReacMs = 0, toquesOva = 0;
-var modoMec = false, vozMec = false, _ultVtasMec = {}, _esRoot = null, _lastVivoSig = "", _lastEstTxtV = "", _lastRootSseTs = 0, _vivoPollBusy = false;
+var modoMec = false, vozMec = false, _ultVtasMec = {}, _esRoot = null, _lastVivoSig = "", _lastEstTxtV = "", _lastRootSseTs = 0, _vivoPollBusy = false, _timerCronoVivo = 0;
 var _esResultadosAm = null, _resultadosAmHoy = {}, _diaResultadosAm = "";
 var rootCache = { sala: {}, pilotos: {}, garaje: {}, campeonato: {} };
 var esIngles = !(navigator.language || "es").toLowerCase().startsWith("es");
@@ -93,6 +93,7 @@ function toggleModoMecanico() {
   document.getElementById("btnMecV").style.background = modoMec ? "#ffc107" : "#2b2b2b";
   document.getElementById("btnMecV").style.color = modoMec ? "#000" : "#ffc107";
   pintarModoMecanico();
+  actualizarCronoVivo();
 }
 function toggleVozMec() {
   desbloquearAudioCore(); vozMec = !vozMec;
@@ -116,7 +117,8 @@ function verFotoFinishV() {
     if (!ff || !ff.img) { document.getElementById("txtFfInfoV").textContent = esIngles ? "No finish photo yet." : "Aun no hay captura de Foto-Finish."; return; }
     document.getElementById("imgFfV").src = ff.img;
     var nomP = (ff.pid && pObj[ff.pid]) ? pObj[ff.pid].nombre : (ff.modo === "TODO" ? (esIngles ? "Any bike" : "Cualquier moto") : (esIngles ? "Crossing" : "Paso en meta"));
-    document.getElementById("txtFfInfoV").textContent = (ff.antNom || "Meta") + " • " + nomP + " • " + new Date(ff.ts).toLocaleTimeString(esIngles ? "en-US" : "es-ES");
+    document.getElementById("txtFfInfoV").textContent = (ff.antNom || "Meta") + " • " + nomP + " • " + (esIngles ? "Crossing " : "Paso ") + new Date(ff.ts).toLocaleTimeString(esIngles ? "en-US" : "es-ES") +
+      (ff.tsCaptura ? " • " + (esIngles ? "Photo " : "Foto ") + Math.max(0,Number(ff.retrasoCapturaMs)||0) + (esIngles ? " ms after crossing" : " ms después del paso") : "");
   }).catch(function(){ document.getElementById("txtFfInfoV").textContent = esIngles ? "Photo unavailable." : "Sin foto disponible."; });
 }
 
@@ -202,6 +204,7 @@ function actualizarRelojEstadoV() {
 }
 
 function pintarVivo() {
+  sincronizarCronoVivo();
   var s = rootCache.sala || {}, pObj = rootCache.pilotos || {}, gObj = rootCache.garaje || {}, cObj = rootCache.campeonato || {};
   if(typeof radioActualizarVista==="function")radioActualizarVista(s);
   var abierto = mxPresencia.hayPilotos(pObj, s);
@@ -301,12 +304,15 @@ function refrescarVivo() {
 mxPresencia.crear({ elemento:"presenciaVivo", rol:"PUBLICO", getBase:function(){ return FB; }, getGps:function(){ return (rootCache.sala || {}).gps; } });
 conectarSseVivo(); conectarResultadosAmistosos(); refrescarVivo(); setInterval(refrescarVivo, 4500);
 
-setInterval(function() {
-  var s = rootCache.sala || {}, est = s.estado || "ESPERA";
+function actualizarPresenciaVivo() {
+  var s = rootCache.sala || {};
   var abierto = mxPresencia.hayPilotos(rootCache.pilotos, s);
   document.getElementById("contenidoVivo").style.display = abierto ? "block" : "none";
   document.getElementById("vivoCerrado").style.display = abierto ? "none" : "block";
   aplicarBanderaUI(s, "banBanderaAmV");
+}
+function actualizarCronoVivo() {
+  var s = rootCache.sala || {}, est = s.estado || "ESPERA";
   if (est === "SALIDA_30" || est === "VALLA_MX" || est === "WARMUP" || est === "EN_CURSO") actualizarRelojEstadoV();
   if (!modoMec) return;
   var pid = document.getElementById("selPilotoMec").value, p = (rootCache.pilotos || {})[pid], el = document.getElementById("mecCrono");
@@ -314,4 +320,17 @@ setInterval(function() {
   var b = (tPaso && (!tIni || tPaso >= tIni)) ? tPaso : (s.monitor && s.monitor.esperarPrimerPaso ? 0 : tIni);
   if (!p || est !== "EN_CURSO" || !b || ahoraSrv() < b) { el.textContent = "00:00.000"; return; }
   el.textContent = fmtCrono((ahoraSrv() - b) / 1000);
-}, 150);
+}
+function sincronizarCronoVivo() {
+  var estado=(rootCache.sala || {}).estado;
+  var activo=document.visibilityState==="visible" && ["SALIDA_30","VALLA_MX","WARMUP","EN_CURSO"].indexOf(estado)>=0;
+  if(activo && !_timerCronoVivo) _timerCronoVivo=setInterval(actualizarCronoVivo,150);
+  else if(!activo && _timerCronoVivo) {
+    clearInterval(_timerCronoVivo);_timerCronoVivo=0;
+    actualizarCronoVivo();
+  }
+}
+setInterval(actualizarPresenciaVivo,1000);
+document.addEventListener("visibilitychange",sincronizarCronoVivo);
+window.addEventListener("pagehide",function(){if(_timerCronoVivo)clearInterval(_timerCronoVivo);_timerCronoVivo=0;});
+window.addEventListener("pageshow",function(ev){if(ev.persisted)sincronizarCronoVivo();});

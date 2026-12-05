@@ -131,14 +131,20 @@ var mxJefa = (function() {
     var lector=new FileReader();
     lector.onerror=function(){ocupada=false;texto("jefaEstadoP","No se pudo leer la imagen; inténtalo de nuevo.");};
     lector.onload=function(){
-      ocupada=false;
-      if(solicitud!==version)return;
-      var datos=typeof lector.result==="string"?lector.result:"", separador=datos.indexOf(",");
-      if(separador<0 || !datos.slice(separador+1)){texto("jefaEstadoP","La imagen no es válida.");return;}
-      try {
-        solicitar("Observa el neumático de la foto. Describe solo lo visible, posibles signos de desgaste y qué revisar; indica si la imagen no permite una conclusión fiable.",
-          contexto(),null,null,"jefaRespuestaP",null,{mimeType:foto.type,data:datos.slice(separador+1)});
-      } catch(err){console.error("No se pudo preparar el diagnóstico:",err);texto("jefaEstadoP","No se pudo preparar el diagnóstico: "+err.message);}
+      if(solicitud!==version){ocupada=false;return;}
+      var img=new Image();
+      img.onerror=function(){ocupada=false;texto("jefaEstadoP","No se pudo abrir la imagen del neumático.");};
+      img.onload=function(){
+        if(solicitud!==version){ocupada=false;return;}
+        try {
+          var datos=mxOptimizarFoto(img,img.naturalWidth,img.naturalHeight);
+          var encabezado=datos.match(/^data:(image\/(?:webp|jpeg|png));base64,/i);
+          if(!encabezado)throw new Error("Formato de imagen comprimida no válido.");
+          solicitar("Observa el neumático de la foto. Describe solo lo visible, posibles signos de desgaste y qué revisar; indica si la imagen no permite una conclusión fiable.",
+            contexto(),null,null,"jefaRespuestaP",null,{mimeType:encabezado[1],data:datos.slice(encabezado[0].length)});
+        } catch(err){ocupada=false;console.error("No se pudo preparar el diagnóstico:",err);texto("jefaEstadoP","No se pudo preparar el diagnóstico: "+err.message);}
+      };
+      img.src=lector.result;
     };
     try {lector.readAsDataURL(foto);}
     catch(err){ocupada=false;console.error("No se pudo leer la imagen:",err);texto("jefaEstadoP","No se pudo abrir la imagen: "+err.message);}

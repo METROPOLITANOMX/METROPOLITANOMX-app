@@ -39,7 +39,7 @@ var _camaraPreferida = localStorage.getItem("mx_antena_camera_id") || "", _modoL
 var _fpsVideoCnt = 0, _fpsVideoTs = 0, _fpsVideo = 0, _ultimoPresented = null, _luzEstadoAnt = "Automática";
 var _cameraSettingsBusy = false;
 var _cerrandoAntena = false;
-var _lastVideoMediaTime = null, _lastVisionProcessWall = 0, _cameraStartedWall = 0, _cameraRestartAt = 0, _cameraRestartAttempts = 0, _cameraPreviewUntil = 0, _lastImageSentAt = 0;
+var _lastVideoMediaTime = null, _lastVisionProcessMono = 0, _cameraStartedWall = 0, _cameraRestartAt = 0, _cameraRestartAttempts = 0, _cameraPreviewUntil = 0, _lastImageSentAt = 0;
 var _ultimoErrorRed = "", _ultimoErrorRedTs = 0;
 var _ultPasoLocalTs = 0, _tSoloCal = null, _esSala = null, _tAvisoAnt = null, _avisoAntId = 0;
 var _salaLastSseTs = 0, _salaLastPollTs = 0;
@@ -321,7 +321,8 @@ var _ctxLive = _cnvLive.getContext("2d");
 var _frameRing = [], _frameRingNext = 0, _frameRingCount = 0, _frameRingSize = 4;
 
 function guardarFotograma(dProc, video) {
-  var ancho = Math.min(1280, video.videoWidth), alto = Math.max(1, Math.round(ancho * video.videoHeight / video.videoWidth));
+  var escala = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+  var ancho = Math.max(1, Math.round(video.videoWidth * escala)), alto = Math.max(1, Math.round(video.videoHeight * escala));
   var frame = _frameRing[_frameRingNext];
   if (!frame) {
     var canvas = document.createElement("canvas");
@@ -582,22 +583,27 @@ function emitirPaso(pid, sinFf, frame, lectura) {
   enviarTelemetria();
   if (!sinFf && !puestoAuxiliar) {
     try {
-      var fotoFuente = (frame && frame.canvas) || _cnv;
-      var sx = Math.ceil(fotoFuente.width * _zonaPistaAnt.left / 100), sy = Math.ceil(fotoFuente.height * _zonaPistaAnt.top / 100);
-      var sw = Math.floor(fotoFuente.width * _zonaPistaAnt.right / 100) - sx, sh = Math.floor(fotoFuente.height * _zonaPistaAnt.bottom / 100) - sy;
+      var fotoFuente = document.getElementById("vid");
+      if (!fotoFuente || fotoFuente.readyState < 2 || !fotoFuente.videoWidth || !fotoFuente.videoHeight) throw new Error("La cámara no dispone de un fotograma para la Foto-Finish.");
+      var fotoAncho = fotoFuente.videoWidth, fotoAlto = fotoFuente.videoHeight, tsCaptura = ahoraSrv();
+      var retrasoCaptura = frame && frame.monoTs ? Math.max(0, Math.round(performance.timeOrigin + performance.now() - frame.monoTs)) : 0;
+      var sx = Math.ceil(fotoAncho * _zonaPistaAnt.left / 100), sy = Math.ceil(fotoAlto * _zonaPistaAnt.top / 100);
+      var sw = Math.floor(fotoAncho * _zonaPistaAnt.right / 100) - sx, sh = Math.floor(fotoAlto * _zonaPistaAnt.bottom / 100) - sy;
       if (sw <= 0 || sh <= 0) throw new Error("La zona de pista es demasiado pequeña para la Foto-Finish.");
-      var escala = 854 / Math.max(sw, sh);
+      var escala = Math.min(1, 1024 / Math.max(sw, sh));
       _cnvFf.width = Math.max(1, Math.round(sw * escala)); _cnvFf.height = Math.max(1, Math.round(sh * escala));
       _cnvZonaFoto.width = sw; _cnvZonaFoto.height = sh;
       _ctxZonaFoto.drawImage(fotoFuente, sx, sy, sw, sh, 0, 0, sw, sh);
-      _ctxFf.drawImage(_cnvZonaFoto, 0, 0, _cnvFf.width, _cnvFf.height); _ctxFf.fillStyle = "rgba(255,42,42,0.8)";
+      _ctxFf.drawImage(_cnvZonaFoto, 0, 0, _cnvFf.width, _cnvFf.height);
+      _cnvZonaFoto.width = _cnvZonaFoto.height = 1;
+      _ctxFf.fillStyle = "rgba(255,42,42,0.8)";
       var pLine = (cfg.roi && cfg.roi.posX) || 50;
-      var posicionLinea = cfg.orientacion === "H" ? (pLine * fotoFuente.height / 100 - sy) / sh : (pLine * fotoFuente.width / 100 - sx) / sw;
+      var posicionLinea = cfg.orientacion === "H" ? (pLine * fotoAlto / 100 - sy) / sh : (pLine * fotoAncho / 100 - sx) / sw;
       if (posicionLinea >= 0 && posicionLinea <= 1) {
         if (cfg.orientacion === "H") _ctxFf.fillRect(0, Math.round(posicionLinea * _cnvFf.height) - 1, _cnvFf.width, 2);
         else _ctxFf.fillRect(Math.round(posicionLinea * _cnvFf.width) - 1, 0, 2, _cnvFf.height);
       }
-      fetch(FB_FF, { method: "PUT", body: JSON.stringify(Object.assign({ ts: tsPaso, antNom: antNom, pid: pid || "", modo: cfg.modoDet, img: codificarCapturaNitida(_cnvFf, 0.85, 140000) }, colorData)) })
+      fetch(FB_FF, { method: "PUT", body: JSON.stringify(Object.assign({ ts: tsPaso, tsCaptura: tsCaptura, retrasoCapturaMs: retrasoCaptura, antNom: antNom, pid: pid || "", modo: cfg.modoDet, img: codificarCapturaNitida(_cnvFf, 0.80, 140000) }, colorData)) })
         .then(function(resp){ return comprobarRespuestaAnt(resp, "Foto-Finish"); }).catch(function(err){ reportarErrorRedAnt("No se pudo enviar la foto", err); });
     } catch (e) { reportarErrorRedAnt("No se pudo preparar la Foto-Finish", e); }
   }
@@ -647,6 +653,15 @@ function codificarCapturaNitida(canvas, calidad, limite) {
   if (imagen.indexOf("data:image/webp") !== 0) { formato = "image/jpeg"; imagen = canvas.toDataURL(formato, calidad); }
   if (limite && imagen.length > limite) {
     var minimo = 0, maximo = calidad, mejor = canvas.toDataURL(formato, minimo);
+    while (mejor.length > limite && (canvas.width > 1 || canvas.height > 1)) {
+      var copia = document.createElement("canvas");
+      copia.width = canvas.width; copia.height = canvas.height;
+      copia.getContext("2d").drawImage(canvas, 0, 0);
+      canvas.width = Math.max(1, Math.floor(copia.width * 0.8));
+      canvas.height = Math.max(1, Math.floor(copia.height * 0.8));
+      canvas.getContext("2d").drawImage(copia, 0, 0, canvas.width, canvas.height);
+      mejor = canvas.toDataURL(formato, minimo);
+    }
     if (mejor.length > limite) throw new Error("La imagen supera el límite permitido por Firebase.");
     for (var i = 0; i < 5; i++) {
       var intento = (minimo + maximo) / 2, candidata = canvas.toDataURL(formato, intento);
@@ -1138,8 +1153,9 @@ function iniciarBucleVision(reiniciar) {
     }
     if (_cameraRestartAttempts && ahora - _cameraRestartAt > 10000) _cameraRestartAttempts = 0;
     if (!camOk) { camOk = true; enviarTelemetria(); }
-    if (ahora - _lastVisionProcessWall < (typeof v.requestVideoFrameCallback === "function" ? 16 : 50)) return;
-    _lastVisionProcessWall = ahora;
+    var mono = performance.now();
+    if (_lastVisionProcessMono && mono - _lastVisionProcessMono < 1000 / 30) return;
+    _lastVisionProcessMono = mono;
     try { procFrame(); } catch (e) {
       if (_esSoloPilotoAnt) window.parent.postMessage({ tipo: "mx-solo-antena", error: "Error procesando la cámara: " + (e.message || e) }, location.origin);
       else reportarErrorRedAnt("Error procesando fotograma", e);
@@ -1700,7 +1716,7 @@ function iniciarCamaraAntena(reinicio) {
   if (reinicio) detenerStreamCamaraAntena();
   camOk = false;
   _cameraStartedWall = Date.now(); _lastVideoFrameWall = 0; _lastVideoFrameTs = 0; _lastVideoMediaTime = null;
-  _lastVisionProcessWall = 0; _fpsVideoCnt = 0; _fpsVideoTs = 0; _fpsVideo = 0; _ultimoPresented = null; _resTxt = "";
+  _lastVisionProcessMono = 0; _fpsVideoCnt = 0; _fpsVideoTs = 0; _fpsVideo = 0; _ultimoPresented = null; _resTxt = "";
   enviarTelemetria();
   var selector = document.getElementById("selCamaraAntena");
   if (selector) selector.disabled = true;

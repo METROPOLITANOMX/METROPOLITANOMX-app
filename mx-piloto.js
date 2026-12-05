@@ -62,7 +62,7 @@ var ingenieroOn = localStorage.getItem("mxp_ingeniero") !== "off", _ingenieroSes
 var _resumenIngenieroSesion = null, _cierresIngeniero = {};
 var _deteniendoTandaP = false;
 var _pilotoInscritoP = false, _inscripcionPendienteP = false;
-var _salaOficialActivaP = false, _relojFramePiloto = 0, _anclaRelojPiloto = null, _audioActivadoP = false;
+var _salaOficialActivaP = false, _relojFramePiloto = 0, _timerTandaPiloto = 0, _anclaRelojPiloto = null, _audioActivadoP = false;
 var _intervalosPiloto = [], _lipoActivoP = false, _lipoMarcaP = 0, _lipoUltimaSesionP = "", _lipoUltimasVueltasP = 0, _lipoUltimoGuardadoP = 0, _lipoBoxesP = null, _lipoUltimoPasoP = "", _lipoFinVentanaP = 0;
 var _mantenimientoReintentoP = 0;
 var _lipoP = {ms:0,vueltas:0,avisada:false}, _pilotoCerrandoP = false, _lipoConfirmacionCallbackP = null;
@@ -2077,7 +2077,8 @@ function verFotoFinish() {
     if (!ff || !ff.img) { document.getElementById("txtFfInfo").textContent = "Aun no hay Foto-Finish."; return; }
     document.getElementById("imgFf").src = ff.img;
     var nomP = (ff.pid && pils[ff.pid]) ? pils[ff.pid].nombre : (ff.modo === "TODO" ? "Cualquier moto" : "Paso en meta");
-    document.getElementById("txtFfInfo").textContent = (ff.antNom || "Meta") + " • " + nomP + " • " + new Date(ff.ts).toLocaleTimeString("es-ES");
+    document.getElementById("txtFfInfo").textContent = (ff.antNom || "Meta") + " • " + nomP + " • Paso " + new Date(ff.ts).toLocaleTimeString("es-ES") +
+      (ff.tsCaptura ? " • Foto " + Math.max(0,Number(ff.retrasoCapturaMs)||0) + " ms después del paso" : "");
   }).catch(function(){ document.getElementById("txtFfInfo").textContent = "Sin foto."; });
 }
 
@@ -3268,6 +3269,7 @@ function iniciarSalidaIndividualManual(lipoConfirmada) {
 function actualizarSalidaIndividual() {
   var s = _soloIndividual;
   if (!s) return;
+  sincronizarCiclosPiloto();
   var ahora = performance.now(), texto = document.getElementById("estadoIndividual");
   if (document.visibilityState !== "visible") { detenerSalidaIndividual("Sesión detenida: la aplicación dejó de estar visible."); return; }
   if ((!s.frameVisto && ahora - s.inicioEspera > 15000) || (s.frameVisto && !camaraIndividualLista(s, ahora))) {
@@ -3519,6 +3521,7 @@ document.addEventListener("visibilitychange", function() {
     }
   }
   if (_soloIndividual && document.visibilityState !== "visible") detenerSalidaIndividual("Sesión detenida: la aplicación dejó de estar visible.");
+  if (!modoDemo) sincronizarCiclosPiloto();
   if (document.visibilityState === "visible" && window._mxPilotoOculto) {
     window._mxPilotoOculto = false;
     var aviso = document.getElementById("lblDeltaVivo");
@@ -3942,6 +3945,7 @@ function actualizarCuentaMangaP() {
 
 function pintarSalaUI() {
   if (_soloIndividual) return;
+  if (!modoDemo) sincronizarCiclosPiloto();
   var usaAmistosa = usarSalaAmistosa();
   var s = usaAmistosa ? (amistosaCache.sala || {}) : (rootCache.sala || {});
   if (!usaAmistosa) guardarClasificacionAutomaticaP();
@@ -4565,6 +4569,30 @@ function iniciarRelojFluidoP() {
   function fotograma(){actualizarRelojFluidoP();_relojFramePiloto=requestAnimationFrame(fotograma);}
   _relojFramePiloto=requestAnimationFrame(fotograma);
 }
+function sincronizarCiclosPiloto() {
+  if (modoDemo || _pilotoCerrandoP) return;
+  var sala=usarSalaAmistosa()?(amistosaCache.sala||{}):(rootCache.sala||{});
+  var activa=_soloIndividual ? _soloIndividual.fase==="en_curso" :
+    ["WARMUP","SALIDA_30","VALLA_MX","EN_CURSO"].indexOf(sala.estado)>=0 ||
+      !!(sala.monitor && sala.monitor.estado==="ACTIVO") || Date.now()<_salidaShowHasta;
+  if (activa && !_timerTandaPiloto) _timerTandaPiloto=setInterval(function(){actualizarTandaPiloto();sincronizarCiclosPiloto();},120);
+  else if (!activa && _timerTandaPiloto) {
+    clearInterval(_timerTandaPiloto);_timerTandaPiloto=0;
+  }
+  var relojActivo=activa && document.visibilityState==="visible" &&
+    (_soloIndividual ? !_soloIndividual.pausado : sala.estado==="EN_CURSO");
+  if (relojActivo) iniciarRelojFluidoP();
+  else if (_relojFramePiloto) {
+    cancelAnimationFrame(_relojFramePiloto);_relojFramePiloto=0;
+    actualizarRelojFluidoP();
+  }
+  if (!activa && !_soloIndividual) {
+    actualizarSemaforoP();
+    actualizarCuentaMangaP();
+    actualizarLipoP();
+    if (_tabAct==="tiempos") mxGar.actualizarCompartirTanda();
+  }
+}
 function actualizarSenalPiloto(visible) {
   if (visible && _pilotoCerrandoP) return;
   if (!_pilotoInscritoP) { if (visible) inscribirPilotoAuto(); return; }
@@ -4604,8 +4632,9 @@ _intervalosPiloto.push(setInterval(function() {
     }).catch(mostrarErrorCargaSalasAmistosas);
   }
 }, 4500));
+}
 
-_intervalosPiloto.push(setInterval(function() {
+function actualizarTandaPiloto() {
   actualizarLipoP();
   if (_tabAct === "tiempos") mxGar.actualizarCompartirTanda();
   if (_soloIndividual) return;
@@ -4648,15 +4677,17 @@ _intervalosPiloto.push(setInterval(function() {
     var rB = Math.max(0, 45 - d);
     if (rB <= 0 && !_bombaExplotada) { _bombaExplotada = true; mxBeep(280, 450); mxHablar("Bomba explotada, cruza meta", vozP); }
   }
-}, 120));
 }
-if(!modoDemo){iniciarIntervalosPiloto();iniciarRelojFluidoP();}
-window.addEventListener("pagehide",function(){if(_relojFramePiloto)cancelAnimationFrame(_relojFramePiloto);_relojFramePiloto=0;});
+if(!modoDemo){iniciarIntervalosPiloto();sincronizarCiclosPiloto();}
+window.addEventListener("pagehide",function(){
+  if(_relojFramePiloto)cancelAnimationFrame(_relojFramePiloto);_relojFramePiloto=0;
+  if(_timerTandaPiloto)clearInterval(_timerTandaPiloto);_timerTandaPiloto=0;
+});
 window.addEventListener("pageshow",function(ev){
   if (!ev.persisted) return;
   _pilotoCerrandoP=false;
   if(modoDemo)return;
-  iniciarIntervalosPiloto();iniciarRelojFluidoP();conectarSseUnico();conectarSseAmistosa();
+  iniciarIntervalosPiloto();sincronizarCiclosPiloto();conectarSseUnico();conectarSseAmistosa();
   if (!_soloIndividual && document.visibilityState === "visible") actualizarSenalPiloto(true);
   if (typeof radioActualizarP==="function") radioActualizarP(usarSalaAmistosa()?amistosaCache.sala:rootCache.sala,usarSalaAmistosa());
 });
