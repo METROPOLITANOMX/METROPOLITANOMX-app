@@ -55,8 +55,9 @@
 </style>
 <noscript><style>#mxSplash{display:none}</style></noscript>
 <script>
-if (new URLSearchParams(location.search).get("demo") === "1") location.replace("piloto.html?demo=1");
-if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElement.classList.add("mx-restricted-install");
+var demoEntrada = new URLSearchParams(location.search).get("demo");
+if (demoEntrada === "1" || demoEntrada === "rally") location.replace("piloto.html?demo=" + demoEntrada);
+if (demoEntrada !== "1" && demoEntrada !== "rally" && localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElement.classList.add("mx-restricted-install");
 </script>
 </head>
 <body>
@@ -256,6 +257,19 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
       <b>5. Dirección y antenas:</b><br>
       • Dirección conecta las cámaras de Meta y Refuerzo, permite calibrarlas con señal visible, guardar perfiles de luz y color, asignar firmas de Warm-Up y medir velocidad entre cámaras.<br>
       • Warm-Up dura 3 minutos y llama a parrilla al terminar. Valla MX es la única salida de Dirección; su caída es aleatoria. Banderas y avisos rápidos están agrupados.
+      <br><br><b>🎨 Créditos de Modelos 3D (Sketchfab)</b><br>
+      Los modelos se muestran en el visor y el despiece modifica temporalmente la posición visual de sus piezas. Las fichas describen los vehículos representados, no modifican los archivos originales.<br>
+      • <a href="https://skfb.ly/o9QuC" target="_blank" rel="noopener noreferrer">Suzuki RM-Z 450</a>, por vicky.7774897 — <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.<br>
+      • <a href="https://skfb.ly/pNEwR" target="_blank" rel="noopener noreferrer">2022 Husqavarna FS 450</a>, por OUTPISTON — <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>. Excluida del selector por su restricción de uso comercial.<br>
+      • <a href="https://sketchfab.com/3d-models/stark-varg-sm-bab4fe6d066342eeb96611f37c616311" target="_blank" rel="noopener noreferrer">Stark Varg SM</a>, por Hari Yojuta — CC BY 4.0.<br>
+      • <a href="https://skfb.ly/pIDRR" target="_blank" rel="noopener noreferrer">Motorcycle KTM 250 SX-F</a>, por Dakta.Grower.Nzl — CC BY 4.0.<br>
+      • <a href="https://skfb.ly/oIuQY" target="_blank" rel="noopener noreferrer">KTM 450 EXC</a>, por Motocross 3D — CC BY 4.0.<br>
+      • <a href="https://skfb.ly/oFqPG" target="_blank" rel="noopener noreferrer">(FREE) Honda CRF 450</a>, por Jacobdesigns — CC BY 4.0.<br>
+      • <a href="https://skfb.ly/o6KtO" target="_blank" rel="noopener noreferrer">Honda CRF 250 4 stroke dirt-bike</a>, por moto man 135 — CC BY 4.0.<br>
+      • <a href="https://skfb.ly/oFBLE" target="_blank" rel="noopener noreferrer">Travis Pastrana Nitro Circus Dirt Bike</a>, por johnnokomis — CC BY 4.0.<br>
+      • <a href="https://skfb.ly/psBBM" target="_blank" rel="noopener noreferrer">Toyota GR Yaris Rally WRC | www.vecarz.com</a>, por vecarz — CC BY 4.0.<br>
+      • <a href="https://sketchfab.com/3d-models/beta-450-rx-a9fab5ad8d3e4552a65560f54923c90e" target="_blank" rel="noopener noreferrer">Beta 450 RX</a>, por Kenny3D89 — CC BY 4.0.<br>
+      • <a href="https://sketchfab.com/3d-models/sherco-motocross-36f6ff00c6294bfcb0832bc68f8bade8" target="_blank" rel="noopener noreferrer">Sherco Motocross</a>, por Dakta.Grower.Nzl — CC BY 4.0.
       <br><br><a href="manual.html" style="color:#0dcaf0;font-weight:bold">📖 ABRIR MANUAL COMPLETO</a>
     </div>
     <button id="btnMapaCirc" style="background:linear-gradient(180deg,#38d9a9,#12b886);color:#000;margin-top:10px;padding:11px;font-size:14px;box-shadow:0 4px 0 #087f5b" onclick="vibrar();verMapaCircuito()">📍 VER UBICACION DEL CIRCUITO</button>
@@ -263,8 +277,8 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElem
   </div>
 
 <script>
-if (new URLSearchParams(location.search).get("demo") !== "1") {
-  ["mx-core.js?v=202612081320","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-index.js?v=202612081300"].forEach(function(src){
+if (demoEntrada !== "1" && demoEntrada !== "rally") {
+  ["mx-core.js?v=202612081330","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-index.js?v=202612081300"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
 }

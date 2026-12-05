@@ -32,7 +32,11 @@ new MutationObserver(function() {
 var vozP = true, _tabAct = "showroom", _vistaPiloto = "showroom", rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {}, radioControl: {} };
 if(typeof modoDemo!=="undefined" && modoDemo) {
   rootCache.sala={estado:"ESPERA"};
-  rootCache.pilotos[uid]={nombre:miNom,dorsal:"99",vueltas:8,tiempos:mxDemo.vueltas.slice(),ultimaMs:mxDemo.vueltas[7],mejor:30700,enPista:false};
+  rootCache.pilotos[uid]={nombre:miNom,dorsal:modoRally?"07":"99",vueltas:8,tiempos:mxDemo.vueltas.slice(),ultimaMs:mxDemo.vueltas[7],mejor:30700,enPista:false};
+}
+function mxTextoIncidenteRally(texto) {
+  if(!modoRally)return String(texto);
+  return String(texto).replace(/caídas/gi,"salidas de pista / vuelcos").replace(/caída(?! de ritmo)/gi,"salida de pista / vuelco");
 }
 var circMeta = { metros: 200, factor: 1.0, metrosConocidos:false, gps:null }, _ultEvP = {}, _lockVtaLocal = {}, ultSegSemP = -99, _ultSecWuP = -1, _wuFinAvisoP = false, _salidaShowHasta = 0;
 var avisoLipoP = false, avisoFinManga = false, _ultVtasSinc = -1, _ultLapSinc = 0, _tCal10 = null;
@@ -454,6 +458,7 @@ function actualizarMisionLimpiaP(tanda) {
     el.textContent+=" · "+mensaje;
   }
   _rachaLimpiaAvisadaP[tanda.id]=racha;
+  if(modoRally){el.textContent=mxTextoIncidenteRally(el.textContent);mensaje=mxTextoIncidenteRally(mensaje);}
   if(mensaje && vozP&&vozConsultaIngenieroSegura())hablarEnCola(mensaje,3,{valido:vozConsultaIngenieroSegura});
 }
 function mostrarInformeTecnicoSoloP(s) {
@@ -1519,14 +1524,14 @@ function estadisticasHistoricasPilotoP(disciplina) {
 function actualizarCabeceraPilotoP(rango) {
   if(typeof mxGar==="undefined"||!mxGar._s)return;
   var moto=mxGar._s.motos[mxGar._s.idx]||mxGar._s.motos[0]||{};
-  var disciplina=String(moto.disc||"MX").toUpperCase()==="SM"?"SM":"MX";
+  var disciplina=modoRally?"RALLY":String(moto.disc||"MX").toUpperCase()==="SM"?"SM":"MX";
   var stats=estadisticasHistoricasPilotoP(disciplina);
   rango=rango||mxGar.actualizarRango();
   var total=Number(rango.tot)||0,nivel=rango.nivel,progreso=rango.progreso;
   var rangoEl=document.getElementById("badgeRango");
   if(rangoEl)rangoEl.textContent=nivel;
   var modelo=document.getElementById("motoActivaTopP");
-  if(modelo)modelo.textContent="🏍️ "+(moto.modelo||"Moto activa")+" · "+disciplina;
+  if(modelo)modelo.textContent=(modoRally?"🚗 ":"🏍️ ")+(moto.modelo||"Moto activa")+" · "+disciplina;
   var vueltasEl=document.getElementById("statVueltasPilotoP");
   if(vueltasEl)vueltasEl.textContent=total.toLocaleString("es-ES");
   var recordEl=document.getElementById("statRecordPilotoP");
@@ -1540,7 +1545,7 @@ function actualizarCabeceraPilotoP(rango) {
   var texto=document.getElementById("progresoNivelTextoP");
   if(texto)texto.textContent=rango.siguiente?rango.evaluadas+"/"+rango.siguiente+" · "+(rango.porcentaje===null?"—":Math.round(rango.porcentaje)+"%")+"/"+rango.objetivo+"%":rango.evaluadas+"/400";
   var pulso=document.getElementById("pulsoIndividualP");
-  if(pulso)pulso.textContent="Pulso individual: "+rango.evaluadas+" vueltas con incidencias registrables de "+total+" · "+(rango.porcentaje===null?"limpieza sin datos":Math.round(rango.porcentaje)+"% sin caída notificada")+" · "+nivel+".";
+  if(pulso)pulso.textContent=mxTextoIncidenteRally("Pulso individual: "+rango.evaluadas+" vueltas con incidencias registrables de "+total+" · "+(rango.porcentaje===null?"limpieza sin datos":Math.round(rango.porcentaje)+"% sin caída notificada")+" · "+nivel+".");
 }
 var _visor3DP = null;
 function errorVisor3DP(err) {
@@ -1623,6 +1628,7 @@ function actualizarModoVistaMotoP(moto) {
     img.alt=foto==="logo.png" ? "Logo Metropolitano MX: añade una foto de la moto" : "Foto de la moto";
   }
   _visor3DP.fotoVisible=fotoVisible;
+  if(fotoVisible) restaurarDespiece3DP();
   _visor3DP.escena.classList.toggle("vista-foto",fotoVisible);
   var boton=document.getElementById("btn-toggle-vista-moto");
   if (boton) {
@@ -1660,6 +1666,8 @@ function actualizarControlGiroMoto3DP() {
   boton.setAttribute("aria-pressed",String(activo));
   boton.disabled=!_visor3DP || !_visor3DP.visor || !_visor3DP.visor.loaded ||
     !_visor3DP.escena.classList.contains("modelo3d-listo") || _visor3DP.fotoVisible;
+  var despiece=document.getElementById("btn-despiece3d");
+  if(despiece)despiece.disabled=boton.disabled;
 }
 function alternarGiroMoto3DP() {
   if (!_visor3DP || !_visor3DP.visor.loaded || !_visor3DP.escena.classList.contains("modelo3d-listo") || _visor3DP.fotoVisible) {
@@ -1670,6 +1678,103 @@ function alternarGiroMoto3DP() {
   _visor3DP.escena.classList.toggle("giro-activo",_visor3DP.giroActivo);
   actualizarControlGiroMoto3DP();
 }
+var _despiece3DP={piezas:[],escena:null,activo:false,animacion:0,progreso:0};
+function restaurarDespiece3DP() {
+  if(_despiece3DP.animacion)cancelAnimationFrame(_despiece3DP.animacion);
+  _despiece3DP.piezas.forEach(function(p){p.objeto.position.copy(p.origen);});
+  if(_despiece3DP.escena && _despiece3DP.piezas.length)_despiece3DP.escena.queueRender();
+  _despiece3DP={piezas:[],escena:null,activo:false,animacion:0,progreso:0};
+  var boton=document.getElementById("btn-despiece3d");
+  if(boton)boton.setAttribute("aria-pressed","false");
+}
+function prepararDespiece3DP() {
+  var visor=_visor3DP.visor, simbolo=Object.getOwnPropertySymbols(visor).find(function(s){return s.description==="scene";});
+  var escena=simbolo && visor[simbolo], modelo=escena && escena.model;
+  if(!modelo || typeof modelo.traverse!=="function" || typeof escena.queueRender!=="function")
+    throw new Error("Este visor no permite acceder al despiece 3D.");
+  modelo.updateMatrixWorld(true);
+  var mallas=[];
+  modelo.traverse(function(obj){
+    if(!obj.isMesh || obj.isSkinnedMesh || obj.isInstancedMesh || !obj.geometry || !obj.parent)return;
+    var tieneHijosMalla=false;
+    obj.traverse(function(hijo){if(hijo!==obj && hijo.isMesh)tieneHijosMalla=true;});
+    if(!tieneHijosMalla)mallas.push(obj);
+  });
+  var datos=[], min=[Infinity,Infinity,Infinity], max=[-Infinity,-Infinity,-Infinity];
+  mallas.forEach(function(obj){
+    var geo=obj.geometry;
+    if(!geo.boundingBox)geo.computeBoundingBox();
+    var caja=geo.boundingBox;
+    if(!caja || caja.isEmpty())return;
+    var centro=caja.getCenter(obj.position.clone());
+    obj.localToWorld(centro);
+    for(var x=0;x<2;x++)for(var y=0;y<2;y++)for(var z=0;z<2;z++){
+      var esquina=obj.position.clone().set(x?caja.max.x:caja.min.x,y?caja.max.y:caja.min.y,z?caja.max.z:caja.min.z);
+      obj.localToWorld(esquina);
+      [esquina.x,esquina.y,esquina.z].forEach(function(n,i){min[i]=Math.min(min[i],n);max[i]=Math.max(max[i],n);});
+    }
+    datos.push({objeto:obj,centro:centro});
+  });
+  if(datos.length<2)throw new Error("Este modelo 3D viene en pieza única.");
+  var tam=Math.max(max[0]-min[0],max[1]-min[1],max[2]-min[2]);
+  if(!Number.isFinite(tam) || tam<=0)throw new Error("No se pudieron calcular las piezas del modelo 3D.");
+  var centroModelo=datos[0].centro.clone().set((min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2);
+  var distintos=datos.some(function(d){return d.centro.distanceTo(datos[0].centro)>tam*0.001;});
+  if(!distintos)throw new Error("Este modelo 3D viene en pieza única.");
+  _despiece3DP.escena=escena;
+  _despiece3DP.piezas=datos.map(function(d){
+    var direccion=d.centro.clone().sub(centroModelo);
+    if(direccion.length()>tam*0.001)direccion.normalize().multiplyScalar(tam*0.22);
+    else direccion.set(0,0,0);
+    var padre=d.objeto.parent, origenMundo=d.centro.clone(), destinoMundo=d.centro.clone().add(direccion);
+    var delta=padre.worldToLocal(destinoMundo).sub(padre.worldToLocal(origenMundo));
+    return {objeto:d.objeto,origen:d.objeto.position.clone(),delta:delta};
+  });
+}
+function alternarDespiece3DP() {
+  if(!_visor3DP || !_visor3DP.visor.loaded || _visor3DP.fotoVisible || !_visor3DP.escena.classList.contains("modelo3d-listo")){
+    mostrarEstadoVistaMotoP("El despiece solo está disponible con el modelo 3D cargado.");
+    return;
+  }
+  try {
+    if(!_despiece3DP.piezas.length)prepararDespiece3DP();
+    if(_despiece3DP.animacion)cancelAnimationFrame(_despiece3DP.animacion);
+    _despiece3DP.activo=!_despiece3DP.activo;
+    document.getElementById("btn-despiece3d").setAttribute("aria-pressed",String(_despiece3DP.activo));
+    var inicio=_despiece3DP.progreso, destino=_despiece3DP.activo?1:0, tiempo=null;
+    function animar(ahora){
+      if(tiempo===null)tiempo=ahora;
+      var t=Math.min(1,(ahora-tiempo)/400), suave=t*t*(3-2*t);
+      _despiece3DP.progreso=inicio+(destino-inicio)*suave;
+      _despiece3DP.piezas.forEach(function(p){p.objeto.position.copy(p.origen).addScaledVector(p.delta,_despiece3DP.progreso);});
+      _despiece3DP.escena.queueRender();
+      if(t<1)_despiece3DP.animacion=requestAnimationFrame(animar);
+      else { _despiece3DP.animacion=0; if(!destino)restaurarDespiece3DP(); }
+    }
+    _despiece3DP.animacion=requestAnimationFrame(animar);
+    mostrarEstadoVistaMotoP("");
+  } catch(err) {
+    console.warn("No se pudo activar el despiece 3D:",err);
+    restaurarDespiece3DP();
+    mostrarEstadoVistaMotoP(err.message || "No se pudo activar el despiece 3D.");
+  }
+}
+function abrirFichaModelo3DP() {
+  var moto=mxGar._s.motos[mxGar._s.idx] || {}, modelo=mxModelos.buscar(mxModelos.seleccion(moto));
+  if(!modelo){mostrarEstadoVistaMotoP("No hay ficha disponible para este modelo.");return;}
+  document.getElementById("tituloFichaModelo3DP").textContent=modelo.nombre;
+  document.getElementById("textoFichaModelo3DP").textContent=modelo.ficha;
+  var credito=document.getElementById("creditoFichaModelo3DP");
+  credito.textContent="Modelo por "+modelo.autor+" · ";
+  var enlace=document.createElement("a");enlace.href=modelo.enlace;enlace.target="_blank";enlace.rel="noopener noreferrer";enlace.textContent="Crédito del modelo";
+  credito.appendChild(enlace);
+  credito.appendChild(document.createTextNode(" · "));
+  var licencia=document.createElement("a");licencia.href=modelo.licencia;licencia.target="_blank";licencia.rel="noopener noreferrer";licencia.textContent="CC BY 4.0";
+  credito.appendChild(licencia);
+  if(modelo.fuente){credito.appendChild(document.createTextNode(" · "));var fuente=document.createElement("a");fuente.href=modelo.fuente;fuente.target="_blank";fuente.rel="noopener noreferrer";fuente.textContent="Fuente técnica";credito.appendChild(fuente);}
+  document.getElementById("modalFichaModelo3DP").style.display="flex";
+}
+function cerrarFichaModelo3DP(){document.getElementById("modalFichaModelo3DP").style.display="none";}
 function centrarTaller3DP(wrapper) {
   requestAnimationFrame(function(){
     wrapper.scrollLeft=Math.max(0,(wrapper.scrollWidth-wrapper.clientWidth)/2);
@@ -1727,6 +1832,7 @@ function iniciarGestosTaller3DP(wrapper,panoramica) {
 }
 function ubicarVisor3DP() {
   try {
+    if(_vistaPiloto!=="showroom")restaurarDespiece3DP();
     var wrapper=document.getElementById("taller-escena-wrapper");
     var viewport=document.getElementById("taller-escena-viewport");
     var destino = document.getElementById(_vistaPiloto === "garaje" ? "garajeVisor3D" : "showroomEscena");
@@ -1761,7 +1867,7 @@ function actualizarVisor3DP(moto) {
     iniciarGestosTaller3DP(wrapper,destino);
     var escena = destino.querySelector(".mx-hangar"), visor = document.createElement("model-viewer");
     visor.className = "showroom-modelo3d";
-    visor.setAttribute("aria-label","Modelo 3D de la moto, desliza para girar");
+    visor.setAttribute("aria-label",modoRally?"Modelo 3D del coche Rally, desliza para girar":"Modelo 3D de la moto, desliza para girar");
     visor.setAttribute("camera-controls","");
     visor.setAttribute("camera-target","auto auto auto");
     visor.setAttribute("camera-orbit","90deg 82deg 95%");
@@ -1795,15 +1901,12 @@ function actualizarVisor3DP(moto) {
     visor.addEventListener("error",function(ev){
       try {
       escena.classList.remove("modelo3d-listo");
-      if (_visor3DP.disc === "SM" && visor.getAttribute("src") === "models/promoto-sm.glb") {
-        console.warn("Modelo SM no disponible; se utilizará el modelo MX.",ev);
-        visor.setAttribute("src","models/promoto-mx.glb");
-      } else errorVisor3DP(ev);
+      errorVisor3DP(ev);
       actualizarControlGiroMoto3DP();
       } catch(err) { errorVisor3DP(err); }
     });
     if (window.customElements) customElements.whenDefined("model-viewer").then(function(){
-      try { if (_visor3DP && _visor3DP.webgl && _visor3DP.disc) visor.setAttribute("src",_visor3DP.disc === "SM" ? "models/promoto-sm.glb" : "models/promoto-mx.glb"); }
+      try { if (_visor3DP && _visor3DP.webgl && _visor3DP.modelo) visor.setAttribute("src",_visor3DP.modelo); }
       catch(err) { errorVisor3DP(err); }
     }).catch(errorVisor3DP);
     else errorVisor3DP(new Error("Los componentes personalizados no están disponibles."));
@@ -1811,12 +1914,15 @@ function actualizarVisor3DP(moto) {
     centrarTaller3DP(wrapper);
   }
   actualizarModoVistaMotoP(moto);
-  var disc = String(moto.disc || "MX").toUpperCase() === "SM" ? "SM" : "MX";
-  if (_visor3DP.disc !== disc) {
+  var disc = modoRally ? "RALLY" : String(moto.disc || "MX").toUpperCase() === "SM" ? "SM" : "MX";
+  var modelo=mxModelos.seleccion(moto);
+  if (_visor3DP.modelo !== modelo) {
+    restaurarDespiece3DP();
+    _visor3DP.modelo = modelo;
     _visor3DP.disc = disc;
     _visor3DP.escena.classList.remove("modelo3d-listo");
     _visor3DP.visor.setAttribute("field-of-view","30deg");
-    if (_visor3DP.webgl && window.customElements && customElements.get("model-viewer")) _visor3DP.visor.setAttribute("src",disc === "SM" ? "models/promoto-sm.glb" : "models/promoto-mx.glb");
+    if (_visor3DP.webgl && window.customElements && customElements.get("model-viewer")) _visor3DP.visor.setAttribute("src",modelo);
     actualizarControlGiroMoto3DP();
   }
   ubicarVisor3DP();
@@ -1829,7 +1935,8 @@ function pintarShowroom() {
   var hud = document.getElementById("showroomHud"), escena = document.getElementById("showroomEscena");
   if (!hud || !escena) return;
   hud.innerHTML = '<div class="showroom-pilot">' + mxPlacaTv(moto.dorsal, moto) + '<strong>' + esc(miNom) + '</strong><span>' + esc(rango.rng) + '</span></div>' +
-    '<div class="showroom-info">' + esc(moto.modelo || "Losi Promoto-MX") + ' · ' + esc(moto.disc || "MX") + '<br>Cadena: ' + vueltas + '/40v · MS6X: ' + vueltas + '/100v</div>';
+    '<div class="showroom-info">' + esc(moto.modelo || "Losi Promoto-MX") + ' · ' + esc(moto.disc || "MX") +
+    (modoRally ? '<br>Tramo: '+esc((moto.setup && moto.setup.ficha && moto.setup.ficha.terreno)||"Sin especificar") : '<br>Cadena: ' + vueltas + '/40v · MS6X: ' + vueltas + '/100v')+'</div>';
   actualizarVisor3DP(moto);
   actualizarControlesTallerP();
   var resumen=document.getElementById("showroomSetup"), ficha=moto.setup && moto.setup.ficha || {};
@@ -1840,6 +1947,10 @@ function pintarShowroom() {
       ["Piñón",valor("pinon")],["Punch ESC",valor("escPunch")],["Horquilla",valor("aceiteDel")],
       ["Amortiguador",valor("aceiteTras")],["Neumático delantero",neumatico("neumaticoDel","estadoNeumaticoDel")],
       ["Neumático trasero",neumatico("neumaticoTras","estadoNeumaticoTras")]];
+    if(modoRally)filas=[["Diferencial delantero",valor("diferencialDel")],["Diferencial central",valor("diferencialCentral")],
+      ["Diferencial trasero",valor("diferencialTras")],["Amortiguadores delanteros",valor("amortiguadorDel")],
+      ["Amortiguadores traseros",valor("amortiguadorTras")],["Camber delantero / trasero",valor("camberDel")+" / "+valor("camberTras")],
+      ["Toe delantero / trasero",valor("toeDel")+" / "+valor("toeTras")],["Altura al suelo",valor("alturaSuelo")],["Neumáticos",valor("neumaticos")]];
     resumen.innerHTML='<b>🔧 REGLAJES ACTIVOS</b><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:7px;margin-top:8px">'+
       filas.map(function(f){return '<div><span style="color:#aaa;font-size:10px">'+esc(f[0])+'</span><br><strong>'+esc(f[1])+'</strong></div>';}).join("")+'</div>';
   }
@@ -3976,7 +4087,9 @@ function consultaRapidaIngenieroP(tipo, climaActual) {
     if (!vueltas.length) { document.getElementById("jefaRespuestaP").textContent="No hay una tanda guardada con vueltas válidas para analizar."; document.getElementById("jefaEstadoP").textContent=""; return; }
     var stats = mxEstadisticasTanda(vueltas);
     textoLocal=stats.vueltas.length+(stats.vueltas.length===1?" vuelta válida. Mejor ":" vueltas válidas. Mejor ")+fmt(stats.mejor)+", media "+fmt(stats.media)+
-      ", regularidad "+stats.regularidad.toFixed(1)+" %. "+mxInformeIngeniero(vueltas,tanda.setup_snapshot).join(" ");
+      ", regularidad "+stats.regularidad.toFixed(1)+" %. "+(modoRally?
+        "Compara otra tanda y revisa trazada, agarre y neumáticos antes de cambiar el setup.":
+        mxInformeIngeniero(vueltas,tanda.setup_snapshot).join(" "));
     contexto={vueltas:stats.vueltas.length,mejorMs:stats.mejor,mediaMs:stats.media,regularidad:stats.regularidad};
     pregunta="Analiza la regularidad y el ritmo de esta tanda usando exclusivamente estas métricas.";
   } else if (tipo === "mantenimiento") {
@@ -4249,17 +4362,23 @@ if(modoDemo) {
   document.getElementById("lblEstadoSala").textContent="DEMO";
   document.getElementById("lblUltimaVivo").textContent="Última: "+fmt(mxDemo.vueltas[7]);
   document.getElementById("lblMejorVivo").textContent="Mejor: "+fmt(30700);
-  document.getElementById("vivoPos").textContent="#99";
+  document.getElementById("vivoPos").textContent=modoRally?"#07":"#99";
   document.getElementById("lblPistaStatus").textContent="Datos de ejemplo";
-  document.getElementById("listaSala").textContent="#99 PILOTO INVITADO · sesión de demostración";
+  document.getElementById("listaSala").textContent=modoRally?"#07 PILOTO RALLY DEMO · sesión de demostración":"#99 PILOTO INVITADO · sesión de demostración";
   document.getElementById("estadoModoOfflineP").textContent="Solo datos de ejemplo en memoria; no se sincronizan.";
   var listaDemo=document.getElementById("vueltasDemoP");
   listaDemo.hidden=false;
   listaDemo.innerHTML="<b>🚦 Ritmo de ejemplo · 8 vueltas</b>"+mxDemo.vueltas.map(function(v,i){
     var color=mxColorVuelta(v,30700,"MX");
-    return '<div style="color:'+color.color+'">● Vuelta '+(i+1)+' · '+fmt(v)+(i===6?' · caída notificada':'')+'</div>';
+    return '<div style="color:'+color.color+'">● Vuelta '+(i+1)+' · '+fmt(v)+(i===6?(modoRally?' · salida de pista / vuelco notificado':' · caída notificada'):'')+'</div>';
   }).join("");
+  if(modoRally) {
+    document.getElementById("btnCaidaManualP").textContent="💥 REGISTRAR SALIDA DE PISTA / VUELCO";
+    document.getElementById("guiaIncidenteP").textContent="💥 «salida de pista» o «vuelco» · anota un incidente en la vuelta.";
+    document.getElementById("guiaSetupRallyP").textContent="Para el setup del coche describe subviraje, sobreviraje, saltos o pérdida de tracción.";
+  }
   document.querySelectorAll('#cardSalaOficial .grid3 button:not([onclick*="abrirBolsillo"]):not(#btnResetLipoP),#selModoSolo,#btnModoOfflineP').forEach(function(el){el.disabled=true;el.title="No disponible en la demostración."});
+  if(modoRally){document.getElementById("btnCaidaManualP").disabled=false;document.getElementById("btnCaidaManualP").title="Anota un incidente de ejemplo en memoria.";}
   document.addEventListener("click",function(ev){
     var enlace=ev.target.closest && ev.target.closest("a[href]");
     if(enlace){ev.preventDefault();alert("Los enlaces externos no están disponibles en modo demo.");}

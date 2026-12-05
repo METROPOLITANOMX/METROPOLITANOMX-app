@@ -699,7 +699,7 @@ body.piloto-hud .taller-panoramica .giro-activo .showroom-modelo3d{pointer-event
 body.piloto-hud .taller-panoramica .vista-foto .mx-hangar-bike{visibility:visible}
 body.piloto-hud .taller-panoramica .vista-foto .showroom-modelo3d{visibility:hidden;pointer-events:none}
 body.piloto-hud .taller-controles{
-  position:absolute;bottom:8px;right:8px;z-index:5;display:flex;gap:4px
+  position:absolute;bottom:8px;right:8px;z-index:5;display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 16px);gap:4px
 }
 body.piloto-hud #showroomEscena .taller-controles{bottom:calc(var(--taller-tabs-bottom,80px) + 8px)}
 body.piloto-hud .taller-controles button{
@@ -708,10 +708,10 @@ body.piloto-hud .taller-controles button{
 }
 body.piloto-hud .taller-controles button[aria-pressed="true"]{border-color:#ffcf39;color:#ffdf75}
 body.piloto-hud #estadoVistaMotoP:not([hidden]){
-  position:absolute;bottom:50px;right:8px;z-index:5;max-width:min(280px,90%);padding:5px 8px;
+  position:absolute;bottom:90px;right:8px;z-index:5;max-width:min(280px,90%);padding:5px 8px;
   border-radius:6px;background:rgba(45,28,24,.94);color:#fff;font-size:12px
 }
-body.piloto-hud #showroomEscena #estadoVistaMotoP:not([hidden]){bottom:calc(var(--taller-tabs-bottom,80px) + 50px)}
+body.piloto-hud #showroomEscena #estadoVistaMotoP:not([hidden]){bottom:calc(var(--taller-tabs-bottom,80px) + 90px)}
 body.piloto-hud:not(.showroom-activo) #showroomEscena .taller-controles,
 body.piloto-hud:not(.showroom-activo) #showroomEscena #estadoVistaMotoP{display:none}
 body.piloto-hud .garaje-visor3d{

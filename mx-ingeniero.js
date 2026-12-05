@@ -656,11 +656,17 @@ var mxIngeniero = (function() {
       valoracion:(avisos.length?avisos[0]:"No veo incoherencias evidentes en los datos indicados.")+(faltan.length?" Faltan datos: "+faltan.join(", ")+".":"")+" Valoración orientativa."};
   }
   function resumenSetup() {
+    if(typeof modoRally!=="undefined" && modoRally)return "Setup de Rally orientativo. Comprueba el comportamiento y ajusta una variable cada vez.";
     var disc=fichaActual().disc;
     if(disc!=="MX" && disc!=="SM")return "Selecciona MX Tierra o Supermoto para valorar el setup.";
     return revisionGeneral().valoracion;
   }
   function formulario() {
+    if(typeof modoRally!=="undefined" && modoRally)
+      return '<div class="ingeniero-setup"><b>Setups Rally de ejemplo</b><div class="ingeniero-herramientas">'+
+        '<button type="button" onclick="mxDemo.aplicarSetup(\'tierra\')">Tramo Tierra</button>'+
+        '<button type="button" onclick="mxDemo.aplicarSetup(\'asfalto\')">Tramo Asfalto</button></div>'+
+        '<p>Son valores de ejemplo, no ajustes medidos. Selecciona un tramo y guarda el coche para conservar la hoja durante la demo.</p></div>';
     return '<details class="ingeniero-setup" id="asistenteSetup"><summary>💡 Asistente Visual Setup (Losi &amp; Pro-Line)</summary>'+
       '<button type="button" class="ingeniero-hablar ingeniero-nombre" onclick="mxIngeniero.abrir(true)">🎙️ Hablar con Ingeniero MX</button>'+
       '<label for="ingenieroTerreno">Terreno</label><select id="ingenieroTerreno" onchange="mxIngeniero.previsualizar(true)">'+
@@ -893,6 +899,19 @@ var mxIngeniero = (function() {
     if (/\b(cambio de bateria|bateria nueva|nueva bateria|reset bateria|reiniciar bateria|bateria cargada)\b/.test(t)) return {tipo:"reiniciar_bateria"};
     if (/^(?:salida|dar salida|iniciar (?:la )?tanda|empezar (?:la )?carrera)$/.test(t)) return {tipo:"salida_solo"};
     if (/^(?:si|no)$/.test(t)) return {tipo:"confirmacion_lipo",reiniciar:t==="si"};
+    if(typeof modoRally!=="undefined" && modoRally) {
+      if(/\b(subviraje|subvira|se va de delante|no gira)\b/.test(t))
+        return {tipo:"rally",texto:"Entra más suave y comprueba el agarre delantero. En boxes revisa geometría y diferencial delantero, cambiando un ajuste cada vez."};
+      if(/\b(sobreviraje|sobrevira|se va de atras|derrapa de atras)\b/.test(t))
+        return {tipo:"rally",texto:"Dosifica el gas y comprueba el agarre trasero. En boxes revisa convergencia y diferencial trasero antes de cambiar nada."};
+      if(/\b(salto|saltos|rebota|aterrizaje|recepcion)\b/.test(t))
+        return {tipo:"rally",texto:"En los saltos reduce el gas y observa la recepción. Revisa altura y amortiguadores en boxes, sin hacer varios cambios a la vez."};
+      if(/\b(traccion|patina|no agarra|agarre)\b/.test(t))
+        return {tipo:"rally",texto:"Acelera progresivamente y comprueba neumáticos y superficie. En boxes revisa los diferenciales y cambia un ajuste cada vez."};
+      if(/\b(setup|reglajes|neumaticos|diferencial)\b/.test(t))
+        return {tipo:"rally",texto:"Revisa que los neumáticos correspondan al tramo y comprueba altura, geometría y diferenciales. Describe el comportamiento del coche para concretar."};
+      return {tipo:"rally",texto:"Describe si el coche subvira, sobrevira, rebota en los saltos o pierde tracción para revisar el setup."};
+    }
     if (/\b(mantenimiento|revision)\s+(completo|completa|general)\b/.test(t)) return {tipo:"mantenimiento",componente:"todos"};
     if (/\b(cadena|pinon|corona)\b/.test(t) && /\b(nueva|nuevo|cambiada|cambiado|revisada|revisado)\b/.test(t)) return {tipo:"mantenimiento",componente:"cadena"};
     if (/\b(flywheel|volante|rodamientos)\b/.test(t) && /\b(nueva|nuevo|cambiada|cambiado|revisada|revisado|revisados)\b/.test(t)) return {tipo:"mantenimiento",componente:"flywheel"};
@@ -1100,8 +1119,18 @@ var mxIngeniero = (function() {
       responder("Te recibo alto y claro. Micrófono y audio operativos.",vozPermitida,false);
       return;
     }
+    if(typeof modoRally!=="undefined" && modoRally &&
+      /^(?:salida de pista|me he salido|me sali|vuelco|he volcado|volque)(?:\s|$)/.test(normalizar(texto))) {
+      if(typeof radioComandoP!=="function"){responder("No está disponible el registro de incidentes.",vozPermitida,false);return;}
+      return radioComandoP({tipo:"incidente",incidente:"caida"});
+    }
     if(!esComandoOperativoDirecto(texto)) {
       var analisis=analizar(texto);
+      if(analisis.tipo==="rally") {
+        responder(nombre+", "+analisis.texto,vozPermitida,false,null,null,"📊 Local");
+        notificarEstadoRadio(!!desdeRadio,analisis.texto,"📊 Local");
+        return;
+      }
       if(analisis.tipo==="aclarar" && analisis.desconocida)
         return responderCharla(texto,vozPermitida,!!desdeRadio,turnoCharla);
       responderConsultaLocalVisible(texto,vozPermitida,nombre,!!desdeRadio);
@@ -1137,6 +1166,8 @@ var mxIngeniero = (function() {
           aplicarCampos(a.campos);
         }
         respuesta="Hecho "+nombre+", actualizado en tu hoja de setup. Revisa y guarda la moto."+(a.aviso||"");
+      } else if(a.tipo==="rally") {
+        respuesta=nombre+", "+a.texto;
       } else if(["diagnostico","pieza","recomendacion","perfil","aclarar"].indexOf(a.tipo)>=0) {
         var local=resolverConsultaLocal(texto,a,nombre);
         respuesta=local.texto;requiereParado=local.parado;

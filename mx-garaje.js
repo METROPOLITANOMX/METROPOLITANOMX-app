@@ -231,10 +231,10 @@ var mxGar = (function() {
           '</div>' +
           '<details class="garaje-acordeon garaje-setup"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '><summary>🔧 SETUP</summary>' +
           '<b style="color:#0dcaf0;font-size:11px">🔧 FICHA TÉCNICA DE REGLAJES</b>' +
-          '<p class="setup-notice">Los valores iniciales son una plantilla de referencia: comprueba tu moto y ESC. La app no los mide ni programa. Al guardar, reglajes y notas son visibles en el circuito. Guarda antes de compartir o publicar.</p>' +
+          '<p class="setup-notice">'+(typeof modoRally!=="undefined" && modoRally ? 'Setups de ejemplo para Rally RC; verifica los ajustes de tu coche.' : 'Los valores iniciales son una plantilla de referencia: comprueba tu moto y ESC.')+' La app no los mide ni programa. Al guardar, reglajes y notas son visibles en el circuito. Guarda antes de compartir o publicar.</p>' +
           (_s.cfg.ingeniero ? mxIngeniero.formulario() : '') +
           mxFichaFormulario() +
-          '<details id="setupAnterior" class="setup-group"><summary>Reglajes anteriores conservados</summary><div class="grid2 setup-fields">' +
+          '<details id="setupAnterior" class="setup-group"'+(typeof modoRally!=="undefined" && modoRally?' hidden':'')+'><summary>Reglajes anteriores conservados</summary><div class="grid2 setup-fields">' +
             '<input id="gTerr" placeholder="Terreno (Seco / Agarre)"><input id="gHorq" placeholder="Horquilla (ej. 50wt)">' +
             '<input id="gAmort" placeholder="Amortiguador (ej. 35wt)"><input id="gDes" placeholder="Piñon/Corona (12T/40T)">' +
             '<input id="gNeum" placeholder="Neumaticos (MX53)"><input id="gGyroLegacy" placeholder="MS6X (ej. 60% / Dirt)">' +
@@ -360,10 +360,28 @@ var mxGar = (function() {
         '<button type="button" class="garaje-ficha-titulo" aria-pressed="' + (i === _s.idx) + '" onclick="event.stopPropagation();mxGar.seleccionarMotoCarrusel(' + i + ')">' + esc(moto.modelo || "Moto") + ' · #' + esc(moto.dorsal || "--") + '</button>' +
         '<div class="garaje-ficha-imagen">' + imagen + '</div>' +
         (i === _s.idx ? '<div class="garaje-ficha-acciones-foto"><button type="button" onclick="event.stopPropagation();mxGar.alternarFotoCarrusel(-1)"' + (slots.length < 2 ? ' disabled' : '') + '>‹ Foto anterior</button><button type="button" onclick="event.stopPropagation();mxGar.alternarFotoCarrusel(1)"' + (slots.length < 2 ? ' disabled' : '') + '>Foto siguiente ›</button></div>' +
-          '<div class="garaje-valoracion"></div><div class="garaje-ficha-detalle"></div>' : '') + '</article>';
+          '<div id="selectorModelo3DGar"></div><div class="garaje-valoracion"></div><div class="garaje-ficha-detalle"></div>' : '') + '</article>';
     }).join("");
     actualizarFichaCarrusel();
+    pintarSelectorModelo3D();
     centrarMotoCarrusel();
+  }
+  function pintarSelectorModelo3D() {
+    var contenedor=document.getElementById("selectorModelo3DGar"), moto=_s.motos[_s.idx];
+    if(!contenedor || !moto || typeof mxModelos==="undefined")return;
+    var rally=typeof modoRally!=="undefined" && modoRally, seleccion=moto.modelo3d || "";
+    var items=mxModelos.disponibles(), encontrado=items.some(function(item){return item.url===seleccion;});
+    var opciones='<option value="">Automático según modalidad</option>'+
+      items.filter(function(item){return item.url!=="models/rally-car.glb";}).map(function(item){
+        return '<option value="'+esc(item.url)+'"'+(item.url===seleccion?' selected':'')+'>'+esc(item.modelo.nombre)+' ('+esc(item.url.slice(7))+')</option>';
+      }).join("");
+    if(seleccion && !encontrado)opciones+='<option value="'+esc(seleccion)+'" selected disabled>Modelo guardado no disponible</option>';
+    contenedor.innerHTML='<label for="modelo3DGar">🏍️ Modelo 3D del Taller</label><select id="modelo3DGar" onclick="event.stopPropagation()" onchange="event.stopPropagation();mxGar.cambiarModelo3D(this.value)"'+(rally?' disabled':'')+'>'+opciones+'</select>'+
+      '<div role="status" style="font-size:11px;color:#bbb">'+(rally?'Demo Rally: Toyota GR Yaris.':!mxModelos.terminada()?'Comprobando modelos disponibles…':mxModelos.fallo()?'Algunos modelos no se pudieron comprobar; revisa la conexión.':!items.length?'No se encontraron modelos disponibles.':'La elección se guarda en este dispositivo.')+'</div>';
+    if(!mxModelos.terminada())mxModelos.cargar().then(function(){
+      pintarSelectorModelo3D();
+      if(_s.cfg.onGarageChange)_s.cfg.onGarageChange();
+    });
   }
   function actualizarFichaCarrusel(ev) {
     if (ev && (!ev.target.closest || !ev.target.closest(".garaje-setup"))) return;
@@ -373,8 +391,8 @@ var mxGar = (function() {
     if (!detalle || !valoracion) return;
     var ficha = _s.cfg.ingeniero ? mxIngeniero.fichaActual() : (moto.setup && moto.setup.ficha || {});
     var vista = Object.assign({}, moto, {disc:ficha.disc || moto.disc, setup:Object.assign({}, moto.setup, {ficha:Object.assign({}, moto.setup && moto.setup.ficha, ficha)})});
-    detalle.innerHTML = '<b>📋 REGLAJES DE LA MOTO</b><div class="garaje-ficha-reglajes">' + mxFichaHtml(vista,true) + '</div>';
-    valoracion.textContent = "🎙️ Ingeniero · " + (_s.cfg.ingeniero ? mxIngeniero.resumenSetup() : "Valoración no disponible.");
+    detalle.innerHTML = '<b>📋 REGLAJES '+(typeof modoRally!=="undefined" && modoRally?'DEL COCHE':'DE LA MOTO')+'</b><div class="garaje-ficha-reglajes">' + mxFichaHtml(vista,true) + '</div>';
+    valoracion.textContent = (typeof modoRally!=="undefined" && modoRally?"🎙️ Copiloto · ":"🎙️ Ingeniero · ") + (_s.cfg.ingeniero ? mxIngeniero.resumenSetup() : "Valoración no disponible.");
   }
   function centrarMotoCarrusel() {
     var carrusel = document.querySelector(".garaje-carrusel"), tarjeta = carrusel && carrusel.querySelector(".garaje-ficha-moto.activa");
@@ -670,6 +688,20 @@ var mxGar = (function() {
         _fotoCarrusel=null;
       }
       _s.idx=indice; this.pintarGaraje(); this.subirNube();
+    },
+    cambiarModelo3D: function(valor) {
+      var moto=_s.motos[_s.idx];
+      if(!moto || (typeof modoRally!=="undefined" && modoRally) ||
+        (valor && !mxModelos.disponibles().some(function(item){return item.url===valor && valor!=="models/rally-car.glb";}))) {
+        console.error("Modelo 3D no disponible:",valor);
+        pintarSelectorModelo3D();
+        return;
+      }
+      var anterior=moto.modelo3d;
+      if(valor)moto.modelo3d=valor;else delete moto.modelo3d;
+      if(!saveMotos()){if(anterior===undefined)delete moto.modelo3d;else moto.modelo3d=anterior;pintarSelectorModelo3D();return;}
+      if(_s.cfg.onGarageChange)_s.cfg.onGarageChange();
+      pintarSelectorModelo3D();
     },
     cambiarPintura3D: function(color) {
       if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error("Color 3D no válido.");

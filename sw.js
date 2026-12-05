@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612081320-despacho";
+var CACHE_NAME = "mxp-cache-v202612081340-modelos";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
@@ -16,6 +16,7 @@ var ESSENTIAL_SHELL = [
   "./garaje-hud-fondo.png",
   "./models/promoto-mx.glb",
   "./mx-core.js",
+  "./mx-modelos.js",
   "./mx-auth.js",
   "./mx-ficha.js",
   "./mx-ingeniero.js",
@@ -46,7 +47,7 @@ var ESSENTIAL_SHELL = [
   "./mx-admin.js"
 ];
 var OPTIONAL_SHELL = [
-  "./models/promoto-sm.glb",
+  "./models/rally-car.glb",
   MODEL_VIEWER_CDN,
   "./manifest.json",
   "./manifest_director.json",
@@ -121,6 +122,16 @@ self.addEventListener("activate", function(e) {
 
 self.addEventListener("fetch", function(e) {
   var req = e.request;
+  if (req.method === "HEAD" && new URL(req.url).origin === self.location.origin && /\/models\/[^/]+\.glb$/i.test(new URL(req.url).pathname)) {
+    e.respondWith(fetch(req).catch(function(){
+      return caches.open(CACHE_NAME).then(function(cache){
+        return cache.match(req.url, {ignoreSearch:true}).then(function(res){
+          return res ? new Response(null,{status:res.status,statusText:res.statusText,headers:res.headers}) : Response.error();
+        });
+      });
+    }));
+    return;
+  }
   if (req.method !== "GET") return;
   var url = req.url || "";
   if (url.indexOf("firebaseio.com") >= 0 || url.indexOf("firebasedatabase.app") >= 0 || url.indexOf("http") !== 0) return;
@@ -136,7 +147,7 @@ self.addEventListener("fetch", function(e) {
   }
   if (url.indexOf(self.location.origin) !== 0) return;
   var ruta = new URL(url).pathname;
-  if ((ruta.endsWith("/models/promoto-mx.glb") || ruta.endsWith("/models/promoto-sm.glb")) && !req.headers.has("range")) {
+  if (/\/models\/[^/]+\.glb$/i.test(ruta) && !ruta.endsWith("/models/promoto-sm.glb") && !req.headers.has("range")) {
     e.respondWith(caches.open(CACHE_NAME).then(function(cache) {
       return cache.match(req, {ignoreSearch:true}).then(function(cached) {
         if (cached) return cached;

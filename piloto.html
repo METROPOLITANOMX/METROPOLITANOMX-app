@@ -9,7 +9,9 @@
 <title>Piloto Pro - Metropolitano MX</title>
 <style>html{visibility:hidden}</style>
 <script>
-var modoDemo = new URLSearchParams(location.search).get("demo") === "1";
+var tipoDemo = new URLSearchParams(location.search).get("demo");
+var modoRally = tipoDemo === "rally";
+var modoDemo = tipoDemo === "1" || modoRally;
 var mxAccesoPilotoPermitido = modoDemo;
 if (!modoDemo) {
   try {
@@ -24,8 +26,8 @@ if (!modoDemo) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace("index.html");
 </script>
-<link rel="stylesheet" href="mx.css?v=202612081308">
-<script src="mx-demo.js?v=202612081300"></script>
+<link rel="stylesheet" href="mx.css?v=202612081340">
+<script src="mx-demo.js?v=202612081340"></script>
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js" onerror="if(typeof errorVisor3DP==='function')errorVisor3DP(new Error('No se pudo cargar model-viewer.'))"></script>
 <style>
   #vivoReloj,#vivoPos,#relBol,#lblDeltaVivo,#lblUltimaVivo,#lblMejorVivo{font-variant-numeric:tabular-nums}
@@ -163,11 +165,21 @@ else window.location.replace("index.html");
       <div class="taller-controles">
         <button id="btn-toggle-vista-moto" type="button" aria-pressed="false" onclick="alternarVistaMotoP()">🖼️ Mi Foto Real</button>
         <button id="btn-girar-moto3d" type="button" aria-pressed="false" onclick="alternarGiroMoto3DP()" disabled>🔄 Girar 3D</button>
+        <button id="btn-despiece3d" type="button" aria-pressed="false" onclick="alternarDespiece3DP()" disabled>💥 Despiece 3D</button>
+        <button id="btn-ficha3d" type="button" onclick="abrirFichaModelo3DP()">📖 Ficha e Historia</button>
       </div>
       <div id="estadoVistaMotoP" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
   <div id="estadoVisor3DP" role="status" aria-live="polite" hidden></div>
+  <div id="modalFichaModelo3DP" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloFichaModelo3DP" onclick="if(event.target===this)cerrarFichaModelo3DP()">
+    <div class="modal-box">
+      <h3 id="tituloFichaModelo3DP"></h3>
+      <p id="textoFichaModelo3DP"></p>
+      <p id="creditoFichaModelo3DP"></p>
+      <button type="button" onclick="cerrarFichaModelo3DP()">Cerrar</button>
+    </div>
+  </div>
   <section id="sec_showroom" class="card showroom" style="display:none">
     <div class="showroom-kicker">MXPRO · TU HANGAR</div>
     <div id="showroomHud"></div>
@@ -248,7 +260,7 @@ else window.location.replace("index.html");
         <button onclick="vibrar();abrirBolsillo()" style="background:linear-gradient(180deg,#2a2e38,#191c22);color:#ffc107;font-size:14px;padding:11px 4px">🔒 BOLSILLO</button>
         <button id="btnFinalizarTandaP" class="mx-stop-action" type="button" onclick="vibrar();confirmarParadaPersonalP()" disabled style="grid-column:auto;min-height:44px;background:#c92a2a;color:#fff;font-size:14px;padding:11px 4px">⏹️ PARAR MANGA</button>
         <button onclick="vibrar(25);sumarVueltaManual()" class="btn-shine" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;font-size:14px;padding:11px 4px;box-shadow:0 4px 0 #087f5b">+ VUELTA</button>
-        <button type="button" onclick="vibrar();registrarCaidaManualP()" style="background:#c92a2a;color:#fff;padding:10px">💥 REGISTRAR CAÍDA</button>
+        <button id="btnCaidaManualP" type="button" onclick="vibrar();registrarCaidaManualP()" style="background:#c92a2a;color:#fff;padding:10px">💥 REGISTRAR CAÍDA</button>
         <button id="btnModoOfflineP" type="button" onclick="vibrar();alternarModoOfflineP()" style="background:#25303b;color:#fff;padding:10px">☁️ MODO OFFLINE: DESACTIVADO</button>
         <button id="btnResetLipoP" type="button" onclick="vibrar();confirmarReinicioLipoP()" style="background:#263b32;color:#bce6c8;padding:10px">🔋 RESET LIPO</button>
       </div>
@@ -456,7 +468,7 @@ else window.location.replace("index.html");
           <ul class="comandos-lista">
             <li>🏁 «salida» · salida en Solo con la cámara lista.</li>
             <li>⏹️ «parar» · detiene la tanda; en una manga compartida la detiene para todos.</li>
-            <li>💥 «caída» o «tráfico» · anota un incidente en la vuelta; «caída Carlos» registra la caída del piloto indicado.</li>
+            <li id="guiaIncidenteP">💥 «caída» o «tráfico» · anota un incidente en la vuelta; «caída Carlos» registra la caída del piloto indicado.</li>
             <li>🔋 «cambio de batería» · reinicia el contador LiPo.</li>
             <li>🔋 «monto batería 1» / «cambio a batería 2» · selecciona el pack sin borrar su contador.</li>
             <li>📊 «cómo voy», «gaps», «batería» o «tiempo restante» · consulta la radio.</li>
@@ -474,6 +486,7 @@ else window.location.replace("index.html");
         <section class="comandos-grupo"><h3>🏟️ Modos de Pista</h3><ul id="catalogoModosP" class="comandos-lista"></ul></section>
         <section class="comandos-grupo"><h3>📊 Consultas de Telemetría</h3><ul id="catalogoTelemetriaP" class="comandos-lista"></ul></section>
         <section class="comandos-grupo"><h3>🔧 Mantenimiento y Ajustes</h3><ul id="catalogoMantenimientoP" class="comandos-lista"></ul></section>
+        <p id="guiaSetupRallyP"></p>
         <section class="comandos-grupo"><h3>📱 Pantalla y Radio</h3><ul id="catalogoRadioP" class="comandos-lista"></ul></section>
       </div>
     </div>
@@ -494,10 +507,10 @@ else window.location.replace("index.html");
 
 <script>
 if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && mxDemo))) {
-  ["mx-core.js?v=202612081320","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612081320",
-   "mx-radio.js?v=202612081311","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612060600",
-   "mx-garaje.js?v=202612080700","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612080600",
-   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612081320","mx-radio-piloto.js?v=202612081312",
+  ["mx-core.js?v=202612081330","mx-modelos.js?v=202612081340","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612081330",
+   "mx-radio.js?v=202612081330","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612060600",
+   "mx-garaje.js?v=202612081340","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612080600",
+   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612081340","mx-radio-piloto.js?v=202612081330",
    "mx-atajos.js?v=202612081320","mx-jefa.js?v=202612081320","mx-permisos.js?v=202612081320"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });

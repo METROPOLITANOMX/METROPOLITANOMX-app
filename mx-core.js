@@ -153,6 +153,27 @@ var MX_FICHA_GRUPOS = [
   ]}
 ];
 var MX_FICHA_LEGACY = [["direccion","Dual Rate dirección (%)"],["expo","Expo dirección"],["bieleta","Posición en bieleta"],["dibujoDel","Dibujo delantero"],["compuestoDel","Compuesto delantero"],["dibujoTras","Dibujo trasero"],["compuestoTras","Compuesto trasero"]];
+if (typeof modoRally !== "undefined" && modoRally) MX_FICHA_GRUPOS = [
+  {titulo:"Tramo",campos:[
+    {key:"disc",id:"gDisc",label:"Modalidad",opciones:[["RALLY","Rally RC"]]},
+    {key:"terreno",label:"Superficie",opciones:["Tierra","Asfalto"]}
+  ]},
+  {titulo:"Diferenciales y amortiguadores",campos:[
+    {key:"diferencialDel",label:"Diferencial delantero"},
+    {key:"diferencialCentral",label:"Diferencial central"},
+    {key:"diferencialTras",label:"Diferencial trasero"},
+    {key:"amortiguadorDel",label:"Amortiguadores delanteros"},
+    {key:"amortiguadorTras",label:"Amortiguadores traseros"}
+  ]},
+  {titulo:"Geometría y neumáticos",campos:[
+    {key:"camberDel",label:"Caídas / Camber delantero"},
+    {key:"camberTras",label:"Caídas / Camber trasero"},
+    {key:"toeDel",label:"Convergencia / Toe delantero"},
+    {key:"toeTras",label:"Convergencia / Toe trasero"},
+    {key:"alturaSuelo",label:"Altura al suelo"},
+    {key:"neumaticos",label:"Neumáticos Tierra / Asfalto",opciones:["Tierra","Asfalto"]}
+  ]}
+];
 function migrarReglajesLosi(moto) {
   if (!moto || typeof moto !== "object" || Array.isArray(moto)) throw new Error("Moto inválida para migrar reglajes");
   var sinFicha = !moto.setup || !moto.setup.ficha;
@@ -273,7 +294,7 @@ function mxFichaTexto(moto) {
 }
 function mxFichaHtml(moto, completa) {
   if (!moto) return '<div class="setup-legacy">Sin ficha técnica detallada.</div>';
-  return '<p class="setup-notice">Valores iniciales de referencia: verifica los ajustes de tu moto y ESC. La app no los mide ni programa.</p>' + mxFichaBloques(moto, completa).map(function(grupo) {
+  return '<p class="setup-notice">'+(typeof modoRally!=="undefined" && modoRally?"Ejemplos orientativos para Rally RC: comprueba los ajustes de tu coche.":"Valores iniciales de referencia: verifica los ajustes de tu moto y ESC.")+' La app no los mide ni programa.</p>' + mxFichaBloques(moto, completa).map(function(grupo) {
     return '<section class="setup-view-group"><b>' + esc(grupo.titulo) + '</b>' + grupo.campos.map(function(c) {
       return '<div><span>' + esc(c.label) + '</span><strong>' + esc(c.valor) + '</strong></div>';
     }).join("") + '</section>';

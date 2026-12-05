@@ -88,6 +88,7 @@ var mxRadio = (function() {
       if ((activarIngeniero ? /^(?:(?:puedes\s+(?:por favor\s+)?)?(?:stop|para|parar|finalizar|detener))(?:\s|$)/ : /\b(stop|para|parar|finalizar|detener)\b/).test(t) && !/\b(no pares|no parar|no para)\b/.test(t)) return { tipo:"finalizar_tanda" };
       var caidaAjena = activarIngeniero && t.match(/^caida\s+(?:de\s+)?(.+)$/);
       if (caidaAjena && caidaAjena[1]) return { tipo:"reporte_caida", objetivo:caidaAjena[1].slice(0, 80).trim() };
+      if (typeof modoRally!=="undefined" && modoRally && /^(?:salida de pista|me he salido|me sali|vuelco|he volcado|volque)(?:\s|$)/.test(t)) return {tipo:"incidente",incidente:"caida"};
       if ((activarIngeniero ? /^(?:caida|me he caido|me cai|he tenido una caida|suelo|golpe)(?:\s|$)/ : /\b(caida|me he caido|suelo|golpe)\b/).test(t)) return { tipo:"incidente", incidente:"caida" };
       if ((activarIngeniero ? /^(?:tengo\s+)?(?:trafico|tapado|molestado|doblado)(?:\s|$)/ : /\b(trafico|tapado|molestado|doblado)\b/).test(t)) return { tipo:"incidente", incidente:"trafico" };
       if (/\b(bandera azul)\b/.test(t)) return { tipo:"azul" };
@@ -101,6 +102,7 @@ var mxRadio = (function() {
       if ((activarIngeniero ? /^(?:bateria|tiempo restante)$/ : /\b(bateria|tiempo restante)\b/).test(t)) return { tipo:"bateria" };
       if ((activarIngeniero ? /^(?:gaps|diferencias)$/ : /\b(gaps|diferencias)\b/).test(t)) return { tipo:"gaps" };
       if ((activarIngeniero ? /^(?:como voy|posicion|resumen)$/ : /\b(como voy|posicion|resumen)\b/).test(t)) return { tipo:"resumen" };
+      if(typeof modoRally!=="undefined" && modoRally && /\b(?:subviraje|subvira|sobreviraje|sobrevira|salto|saltos|rebota|traccion|patina|no agarra|se va de delante|se va de atras|no gira)\b/.test(t))return {tipo:"consulta",texto:t};
       if(activarIngeniero && /\b(?:rebota de atras|se va de delante|nervios[ao] en recta|no gira en curva lenta|toca el suelo|hace tope|se cae en curvas cerradas)\b/.test(t))return {tipo:"sintoma",texto:t};
       if (/\b(patina|desliza|no agarra)\b/.test(t)) {
         if (/\b(como|que|ayuda|recomienda|recomiendas|reglaje|reglajes|ajuste|ajustar)\b/.test(t)) return { tipo:"consulta", texto:t };

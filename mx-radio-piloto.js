@@ -71,6 +71,10 @@ function radioActualizarP(sala, amistosa) {
   _radioFeedP.conectar(sesion);
 }
 function radioResponderP(texto, prioridad, textoVoz, trato, valido) {
+  if(typeof modoRally!=="undefined" && modoRally) {
+    function adaptar(t){return mxTextoIncidenteRally(t).replace(/la moto/gi,"el coche");}
+    texto=adaptar(texto); if(textoVoz)textoVoz=adaptar(textoVoz);
+  }
   document.getElementById("estadoMicroRadioP").textContent = texto;
   if(typeof mostrarUltimaRespuestaIngenieroP==="function")mostrarUltimaRespuestaIngenieroP(texto);
   if (vozP && prioridad===1) hablarEnCola(textoVoz||texto,1,{trato:trato,inmediato:true,vozIngeniero:true});
@@ -83,6 +87,14 @@ function escucharComandosIngenieroP(categoria) {
     setup:"Para revisar el setup dime, por ejemplo, rebota de atrás, se va de delante, hace tope o no gira en curva lenta. También puedes preguntar por neumáticos o reglajes."
   };
   var texto=guias[categoria] || guias.general;
+  if(typeof modoRally!=="undefined" && modoRally) {
+    var guiasRally={
+      general:"Puedes decir salida de pista o vuelco, monto batería uno o dos, cómo voy de ritmo o de batería. También puedes contarme si el coche subvira, sobrevira, rebota en los saltos o pierde tracción.",
+      pista:"Di salida de pista o vuelco para anotar el incidente, o pregunta por ritmo y batería.",
+      setup:"Para revisar el coche dime si subvira, sobrevira, rebota en los saltos o pierde tracción. Comprueba los reglajes en boxes."
+    };
+    texto=guiasRally[categoria] || guiasRally.general;
+  }
   desbloquearAudioP(false);
   radioResponderP(texto,3,undefined,"nunca");
   if (document.getElementById("ingenieroModal").style.display === "flex") document.getElementById("ingenieroRespuesta").textContent=texto;
@@ -144,11 +156,13 @@ function radioEnviarEventoP(c,ctx) {
 }
 function consejoCaidasP(cantidad) {
   var n=Math.max(1,Number(cantidad)||1);
+  if(typeof modoRally!=="undefined" && modoRally)return " Revisa el coche y los neumáticos cuando sea seguro.";
   return " Pérdida orientativa: "+(n*6)+" segundos, estimando 6 por caída; no se ha medido. Medio segundo de margen durante "+(n*12)+" vueltas equivale a ese tiempo."+
     (n>=2?" Dosifica el gas y revisa giroscopio y precarga en boxes.":"");
 }
 function confirmarIncidenteRadioP(ctx, incidente) {
   var mensaje="Anotado "+(incidente==="caida"?"caída":"tráfico")+" en esta vuelta.";
+  if(typeof modoRally!=="undefined" && modoRally && modoDemo)mensaje="Incidente de ejemplo anotado en la última vuelta de la demostración.";
   if(incidente==="caida") {
     _radioCaidasP[ctx.id]=ctx.solo?Object.keys(ctx.piloto.incidentesRadio||{}).filter(function(k){return ctx.piloto.incidentesRadio[k]==="caida";}).length:(_radioCaidasP[ctx.id]||0)+1;
     if(typeof tonoEscuderiaP==="function")
@@ -240,6 +254,15 @@ function radioBanderaPropiaP(clave) {
   return true;
 }
 function radioMarcarIncidenteP(ctx, incidente) {
+  if(typeof modoRally!=="undefined" && modoRally && modoDemo) {
+    var vuelta=mxDemo.ultimaTanda.vueltas.length-1, dato=mxDemo.ultimaTanda.vueltas[vuelta];
+    if(vuelta<0)throw new Error("No hay una vuelta de ejemplo disponible.");
+    if(dato && typeof dato==="object" && dato.incidente)throw new Error("El incidente de ejemplo ya está anotado.");
+    mxDemo.ultimaTanda.vueltas[vuelta]={ms:Number(dato && typeof dato==="object"?dato.ms:dato),incidente:incidente};
+    var lista=document.getElementById("vueltasDemoP"), ultima=lista && lista.lastElementChild;
+    if(ultima)ultima.textContent+=" · "+(incidente==="caida"?"salida de pista / vuelco de ejemplo":"tráfico de ejemplo");
+    return Promise.resolve(null);
+  }
   if(incidente==="caida" && !Object.prototype.hasOwnProperty.call(_radioCaidasP,ctx.id))
     _radioCaidasP[ctx.id]=Object.values(ctx.piloto && ctx.piloto.incidentesRadio || {}).filter(function(v){return v==="caida";}).length;
   var promesa;
@@ -283,7 +306,7 @@ function registrarCaidaManualP() {
         radioResponderP("La caída ya se registró hace unos segundos.",1);
         return;
       }
-      var datos=resultado&&resultado.resultado||{}, texto="Caída anotada";
+      var datos=resultado&&resultado.resultado||{}, texto=typeof modoRally!=="undefined" && modoRally && modoDemo?"Salida de pista / vuelco de ejemplo anotado en la última vuelta":"Caída anotada";
       if(datos.vidas!==null&&datos.vidas!==undefined)texto+=", te quedan "+datos.vidas+" vidas";
       if(datos.eliminado)texto+=". Has quedado eliminado";
       var cantidad=ctx.solo?Object.keys(ctx.piloto.incidentesRadio||{}).filter(function(k){return ctx.piloto.incidentesRadio[k]==="caida";}).length:Number(datos.caidas)||(_radioCaidasP[ctx.id]||0)+1;
