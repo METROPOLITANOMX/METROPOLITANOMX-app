@@ -5,11 +5,6 @@ function pintarControlRadioDir() {
   var estado = document.getElementById("estadoRadioDir");
   if (!boton || !estado) return;
   var configurado = typeof control.permitir === "boolean";
-  var avisoVivo = document.getElementById("avisoAuthRadioVivo");
-  if (avisoVivo) {
-    avisoVivo.style.display = _radioAutenticado ? "none" : "block";
-    avisoVivo.textContent = "Para cambiar el bloqueo de la radio de pilotos, inicia sesión Firebase en Setup y Antenas.";
-  }
   boton.disabled = !_radioAutenticado || _radioGuardando || _radioAccediendo;
   boton.textContent = configurado ? "🎙️ Banderas por voz de pilotos: " + (control.permitir ? "ON" : "OFF") : "🎙️ Activar radio de pilotos";
   if (_radioError) estado.textContent = _radioError;

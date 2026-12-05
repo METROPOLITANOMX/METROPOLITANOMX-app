@@ -238,7 +238,7 @@ function pintarMonitorDir() {
   var disponibles = rootCache.pilotos || {};
   var listaConexion = Object.keys(disponibles).filter(function(id) { return disponibles[id] && disponibles[id].nombre; }).map(function(id) {
     var p = disponibles[id], excluido = !!(s.excluidos && s.excluidos[id]), conectado = !!esPilotoActivo(p);
-    return '<div class="fila"><span>#' + esc(p.dorsal || "--") + ' ' + esc(p.nombre) + ' · ' + (conectado ? '🟢 Online' : '🟡 Sin señal / 2º plano') + '</span><button data-id="' + esc(id) + '" data-excluido="' + (excluido ? "1" : "0") + '" onclick="cambiarPilotoLista(this)">' + (excluido ? "AÑADIR" : "QUITAR") + '</button></div>';
+    return '<div class="fila"><span>#' + esc(p.dorsal || "--") + ' ' + esc(p.nombre) + ' · ' + (conectado ? '🟢 Online' : '🟡 Sin señal / 2º plano') + '<br>' + coloresMonitor((rootCache.garaje || {})[id] || {}, "TODO") + '</span><button data-id="' + esc(id) + '" data-excluido="' + (excluido ? "1" : "0") + '" onclick="cambiarPilotoLista(this)">' + (excluido ? "AÑADIR" : "QUITAR") + '</button></div>';
   }).join("");
   var rodandoSolo=Object.keys(rootCache.solo_pilotos||{}).filter(function(id){
     var p=rootCache.solo_pilotos[id];return p&&p.activo&&Math.abs(ahoraSrv()-Number(p.ts||0))<15000;
@@ -263,7 +263,8 @@ function pintarMonitorDir() {
   if(!m || m.estado!=="ACTIVO" || !m.requiereConfirmacionDireccion)
     document.getElementById("confirmarFinMangaDir").hidden=true;
   var hs = !warmup && m && m.holeshot;
-  document.getElementById("monitorHoleshot").textContent = hs ? "⚡ HOLESHOT: #" + hs.dorsal + " " + hs.nombre + (hs.provisional ? " · PROVISIONAL" : "") : (m && m.modo !== "ENTRENAMIENTO" ? "⚡ HOLESHOT: pendiente" : "");
+  document.getElementById("monitorHoleshot").textContent = hs ? "⚡ HOLESHOT: #" + hs.dorsal + " " + hs.nombre + (hs.provisional ? " · PROVISIONAL" : "") :
+    (warmup ? "⚡ HOLESHOT: después de la salida" : !m ? "⚡ HOLESHOT: esperando manga" : m.modo==="ENTRENAMIENTO" ? "⚡ HOLESHOT: no se disputa en entrenamiento" : "⚡ HOLESHOT: pendiente");
   var hsManual = document.getElementById("holeshotManual"), hsSel = document.getElementById("selHoleshot");
   hsManual.style.display = m && (m.holeshotPendienteManual || (hs && hs.provisional)) ? "block" : "none";
   if (hsManual.style.display === "block" && document.activeElement !== hsSel) {

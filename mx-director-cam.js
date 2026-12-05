@@ -476,6 +476,14 @@ function pintarAntenasTel() {
       }
     } else { tel.style.color = "#888"; tel.textContent = "Desconectada"; }
   });
+  var resumen=document.getElementById("resumenAntenasDir");
+  if(resumen)resumen.textContent=["ant_1","ant_2","radar"].map(function(id){
+    var nombre=id==="ant_1"?"Meta":id==="ant_2"?"Refuerzo":"Radar", antena=ants[id];
+    if(!antena || !mxAntenaReciente(_dirAntenasObservadas,id))return nombre+": desconectada";
+    if(antena.camOk===false)return nombre+": conectada · cámara sin señal";
+    return nombre+": conectada · "+(antenaVideoEnVivo(antena,id)?"vídeo en directo":"sin fotogramas actuales")+
+      (id!=="radar" ? (antena.calibrada ? " · calibrada" : " · sin calibrar") : "");
+  }).join(" | ");
   return antsAct;
 }
 

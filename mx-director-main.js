@@ -27,25 +27,120 @@ var _roiInit = false, _recogMicro = null, _escuchandoMicro = false;
 var _ultVtasSinc = -1, _ultLapSinc = 0, _bombaExplotada = false, avisoLipoP = false, avisoFinManga = false;
 var _ultSecLoc = -999, _ultSecWu = -1, _wuFinAviso = false, _salidaShowHasta = 0, _ultReacTsP = 0, _lastWuSig = "", _lastPilSig = "";
 var _presenciaDir = null, _saliendoDirector = false;
+var _panelDireccion = "", _feedFotoDir = null, _fotoDirectaDir = null, _consultaFotoDir = 0, _avisoFeedFotoDir = "";
+var _panelesDireccion = {
+  pilotos:"panelDirPilotos", formato:"panelDirFormato", capturas:"panelDirCapturas",
+  clasificacion:"panelDirClasificacion", antenas:"panelDirAntenas"
+};
 
 function prepararSubtabsDireccion() {
-  var setup=document.getElementById("subseccionSetupDir"), vivo=document.getElementById("subseccionVivoDir");
-  setup.appendChild(document.getElementById("pilotosRegistradosDir"));
-  ["acc_chk","acc_lab"].forEach(function(id){ setup.appendChild(document.getElementById(id).parentNode); });
-  setup.appendChild(document.getElementById("configRadioDireccion"));
-  vivo.appendChild(document.getElementById("acc_wu").parentNode);
-  var cabecera=document.createElement("div"); cabecera.className="dir-vivo-cabecera";
-  ["relojMangaDir","controlesInicioDir","btnIniciarEntrenamiento","controlesMangaDir"].forEach(function(id){cabecera.appendChild(document.getElementById(id));});
-  vivo.appendChild(cabecera);
-  var aviso=document.createElement("div"); aviso.id="avisoAuthRadioVivo"; aviso.className="card"; aviso.setAttribute("role","status");
-  vivo.appendChild(aviso);
-  ["banderasRapidasDir","megafoniaRapidaDir"].forEach(function(id){vivo.appendChild(document.getElementById(id));});
-  var titulo=document.createElement("h2"); titulo.textContent="3. Carrera en vivo, capturas y Holeshot"; vivo.appendChild(titulo);
-  vivo.appendChild(document.getElementById("acc_carrera").parentNode);
-  vivo.appendChild(document.getElementById("acc_man").parentNode);
-  document.getElementById("acc_carrera").style.display="block";
+  var pilotos=document.getElementById("panelDirPilotos"), formato=document.getElementById("panelDirFormato");
+  var capturas=document.getElementById("panelDirCapturas"), clasificacion=document.getElementById("panelDirClasificacion");
+  var antenas=document.getElementById("panelDirAntenas"), carrera=document.getElementById("acc_carrera");
+  document.getElementById("relojFijoDireccion").appendChild(document.getElementById("relojMangaDir"));
+  document.getElementById("relojFijoDireccion").appendChild(document.getElementById("lblWarmupCronoDir"));
+  document.getElementById("relojFijoDireccion").appendChild(document.getElementById("lblEstadoGlobDir"));
+  clasificacion.appendChild(document.getElementById("btnReintentarMangaDir"));
+  ["controlesInicioDir","btnIniciarEntrenamiento","controlesMangaDir"].forEach(function(id){
+    document.getElementById("accionesFijasDireccion").appendChild(document.getElementById(id));
+  });
+  document.getElementById("accionesFijasDireccion").after(document.getElementById("monitorError"));
+  document.getElementById("banderasFijasDireccion").appendChild(document.getElementById("banderasRapidasDir"));
+  var lista=document.getElementById("pilotosRegistradosDir"); lista.open=true; pilotos.appendChild(lista);
+  ["configRadioDireccion","megafoniaRapidaDir","tabsDirPiloto","secDir_pista","secDir_garaje","secDir_tiempos"].forEach(function(id){pilotos.appendChild(document.getElementById(id));});
+  formato.appendChild(document.getElementById("acc_man").parentNode);
+  var revision=document.createElement("div"); revision.className="card";
+  ["monitorHoleshot","holeshotManual","pasosPendientesDir"].forEach(function(id){revision.appendChild(document.getElementById(id));});
+  capturas.appendChild(revision);
+  capturas.appendChild(document.getElementById("acc_wu").parentNode);
+  clasificacion.appendChild(carrera.parentNode);
+  carrera.previousElementSibling.style.display="none"; carrera.style.display="block";
   document.getElementById("arw_acc_carrera").textContent="▼";
+  antenas.appendChild(document.getElementById("acc_chk").parentNode);
+  antenas.appendChild(document.getElementById("labCamaras"));
+  antenas.appendChild(document.getElementById("radarPuestoEstadoDir").parentNode);
   pintarControlRadioDir();
+}
+
+function cerrarFotoFinishDirectaDir() {
+  _consultaFotoDir++;
+  if(_feedFotoDir){_feedFotoDir.close();_feedFotoDir=null;}
+}
+function pintarFotoFinishDirectaDir() {
+  var img=document.getElementById("fotoFinishDirectaDir"), estado=document.getElementById("estadoFotoDirectaDir"), ff=_fotoDirectaDir;
+  if(!ff || !ff.img){img.hidden=true;img.removeAttribute("src");estado.textContent="Aún no hay Foto-Finish."+_avisoFeedFotoDir;return;}
+  img.src=ff.img;img.hidden=false;
+  var piloto=ff.pid && (rootCache.pilotos||{})[ff.pid], nombre=piloto ? piloto.nombre : (ff.modo==="TODO" ? "Cualquier moto" : "Paso en meta");
+  estado.textContent=(ff.antNom||"Meta")+" · "+nombre+" · Paso "+new Date(ff.ts).toLocaleTimeString("es-ES")+
+    (ff.tsCaptura ? " · Foto "+Math.max(0,Number(ff.retrasoCapturaMs)||0)+" ms después del paso" : "")+_avisoFeedFotoDir;
+}
+function refrescarFotoFinishDir() {
+  var consulta=++_consultaFotoDir;
+  document.getElementById("estadoFotoDirectaDir").textContent="Actualizando Foto-Finish...";
+  return fbJson(FB_FF+"?t="+Date.now(),{cache:"no-store"}).then(function(ff){
+    if(consulta!==_consultaFotoDir || _panelDireccion!=="capturas")return;
+    _fotoDirectaDir=ff;pintarFotoFinishDirectaDir();
+  }).catch(function(err){
+    if(consulta!==_consultaFotoDir || _panelDireccion!=="capturas")return;
+    console.error("No se pudo cargar la Foto-Finish:",err);
+    document.getElementById("estadoFotoDirectaDir").textContent="No se pudo cargar la Foto-Finish: "+err.message;
+  });
+}
+function conectarFotoFinishDirectaDir() {
+  _avisoFeedFotoDir="";
+  refrescarFotoFinishDir();
+  if(typeof EventSource==="undefined"){
+    _avisoFeedFotoDir=" Actualización en vivo no disponible; utiliza Actualizar Foto-Finish.";
+    pintarFotoFinishDirectaDir();
+    return;
+  }
+  try {
+    var feed=new EventSource(FB_FF);_feedFotoDir=feed;
+    ["put","patch"].forEach(function(tipo){feed.addEventListener(tipo,function(ev){
+      if(_feedFotoDir!==feed)return;
+      try {
+        var mensaje=JSON.parse(ev.data);
+        if(!mensaje || !mensaje.path)throw new Error("Actualización sin ruta.");
+        if(mensaje.path==="/" && tipo==="put")_fotoDirectaDir=mensaje.data;
+        else {
+          if(!_fotoDirectaDir)_fotoDirectaDir={};
+          applySsePatch(_fotoDirectaDir,mensaje.path,mensaje.data,tipo==="put");
+        }
+        _consultaFotoDir++;pintarFotoFinishDirectaDir();
+      } catch(err){
+        console.error("No se pudo procesar la Foto-Finish:",err);
+        document.getElementById("estadoFotoDirectaDir").textContent="Error al recibir la Foto-Finish: "+err.message;
+      }
+    });});
+    ["cancel","auth_revoked"].forEach(function(tipo){feed.addEventListener(tipo,function(){
+      if(_feedFotoDir!==feed)return;
+      cerrarFotoFinishDirectaDir();
+      _avisoFeedFotoDir=" Acceso a Foto-Finish denegado; comprueba la conexión y los permisos.";
+      pintarFotoFinishDirectaDir();
+    });});
+    feed.onopen=function(){if(_feedFotoDir===feed){_avisoFeedFotoDir="";pintarFotoFinishDirectaDir();}};
+    feed.onerror=function(){if(_feedFotoDir===feed){_avisoFeedFotoDir=" Conexión en vivo interrumpida; reintentando.";pintarFotoFinishDirectaDir();}};
+  } catch(err){
+    console.error("No se pudo conectar la Foto-Finish en vivo:",err);
+    _avisoFeedFotoDir=" No se pudo conectar en vivo: "+err.message;
+    pintarFotoFinishDirectaDir();
+  }
+}
+function abrirPanelDireccion(nombre, mantenerAbierto) {
+  if(!_panelesDireccion[nombre])return;
+  var siguiente=_panelDireccion===nombre && !mantenerAbierto ? "" : nombre;
+  if(_panelDireccion==="pilotos" && siguiente!=="pilotos" && _tabDir!=="control"){
+    verTabDir("control");
+    if(_tabDir!=="control")return;
+  }
+  if(_panelDireccion==="capturas" && siguiente!=="capturas")cerrarFotoFinishDirectaDir();
+  var anterior=_panelDireccion;_panelDireccion=siguiente;
+  Object.keys(_panelesDireccion).forEach(function(clave){
+    var id=_panelesDireccion[clave], abierto=clave===siguiente;
+    document.getElementById(id).hidden=!abierto;
+    document.querySelector('[aria-controls="'+id+'"]').setAttribute("aria-expanded",String(abierto));
+  });
+  if(siguiente==="capturas" && anterior!=="capturas")conectarFotoFinishDirectaDir();
 }
 
 fetch(FB_ROOT + "/circuitos_lista/" + circId + ".json").then(function(r){ return r.ok ? r.json() : null; }).then(function(c){
@@ -61,6 +156,7 @@ window.addEventListener("beforeunload", function(e) {
   if (_dirIniciado && !_saliendoDirector && sesionDirectorEnCurso()) { e.preventDefault(); e.returnValue = ""; }
 });
 window.addEventListener("pagehide", function() {
+  cerrarFotoFinishDirectaDir();
   if (_timerCronosDir) clearInterval(_timerCronosDir); _timerCronosDir=0;
   if (_relojFrameDir) cancelAnimationFrame(_relojFrameDir); _relojFrameDir=0;
   if (_dirIniciado && rootCache.sala && rootCache.sala.dirSession === dirSessionId) fetch(FB + "/sala.json", { method: "PATCH", keepalive: true, body: JSON.stringify({ dirSession: "", dirTs: 0 }) }).catch(function(){});
@@ -68,7 +164,12 @@ window.addEventListener("pagehide", function() {
     fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", keepalive: true, body: JSON.stringify({ enPista: false, tsActivo: 0 }) }).catch(function(err){console.error("No se pudo actualizar la señal de Dirección-Piloto:",err);});
   }
 });
-window.addEventListener("pageshow",function(ev){if(ev.persisted && _dirIniciado)sincronizarCronosDireccion();});
+window.addEventListener("pageshow",function(ev){
+  if(ev.persisted && _dirIniciado){
+    sincronizarCronosDireccion();
+    if(_panelDireccion==="capturas")conectarFotoFinishDirectaDir();
+  }
+});
 document.addEventListener("visibilitychange", function() {
   if (!dirPilotoOn) return;
   var visible=document.visibilityState==="visible";
@@ -154,7 +255,7 @@ function verTabDir(t) {
     mxGar.recargarLocal(piloto.mxGar._s.idx);
   }
   _tabDir = t; if (t !== "garaje") mxGar.cerrarCamaras();
-  ["control", "pista", "garaje", "tiempos"].forEach(function(x){ document.getElementById("secDir_" + x).style.display = (x === t) ? "block" : "none"; });
+  ["pista", "garaje", "tiempos"].forEach(function(x){ document.getElementById("secDir_" + x).style.display = (x === t) ? "block" : "none"; });
   document.getElementById("tdControl").className = "tab" + (t === "control" ? " act" : "");
   document.getElementById("tdPista").className = "tab" + (t === "pista" ? " act" : "");
   document.getElementById("tdGaraje").className = "tab" + (t === "garaje" ? " act" : "");
@@ -428,7 +529,7 @@ function iniciarDirector() {
   }, 7000);
 
   setInterval(function() {
-    var labAbierto = document.getElementById("acc_lab").style.display !== "none";
+    var labAbierto = _panelDireccion==="antenas" && document.getElementById("acc_lab").style.display !== "none";
     var videoActivo = _calibracionFeed || !!(rootCache.sala && rootCache.sala.verVivo);
     if (testOn || labAbierto || videoActivo) {
       ["ant_1", "ant_2"].forEach(function(aid) {
@@ -443,7 +544,7 @@ function iniciarDirector() {
         }).catch(function(){}).finally(function(){ _camImgPollBusy[aid] = false; });
       });
     }
-    var wuAbierto = document.getElementById("acc_wu").style.display !== "none";
+    var wuAbierto = _panelDireccion==="capturas" && document.getElementById("acc_wu").style.display !== "none";
     if ((wuAbierto || (rootCache.sala && rootCache.sala.estado === "WARMUP")) && (!_esWu || _esWu.readyState !== 1)) {
       fbJson(FB_WU + ".json?t=" + Date.now()).then(function(d){ warmupCaps = d || {}; pintarBandejasWarmup(); }).catch(function(){});
     }

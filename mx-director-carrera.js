@@ -179,6 +179,7 @@ function cmdSala(est, limpiar) {
         document.getElementById("acc_wu").style.display = "block";
         document.getElementById("arw_acc_wu").textContent = "▼";
         refrescarWarmupManual();
+        abrirPanelDireccion("capturas",true);
       }
       if (est === "SALIDA_30" || est === "VALLA_MX") {
         Object.keys(rootCache.pilotos || {}).forEach(function(k){ if (rootCache.pilotos[k]) rootCache.pilotos[k].tsUltimoPaso = 0; });

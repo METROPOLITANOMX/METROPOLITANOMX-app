@@ -47,13 +47,24 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
   .monitor-reloj{font:900 clamp(36px,9vw,76px) monospace;color:#20c997;line-height:1.1;font-variant-numeric:tabular-nums}
   .carrera-table-wrap{overflow-x:auto}
   #vivoRelojP,#relBol,.monitor-vuelta{font-variant-numeric:tabular-nums}
-  .dir-subtabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
-  .dir-subtabs button{padding:10px 5px;background:#202936;color:#ddd;border:1px solid #536478}
-  .dir-subtabs button[aria-selected="true"]{background:#0dcaf0;color:#061118;border-color:#0dcaf0}
-  .dir-vivo-cabecera{position:sticky;top:0;z-index:4;background:#090a0c;padding:5px;border:1px solid #344456;border-radius:10px}
-  .dir-vivo-cabecera .monitor-crono{padding:3px;margin:0}
-  .dir-vivo-cabecera .monitor-reloj{font-size:clamp(34px,8vw,64px)}
-  .dir-vivo-cabecera button{font-size:14px;padding:7px 3px}
+  .dir-cabecera-fija{position:sticky;top:0;z-index:30;background:#090a0c;padding:5px;border:1px solid #344456;border-radius:10px}
+  .dir-cabecera-fija .monitor-crono{padding:2px;margin:0}
+  .dir-cabecera-fija .monitor-reloj{font-size:clamp(28px,6vw,48px)}
+  .dir-cabecera-fija #lblWarmupCronoDir{font-size:12px!important;padding:2px!important;margin:2px 0!important}
+  .dir-acciones-principales,.dir-acciones-principales .grid2,.dir-acciones-principales .grid3{display:flex;gap:4px;margin:4px 0!important}
+  .dir-acciones-principales .grid2,.dir-acciones-principales .grid3{display:contents}
+  .dir-acciones-principales button{flex:1;min-width:0;font-size:12px;padding:6px 3px}
+  .dir-cabecera-fija #banderasRapidasDir{margin:4px 0;padding:4px}
+  .dir-cabecera-fija #banderasRapidasDir .grid3{display:flex;gap:4px;overflow-x:auto}
+  .dir-cabecera-fija #banderasRapidasDir button{flex:1 0 auto;font-size:12px!important;padding:5px!important}
+  .dir-paneles-botones{display:flex;gap:4px;overflow-x:auto;margin-top:4px}
+  .dir-paneles-botones button{flex:1 0 auto;padding:7px 8px;font-size:12px;background:#202936;color:#fff;border:1px solid #536478}
+  .dir-paneles-botones button[aria-expanded="true"]{background:#0dcaf0;color:#061118;border-color:#0dcaf0}
+  .dir-panel{padding-top:8px}
+  .dir-panel[hidden]{display:none}
+  .dir-foto-finish{width:100%;max-height:300px;object-fit:contain;background:#000;border:1px solid #444;border-radius:8px}
+  body.sol .dir-cabecera-fija{background:#f3f4f6}
+  @media(max-height:500px){.dir-cabecera-fija .monitor-reloj{font-size:24px}.dir-cabecera-fija button{padding:4px 3px;font-size:11px}}
   .monitor-acciones{display:flex;gap:4px;flex-wrap:wrap;min-width:0}
   .monitor-acciones button{padding:4px 2px;font-size:inherit}
   .monitor-final{background:#302600;border:1px solid #ffc107;border-radius:8px;padding:8px;margin:8px 0}
@@ -143,15 +154,39 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
     <div id="estadoDirPiloto" role="status" aria-live="polite" style="color:#ffc107;font-size:14px"></div>
     <button id="accesoCuentaPilotoDir" type="button" style="display:none;font-size:14px" onclick="location.href='index.html?directorPiloto=1'">Iniciar sesión con mi cuenta de piloto</button>
     <div id="tabsDirPiloto" class="tabs">
-      <button id="tdControl" class="tab act" onclick="vibrar();verTabDir('control')">👑 DIRECCION</button>
+      <button id="tdControl" class="tab act" onclick="vibrar();verTabDir('control')">CERRAR PILOTO</button>
       <button id="tdPista" class="tab" onclick="vibrar();verTabDir('pista')">🏍️ EN PISTA</button>
       <button id="tdGaraje" class="tab" onclick="vibrar();verTabDir('garaje')">🔧 GARAJE</button>
       <button id="tdTiempos" class="tab" onclick="vibrar();verTabDir('tiempos')">⏱️ TIEMPOS</button>
     </div>
 
     <div id="secDir_control">
-      <div id="subseccionSetupDir"><h2>1. Sala, pilotos y antenas</h2></div>
-      <div id="subseccionVivoDir"><h2>2. Warm-up y salida</h2></div>
+      <div id="cabeceraDireccion" class="dir-cabecera-fija">
+        <div id="relojFijoDireccion"></div>
+        <div id="accionesFijasDireccion" class="dir-acciones-principales"></div>
+        <div id="banderasFijasDireccion"></div>
+        <nav class="dir-paneles-botones" aria-label="Herramientas de Dirección">
+          <button type="button" aria-expanded="false" aria-controls="panelDirPilotos" onclick="abrirPanelDireccion('pilotos')">👥 Pilotos y Sala</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirFormato" onclick="abrirPanelDireccion('formato')">⚙️ Formato de Manga</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirCapturas" onclick="abrirPanelDireccion('capturas')">📸 Capturas y Holeshot</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirClasificacion" onclick="abrirPanelDireccion('clasificacion')">🏆 Clasificación en Vivo</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirAntenas" onclick="abrirPanelDireccion('antenas')">📡 Estado de Antenas</button>
+        </nav>
+      </div>
+      <section id="panelDirPilotos" class="dir-panel" aria-label="Pilotos y Sala" hidden></section>
+      <section id="panelDirFormato" class="dir-panel" aria-label="Formato de Manga" hidden></section>
+      <section id="panelDirCapturas" class="dir-panel" aria-label="Capturas y Holeshot" hidden>
+        <div class="card">
+          <b>📸 Última Foto-Finish de meta</b>
+          <img id="fotoFinishDirectaDir" class="dir-foto-finish" alt="Última Foto-Finish de meta" hidden>
+          <div id="estadoFotoDirectaDir" role="status" aria-live="polite">Abre este panel para conectar la Foto-Finish.</div>
+          <button type="button" onclick="refrescarFotoFinishDir()">🔄 Actualizar Foto-Finish</button>
+        </div>
+      </section>
+      <section id="panelDirClasificacion" class="dir-panel" aria-label="Clasificación en Vivo" hidden></section>
+      <section id="panelDirAntenas" class="dir-panel" aria-label="Estado de Antenas" hidden>
+        <div id="resumenAntenasDir" class="card" role="status">Esperando estado de las antenas...</div>
+      </section>
       <div class="acc-box" style="border-color:#20c997">
         <button class="acc-head" onclick="vibrar();toggleAcc('acc_chk')">
           <span><b style="color:#20c997">✅ CHECKLIST Y ESTADO</b> <small id="lblEstadoGlobDir" style="color:#ffc107;margin-left:6px">ESPERA</small></span>
@@ -305,15 +340,16 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
 
       <div class="acc-box" style="border-color:#ffc107">
         <button class="acc-head" onclick="vibrar();toggleAcc('acc_man')">
-          <b style="color:#ffc107">🏁 MANGAS, SALIDAS, MEGAFONIA Y TIEMPOS</b>
+          <b style="color:#ffc107">⚙️ FORMATO Y AJUSTES DE VUELTA</b>
           <span id="arw_acc_man">▼</span>
         </button>
         <div id="acc_man" class="acc-body">
           <div id="lblWarmupCronoDir" style="display:none;background:#2b1908;border:1px solid #fd7e14;border-radius:8px;padding:8px;margin-bottom:8px;text-align:center;font-size:16px;font-weight:bold;color:#ffa94d">🔥 WARM-UP: 03:00</div>
           <div class="grid2">
-            <select id="selJuego" onchange="cfgDir()"><option value="NORMAL">Carrera Normal</option><option value="BOMBA">💣 Bomba Reloj (45s)</option><option value="ELIM">💀 Eliminacion (60s)</option><option value="REY">👑 Rey de la Pista</option><option value="SUPERPOLE">⏱️ Superpole (1 Vuelta)</option><option value="RULETA">🎲 Ruleta Loca MX</option><option value="ENTRENAMIENTO">⏱️ Entrenamiento Libre</option><option value="VIDAS3">❤️ 3 Vidas (Supervivencia)</option><option value="CAIDA10">⏱️ +10 s por Caída</option><option value="RACHA">🔥 Racha Limpia</option><option value="CONSISTENCIA">🎯 Consistencia (Cero Caídas)</option></select>
-            <select id="selDur" onchange="cfgDir()"><option value="5">5 Minutos</option><option value="10" selected>10 Minutos</option><option value="15">15 Minutos</option><option value="20">20 Minutos</option><option value="30">30 Minutos</option><option value="0">Sin límite</option></select>
+            <div><label for="selJuego">Modo de carrera</label><select id="selJuego" onchange="cfgDir()"><option value="NORMAL">Carrera Normal</option><option value="BOMBA">💣 Bomba Reloj (45s)</option><option value="ELIM">💀 Eliminacion (60s)</option><option value="REY">👑 Rey de la Pista</option><option value="SUPERPOLE">⏱️ Superpole (1 Vuelta)</option><option value="RULETA">🎲 Ruleta Loca MX</option><option value="ENTRENAMIENTO">⏱️ Entrenamiento Libre</option><option value="VIDAS3">❤️ 3 Vidas (Supervivencia)</option><option value="CAIDA10">⏱️ +10 s por Caída</option><option value="RACHA">🔥 Racha Limpia</option><option value="CONSISTENCIA">🎯 Consistencia (Cero Caídas)</option></select></div>
+            <div><label for="selDur">Tiempo de manga</label><select id="selDur" onchange="cfgDir()"><option value="5">5 Minutos</option><option value="10" selected>10 Minutos</option><option value="15">15 Minutos</option><option value="20">20 Minutos</option><option value="30">30 Minutos</option><option value="0">Sin límite</option></select></div>
           </div>
+          <p>Las vueltas se registran automáticamente; la duración de la manga se configura por tiempo.</p>
           <label for="selMinLap">Anti-rebote mínimo entre vueltas (segundos)</label>
           <input id="selMinLap" type="number" min="1" max="300" step="1" inputmode="numeric" value="5" oninput="programarMinLapDir()" onchange="guardarMinLapDir()">
           <div id="estadoMinLapDir" role="status" aria-live="polite"></div>
@@ -327,7 +363,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           <div id="controlesMangaDir" class="grid3" style="margin-top:6px">
             <button onclick="vibrar();cmdSala('ESPERA')" style="background:linear-gradient(180deg,#ff6b6b,#e03131);color:#fff">🛑 PARAR MANGA</button>
             <button onclick="vibrar();nuevaMangaDir()" style="background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000">🔄 NUEVA MANGA</button>
-            <button onclick="vibrar(25);guardarMangaCamp()" style="background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">🏆 REINTENTAR GUARDADO</button>
+            <button id="btnReintentarMangaDir" onclick="vibrar(25);guardarMangaCamp()" style="background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">🏆 REINTENTAR GUARDADO</button>
           </div>
 
           <div class="box-sub" style="border-color:#0dcaf0;margin-top:8px">
@@ -411,12 +447,12 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
 <script src="mx-garaje.js?v=202612081800"></script>
 <script src="mx-garaje-color.js?v=202612070600"></script>
 <script src="mx-tiempos.js?v=202612081600"></script>
-<script src="mx-director-cam.js?v=202612010100"></script>
-<script src="mx-director-carrera.js?v=202612081800"></script>
+<script src="mx-director-cam.js?v=202612081900"></script>
+<script src="mx-director-carrera.js?v=202612081900"></script>
 <script src="mx-director-admin.js?v=202612081300"></script>
-<script src="mx-director-radio.js?v=202611301300"></script>
-<script src="mx-director-monitor.js?v=202612081800"></script>
-<script src="mx-director-main.js?v=202612081800"></script>
+<script src="mx-director-radio.js?v=202612081900"></script>
+<script src="mx-director-monitor.js?v=202612081900"></script>
+<script src="mx-director-main.js?v=202612081900"></script>
 <script src="mx-radio-vistas.js?v=202611301400"></script>
 </body>
 </html>
