@@ -193,6 +193,13 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           <b>📸 Última Foto-Finish de meta</b>
           <img id="fotoFinishDirectaDir" class="dir-foto-finish" alt="Última Foto-Finish de meta" hidden>
           <div id="estadoFotoDirectaDir" role="status" aria-live="polite">Abre este panel para conectar la Foto-Finish.</div>
+          <div id="dorsalFotoDir" role="status"></div>
+          <div id="asignacionFotoDir" hidden>
+            <label for="pilotoFotoDir">Asignar esta foto a un piloto</label>
+            <select id="pilotoFotoDir"></select>
+            <button type="button" onclick="asignarFotoDorsalDir()">ASIGNAR FOTO</button>
+            <small>Asocia la captura; no registra una vuelta.</small>
+          </div>
           <button type="button" onclick="refrescarFotoFinishDir()">🔄 Actualizar Foto-Finish</button>
         </div>
       </section>
@@ -480,12 +487,12 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
 <script src="mx-garaje.js?v=202612081800"></script>
 <script src="mx-garaje-color.js?v=202612070600"></script>
 <script src="mx-tiempos.js?v=202612081600"></script>
-<script src="mx-director-cam.js?v=202612091000"></script>
+<script src="mx-director-cam.js?v=202612100100"></script>
 <script src="mx-director-carrera.js?v=202612081900"></script>
 <script src="mx-director-admin.js?v=202612081300"></script>
 <script src="mx-director-radio.js?v=202612081900"></script>
 <script src="mx-director-monitor.js?v=202612081900"></script>
-<script src="mx-director-main.js?v=202612091000"></script>
+<script src="mx-director-main.js?v=202612100100"></script>
 <script src="mx-radio-vistas.js?v=202611301400"></script>
 </body>
 </html>

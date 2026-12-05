@@ -1,6 +1,23 @@
 var _radioDatosP = {}, _radioSesionP = "", _radioObjetivoP = null, _radioAtaqueP = null, _radioGestionP = null, _radioAvisoTimerP = null;
 var _radioCaidasP = {}, _radioBanderasPropiasP = {};
 var _salidaVozLipoPendienteP = false, _salidaVozLipoTimerP = null;
+function normalizarLlamadaIngenieroP(texto) {
+  return String(texto || "").replace(/^\s*(?:gigi|yiyi|jiji|chichi|ingeniero|oye)(?=$|[\s,.:;!?])[\s,.:;!?]*/i, nombreIngenieroP + " ").trim();
+}
+function tonoConfirmacionRadioP() {
+  desbloquearAudioCore();
+  if (!_mxAudioCtx) { console.warn("El tono de confirmación no está disponible."); return; }
+  try {
+    var oscilador = _mxAudioCtx.createOscillator(), ganancia = _mxAudioCtx.createGain(), inicio = _mxAudioCtx.currentTime;
+    oscilador.frequency.value = 900;
+    ganancia.gain.setValueAtTime(0.0001, inicio);
+    ganancia.gain.linearRampToValueAtTime(0.06, inicio + 0.008);
+    ganancia.gain.linearRampToValueAtTime(0.0001, inicio + 0.06);
+    oscilador.connect(ganancia); ganancia.connect(_mxAudioCtx.destination);
+    oscilador.start(inicio); oscilador.stop(inicio + 0.06);
+    oscilador.onended = function(){ oscilador.disconnect(); ganancia.disconnect(); };
+  } catch (err) { console.warn("No se pudo reproducir el tono de confirmación:", err); }
+}
 function identificarGuiaIngenieroP(texto) {
   var prefijado=mxRadio.analizar(texto,nombreIngenieroP);
   if(prefijado && prefijado.tipo==="guia_comandos")return prefijado;
@@ -23,9 +40,16 @@ var _radioMicroP = mxRadio.crearMicrofono({
   nombre:function(){ return nombreIngenieroP; },
   alias:function(){ return cargarAliasIngenieroP(); },
   guia:identificarGuiaIngenieroP,
-  atajo:function(texto){ return typeof mxAtajosP !== "undefined" ? mxAtajosP.identificar(texto) : null; },
-  nombreAtajo:function(texto){ return typeof mxAtajosP !== "undefined" && mxAtajosP.esNombre(texto); },
+  atajo:function(texto){
+    var normal=mxRadio.normalizar(normalizarLlamadaIngenieroP(texto)).replace(/[.,]/g," ").replace(/\s+/g," ").trim();
+    var nombre=mxRadio.normalizar(nombreIngenieroP);
+    if(normal.indexOf(nombre+" ")===0)normal=normal.slice(nombre.length).trim();
+    if (/^(?:paso|vuelta)$/.test(normal)) return {tipo:"atajo",accion:"vuelta"};
+    return typeof mxAtajosP !== "undefined" ? mxAtajosP.identificar(normalizarLlamadaIngenieroP(texto)) : null;
+  },
+  nombreAtajo:function(texto){ return /^(?:gigi|yiyi|jiji|chichi|ingeniero|oye)$/i.test(String(texto).trim()) || (typeof mxAtajosP !== "undefined" && mxAtajosP.esNombre(texto)); },
   sinPrefijo:function(texto){
+    texto=normalizarLlamadaIngenieroP(texto);
     var t=String(texto||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[¡!¿?;:,.]/g," ").replace(/\s+/g," ").trim();
     var pack=mxRadio.identificarBateria(texto);if(pack)return pack;
     if(/^(?:nueva bateria|reset bateria|reiniciar bateria|cambio de bateria)$/.test(t))return {tipo:"reiniciar_bateria"};
@@ -35,9 +59,12 @@ var _radioMicroP = mxRadio.crearMicrofono({
       return mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
     if(/\b(?:a cuanto voy del primero|cuanto me saca el lider|como voy de bateria|cuanto me queda de (?:lipo|bateria)|cual es mi mejor vuelta|como voy de ritmo|apuntale una caida a|se ha caido|rebota de atras|se va de delante|nervios[ao] en recta|no gira en curva lenta|toca el suelo|hace tope|se cae en curvas cerradas)\b/.test(t))
       return mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
-    return mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
+    return mxRadio.analizar(texto,nombreIngenieroP) || mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
   },
-  procesar:radioComandoP,
+  procesar:function(comando){
+    if(comando.tipo!=="invalido" && comando.tipo!=="desconocido")tonoConfirmacionRadioP();
+    return radioComandoP(comando);
+  },
   estado:function(texto, activo) {
     var b = document.getElementById("btnMicroRadioP");
     b.textContent = "🎤 Micrófono Boxes: " + (activo ? "ON" : "OFF");
@@ -82,8 +109,8 @@ function radioResponderP(texto, prioridad, textoVoz, trato, valido, esperarMicro
 }
 function escucharComandosIngenieroP(categoria) {
   var guias = {
-    general:"Puedes decirme caída, o mi nombre seguido de caída y el nombre de un piloto; monto batería uno o dos; cómo voy de ritmo o de batería; o a cuánto voy del primero. También puedes describir qué hace la moto para revisar el setup. Para contar una vuelta por voz, configura un atajo. El micrófono Boxes admite órdenes sin nombre.",
-    pista:"En pista puedes decir caída, o mi nombre seguido de caída y el nombre de un piloto, monto batería uno o dos, cómo voy de ritmo, batería o a cuánto voy del primero. Para sumar una vuelta manual por voz, asigna antes un atajo.",
+    general:"Puedes decir caída, paso, vuelta o batería sin nombrarme. Paso y vuelta registran un paso manual cuando la sesión lo permite. También puedes describir qué hace la moto para revisar el setup.",
+    pista:"En pista puedes decir caída, paso, vuelta o batería sin nombrarme. Paso y vuelta registran un paso manual cuando la sesión lo permite.",
     setup:"Para revisar el setup dime, por ejemplo, rebota de atrás, se va de delante, hace tope o no gira en curva lenta. También puedes preguntar por neumáticos o reglajes."
   };
   var texto=guias[categoria] || guias.general;

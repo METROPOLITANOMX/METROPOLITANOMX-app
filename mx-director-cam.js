@@ -463,7 +463,7 @@ var _capturasSeleccionadasDir = {}, _capturasAsignandoDir = {};
 function pintarBandejasWarmup() {
   var actEl = document.activeElement; if (actEl && actEl.id && actEl.id.indexOf("selCap_") === 0) return;
   var pils = rootCache.pilotos || {}, gar = rootCache.garaje || {};
-  var sig = Object.keys(warmupCaps).join(",") + "|" + Object.keys(pils).join(",") + "|" + Object.keys(gar).map(function(k){ return k + ":" + (gar[k] && gar[k].firmasWarmup ? JSON.stringify(gar[k].firmasWarmup).length : 0) + ":" + (gar[k] && gar[k].firmasVivo ? JSON.stringify(gar[k].firmasVivo).length : 0); }).join(",");
+  var sig = Object.keys(warmupCaps).map(function(k){ var c=warmupCaps[k]||{};return k+":"+(c.dorsal||"")+":"+(c.dorsalEstado||""); }).join(",") + "|" + Object.keys(pils).join(",") + "|" + Object.keys(gar).map(function(k){ return k + ":" + (gar[k] && gar[k].firmasWarmup ? JSON.stringify(gar[k].firmasWarmup).length : 0) + ":" + (gar[k] && gar[k].firmasVivo ? JSON.stringify(gar[k].firmasVivo).length : 0); }).join(",");
   if (sig === _lastWuSig) return;
   _lastWuSig = sig;
 
@@ -487,6 +487,7 @@ function pintarBandejasWarmup() {
     document.getElementById("bandeja_" + aid).innerHTML = items.length ? items.map(function(cid) {
       var c = warmupCaps[cid], cols = (c.colores || []).map(function(cl){ return '<span style="display:inline-block;width:16px;height:16px;border-radius:3px;border:1px solid #fff;background:' + esc(cl.hex || "#fff") + ';margin-right:4px;vertical-align:middle"></span>'; }).join("");
       var colTxt = c.colorNom ? (' <b style="color:#ffc107">' + esc(c.colorNom) + '</b>') : '';
+      if (c.antId === "ant_2") colTxt += c.dorsal ? ' <b>🔢 Dorsal detectado: #' + esc(c.dorsal) + '</b>' : (c.dorsalEstado === "analizando" ? ' 🔢 Analizando dorsal...' : c.dorsalEstado === "error" ? ' ⚠️ Error de lectura de dorsal' : ' 🔢 Dorsal no detectado');
       return '<div class="cap-card"><div class="cap-row">' + (c.img ? '<img src="' + c.img + '">' : '') + '<div style="flex:1;min-width:0"><label class="chk-inline" style="font-size:11px"><input type="checkbox" data-captura="' + esc(cid) + '" onchange="seleccionarCapturaDir(this)"' + (_capturasSeleccionadasDir[cid] ? ' checked' : '') + '> Seleccionar captura</label><div style="font-size:10px;color:#0dcaf0;margin-bottom:3px">' + (c.fuente === "VIVO" ? "🧪 TEST VIVO • " : "🔥 WARM-UP • ") + esc(c.antNom || c.antId) + ' • ' + new Date(c.ts || Date.now()).toLocaleTimeString("es-ES") + '</div><div style="margin-bottom:4px">' + cols + colTxt + '</div><select id="selCap_' + esc(cid) + '" style="margin-bottom:4px;padding:5px;font-size:11px">' + optsP + '</select><div style="display:flex;gap:4px"><button onclick="vibrar(25);asignarCapturaPiloto(\'' + esc(cid) + '\')" style="flex:1;background:#20c997;color:#000;padding:5px;font-size:10px">+ ASIGNAR</button><button onclick="vibrar();descartarCaptura(\'' + esc(cid) + '\')" style="background:#3a1c1c;color:#ff4d5e;padding:5px 8px;font-size:10px">✕</button></div></div></div></div>';
     }).join("") : '<div style="color:#777;font-size:11px">Sin capturas.</div>';
   });

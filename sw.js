@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612091000-antenas";
+var CACHE_NAME = "mxp-cache-v202612100100-pico-dorsal";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
@@ -30,6 +30,7 @@ var ESSENTIAL_SHELL = [
   "./mx-presencia.js",
   "./mx-index.js",
   "./mx-antena.js",
+  "./mx-antena-ocr.js",
   "./mx-piloto.js",
   "./mx-demo.js",
   "./mx-baterias.js",
@@ -148,14 +149,14 @@ self.addEventListener("fetch", function(e) {
   }
   if (url.indexOf(self.location.origin) !== 0) return;
   var ruta = new URL(url).pathname;
-  if (/\/models\/[^/]+\.glb$/i.test(ruta) && !req.headers.has("range")) {
+  if ((/\/models\/[^/]+\.glb$/i.test(ruta) || /\/vendor\/tesseract\//i.test(ruta)) && !req.headers.has("range")) {
     e.respondWith(caches.open(CACHE_NAME).then(function(cache) {
       return cache.match(req, {ignoreSearch:true}).then(function(cached) {
         if (cached) return cached;
         return fetch(req).then(function(res) {
           if (!res.ok) return res;
           return cache.put(req,res.clone()).catch(function(err) {
-            console.warn("No se pudo guardar el modelo 3D para uso sin conexión:",err);
+            console.warn("No se pudo guardar el recurso para uso sin conexión:",err);
           }).then(function(){ return res; });
         });
       });

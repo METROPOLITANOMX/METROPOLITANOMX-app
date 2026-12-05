@@ -69,11 +69,38 @@ function cerrarFotoFinishDirectaDir() {
 }
 function pintarFotoFinishDirectaDir() {
   var img=document.getElementById("fotoFinishDirectaDir"), estado=document.getElementById("estadoFotoDirectaDir"), ff=_fotoDirectaDir;
-  if(!ff || !ff.img){img.hidden=true;img.removeAttribute("src");estado.textContent="Aún no hay Foto-Finish."+_avisoFeedFotoDir;return;}
+  var dorsal=document.getElementById("dorsalFotoDir"), asignacion=document.getElementById("asignacionFotoDir");
+  if(!ff || !ff.img){img.hidden=true;img.removeAttribute("src");estado.textContent="Aún no hay Foto-Finish."+_avisoFeedFotoDir;dorsal.textContent="";asignacion.hidden=true;return;}
   img.src=ff.img;img.hidden=false;
-  var piloto=ff.pid && (rootCache.pilotos||{})[ff.pid], nombre=piloto ? piloto.nombre : (ff.modo==="TODO" ? "Cualquier moto" : "Paso en meta");
+  var participantesFoto=rootCache.sala && rootCache.sala.monitor && rootCache.sala.monitor.participantes || {};
+  var piloto=ff.pid && ((rootCache.pilotos||{})[ff.pid] || participantesFoto[ff.pid]), nombre=piloto ? piloto.nombre : (ff.modo==="TODO" ? "Cualquier moto" : "Paso en meta");
   estado.textContent=(ff.antNom||"Meta")+" · "+nombre+" · Paso "+new Date(ff.ts).toLocaleTimeString("es-ES")+
     (ff.tsCaptura ? " · Foto "+Math.max(0,Number(ff.retrasoCapturaMs)||0)+" ms después del paso" : "")+_avisoFeedFotoDir;
+  dorsal.textContent=ff.antId!=="ant_2" ? "" : (ff.dorsal ? "🔢 Dorsal detectado: #"+ff.dorsal+(ff.dorsalConflicto?" · No coincide con el color; revisa la captura.":"") :
+    (ff.dorsalEstado==="analizando"?"🔢 Analizando dorsal localmente...":ff.dorsalEstado==="error"?"⚠️ No se pudo leer el dorsal.":"🔢 Dorsal no detectado."));
+  asignacion.hidden=ff.antId!=="ant_2" || (!!ff.pid && !ff.dorsalConflicto);
+  if(!asignacion.hidden) {
+    var selector=document.getElementById("pilotoFotoDir"), seleccionado=selector.value;
+    var participantes=(rootCache.sala && rootCache.sala.monitor && rootCache.sala.monitor.participantes)||rootCache.pilotos||{};
+    var opciones='<option value="">Selecciona piloto</option>'+Object.keys(participantes).map(function(id){
+      var p=participantes[id]; return '<option value="'+esc(id)+'">#'+esc(p.dorsal||"—")+' '+esc(p.nombre||id)+'</option>';
+    }).join("");
+    if(selector.innerHTML!==opciones){selector.innerHTML=opciones;selector.value=seleccionado;}
+  }
+}
+function asignarFotoDorsalDir() {
+  var foto=_fotoDirectaDir, selector=document.getElementById("pilotoFotoDir"), id=selector.value;
+  var participantes=(rootCache.sala && rootCache.sala.monitor && rootCache.sala.monitor.participantes)||rootCache.pilotos||{};
+  if(!foto || foto.antId!=="ant_2" || !id || !participantes[id]) { document.getElementById("dorsalFotoDir").textContent="Selecciona un piloto de la sala."; return; }
+  var ts=Number(foto.ts);
+  mxTransaccionFirebase(FB_FF,function(actual){
+    if(!actual || actual.antId!=="ant_2" || Number(actual.ts)!==ts) return undefined;
+    actual.pid=id; actual.dorsalConflicto=false; actual.asignacionManual=true; return actual;
+  }).then(function(guardado){
+    if(!guardado)throw new Error("La captura cambió; selecciona de nuevo el piloto.");
+    document.getElementById("dorsalFotoDir").textContent="Foto asignada; el cronometraje no se ha modificado.";
+    refrescarFotoFinishDir();
+  }).catch(function(err){ console.error("No se pudo asignar la foto:",err); document.getElementById("dorsalFotoDir").textContent="No se pudo asignar la foto: "+err.message; });
 }
 function refrescarFotoFinishDir() {
   var consulta=++_consultaFotoDir;
