@@ -742,7 +742,7 @@ function evaluarRoiColor(dProc, frames) {
   if (!ks.length) return { pid: "", info: "VEO: " + nombresVistos + " | Sin garajes en sala", colorRatio: colorRatio, colorSaturation: colorSaturation, colorArea: colorArea, colorQuality: colorQuality, colNom: nombresVistos };
 
   var reqCols = Number(cfg.nColores || 1), minRatio = Math.max(0.06, (cfg.colorPct || 0.25) * 0.30), minPxPorColor = Math.max(8, Math.round(fg.length * 0.02));
-  var usarZonas = (reqCols > 1), bestPid = "", bestScore = 0, bestDiag = "";
+  var usarZonas = (reqCols > 1), bestPid = "", bestScore = 0, bestDiag = "", candidatos = {};
 
   for (var i = 0; i < ks.length; i++) {
     var pid = ks[i], firmas = obtenerFirmasPiloto(gObj, pid);
@@ -789,11 +789,12 @@ function evaluarRoiColor(dProc, frames) {
       var chromOk = !hasChromaticSig || matchedChrom >= 1;
       var diag = pid + ":" + matched + "/" + reqEf + "col " + Math.round(ratio * 100) + "%";
       if (matched >= reqEf && chromOk && ratio >= minRatio) {
+        candidatos[pid] = true;
         var sc = matched * 1000 + totH; if (sc > bestScore) { bestScore = sc; bestPid = pid; bestDiag = diag; }
       } else if (!bestPid) bestDiag = diag;
     }
   }
-  return { pid: bestPid, info: "VEO: " + nombresVistos + " | " + (bestDiag || "Sin match"), colorRatio: colorMeta.colorRatio, colorSaturation: colorMeta.colorSaturation, colorArea: colorMeta.colorArea, colorQuality: colorMeta.colorQuality, colNom: colorMeta.colNom };
+  return { pid: bestPid, candidatos:Object.keys(candidatos).length, info: "VEO: " + nombresVistos + " | " + (bestDiag || "Sin match"), colorRatio: colorMeta.colorRatio, colorSaturation: colorMeta.colorSaturation, colorArea: colorMeta.colorArea, colorQuality: colorMeta.colorQuality, colNom: colorMeta.colNom };
 }
 
 function comprobarEsquinasMovidas(dFull, pxDiff) {
@@ -962,7 +963,13 @@ function procFrame() {
     }
 
     if (antId === "radar" || cfg.modoDet === "TODO") {
-      if ((ah - ultMs) > 1200) { est = "CRUCE"; ultMs = ah; document.getElementById("lblEstado").textContent = "¡PASO DETECTADO!"; emitirPaso("", false, frameFoto); }
+      if ((ah - ultMs) > 1200) {
+        var lectura = !_esSoloPilotoAnt && antId!=="radar" ? evaluarRoiColor(dFull,framesColor) : null;
+        var identificado = lectura && lectura.candidatos===1 ? lectura.pid : "";
+        est = "CRUCE"; ultMs = ah;
+        document.getElementById("lblEstado").textContent = identificado ? "✅ MOTO: "+identificado : "¡PASO DETECTADO! Identidad pendiente";
+        emitirPaso(identificado, false, frameFoto, lectura);
+      }
     } else {
       var res = evaluarRoiColor(dFull, framesColor);
       mostrarAvisoAnt("🔬 " + res.info);

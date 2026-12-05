@@ -30,26 +30,22 @@ var _presenciaDir = null, _saliendoDirector = false;
 
 function prepararSubtabsDireccion() {
   var setup=document.getElementById("subseccionSetupDir"), vivo=document.getElementById("subseccionVivoDir");
-  ["acc_chk","acc_lab","acc_wu"].forEach(function(id){ setup.appendChild(document.getElementById(id).parentNode); });
+  setup.appendChild(document.getElementById("pilotosRegistradosDir"));
+  ["acc_chk","acc_lab"].forEach(function(id){ setup.appendChild(document.getElementById(id).parentNode); });
   setup.appendChild(document.getElementById("configRadioDireccion"));
+  vivo.appendChild(document.getElementById("acc_wu").parentNode);
   var cabecera=document.createElement("div"); cabecera.className="dir-vivo-cabecera";
   ["relojMangaDir","controlesInicioDir","btnIniciarEntrenamiento","controlesMangaDir"].forEach(function(id){cabecera.appendChild(document.getElementById(id));});
   vivo.appendChild(cabecera);
   var aviso=document.createElement("div"); aviso.id="avisoAuthRadioVivo"; aviso.className="card"; aviso.setAttribute("role","status");
   vivo.appendChild(aviso);
   ["banderasRapidasDir","megafoniaRapidaDir"].forEach(function(id){vivo.appendChild(document.getElementById(id));});
+  var titulo=document.createElement("h2"); titulo.textContent="3. Carrera en vivo, capturas y Holeshot"; vivo.appendChild(titulo);
   vivo.appendChild(document.getElementById("acc_carrera").parentNode);
   vivo.appendChild(document.getElementById("acc_man").parentNode);
   document.getElementById("acc_carrera").style.display="block";
   document.getElementById("arw_acc_carrera").textContent="▼";
   pintarControlRadioDir();
-}
-function verSubtabDireccion(tab) {
-  var vivo=tab==="vivo";
-  document.getElementById("subseccionSetupDir").style.display=vivo?"none":"block";
-  document.getElementById("subseccionVivoDir").style.display=vivo?"block":"none";
-  document.getElementById("subtabSetupDir").setAttribute("aria-selected",String(!vivo));
-  document.getElementById("subtabVivoDir").setAttribute("aria-selected",String(vivo));
 }
 
 fetch(FB_ROOT + "/circuitos_lista/" + circId + ".json").then(function(r){ return r.ok ? r.json() : null; }).then(function(c){

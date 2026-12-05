@@ -139,13 +139,8 @@ var mxRadio = (function() {
     function vigilar() {
       if (!activo || pausadoVoz || pausadoTaller || document.visibilityState !== "visible" || vozEnCurso()) return;
       if (rec && !escuchandoActivo && sinEscuchaDesde && Date.now() - sinEscuchaDesde >= 4000) {
-        var anterior = rec;
-        if (detenerReconocimiento() === false) {
-          apagar("No se pudo reiniciar el micrófono. Vuelve a activarlo."); return;
-        }
-        if (rec === anterior) {
-          rec = null;
-        }
+        apagar("El micrófono dejó de escuchar. Pulsa el botón para activarlo de nuevo.");
+        return;
       }
       if (!rec) reanudar();
     }
@@ -157,6 +152,7 @@ var mxRadio = (function() {
       rec = actual; actual.lang = "es-ES"; escuchandoActivo = false; sinEscuchaDesde = Date.now();
       var inicio = Date.now();
       var cierreSilencioso = false;
+      var huboResultado = false;
       actual.continuous = true;
       actual.interimResults = !!cfg.cierreRapido; actual.maxAlternatives = 1;
       actual.invalidado = false; actual.audioLiberado = false;
@@ -204,6 +200,7 @@ var mxRadio = (function() {
       }
       actual.onresult = function(ev) {
         if (!activo || rec !== actual || actual.invalidado || pausadoVoz || pausadoTaller) return;
+        huboResultado = true;
         if (parcialIndice >= 0 && (parcialIndice >= ev.results.length || !ev.results[parcialIndice] || !ev.results[parcialIndice][0])) {
           cancelarParcial(); parcialIndice = -1; parcialTexto = "";
         }
@@ -227,7 +224,9 @@ var mxRadio = (function() {
       actual.onerror = function(ev) {
         if (rec !== actual || actual.invalidado) return;
         if (ev.error === "aborted" || ev.error === "no-speech") {
-          cierreSilencioso = true; escuchandoActivo = false; sinEscuchaDesde = Date.now(); return;
+          cierreSilencioso = true; escuchandoActivo = false; sinEscuchaDesde = Date.now();
+          if(cfg.reinicioPersistente)apagar("Micrófono en pausa por silencio. Pulsa el botón para volver a escuchar.");
+          return;
         }
         activo = false; actual.invalidado = true;
         if (watchdog) { clearInterval(watchdog); watchdog = null; }
@@ -239,6 +238,10 @@ var mxRadio = (function() {
         rec = null; escuchandoActivo = false; sinEscuchaDesde = 0;
         esperando.splice(0).forEach(function(resolver){ resolver(); });
         if (activo) {
+          if (cfg.reinicioPersistente && !actual.invalidado && (cierreSilencioso || !huboResultado)) {
+            apagar("Micrófono en pausa por silencio. Pulsa el botón para volver a escuchar.");
+            return;
+          }
           if (!actual.invalidado && !(cfg.reinicioPersistente && cierreSilencioso) && Date.now() - inicio < 1500) cierresRapidos++;
           else cierresRapidos = 0;
           if (cierresRapidos >= 3) {

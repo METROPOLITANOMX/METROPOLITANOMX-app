@@ -327,11 +327,13 @@ var mxIngeniero = (function() {
         function vigente(){return !agotado;}
         var generacion={temperature:0.35,maxOutputTokens:350,responseMimeType:"application/json"};
         if(/^models\/gemini-2\.5-flash(?:-|$)/.test(modelo))generacion.thinkingConfig={thinkingBudget:0};
+        var partes=[{text:"Contexto real (JSON): "+JSON.stringify(contexto)+"\nPregunta del piloto: "+String(textoPregunta||"")}];
+        if(opciones.imagen)partes.push({inlineData:{mimeType:opciones.imagen.mimeType,data:opciones.imagen.data}});
         var peticion=Promise.resolve().then(function(){
           return fetch("https://generativelanguage.googleapis.com/v1beta/"+modelo+":generateContent?key="+encodeURIComponent(clave),
             {method:"POST",headers:{"Content-Type":"application/json"},
             body:JSON.stringify({systemInstruction:{parts:[{text:sistema}]},
-              contents:[{role:"user",parts:[{text:"Contexto real (JSON): "+JSON.stringify(contexto)+"\nPregunta del piloto: "+String(textoPregunta||"")}] }],
+              contents:[{role:"user",parts:partes}],
               generationConfig:generacion}),signal:signal});
         }).then(function(res){
           if(!vigente())throw new Error("Timeout Gemini");

@@ -152,6 +152,7 @@ function cmdSala(est, limpiar) {
     pay.modoJuego = document.getElementById("selJuego").value;
     pay.duracionMin = Number(document.getElementById("selDur").value) || 0;
     pay.monitor = mxMonitor.crear(pay.tsInicio, pay.duracionMin, pay.modoJuego, rootCache.pilotos, salaActual.excluidos, rootCache.garaje);
+    pay.monitor.requiereConfirmacionDireccion = true;
   }
   if (limpiar) pay.monitor = null;
   if (est === "ESPERA") { pay.tsInicio = 0; anuncio = "Manga detenida"; }
@@ -182,7 +183,6 @@ function cmdSala(est, limpiar) {
         Object.keys(rootCache.pilotos || {}).forEach(function(k){ if (rootCache.pilotos[k]) rootCache.pilotos[k].tsUltimoPaso = 0; });
       }
       actualizarCronosDir();
-      if (est === "WARMUP" || est === "VALLA_MX" || est === "SALIDA_30" || est === "ENTRENAMIENTO") verSubtabDireccion("vivo");
       if (anuncio) hablarYAntenas(anuncio, beepAnuncio, true, urgenteAnuncio);
     })
     .catch(function(err) {
@@ -209,7 +209,6 @@ function cambiarModoJuegoVoz(modo) {
 }
 function nuevaMangaDir() {
   if (_monitorResetPendiente) return;
-  verSubtabDireccion("vivo");
   var m = (rootCache.sala || {}).monitor;
   if (m && m.estado === "ACTIVO") {
     alert("Finaliza primero la sesión y espera a que se sincronicen los pasos antes de preparar otra manga.");
@@ -644,7 +643,8 @@ function manejarEventoAntena(ev) {
   if (ev.sesionMonitor && !monitorEvento) return;
   var limiteEvento=monitorEvento&&typeof mxMonitor.limite==="function"?mxMonitor.limite(monitorEvento):0;
   var dentroMonitor=monitorEvento&&(monitorEvento.estado==="ACTIVO"||monitorEvento.estado==="FINALIZADO")&&
-    tsEvento>=Number(monitorEvento.inicio)&&(!limiteEvento||tsEvento<limiteEvento);
+    tsEvento>=Number(monitorEvento.inicio)&&
+    (monitorEvento.requiereConfirmacionDireccion ? (!monitorEvento.fin||tsEvento<=Number(monitorEvento.fin)) : (!limiteEvento||tsEvento<limiteEvento));
   if ((archivo||tardio)&&!dentroMonitor)return;
   if (archivo||tardio||Math.abs(ahoraEvento - tsEvento) < 6000 ||
       (monitorEvento && monitorEvento.estado === "ACTIVO" && tsEvento >= Number(monitorEvento.inicio) && tsEvento <= ahoraEvento + 5000)) {
@@ -670,6 +670,8 @@ function manejarEventoAntena(ev) {
     if (monitorEvento && (monitorEvento.estado === "ACTIVO" || tardio || archivo) && Number(ev.ts) >= Number(monitorEvento.inicio)) {
       if (!tardio && !archivo && (!target || (!ambiguo && fusionarEventoAntena(ev, target)))) return;
       mxMonitor.registrarEventoConReintento(FB, monitorEvento.id, ev, ambiguo ? "" : target, (participantesEvento||rootCache.pilotos||{})[target], (Number(s.minLapSec) || 5) * 1000, ambiguo, errorMonitorDir).then(function(res) {
+        if (res.cambiado && res.resultado.archivo)
+          mxMonitor.guardarClasificacionAutomatica(FB, (res.sala.monitorHistorial || {})[monitorEvento.id], errorMonitorDir);
         if (res.cambiado && res.resultado.pilotoId && !res.resultado.archivo) return mxMonitor.proyectar(FB, res.sala.monitor, res.resultado.pilotoId).catch(errorMonitorDir);
       }).catch(errorMonitorDir);
       return;

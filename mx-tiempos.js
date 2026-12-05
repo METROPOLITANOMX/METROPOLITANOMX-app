@@ -77,9 +77,14 @@
   }
   function marcarIncidentesHistorial(valores,t) {
     return valores.map(function(v,i){
-      var marca=t.incidentes&&t.incidentes[i];
-      return marca ? {ms:Number(v),incidente:marca} : v;
+      var marca=t.incidentes&&t.incidentes[i], opciones=t.marcasVuelta&&t.marcasVuelta[i];
+      return marca || opciones ? Object.assign({ms:Number(v),incidente:marca || ""}, opciones || {}) : v;
     });
+  }
+  function vueltasValidasDia(d) {
+    return agruparVueltasDia(d).reduce(function(resultado,t) {
+      return resultado.concat(lapsValidas(marcarIncidentesHistorial((d.vtas||[]).slice(t.desde,t.hasta),t)));
+    },[]);
   }
   function estadisticas(valores) {
     var laps=lapsValidas(valores);
@@ -116,7 +121,7 @@
     return '<div class="ingeniero-informe"><b>📊 Análisis de tanda</b><p class="analisis-texto">'+esc(analizarTanda(valores))+'</p><button class="setup-share-button" onclick="'+analizar+'">📊 ANALIZAR TANDA</button><button class="setup-share-button" onclick="'+accion+'">🔊 ESCUCHAR ANÁLISIS</button></div>';
   }
   function resumenTanda(t,d) {
-    var valores=(d.vtas||[]).slice(Number(t.desde)||0,Number(t.hasta)||0).filter(function(v,i){return !(t.incidentes||[])[i];}), stats=estadisticas(valores);
+    var valores=marcarIncidentesHistorial((d.vtas||[]).slice(Number(t.desde)||0,Number(t.hasta)||0),t).filter(function(v){return !v || !v.incidente;}), stats=estadisticas(valores);
     if(!stats)return null;
     var inicio=t.hora_inicio&&Number(t.hora_inicio.timestamp)||Number(t.inicio)||0;
     return {tanda:t,stats:stats,inicio:inicio,label:t.hora_inicio&&t.hora_inicio.hhmm|| (inicio?new Date(inicio).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}):"Hora no registrada")};
@@ -131,7 +136,7 @@
     if(!Array.isArray(dia.tandas))dia.tandas=[];
     var t=dia.tandas.filter(function(x){return x&&x.id===id&&x.circId===_s.cfg.circId;})[0];
     if(!t){t={id:id,circId:_s.cfg.circId,circuito:meta.circuito||_s.cfg.circNom,desde:dia.vtas.length,hasta:dia.vtas.length,metros:Number(meta.metros)||null,moto:meta.moto||null};dia.tandas.push(t);}
-    var antesInicio=Number(t.inicio)||0,antesFin=Number(t.fin)||0,antesSetup=JSON.stringify(t.setup_snapshot||null),antesMoto=JSON.stringify(t.moto||null),antesMetros=Number(t.metros)||0,antesIncidentes=JSON.stringify(t.incidentes||[]),antesComparativa=JSON.stringify(t.comparativa||null);
+    var antesInicio=Number(t.inicio)||0,antesFin=Number(t.fin)||0,antesSetup=JSON.stringify(t.setup_snapshot||null),antesMoto=JSON.stringify(t.moto||null),antesMetros=Number(t.metros)||0,antesIncidentes=JSON.stringify(t.incidentes||[]),antesMarcas=JSON.stringify(t.marcasVuelta||[]),antesComparativa=JSON.stringify(t.comparativa||null);
     if(meta.comparativa && !t.fin)t.comparativa=JSON.parse(JSON.stringify(meta.comparativa));
     t.inicio=inicio;t.hora_inicio=marcaHora(inicio);
     if(meta.fin){var fin=Number(meta.fin);t.fin=fin;t.hora_fin=marcaHora(fin);}
@@ -139,9 +144,10 @@
     if(meta.moto&&!t.moto)t.moto=JSON.parse(JSON.stringify(meta.moto));
     if(meta.metros)t.metros=Number(meta.metros);
     if(meta.radar)t.radar=Number(meta.radar);
-    var laps=lapsValidas(valores),anteriores=dia.vtas.slice(t.desde,t.hasta);
-    t.incidentes=(Array.isArray(valores)?valores:[]).filter(function(v){var n=v&&typeof v==="object"?(v.manual||v.invalidada?NaN:Number(v.ms)):Number(v);return Number.isFinite(n)&&n>0;})
-      .map(function(v){return v&&typeof v==="object"&&v.incidente?v.incidente:"";});
+    var registradas=(Array.isArray(valores)?valores:[]).filter(function(v){var n=Number(v&&typeof v==="object"?v.ms:v);return Number.isFinite(n)&&n>0;});
+    var laps=registradas.map(function(v){return Number(v&&typeof v==="object"?v.ms:v);}),anteriores=dia.vtas.slice(t.desde,t.hasta);
+    t.incidentes=registradas.map(function(v){return v&&typeof v==="object"&&v.incidente?v.incidente:"";});
+    t.marcasVuelta=registradas.map(function(v){return v&&typeof v==="object"?{manual:!!v.manual,fueraTiempo:!!v.fueraTiempo,invalidada:!!v.invalidada}:{};});
     var iguales=anteriores.length===laps.length&&anteriores.every(function(v,i){return Number(v)===laps[i];});
     if(!iguales){
       var finAnterior=t.hasta,delta=laps.length-(finAnterior-t.desde);
@@ -156,7 +162,7 @@
       });
     }
     t.vueltasRegistradas=Array.isArray(valores)?valores.length:laps.length;
-    var metadataCambiada=antesInicio!==inicio||antesFin!==(Number(meta.fin)||0)||antesSetup!==JSON.stringify(t.setup_snapshot||null)||antesMoto!==JSON.stringify(t.moto||null)||antesMetros!==(Number(t.metros)||0)||antesIncidentes!==JSON.stringify(t.incidentes||[])||antesComparativa!==JSON.stringify(t.comparativa||null);
+    var metadataCambiada=antesInicio!==inicio||antesFin!==(Number(meta.fin)||0)||antesSetup!==JSON.stringify(t.setup_snapshot||null)||antesMoto!==JSON.stringify(t.moto||null)||antesMetros!==(Number(t.metros)||0)||antesIncidentes!==JSON.stringify(t.incidentes||[])||antesMarcas!==JSON.stringify(t.marcasVuelta||[])||antesComparativa!==JSON.stringify(t.comparativa||null);
     if(iguales&&!metadataCambiada&&!_histPendienteGuardado)return t;
     ordenarHistorialPorFecha();
     _histPendienteGuardado=true;
@@ -244,11 +250,11 @@
     }
   }
   function renderHistorialDia(d, indice) {
-    var vueltas = Array.isArray(d.vtas) ? d.vtas : [], validas = vueltas.filter(function(v){ return Number.isFinite(Number(v)) && Number(v) > 0; }).map(Number);
+    var vueltas = Array.isArray(d.vtas) ? d.vtas : [], validas = vueltasValidasDia(d);
     var mejor = validas.length ? Math.min.apply(null, validas) : 0;
     var html = '<div class="hist-dia"><details data-hist="dia-' + indice + '"><summary><b>' + esc(d.fecha) + '</b> · ' + vueltas.length + ' vueltas <span>Mejor: ' + fmt(mejor) + '</span></summary>';
     agruparVueltasDia(d).forEach(function(t, n) {
-      var tiempos = vueltas.slice(t.desde, t.hasta), numeros = tiempos.map(Number).filter(function(v){ return Number.isFinite(v) && v > 0; });
+      var tiempos = vueltas.slice(t.desde, t.hasta), numeros = lapsValidas(marcarIncidentesHistorial(tiempos,t));
       var best = numeros.length ? Math.min.apply(null, numeros) : 0, metros = Number(t.metros);
       var disc=String(t.moto&&t.moto.disc||(_s.motos[_s.idx]||{}).disc||"MX").toUpperCase()==="SM"?"SM":"MX";
       var limiteOptimo=disc==="SM"?500:1000,limiteMedio=disc==="SM"?1000:2000;
@@ -273,10 +279,12 @@
       html += '<div class="hist-columnas"><span>VUELTA</span><span>TIEMPO</span><span>DIF. MEJOR</span><span>MEDIA</span></div>';
       html += tiempos.map(function(ms, ix) {
         var lap = Number(ms), valido = Number.isFinite(lap) && lap > 0;
-        var dif = valido && best ? (lap === best ? 'MEJOR' : formatearDiferenciaMS(lap-best)) : '—';
-        var heat=valido&&best?mxColorVuelta(lap,best,disc).clase:"";
+        var marca=(t.marcasVuelta||[])[ix]||{};
+        var comparable=valido&&!marca.manual&&!marca.invalidada;
+        var dif = comparable && best ? (lap === best ? 'MEJOR' : formatearDiferenciaMS(lap-best)) : '—';
+        var heat=comparable&&best?mxColorVuelta(lap,best,disc).clase:"";
         var velocidad = valido && Number.isFinite(metros) && metros > 0 ? (metros * 3600 / lap).toFixed(1) + ' km/h' : '—';
-        return '<div class="hist-vuelta '+heat+'"><span>'+(heat?'<i class="hist-heat-badge" aria-hidden="true"></i>':'')+'V'+String(ix+1).padStart(2,"0") + ((t.incidentes||[])[ix] ? ' ⚠️ '+esc((t.incidentes||[])[ix]) : '') + '</span><b>' + (valido ? fmt(lap) : '—') + '</b><span' + (dif === 'MEJOR' ? ' class="tv-vr"' : '') + '>' + dif + '</span><span>' + velocidad + '</span></div>';
+        return '<div class="hist-vuelta '+heat+'"><span>'+(heat?'<i class="hist-heat-badge" aria-hidden="true"></i>':'')+'V'+String(ix+1).padStart(2,"0") + (marca.fueraTiempo?' · Fuera de tiempo':'')+(marca.manual?' · manual':'')+(marca.invalidada?' · No clasificada':'')+((t.incidentes||[])[ix] ? ' ⚠️ '+esc((t.incidentes||[])[ix]) : '') + '</span><b>' + (valido ? fmt(lap) : '—') + '</b><span' + (dif === 'MEJOR' ? ' class="tv-vr"' : '') + '>' + dif + '</span><span>' + velocidad + '</span></div>';
       }).join("");
       if (!(Number.isFinite(metros) && metros > 0)) html += '<div class="hist-nota">Velocidad no disponible: distancia del circuito no registrada.</div>';
       html += '<button class="setup-share-button compartir-tanda-hist" onclick="mxGar.compartirTandaHistorial(' + indice + ',' + n + ')">📲 COMPARTIR TANDA EN WHATSAPP</button></details>';
@@ -302,7 +310,7 @@
   function datosTanda(t, vueltas, fecha, dia) {
     var actual=_s.motos[_s.idx] || _s.motos[0] || {}, guardada=t.moto, moto=guardada ? Object.assign({},guardada) : actual;
     if (guardada && guardada.modelo===actual.modelo && guardada.dorsal===actual.dorsal) { moto.fotos=actual.fotos; moto.fotosRecortadas=actual.fotosRecortadas; moto.fotoShowroomSlot=actual.fotoShowroomSlot; }
-    if(t.incidentes)vueltas=marcarIncidentesHistorial(vueltas,t);
+    if(t.incidentes || t.marcasVuelta)vueltas=marcarIncidentesHistorial(vueltas,t);
     return { vueltas:vueltas, fecha:t.inicio ? new Date(Number(t.inicio)).toLocaleDateString("es-ES") : (fecha || "Fecha no registrada"),
       circuito:t.circuito || "", metros:t.metros, nombre:_s.cfg.getNom(), moto:moto,
       disc:moto.disc==="SM" ? "Supermoto" : moto.disc==="MIXTO" ? "Mixto" : moto.disc==="MX" ? "MX Tierra" : "",
@@ -328,7 +336,7 @@
         return;
       }
       var fmtDeltaVoz = fmtVoz;
-      var todas = []; _s.hist.forEach(function(d){ if (Array.isArray(d.vtas)) todas = todas.concat(d.vtas); });
+      var todas = []; _s.hist.forEach(function(d){ todas = todas.concat(vueltasValidasDia(d)); });
       var mejorHist = todas.length ? Math.min.apply(null, todas) : 0, esRP = (!mejorHist || lap < mejorHist);
       var p1 = pils[0], root = _s.cfg.getRoot(), participante = salaActual.monitor && (salaActual.monitor.participantes || {})[_s.cfg.uid];
       var v = (participante || (root.pilotos || {})[_s.cfg.uid] || {}).vueltas || 1;
@@ -456,7 +464,7 @@
       if(monitorActual&&monitorActual.estado!=="ACTIVO"&&monitorActual.fin)this.finalizarTandaLocal("monitor:"+monitorActual.id,monitorActual.fin);
       var infoR = this.actualizarRango(), todas = [];
       if(_s.cfg.onStatsChange)_s.cfg.onStatsChange(infoR);
-      _s.hist.forEach(function(d){ if (Array.isArray(d.vtas)) todas = todas.concat(d.vtas); });
+      _s.hist.forEach(function(d){ todas = todas.concat(vueltasValidasDia(d)); });
       var mej = todas.length ? Math.min.apply(null, todas) : 0, med = todas.length ? (todas.reduce(function(a, b){ return a + b; }, 0) / todas.length) : 0;
       stM.textContent = fmt(mej);
       document.getElementById("stReg").textContent = med > 0 ? Math.max(50, Math.min(100, Math.round((mej / med) * 100))) + "%" : "--%";

@@ -204,6 +204,11 @@ input[type=range]{padding:0;margin:0;accent-color:#0dcaf0;touch-action:pan-y;box
 
 #overlaySem{display:none;position:fixed;inset:0;background:#c9182b;z-index:9999;flex-direction:column;justify-content:center;align-items:center}
 #bolsillo{display:none;position:fixed;inset:0;background:#000;z-index:9998;flex-direction:column;justify-content:space-between;align-items:center;padding:40px 20px;user-select:none;-webkit-user-select:none}
+body.piloto-hud #bolsillo{background:#000000}
+body.piloto-hud #bolsillo #relBol{color:#638873!important}
+body.piloto-hud #bolsillo #deltaBol{color:#8a8052!important}
+body.piloto-hud #bolsillo button{background:#111!important;color:#aaa!important}
+body.piloto-hud #btnLimpiarVistaP{display:none}
 
 :root{
   --mx-bg:#0b0e13;
@@ -1014,6 +1019,19 @@ body.piloto-hud .piloto-identidad-card,body.piloto-hud:not(.sol) .piloto-identid
 .piloto-estadistica .piloto-stat-label{color:#aab8c3;font-size:11px;line-height:1}
 .piloto-estadistica b{color:#f2f5f8;font-size:12px;line-height:1;white-space:nowrap}
 @media(orientation:landscape){
+  body.piloto-hud.showroom-activo #btnLimpiarVistaP{
+    display:block;position:fixed;right:8px;bottom:8px;z-index:30;
+    width:auto;margin:0;padding:6px 8px;font-size:11px;background:rgba(7,15,25,.9);color:#fff
+  }
+  body.piloto-hud.taller-vista-limpia .piloto-top-controls,
+  body.piloto-hud.taller-vista-limpia .piloto-identidad-card,
+  body.piloto-hud.taller-vista-limpia .tabs,
+  body.piloto-hud.taller-vista-limpia #presenciaPiloto,
+  body.piloto-hud.taller-vista-limpia #estadoMicroRadioP,
+  body.piloto-hud.taller-vista-limpia #avisoRadioP,
+  body.piloto-hud.taller-vista-limpia #showroomEscena .taller-controles,
+  body.piloto-hud.taller-vista-limpia #selectorModelo3DTaller,
+  body.piloto-hud.taller-vista-limpia #estadoVistaMotoP{display:none!important}
   body.piloto-hud #showroomEscena .selector-modelo3d-taller{
     top:calc(var(--taller-top-bottom,40px) + 4px);width:min(190px,32vw)
   }

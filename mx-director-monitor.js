@@ -86,21 +86,51 @@ function finalizarMonitorDir(forzar) {
   var m = (rootCache.sala || {}).monitor;
   if (!m || m.estado !== "ACTIVO" || _monitorFinPendiente || (!forzar && Date.now() < _monitorFinReintento)) return;
   var fin = mxMonitor.limite(m);
+  if(m.requiereConfirmacionDireccion && !forzar) {
+    if(fin && ahoraSrv()>=fin)document.getElementById("confirmarFinMangaDir").hidden=false;
+    return;
+  }
+  if(m.requiereConfirmacionDireccion && forzar && m.cierreTs) {
+    document.getElementById("confirmarFinMangaDir").hidden=false;
+    return;
+  }
   if (!forzar && (!fin || ahoraSrv() < fin + 60000)) return;
-  if (forzar && !confirm("¿Finalizar la sesión para todos? Se esperarán 60 segundos para sincronizar los pasos.")) return;
+  if (forzar && !confirm(m.requiereConfirmacionDireccion ? "¿Terminar el tiempo de la manga y esperar los últimos pasos?" : "¿Finalizar la sesión para todos? Se esperarán 60 segundos para sincronizar los pasos.")) return;
   _monitorFinPendiente = true;
   var recuperar = forzar ? Promise.resolve() : mxRecuperarPasosAntesDeCerrar(FB, m.id, function(){ return rootCache; }, manejarEventoAntena);
   recuperar.then(function() { return mxMonitor.finalizar(FB, m.id, forzar); }).then(function(res) {
     if (res.cambiado) {
       rootCache.sala = res.sala;
       pintarDirUI();
-      if (res.resultado && res.resultado.cierrePendiente) document.getElementById("monitorError").textContent = "⏳ Sesión detenida; esperando 60 segundos para sincronizar los pasos.";
+      if(res.sala.monitor.requiereConfirmacionDireccion && res.resultado && res.resultado.cierrePendiente)
+        document.getElementById("confirmarFinMangaDir").hidden=false;
+      if (res.resultado && res.resultado.cierrePendiente) document.getElementById("monitorError").textContent =
+        res.sala.monitor.requiereConfirmacionDireccion ? "⏳ Esperando los últimos pasos y la confirmación de Dirección." : "⏳ Sesión detenida; esperando 60 segundos para sincronizar los pasos.";
     }
   }).catch(function(err) {
     _monitorFinReintento = Date.now() + 5000;
     errorMonitorDir(err);
     if (forzar) alert("No se pudo finalizar la sesión: " + err.message);
   }).finally(function() { _monitorFinPendiente = false; });
+}
+
+function esperarCierreMonitorDir() {
+  document.getElementById("monitorEstado").textContent="Esperando los últimos pasos; confirma cuando todos hayan terminado.";
+}
+function confirmarCierreMonitorDir() {
+  var m=(rootCache.sala||{}).monitor;
+  if(!m || m.estado!=="ACTIVO" || _monitorFinPendiente)return;
+  _monitorFinPendiente=true;
+  mxRecuperarPasosAntesDeCerrar(FB,m.id,function(){return rootCache;},manejarEventoAntena)
+    .then(function(){return mxMonitor.confirmarCierre(FB,m.id);})
+    .then(function(res){
+      if(!res.cambiado)throw new Error("No se pudo confirmar el cierre.");
+      rootCache.sala=res.sala;
+      document.getElementById("confirmarFinMangaDir").hidden=true;
+      pintarDirUI();
+      guardarResultadosAutomaticosDir();
+    }).catch(function(err){errorMonitorDir(err);alert("No se pudo publicar el resultado: "+err.message);})
+    .finally(function(){_monitorFinPendiente=false;});
 }
 
 function marcarInicioMonitorDir(id) {
@@ -221,6 +251,8 @@ function pintarMonitorDir() {
   var modo = document.getElementById("monitorModo"), warmup = s.estado === "WARMUP" && Number(s.tsInicio) > 0;
   var titulo = { NORMAL:"CARRERA NORMAL", BOMBA:"BOMBA RELOJ", ELIM:"ELIMINACIÓN", REY:"REY DE LA PISTA", SUPERPOLE:"SUPERPOLE", RULETA:"RULETA LOCA MX", ENTRENAMIENTO:"ENTRENAMIENTO LIBRE" };
   modo.textContent = warmup ? "WARM-UP" : (m ? (titulo[m.modo] || m.modo) : "ESPERANDO MANGA");
+  if(!m || m.estado!=="ACTIVO" || !m.requiereConfirmacionDireccion)
+    document.getElementById("confirmarFinMangaDir").hidden=true;
   var hs = !warmup && m && m.holeshot;
   document.getElementById("monitorHoleshot").textContent = hs ? "⚡ HOLESHOT: #" + hs.dorsal + " " + hs.nombre + (hs.provisional ? " · PROVISIONAL" : "") : (m && m.modo !== "ENTRENAMIENTO" ? "⚡ HOLESHOT: pendiente" : "");
   var hsManual = document.getElementById("holeshotManual"), hsSel = document.getElementById("selHoleshot");
@@ -263,6 +295,12 @@ function pintarMonitorDir() {
     var pista = p.activo ? "En lista" : "Sin conexión";
     var ajuste = p.sancionMs || p.sancionVueltas ? '<div style="color:#ffa94d">Sanción: ' + formatearDiferenciaMS(Number(p.sancionMs || 0)) + ' · −' + Number(p.sancionVueltas || 0) + 'v</div>' : "";
     var manual = p.correccionTs ? '<div style="color:#ffa94d">Corrección manual ' + new Date(Number(p.correccionTs)).toLocaleTimeString("es-ES") + '</div>' : "";
+    var detalle=(Array.isArray(p.tiempos)?p.tiempos:[]).map(function(v,i){
+      var ms=Number(v && typeof v==="object"?v.ms:v);
+      return "V"+(i+1)+": "+fmt(ms)+(v&&v.manual?" · manual":"")+(v&&v.fueraTiempo?" · Fuera de tiempo":"");
+    }).join("<br>");
+    if(p.vueltaIncompleta)detalle+=(detalle?"<br>":"")+"Sin paso posterior al corte · vuelta no clasificada";
+    if(detalle)manual+='<details><summary>Tiempos vuelta a vuelta</summary>'+detalle+'</details>';
     var acciones = m && !m.descartado ? '<div class="monitor-acciones">' + (m.estado === "ACTIVO" ? '<button data-id="' + esc(p.id) + '" data-tipo="mas" onclick="accionMonitor(this)">+1 VUELTA</button><button data-id="' + esc(p.id) + '" data-tipo="menos" onclick="accionMonitor(this)">−1 VUELTA</button>' : '') + (!libre ? '<button data-id="' + esc(p.id) + '" data-tipo="sancion" onclick="accionMonitor(this)">SANCIÓN / RETIRAR</button>' : '') + '</div>' : '—';
     return '<tr><td data-label="Pos.">' + (libre ? '—' : (ix + 1) + 'º') + '</td><td data-label="Piloto / dorsal">' + mxPlacaTv(p.dorsal, gar[p.id]) + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + '</b><div>' + coloresMonitor(gar[p.id] || {}, s.modoDet || "TODO") + '</div>' + ajuste + manual + '</td>' +
       '<td data-label="Vueltas">' + (m ? p.vueltasClasificacion : Number(p.vueltas || 0)) + '</td><td data-label="Última">' + fmt(p.ultimaMs) + (p.ultimaManual ? ' <small>manual</small>' : '') + '</td><td data-label="Mejor" class="' + (p.mejorMs && p.mejorMs === best ? 'tv-vr' : 'tv-rp') + '">' + fmt(p.mejorMs) + '</td>' +

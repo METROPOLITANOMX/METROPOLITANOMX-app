@@ -195,7 +195,8 @@ var mxMonitor = (function() {
       var m = monitorArchivo || s.monitor;
       if ((!historico && !vigente(s, id)) || (historico && (!m || m.id !== id)) || (!historico && s.excluidos && s.excluidos[pilotoId]) || (!historico && !(m.participantes || {})[pilotoId] && !esPilotoActivo(piloto, true))) return null;
       var fin = limite(m);
-      if (ts < Number(m.inicio) || (fin && ts >= fin) || (historico && m.fin && ts >= Number(m.fin))) return null;
+      if (ts < Number(m.inicio) || (historico && m.fin && ts > Number(m.fin)) ||
+          (!m.requiereConfirmacionDireccion && fin && ts >= fin)) return null;
       if (!m.participantes) m.participantes = {};
       var p = m.participantes[pilotoId] || nuevoPiloto(piloto, m.modo);
       if (p.situacion !== "ACTIVO" || (p.detencionTs && (!historico || ts > Number(p.detencionTs)))) return null;
@@ -205,7 +206,7 @@ var mxMonitor = (function() {
         if (m.modo !== "ENTRENAMIENTO" && !m.holeshotAsignado) {
           if (historico) m.holeshotPendienteManual = true;
           else if (identificable === false) m.holeshotPendienteManual = true;
-          else asignarHoleshot(s, pilotoId, p, ts, Object.keys(m.participantes).length + (m.participantes[pilotoId] ? 0 : 1) > 1, m);
+          else asignarHoleshot(s, pilotoId, p, ts, false, m);
         }
       }
       if (m.esperarPrimerPaso && !p.tsUltimoPaso) {
@@ -218,7 +219,8 @@ var mxMonitor = (function() {
       var anterior = Number(p.tsUltimoPaso) || Number(m.inicio);
       if (ts <= anterior) return null;
       var maximo = maximoVuelta(s), vencida = maximo && ts - anterior > maximo;
-      if (vencida || (p.vueltaInvalidada && ts > Number(p.invalidacionTs || 0))) {
+      if ((vencida || (p.vueltaInvalidada && ts > Number(p.invalidacionTs || 0))) &&
+          !(m.requiereConfirmacionDireccion && fin && ts >= fin)) {
         if (esManual) return null;
         if (!p.vueltaInvalidada) p.invalidacionTs = anterior + maximo;
         p.vueltaInvalidada = false; p.tsUltimoPaso = ts; p.baseManual = false;
@@ -232,12 +234,13 @@ var mxMonitor = (function() {
       var lap = ts - anterior, manual = !!esManual || !!p.baseManual, mejorAnterior = Number(p.mejorMs) || 0;
       p.vueltas = (Number(p.vueltas) || 0) + 1;
       p.tsUltimoPaso = ts; p.tsClasificacion = ts;
+      if (fin && ts >= fin) p.vueltaIncompleta = false;
       p.ultimaMs = lap; p.ultimaTs = ts;
       p.ultimaManual = manual;
       p.baseManual = !!esManual;
       if (!manual && (!mejorAnterior || lap < mejorAnterior)) p.mejorMs = lap;
       if (!Array.isArray(p.tiempos)) p.tiempos = [];
-      p.tiempos.push({ ms: lap, ts: ts, manual: manual });
+      p.tiempos.push({ ms: lap, ts: ts, manual: manual, fueraTiempo:!!(fin && ts >= fin) });
       ajustarVueltaModo(m, p, lap, manual);
       p.revision = (Number(p.revision) || 0) + 1;
       m.participantes[pilotoId] = p;
@@ -370,7 +373,8 @@ var mxMonitor = (function() {
       var m = monitorArchivo || s.monitor;
       if (!m || m.id !== id || (m.estado !== "ACTIVO" && m.estado !== "FINALIZADO") || m.descartado) return null;
       var fin = limite(m);
-      if (ts < Number(m.inicio) || (fin && ts >= fin)) return null;
+      if (ts < Number(m.inicio) || (m.estado==="FINALIZADO" && m.fin && ts>Number(m.fin)) ||
+          (!m.requiereConfirmacionDireccion && fin && ts >= fin)) return null;
       if (!m.pasosPendientes) m.pasosPendientes = {};
       if (m.pasosPendientes[clave] || (m.pasosResueltos && m.pasosResueltos[clave])) return null;
       m.pasosPendientes[clave] = { ts: ts, antId: antId, pilotoId: pilotoId || "" };
@@ -396,6 +400,17 @@ var mxMonitor = (function() {
       if (monitor.pasosResueltos && monitor.pasosResueltos[clave]) return null;
       if (archivo || monitor.estado === "FINALIZADO") {
         if (ev.sesionMonitor !== id) return null;
+        var pilotoFinal = ev.pilotoUid && (monitor.participantes || {})[ev.pilotoUid];
+        if (pilotoFinal && !pendientes(monitor).length && Number(ev.ts) > Number(pilotoFinal.tsUltimoPaso || 0)) {
+          var vueltaFinal = aplicarPaso(s,id,ev.pilotoUid,pilotoFinal,Number(ev.ts),minMs,false,true,true,monitor);
+          if (vueltaFinal) {
+            if (!monitor.pasosResueltos) monitor.pasosResueltos = {};
+            monitor.pasosResueltos[clave] = { ts:Number(ev.ts), pilotoId:ev.pilotoUid };
+            vueltaFinal.pilotoId = ev.pilotoUid;
+            vueltaFinal.archivo = !!archivo;
+            return vueltaFinal;
+          }
+        }
         var pendienteArchivo=encolarEnSala(s,id,ev,ev.pilotoUid||"",archivo?monitor:null);
         if(pendienteArchivo&&archivo)pendienteArchivo.archivo=true;
         return pendienteArchivo;
@@ -467,7 +482,7 @@ var mxMonitor = (function() {
         if (!p || (!archivo && s.excluidos && s.excluidos[pilotoId])) throw new Error("Selecciona un participante de la manga");
         if (ev.pilotoId && ev.pilotoId !== pilotoId) throw new Error("Este paso ya estaba identificado para otro piloto");
         var minimo=(Number(s.minLapSec)||5)*1000, resultado;
-        if(archivo&&p.tsUltimoPaso&&Number(ev.ts)<=Number(p.tsUltimoPaso)) {
+        if((archivo||m.estado==="FINALIZADO")&&p.tsUltimoPaso&&Number(ev.ts)<=Number(p.tsUltimoPaso)) {
           resultado=insertarPasoHistorico(p,Number(ev.ts),minimo);
           if(!resultado)throw new Error("Este paso anterior no puede insertarse sin producir tiempos inválidos; requiere corrección manual");
         }
@@ -537,6 +552,7 @@ var mxMonitor = (function() {
         m.cierreTs = fin && fin < ah ? fin : ah;
         return { cierrePendiente: true, fin: m.cierreTs };
       }
+      if (m.requiereConfirmacionDireccion) return null;
       if (!fin || ah < fin + 60000) return null;
       if (colaEventos.some(function(item) { return item.base === base && item.id === id; })) throw new Error("Hay pasos pendientes de sincronizar antes de finalizar la sesión");
       m.estado = "FINALIZADO";
@@ -546,6 +562,28 @@ var mxMonitor = (function() {
       s.bandera = "CUADROS"; s.banderaTs = ah;
       s.megafonia = { id: "fin_" + id, ts: ah, texto: "Fin de sesión, bandera a cuadros", beep: true, urgente: true };
       return { fin: m.fin };
+    });
+  }
+
+  function confirmarCierre(base,id) {
+    if (colaEventos.some(function(item){return item.base===base && item.id===id;}))
+      return Promise.reject(new Error("Hay pasos pendientes de sincronizar; espera y vuelve a confirmar."));
+    return transaccion(base+"/sala.json",function(s){
+      if(!vigente(s,id))throw new Error("La sesión ya no está activa.");
+      var m=s.monitor, corte=limite(m), ahora=ahoraSrv();
+      if(!corte || ahora<corte)throw new Error("La sesión todavía no ha llegado al límite.");
+      if(colaEventos.some(function(item){return item.base===base && item.id===id;}))
+        throw new Error("Hay pasos pendientes de sincronizar; espera y vuelve a confirmar.");
+      m.estado="FINALIZADO";m.fin=ahora;m.corteTiempo=corte;
+      Object.keys(m.participantes||{}).forEach(function(pid){
+        var p=m.participantes[pid];
+        if(p && p.situacion==="ACTIVO" && !p.detencionTs && Number(p.tsUltimoPaso)>0 && Number(p.tsUltimoPaso)<corte)
+          p.vueltaIncompleta=true;
+      });
+      m.excluidosClasificacion=Object.assign({_capturada:true},s.excluidos||{});
+      s.estado="FINISHED";s.bandera="CUADROS";s.banderaTs=ahora;
+      s.megafonia={id:"fin_"+id,ts:ahora,texto:"Fin de sesión, bandera a cuadros",beep:true,urgente:true};
+      return {fin:ahora};
     });
   }
 
@@ -735,7 +773,8 @@ var mxMonitor = (function() {
           var basePuntos = p.situacion === "DESCALIFICADO" ? 0 : (puntos[i] || 1);
           var extra = basePuntos && m.holeshot && m.holeshot.id === p.id && !m.holeshot.provisional ? 1 : 0;
           return {id:p.id, nombre:p.nombre, dorsal:p.dorsal || "1", puntos:basePuntos + extra,
-            puntosPosicion:basePuntos, puntosHoleshot:extra, vtas:p.vueltasClasificacion, mejorMs:Number(p.mejorMs) || 0};
+            puntosPosicion:basePuntos, puntosHoleshot:extra, vtas:p.vueltasClasificacion, mejorMs:Number(p.mejorMs) || 0,
+            tiempos:Array.isArray(p.tiempos)?p.tiempos:[], vueltaIncompleta:!!p.vueltaIncompleta};
         })};
       var url = base + "/campeonato/m_" + encodeURIComponent(id) + ".json";
       function escribir(intento) {
@@ -774,5 +813,5 @@ var mxMonitor = (function() {
     }).finally(function() { estado.pendiente = false; });
   }
 
-  return { crear: crear, registrar: registrar, detenerEntrenamiento:detenerEntrenamiento, marcarIncidente:marcarIncidente, marcarIncidenteAmistoso:marcarIncidenteAmistoso, marcarCaida:marcarCaida, marcarCaidaPiloto:marcarCaidaPiloto, ajustarVueltaModo:ajustarVueltaModo, solicitarCierreAmistoso:solicitarCierreAmistoso, encolarPasoAmistoso:encolarPasoAmistoso, resolverPasoAmistoso:resolverPasoAmistoso, registrarEvento: registrarEvento, registrarEventoConReintento:registrarEventoConReintento, encolarPaso: encolarPaso, pendientes: pendientes, resolverPaso: resolverPaso, reemplazarManga:reemplazarManga, invalidarCaducadas: invalidarCaducadas, vigilar: vigilar, vigilarAmistosa: vigilarAmistosa, caducada: caducada, maximoVuelta: maximoVuelta, holeshotManual: holeshotManual, finalizar: finalizar, marcarInicio: marcarInicio, unirse: unirse, fijarSetup:fijarSetup, ajustar: ajustar, excluirPiloto: excluirPiloto, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto, guardarClasificacion:guardarClasificacion, guardarClasificacionAutomatica:guardarClasificacionAutomatica };
+  return { crear: crear, registrar: registrar, detenerEntrenamiento:detenerEntrenamiento, marcarIncidente:marcarIncidente, marcarIncidenteAmistoso:marcarIncidenteAmistoso, marcarCaida:marcarCaida, marcarCaidaPiloto:marcarCaidaPiloto, ajustarVueltaModo:ajustarVueltaModo, solicitarCierreAmistoso:solicitarCierreAmistoso, encolarPasoAmistoso:encolarPasoAmistoso, resolverPasoAmistoso:resolverPasoAmistoso, registrarEvento: registrarEvento, registrarEventoConReintento:registrarEventoConReintento, encolarPaso: encolarPaso, pendientes: pendientes, resolverPaso: resolverPaso, reemplazarManga:reemplazarManga, invalidarCaducadas: invalidarCaducadas, vigilar: vigilar, vigilarAmistosa: vigilarAmistosa, caducada: caducada, maximoVuelta: maximoVuelta, holeshotManual: holeshotManual, finalizar: finalizar, confirmarCierre:confirmarCierre, marcarInicio: marcarInicio, unirse: unirse, fijarSetup:fijarSetup, ajustar: ajustar, excluirPiloto: excluirPiloto, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto, guardarClasificacion:guardarClasificacion, guardarClasificacionAutomatica:guardarClasificacionAutomatica };
 })();

@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Dirección Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202612032121">
+<link rel="stylesheet" href="mx.css?v=202612081500">
 <style>html.mx-install-block body{display:none!important}</style>
 <script>
 if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
@@ -150,12 +150,8 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
     </div>
 
     <div id="secDir_control">
-      <nav class="dir-subtabs" aria-label="Secciones de Dirección">
-        <button id="subtabSetupDir" type="button" aria-selected="true" onclick="verSubtabDireccion('setup')">1. SETUP Y ANTENAS</button>
-        <button id="subtabVivoDir" type="button" aria-selected="false" onclick="verSubtabDireccion('vivo')">2. DIRECTOR DE CARRERA (EN VIVO)</button>
-      </nav>
-      <div id="subseccionSetupDir"></div>
-      <div id="subseccionVivoDir" style="display:none"></div>
+      <div id="subseccionSetupDir"><h2>1. Sala, pilotos y antenas</h2></div>
+      <div id="subseccionVivoDir"><h2>2. Warm-up y salida</h2></div>
       <div class="acc-box" style="border-color:#20c997">
         <button class="acc-head" onclick="vibrar();toggleAcc('acc_chk')">
           <span><b style="color:#20c997">✅ CHECKLIST Y ESTADO</b> <small id="lblEstadoGlobDir" style="color:#ffc107;margin-left:6px">ESPERA</small></span>
@@ -170,14 +166,14 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           <span id="arw_acc_carrera">▶</span>
         </button>
         <div id="acc_carrera" class="acc-body" style="display:none">
-          <div id="relojMangaDir" class="monitor-crono"><b id="monitorModo">ESPERANDO MANGA</b><div id="monitorReloj" class="monitor-reloj">00:00.000</div><div id="monitorEstado">Resultados provisionales</div></div>
+          <div id="relojMangaDir" class="monitor-crono"><b id="monitorModo">ESPERANDO MANGA</b><div id="monitorReloj" class="monitor-reloj">00:00.000</div><div id="monitorEstado">Resultados provisionales</div><div id="confirmarFinMangaDir" hidden><b>¿Han acabado todos los pilotos?</b><p>Se siguen registrando los pasos hasta confirmar. Las vueltas sin completar quedarán como no clasificadas.</p><button type="button" onclick="confirmarCierreMonitorDir()">Sí, publicar resultados</button><button type="button" onclick="esperarCierreMonitorDir()">No, siguen en pista</button></div></div>
           <div id="monitorHoleshot" style="color:#ffc107;font-weight:bold;margin:8px 0"></div>
           <div id="holeshotManual" style="display:none"><label for="selHoleshot">Holeshot provisional o anónimo: confirmar ganador</label><select id="selHoleshot"></select><button onclick="asignarHoleshotManual()">CONFIRMAR HOLESHOT</button></div>
           <div id="pasosPendientesDir" style="display:none;margin:8px 0;padding:8px;border:1px solid #ffa94d;border-radius:8px">
             <b id="pasoPendienteInfo"></b><label for="selPasoPendiente">Asignar el paso más antiguo a:</label><select id="selPasoPendiente"></select>
             <button onclick="resolverPasoDir(false)">ASIGNAR PASO</button><button onclick="resolverPasoDir(true)">DESCARTAR PASO</button>
           </div>
-          <details><summary>Pilotos registrados: añadir o quitar de la lista</summary><div style="font-size:14px;color:#aaa">Comprueba que todos usan el mismo circuito. Para figurar online, mantén Piloto en primer plano; en Dirección activa DIR-PILOTO si también corres.</div><div id="listaPilotosConexion"></div></details>
+          <details id="pilotosRegistradosDir"><summary>Pilotos registrados: añadir o quitar de la lista</summary><div style="font-size:14px;color:#aaa">Comprueba que todos usan el mismo circuito. Para figurar online, mantén Piloto en primer plano; en Dirección activa DIR-PILOTO si también corres.</div><div id="listaPilotosConexion"></div></details>
           <div class="carrera-ayuda" style="font-size:14px;color:#aaa;margin-bottom:7px">Resultados provisionales. La señal refleja la conexión, no la ubicación física; la batería no está disponible.</div>
           <div id="cabeceraTvDir"></div>
           <div class="carrera-table-wrap">
@@ -188,7 +184,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           </div>
           <div id="avisoCarreraDir" style="display:none;font-size:14px;color:#ffa94d;margin-top:7px">Cualquier paso no identifica pilotos: con varios en pista, Dirección debe asignar cada detección pendiente. Comprueba que la línea esté libre de objetos.</div>
           <div id="monitorFinal" class="monitor-final" style="display:none">
-            <b>🏁 FIN DE SESIÓN · RESULTADOS PROVISIONALES</b>
+            <b>4. 🏁 RESULTADOS Y CRÓNICA · PROVISIONALES</b>
             <div id="estadoGuardadoAutoDir" role="status" aria-live="polite">⏳ Guardado automático en curso.</div>
             <div class="grid3" style="margin-top:7px">
               <button onclick="guardarSesionMonitor()" style="background:#20c997;color:#000">💾 ACTUALIZAR COPIA LOCAL</button>
@@ -407,20 +403,20 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
   </div>
 
 <script src="mx-core.js?v=202612081330"></script>
-<script src="mx-radio.js?v=202612081330"></script>
+<script src="mx-radio.js?v=202612081500"></script>
 <script src="mx-auth.js?v=202611301300"></script>
 <script src="mx-ficha.js?v=202611302000"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
-<script src="mx-monitor.js?v=202612060600"></script>
+<script src="mx-monitor.js?v=202612081600"></script>
 <script src="mx-garaje.js?v=202612081330"></script>
 <script src="mx-garaje-color.js?v=202612070600"></script>
-<script src="mx-tiempos.js?v=202612080600"></script>
+<script src="mx-tiempos.js?v=202612081600"></script>
 <script src="mx-director-cam.js?v=202612010100"></script>
-<script src="mx-director-carrera.js?v=202612081303"></script>
+<script src="mx-director-carrera.js?v=202612081600"></script>
 <script src="mx-director-admin.js?v=202612081300"></script>
 <script src="mx-director-radio.js?v=202611301300"></script>
-<script src="mx-director-monitor.js?v=202612060200"></script>
-<script src="mx-director-main.js?v=202612080900"></script>
+<script src="mx-director-monitor.js?v=202612081600"></script>
+<script src="mx-director-main.js?v=202612081500"></script>
 <script src="mx-radio-vistas.js?v=202611301400"></script>
 </body>
 </html>

@@ -76,13 +76,13 @@ var mxJefa = (function() {
     if(sesion.pausada && typeof window.mxRadioTallerCambio==="function")
       window.mxRadioTallerCambio(false).catch(function(err){console.error("No se pudo reanudar la radio:",err);texto("jefaEstadoP","No se pudo reanudar el micrófono: "+err.message);});
   }
-  function solicitar(pregunta, datos, respaldo, sesion, destino, estado) {
+  function solicitar(pregunta, datos, respaldo, sesion, destino, estado, imagen) {
     var turno=++version, motivo="no disponible";
     estado=estado || "jefaEstadoP";
     ocupada=true;
     if(respaldo)texto(destino,respaldo);
     texto(estado,"Consultando análisis inteligente...");
-    return mxIngeniero.consultarIA(pregunta,{cuotaCompartida:destino!=="climaConsejoP",contexto:datos,sistema:sistema,
+    return mxIngeniero.consultarIA(pregunta,{cuotaCompartida:destino!=="climaConsejoP",contexto:datos,sistema:sistema,imagen:imagen,
       antesDeConsultar:destino==="climaConsejoP" ? null : function(){
         if(turno!==version || sesion && sesion.liberada)throw new Error("Consulta cancelada.");
         return reservar();
@@ -115,6 +115,33 @@ var mxJefa = (function() {
     if(!pregunta){texto("jefaEstadoP","Escribe una consulta.");return;}
     try {solicitar(pregunta,contexto(),null,null,"jefaRespuestaP");}
     catch(err){console.error("No se pudo obtener el contexto:",err);texto("jefaEstadoP","No se pudo preparar la consulta: "+err.message);}
+  }
+  function analizarNeumatico(input) {
+    var foto=input.files && input.files[0];
+    input.value="";
+    if(!foto)return;
+    if(ocupada || escucha){texto("jefaEstadoP","Espera a que termine la consulta actual.");return;}
+    if(modoDemo){texto("jefaEstadoP","El diagnóstico por imagen no está disponible en Modo Demo.");return;}
+    if(!/^image\/(?:jpeg|png|webp)$/.test(foto.type) || foto.size<=0 || foto.size>5*1024*1024) {
+      texto("jefaEstadoP","Selecciona una imagen JPEG, PNG o WebP de hasta 5 MB.");return;
+    }
+    ocupada=true;
+    var solicitud=version;
+    texto("jefaEstadoP","Preparando la imagen del neumático...");
+    var lector=new FileReader();
+    lector.onerror=function(){ocupada=false;texto("jefaEstadoP","No se pudo leer la imagen; inténtalo de nuevo.");};
+    lector.onload=function(){
+      ocupada=false;
+      if(solicitud!==version)return;
+      var datos=typeof lector.result==="string"?lector.result:"", separador=datos.indexOf(",");
+      if(separador<0 || !datos.slice(separador+1)){texto("jefaEstadoP","La imagen no es válida.");return;}
+      try {
+        solicitar("Observa el neumático de la foto. Describe solo lo visible, posibles signos de desgaste y qué revisar; indica si la imagen no permite una conclusión fiable.",
+          contexto(),null,null,"jefaRespuestaP",null,{mimeType:foto.type,data:datos.slice(separador+1)});
+      } catch(err){console.error("No se pudo preparar el diagnóstico:",err);texto("jefaEstadoP","No se pudo preparar el diagnóstico: "+err.message);}
+    };
+    try {lector.readAsDataURL(foto);}
+    catch(err){ocupada=false;console.error("No se pudo leer la imagen:",err);texto("jefaEstadoP","No se pudo abrir la imagen: "+err.message);}
   }
   function hablar() {
     if(ocupada || escucha){texto("jefaEstadoP","Espera a que termine la consulta actual.");return;}
@@ -178,7 +205,7 @@ var mxJefa = (function() {
   });
   window.addEventListener("pageshow",function(ev){if(ev.persisted){conectar();if(!modoDemo && !reloj)reloj=setInterval(conectar,60000);}});
   conectar(); if(!modoDemo)reloj=setInterval(conectar,60000);
-  return {texto:consultarTexto,hablar:hablar,ocupandoMicro:function(){return !!escucha;},analizar:function(pregunta,datos,respaldo,destino,estado){
+  return {texto:consultarTexto,hablar:hablar,analizarNeumatico:analizarNeumatico,ocupandoMicro:function(){return !!escucha;},analizar:function(pregunta,datos,respaldo,destino,estado){
     destino=destino || "jefaRespuestaP";estado=estado || "jefaEstadoP";
     if(ocupada || escucha){if(!escucha)version++;texto(destino,respaldo);texto(estado,"Análisis local; espera a que termine la consulta actual.");return;}
     solicitar(pregunta,datos,respaldo,null,destino,estado);
