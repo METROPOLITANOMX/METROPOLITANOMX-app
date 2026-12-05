@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612081900-panel-direccion";
+var CACHE_NAME = "mxp-cache-v202612082000-direccion-antena";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [

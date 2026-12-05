@@ -49,7 +49,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
     <div style="font-size:14px">DOBLE TOQUE PARA VER VISOR</div>
   </div>
 
-  <div id="modalRanura" class="modal">
+  <div id="modalRanura" class="modal" style="display:none">
     <div class="caja">
       <div style="font-size:20px;font-weight:bold;color:#ffc107;margin-bottom:6px">📡 CONFIGURAR ANTENA</div>
       <div id="txtCircModal" style="font-size:14px;color:#0dcaf0;margin-bottom:12px">Circuito: METROPOLITANO</div>
@@ -60,6 +60,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
       <div id="listaSectoresAntena" style="display:none;margin:0 0 8px"></div>
       <button id="btnPuestoTemporal" onclick="vibrar();elegirTemporal()" style="width:100%;background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff;margin-bottom:8px;box-shadow:0 4px 0 #362078">📱 ANTENA TEMPORAL / PILOTO</button>
       <button id="btnModoSolo" onclick="vibrar(25);iniciarModoSolo()" style="width:100%;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;margin-bottom:10px;box-shadow:0 4px 0 #8a5600">🏁 RODAR SOLO (1 MOVIL EN META)</button>
+      <button onclick="vibrar();document.getElementById('modalRanura').style.display='none'" style="width:100%;background:#343a40;color:#fff;margin-bottom:8px">AJUSTAR ZONA DE PISTA</button>
       <button onclick="vibrar();location.href='index.html'" style="width:100%;background:#2b2b2b;color:#ccc;padding:9px;font-size:14px">VOLVER</button>
     </div>
   </div>
@@ -68,7 +69,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
 
   <div class="top">
     <div style="text-align:left">
-      <b id="lblNomAnt" style="color:#b197fc;font-size:15px">📡 ANTENA MX</b>
+      <b id="lblNomAnt" style="color:#b197fc;font-size:15px">📡 SIN PUESTO · ELIGE PUESTO</b>
       <div id="lblCircAntTop" style="font-size:14px;color:#0dcaf0">PISTA: METROPOLITANO</div>
     </div>
     <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">
@@ -97,7 +98,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
   <canvas id="cnvWu" width="160" height="112" style="display:none"></canvas>
 
   <div class="panel">
-    <div id="lblEstado" style="font-size:17px;font-weight:bold;color:#ffc107;margin-bottom:4px">SELECCIONA PUESTO</div>
+    <div id="lblEstado" style="font-size:17px;font-weight:bold;color:#ffc107;margin-bottom:4px">SELECCIONA PUESTO EN EL BOTÓN SUPERIOR</div>
     <button onclick="vibrar();reintentarCamaraAntena()" style="background:#343a40;color:#fff;padding:6px 10px;font-size:14px;margin-bottom:4px">🔄 REINTENTAR CÁMARA</button>
     <div class="pista-controles">
       <b style="color:#00e676">🟩 ZONA DE PISTA</b>
@@ -115,6 +116,6 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
 
 <script src="mx-core.js?v=202612081330"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
-<script src="mx-antena.js?v=202612081800"></script>
+<script src="mx-antena.js?v=202612082000"></script>
 </body>
 </html>

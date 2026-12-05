@@ -51,13 +51,13 @@ function prepararSubtabsDireccion() {
   formato.appendChild(document.getElementById("acc_man").parentNode);
   var revision=document.createElement("div"); revision.className="card";
   ["monitorHoleshot","holeshotManual","pasosPendientesDir"].forEach(function(id){revision.appendChild(document.getElementById(id));});
+  capturas.insertBefore(document.getElementById("acc_wu").parentNode, capturas.firstChild);
   capturas.appendChild(revision);
-  capturas.appendChild(document.getElementById("acc_wu").parentNode);
   clasificacion.appendChild(carrera.parentNode);
   carrera.previousElementSibling.style.display="none"; carrera.style.display="block";
   document.getElementById("arw_acc_carrera").textContent="▼";
+  antenas.insertBefore(document.getElementById("labCamaras"), antenas.firstChild);
   antenas.appendChild(document.getElementById("acc_chk").parentNode);
-  antenas.appendChild(document.getElementById("labCamaras"));
   antenas.appendChild(document.getElementById("radarPuestoEstadoDir").parentNode);
   pintarControlRadioDir();
 }
@@ -140,7 +140,10 @@ function abrirPanelDireccion(nombre, mantenerAbierto) {
     document.getElementById(id).hidden=!abierto;
     document.querySelector('[aria-controls="'+id+'"]').setAttribute("aria-expanded",String(abierto));
   });
-  if(siguiente==="capturas" && anterior!=="capturas")conectarFotoFinishDirectaDir();
+  if(siguiente==="capturas" && anterior!=="capturas"){
+    conectarFotoFinishDirectaDir();
+    if(document.getElementById("acc_wu").style.display!=="none")refrescarWarmupManual();
+  }
 }
 
 fetch(FB_ROOT + "/circuitos_lista/" + circId + ".json").then(function(r){ return r.ok ? r.json() : null; }).then(function(c){

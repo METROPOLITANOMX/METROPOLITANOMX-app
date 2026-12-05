@@ -255,7 +255,7 @@ function cfgDir() {
   fetch(FB + "/sala.json", {
     method: "PATCH",
     body: JSON.stringify({
-      modoJuego: monitor ? monitor.modo : juego.value, duracionMin: monitor ? Number(monitor.duracionMin) || 0 : Number(dur.value) || 0,
+      modoJuego: bloqueado ? monitor.modo : juego.value, duracionMin: bloqueado ? Number(monitor.duracionMin) || 0 : Number(dur.value) || 0,
       sensPct: Number(document.getElementById("rngSens").value) || 7,
       colorPct: Number(document.getElementById("rngColorPct").value) || 25, pxDiff: Number(document.getElementById("rngPxDiff").value) || 45,
       prioridadColor: document.getElementById("selPrioridadColor").value || "WARMUP",
@@ -311,7 +311,14 @@ function cargarPerfilGuardado(pid) {
 function borrarPerfilGuardado() { var pid = document.getElementById("selPerfilesGuardados").value; if (pid && confirm("¿Borrar perfil?")) fetch(FB_ROOT + "/config/perfiles_camara/" + pid + ".json", { method: "DELETE" }).then(cargarListaPerfiles).catch(function(){}); }
 
 function refrescarWarmupManual() {
-  fbJson(FB_WU + ".json?t=" + Date.now()).then(function(d){ warmupCaps = d || {}; _lastWuSig = ""; pintarBandejasWarmup(); }).catch(function(){});
+  fbJson(FB_WU + ".json?t=" + Date.now()).then(function(d){
+    warmupCaps = d || {}; _lastWuSig = ""; pintarBandejasWarmup();
+    var estado = document.getElementById("estadoCapturasDir");
+    if (estado.textContent.indexOf("No se pudieron actualizar las capturas:") === 0) estado.textContent = "";
+  }).catch(function(err){
+    console.error("No se pudieron actualizar las capturas:", err);
+    document.getElementById("estadoCapturasDir").textContent = "No se pudieron actualizar las capturas: " + (err.message || "sin conexión");
+  });
 }
 var _capturasSeleccionadasDir = {}, _capturasAsignandoDir = {};
 function pintarBandejasWarmup() {

@@ -243,9 +243,10 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
       <div id="labCamaras" class="acc-box sliders-locked" style="border-color:#0dcaf0">
         <button class="acc-head" onclick="vibrar();toggleAcc('acc_lab')">
           <b style="color:#0dcaf0">📡 LABORATORIO DE CAMARAS Y TUNEL ROI</b>
-          <span id="arw_acc_lab">▶</span>
+          <span id="arw_acc_lab">▼</span>
         </button>
-        <div id="acc_lab" class="acc-body" style="display:none">
+        <div id="acc_lab" class="acc-body">
+          <div id="dualCamsSlot" class="dual-cams"></div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">
             <button id="btnLockSliders" onclick="vibrar(25);toggleLockSliders()" style="flex:1;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">🔒 CONTROLES BLOQUEADOS</button>
             <button id="btnToggleTest" onclick="vibrar(25);toggleTestAntenas()" style="background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff">🎥 TEST VIVO</button>
@@ -308,16 +309,19 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
               </div>
             </div>
           </div>
-          <div id="dualCamsSlot" class="dual-cams"></div>
         </div>
       </div>
 
       <div class="acc-box" style="border-color:#fd7e14">
         <button class="acc-head" onclick="vibrar();toggleAcc('acc_wu')">
           <b id="lblAccWu" style="color:#fd7e14">🎨 CAPTURAS DE COLOR WARM-UP / TEST VIVO (0)</b>
-          <span id="arw_acc_wu">▶</span>
+          <span id="arw_acc_wu">▼</span>
         </button>
-        <div id="acc_wu" class="acc-body" style="display:none">
+        <div id="acc_wu" class="acc-body">
+          <div class="dual-cams">
+            <div class="box-sub"><b style="color:#38d9a9;font-size:14px">📷 ANTENA 1 / TEMP</b><div id="bandeja_ant_1" style="margin-top:6px;max-height:240px;overflow-y:auto">Sin capturas.</div></div>
+            <div class="box-sub"><b style="color:#3bc9db;font-size:14px">📷 ANTENA 2</b><div id="bandeja_ant_2" style="margin-top:6px;max-height:240px;overflow-y:auto">Sin capturas.</div></div>
+          </div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
             <span style="font-size:14px;color:#aaa">Selecciona varias capturas para un piloto. Máximo 6 por antena y tipo (Warm-Up o Test).</span>
             <div style="display:flex;gap:4px">
@@ -330,10 +334,6 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
             <button type="button" onclick="asignarCapturasSeleccionadasDir()" style="background:#20c997;color:#000;font-size:14px">ASIGNAR SELECCIONADAS</button>
           </div>
           <div id="estadoCapturasDir" role="status" aria-live="polite" style="font-size:14px;color:#0dcaf0"></div>
-          <div class="dual-cams">
-            <div class="box-sub"><b style="color:#38d9a9;font-size:14px">📷 ANTENA 1 / TEMP</b><div id="bandeja_ant_1" style="margin-top:6px;max-height:240px;overflow-y:auto">Sin capturas.</div></div>
-            <div class="box-sub"><b style="color:#3bc9db;font-size:14px">📷 ANTENA 2</b><div id="bandeja_ant_2" style="margin-top:6px;max-height:240px;overflow-y:auto">Sin capturas.</div></div>
-          </div>
           <div class="box-sub">          <b style="color:#ffc107;font-size:14px">🎨 FIRMAS ASIGNADAS (WARM-UP / TEST VIVO):</b><div id="resumenFirmasWarmup" style="margin-top:4px;font-size:14px;color:#ccc">Ninguna asignada.</div></div>
         </div>
       </div>
@@ -346,8 +346,8 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
         <div id="acc_man" class="acc-body">
           <div id="lblWarmupCronoDir" style="display:none;background:#2b1908;border:1px solid #fd7e14;border-radius:8px;padding:8px;margin-bottom:8px;text-align:center;font-size:16px;font-weight:bold;color:#ffa94d">🔥 WARM-UP: 03:00</div>
           <div class="grid2">
-            <div><label for="selJuego">Modo de carrera</label><select id="selJuego" onchange="cfgDir()"><option value="NORMAL">Carrera Normal</option><option value="BOMBA">💣 Bomba Reloj (45s)</option><option value="ELIM">💀 Eliminacion (60s)</option><option value="REY">👑 Rey de la Pista</option><option value="SUPERPOLE">⏱️ Superpole (1 Vuelta)</option><option value="RULETA">🎲 Ruleta Loca MX</option><option value="ENTRENAMIENTO">⏱️ Entrenamiento Libre</option><option value="VIDAS3">❤️ 3 Vidas (Supervivencia)</option><option value="CAIDA10">⏱️ +10 s por Caída</option><option value="RACHA">🔥 Racha Limpia</option><option value="CONSISTENCIA">🎯 Consistencia (Cero Caídas)</option></select></div>
-            <div><label for="selDur">Tiempo de manga</label><select id="selDur" onchange="cfgDir()"><option value="5">5 Minutos</option><option value="10" selected>10 Minutos</option><option value="15">15 Minutos</option><option value="20">20 Minutos</option><option value="30">30 Minutos</option><option value="0">Sin límite</option></select></div>
+            <div><label for="selJuego">Modo de carrera</label><select id="selJuego" onchange="cfgDir()"><option value="NORMAL">Carrera Normal</option><option value="BOMBA">💣 Bomba Reloj (45s)</option><option value="ELIM">💀 Eliminacion (60s)</option><option value="REY">👑 Rey de la Pista</option><option value="SUPERPOLE">⏱️ Superpole (1 Vuelta)</option><option value="RULETA">🎲 Ruleta Loca MX</option><option value="ENTRENAMIENTO" selected>⏱️ Entrenamiento Libre</option><option value="VIDAS3">❤️ 3 Vidas (Supervivencia)</option><option value="CAIDA10">⏱️ +10 s por Caída</option><option value="RACHA">🔥 Racha Limpia</option><option value="CONSISTENCIA">🎯 Consistencia (Cero Caídas)</option></select></div>
+            <div><label for="selDur">Tiempo de manga</label><select id="selDur" onchange="cfgDir()"><option value="5">5 Minutos</option><option value="10">10 Minutos</option><option value="15">15 Minutos</option><option value="20">20 Minutos</option><option value="30">30 Minutos</option><option value="0" selected>Sin límite</option></select></div>
           </div>
           <p>Las vueltas se registran automáticamente; la duración de la manga se configura por tiempo.</p>
           <label for="selMinLap">Anti-rebote mínimo entre vueltas (segundos)</label>
@@ -359,7 +359,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
             <button onclick="vibrar(25);cmdSala('WARMUP')" style="background:linear-gradient(180deg,#ffa94d,#fd7e14);color:#000">🔥 WARM-UP (3m)</button>
             <button onclick="vibrar(25);cmdSala('VALLA_MX')" class="btn-shine" style="background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff">🚧 VALLA MX</button>
           </div>
-          <button id="btnIniciarEntrenamiento" onclick="vibrar(25);cmdSala('ENTRENAMIENTO')" style="display:none;width:100%;margin-top:6px;background:#20c997;color:#000">⏱️ INICIAR ENTRENAMIENTO</button>
+          <button id="btnIniciarEntrenamiento" onclick="vibrar(25);cmdSala('ENTRENAMIENTO')" style="width:100%;margin-top:6px;background:#20c997;color:#000">⏱️ INICIAR ENTRENAMIENTO</button>
           <div id="controlesMangaDir" class="grid3" style="margin-top:6px">
             <button onclick="vibrar();cmdSala('ESPERA')" style="background:linear-gradient(180deg,#ff6b6b,#e03131);color:#fff">🛑 PARAR MANGA</button>
             <button onclick="vibrar();nuevaMangaDir()" style="background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000">🔄 NUEVA MANGA</button>
@@ -447,12 +447,12 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
 <script src="mx-garaje.js?v=202612081800"></script>
 <script src="mx-garaje-color.js?v=202612070600"></script>
 <script src="mx-tiempos.js?v=202612081600"></script>
-<script src="mx-director-cam.js?v=202612081900"></script>
+<script src="mx-director-cam.js?v=202612082000"></script>
 <script src="mx-director-carrera.js?v=202612081900"></script>
 <script src="mx-director-admin.js?v=202612081300"></script>
 <script src="mx-director-radio.js?v=202612081900"></script>
 <script src="mx-director-monitor.js?v=202612081900"></script>
-<script src="mx-director-main.js?v=202612081900"></script>
+<script src="mx-director-main.js?v=202612082000"></script>
 <script src="mx-radio-vistas.js?v=202611301400"></script>
 </body>
 </html>

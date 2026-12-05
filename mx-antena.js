@@ -1714,6 +1714,9 @@ function iniciarCamaraAntena(reinicio) {
     return Promise.resolve(false);
   }
   if (reinicio) detenerStreamCamaraAntena();
+  var video = document.getElementById("vid");
+  video.pause(); video.srcObject = null; video.removeAttribute("poster"); video.load();
+  ajustarMarcoImagenAnt();
   camOk = false;
   _cameraStartedWall = Date.now(); _lastVideoFrameWall = 0; _lastVideoFrameTs = 0; _lastVideoMediaTime = null;
   _lastVisionProcessMono = 0; _fpsVideoCnt = 0; _fpsVideoTs = 0; _fpsVideo = 0; _ultimoPresented = null; _resTxt = "";
