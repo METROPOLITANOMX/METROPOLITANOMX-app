@@ -479,7 +479,7 @@ function radioComandoP(c) {
     try { return radioReportarCaidaP(ctx,c.objetivo); }
     catch (err) { radioResponderP(err.message,1); return; }
   }
-  if(c.tipo==="desconocido"){radioResponderP("Perdona, hay interferencias en la radio y no te he escuchado bien, ¿me lo repites?",3,undefined,"nunca",undefined,true);return;}
+  if(c.tipo==="desconocido"){radioResponderP("No he entendido el comando. Repítelo, por favor.",3,undefined,"nunca",undefined,true);return;}
   if(ctx.solo||!ctx.piloto){radioResponderP("No hay una sala compartida disponible.");return;}
   if(!rootCache.radioControl||rootCache.radioControl.permitir!==true){radioResponderP("La radio compartida está bloqueada o no está configurada por Dirección.");return;}
   if(c.tipo==="pique"&&ctx.salaId==="oficial"){radioResponderP("El pique solo está disponible en salas amistosas.");return;}

@@ -88,6 +88,25 @@ test("salida amistosa usa el primer paso como base y no como vuelta", async () =
   assert.equal(p.vueltas, 2); assert.equal(p.ultimaMs, 7000);
 });
 
+test("una sesión anterior sin monitor espera el primer paso real antes de contar", async () => {
+  const p={nombre:"Ana",tsUltimoPaso:0,vueltas:0},sala={estado:"EN_CURSO",tsInicio:1000};
+  const elementos={},escrituras=[];
+  const ctx={
+    uid:"ana",rootCache:{sala,pilotos:{ana:p}},_lockVtaLocal:{},_soloIndividual:null,FB:"/circuito",
+    usarSalaAmistosa:()=>false,asegurarPilotoLocal:()=>p,esPilotoActivo:()=>true,ahoraSrv:()=>10000,
+    document:{getElementById:id=>elementos[id] ||= {}},
+    fetch:(url,opts)=>{escrituras.push(JSON.parse(opts.body));return Promise.resolve({ok:true});}
+  };
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function registrarVuelta("),codigo.indexOf("function sumarVueltaManual")),ctx);
+  ctx.registrarVuelta("ana",10000,true);
+  assert.equal(p.tsUltimoPaso,0);assert.match(elementos.lblDeltaVivo.textContent,/primer paso/);
+  ctx.registrarVuelta("ana",10000,false);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(p.tsUltimoPaso,10000);assert.equal(p.vueltas,0);
+  assert.equal(escrituras[0].tsUltimoPaso,10000);
+});
+
 test("reloj en pista avanza por reloj monotónico y respeta espera, vuelta anulada y parada", () => {
   let mono=100, epoch=100000;
   const elementos={};

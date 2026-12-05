@@ -253,7 +253,11 @@ function mostrarErrorCmdCamDir(accion, err) {
   if (estadoCam) estadoCam.textContent = "❌ " + msg;
 }
 function fetchCmdCamDir(url, opciones, accion) {
-  return mxFetchConTimeout(url, opciones, 7000).then(function(resp) {
+  return mxFetchConTimeout(url, opciones, 7000).catch(function(err) {
+    if (err && (err.name === "TimeoutError" || err.name === "TypeError"))
+      return mxFetchConTimeout(url, opciones, 7000);
+    throw err;
+  }).then(function(resp) {
     if (!resp.ok) return resp.text().then(function(texto) {
       var detalle = texto || "";
       try {

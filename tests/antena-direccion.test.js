@@ -98,14 +98,15 @@ test("la antena publica vídeo para su solicitud y respeta la desactivación", a
     document:{ getElementById:() => ({ videoWidth:640, videoHeight:480 }) },
     _cnvLive:{}, _ctxLive:{ drawImage(){} }, codificarCapturaNitida:() => "imagen",
     FB_IMG:"/imagenes", comprobarRespuestaAnt(){}, reportarErrorRedAnt:(_, e) => { throw e; },
-    fetch:(url, opciones) => { enviados.push({ url, metodo:opciones.method }); return Promise.resolve({ ok:true }); }
+    fetch:(url, opciones) => { enviados.push({ url, metodo:opciones.method }); return Promise.resolve({ ok:true }); },
+    mxFetchConTimeout:(url, opciones) => { enviados.push({ url, metodo:opciones.method }); return Promise.resolve({ ok:true }); }
   };
   vm.createContext(ctx);
   const antena = leer("mx-antena.js"), posicion = antena.indexOf("  var peticionVista = cfg.previewAntenas");
   vm.runInContext(antena.slice(antena.lastIndexOf("setInterval(function()", posicion), antena.indexOf("}, 250);", posicion) + 8), ctx);
   intervalos[0]();
   await new Promise(setImmediate);
-  assert.deepEqual(enviados[0], { url:"/imagenes/ant_2.json", metodo:"PUT" });
+  assert.deepEqual(enviados[0], { url:"/imagenes/ant_2.json?print=silent", metodo:"PUT" });
   ctx.cfg.previewAntenas.ant_2.activo = false;
   intervalos[0]();
   await new Promise(setImmediate);
@@ -120,17 +121,78 @@ test("la zona predeterminada es completa y rechaza coordenadas inválidas", () =
   assert.equal(ctx.mxZonaPista.validar({ top:0, bottom:0, left:0, right:100 }), false);
   assert.equal(ctx.mxZonaPista.validar({ top:0, bottom:100, left:-1, right:100 }), false);
 });
+test("una zona remota inválida se comunica y sustituye por la imagen completa", async () => {
+  const recibidas=[],errores=[];
+  const ctx={
+    localStorage:{getItem:()=>null},FB_ROOT:"/firebase",Date,Promise,console,
+    setInterval:()=>1,clearInterval(){},
+    mxFetchConTimeout:()=>Promise.resolve({ok:true,json:async()=>({top:80,bottom:20,left:0,right:100})})
+  };
+  vm.createContext(ctx);vm.runInContext(leer("mx-zona-pista.js"),ctx);
+  const feed=ctx.mxZonaPista.observar("sala",z=>recibidas.push(z),e=>errores.push(e.message));
+  await new Promise(resolve=>setImmediate(resolve));feed.close();
+  assert.match(errores[0],/no válida/);
+  assert.deepEqual(JSON.parse(JSON.stringify(recibidas[0])),{top:0,bottom:100,left:0,right:100});
+});
 
-test("una zona estrecha que no contiene píxeles impide calibrar", () => {
+test("una zona estrecha que no contiene píxeles usa el fotograma completo", () => {
   const ctx = {
     PW:192, PH:108, _zonaPistaAnt:{ top:1, bottom:2, left:0, right:100 },
-    _zonaSincronizadaAnt:true, aviso:"", invalidarCalibracionCamaraAntena:mensaje => { ctx.aviso = mensaje; }
+    console, aviso:"", mostrarAvisoAnt:mensaje => { ctx.aviso = mensaje; },
+    mxZonaPista:{validar:() => true}
   };
   vm.createContext(ctx);
   const antena = leer("mx-antena.js");
   vm.runInContext(extraer(antena, "function actualizarLimitesPistaAnt()", "function interseccionPistaAnt("), ctx);
-  vm.runInContext(extraer(antena, "function calibrarFondo()", "function salirAntena()"), ctx);
   ctx.actualizarLimitesPistaAnt();
-  ctx.calibrarFondo();
   assert.match(ctx.aviso, /demasiado pequeña/);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx._limitesPistaAnt)),{x:0,y:0,w:192,h:108});
+});
+
+test("una petición de cámara reintenta un fallo temporal sin duplicar el comando", async () => {
+  const intentos=[], errores=[];
+  const ctx={
+    Promise, Error, console, _ultimoErrorCmdCamDir:"", _ultimoErrorCmdCamDirTs:0,
+    document:{getElementById:() => ({textContent:""})},
+    mxFetchConTimeout:(url, opciones) => {
+      intentos.push({url,body:opciones.body});
+      return intentos.length===1 ? Promise.reject(new TypeError("Failed to fetch")) : Promise.resolve({ok:true});
+    }
+  };
+  vm.createContext(ctx);
+  const antena=leer("mx-director-cam.js");
+  vm.runInContext(extraer(antena,"function mostrarErrorCmdCamDir(","function calibrarUna("),ctx);
+  await ctx.fetchCmdCamDir("/comando",{method:"PUT",body:'{"calibrar":true}'},"Calibrar");
+  assert.equal(intentos.length,2);
+  assert.deepEqual(intentos[0],intentos[1]);
+  assert.equal(errores.length,0);
+});
+
+test("el movimiento en la franja de meta dentro de la zona dispara sin esperar al pico", () => {
+  let ahora=1000000, datos=new Uint8ClampedArray(192*108*4), pasos=0;
+  const elementos={}, video={videoWidth:640,videoHeight:360};
+  class Reloj extends Date { static now(){return ahora;} }
+  const ctx={
+    Date:Reloj, Math, Number, Uint8ClampedArray, window:{}, camOk:true, antId:"ant_1", PW:192, PH:108,
+    document:{getElementById:id=>id==="vid"?video:(elementos[id] ||= {style:{},textContent:""})},
+    _fpsCnt:0,_fpsTs:ahora,_fpsVal:0,_resTxt:"",calibradaOk:true,est:"LIBRE",calHasta:0,
+    _zonaPistaAnt:{top:20,bottom:80,left:20,right:80},_limitesPistaAnt:{x:39,y:22,w:114,h:64},
+    _cnv:{},_ctx:{drawImage(){}},_ctxProc:{drawImage(){},getImageData(){return {data:datos};}},
+    fondoFull:new Uint8ClampedArray(datos.length), _esSoloPilotoAnt:false,
+    cfg:{estado:"EN_CURSO",modoDet:"TODO",orientacion:"V",roi:{posX:50},sensPct:0.07,pxDiff:45,retardoMs:25,autoCurva:true},
+    _colorSampleTs:0,_prevColorContact:false,_trigPendTs:0,_picoCruceAnt:null,framesHit:0,ultMs:0,
+    _golpeFrames:0,_golpeDesde:0,_soloEscenaRef:null,_soloQuietDesde:0,_soloQuietFrames:0,_fondoQuietoDesde:0,
+    guardarFotograma:data=>({data,ts:ahora}),fotogramasRecientes:()=>[],actualizarColorVivo(){},
+    ahoraSrv:()=>ahora,comprobarEsquinasMovidas:()=>false,actualizarFondoSiQuieto(){},reiniciarFotogramas(){},
+    evaluarRoiColor:()=>null,emitirPaso:()=>{pasos++;},mostrarAvisoAnt(){},hablarAnt(){},mxBeep(){}
+  };
+  vm.createContext(ctx);
+  const codigo=leer("mx-antena.js");
+  vm.runInContext(extraer(codigo,"function procFrame()","function iniciarBucleVision"),ctx);
+  for(let y=0;y<20;y++)for(let x=85;x<105;x++){const k=(y*192+x)*4;datos[k]=255;}
+  ctx.procFrame();assert.equal(pasos,0);
+  datos=new Uint8ClampedArray(datos.length);
+  for(let y=30;y<65;y++)for(let x=90;x<103;x++){const k=(y*192+x)*4;datos[k]=255;}
+  ahora+=40;ctx.procFrame();ahora+=40;ctx.procFrame();
+  assert.equal(pasos,1);
 });

@@ -2694,7 +2694,7 @@ function salidaVallaAmistosa(lipoConfirmada) {
   }
   if (!lipoConfirmada && pedirConfirmacionLipoSalidaP(function(){salidaVallaAmistosa(true);})) return;
   var ah = ahoraSrv(), tsCuenta = ah + 30000, tsInicio = tsCuenta - 4000 + Math.floor(Math.random() * 5000);
-  var patch = { estado: "VALLA_MX", tsCuenta: tsCuenta, tsInicio: tsInicio, salidaAt:tsInicio, inicioCrono: tsInicio, esperarPrimerPaso: false, maxLapSec:mxMonitor.maximoVuelta(rootCache.sala || {}) / 1000, avisosMaximos:null, heatId: sala.estado === "FINISHED" ? String(ah) : (sala.heatId || String(ah)), diaKey: sala.estado === "FINISHED" ? claveDiaAmistosa(ah) : (sala.diaKey || claveDiaAmistosa(ah)), resultadoId: "", resultadoGuardado:null, cierreTs:null, ruleta: null };
+  var patch = { estado: "VALLA_MX", tsCuenta: tsCuenta, tsInicio: tsInicio, salidaAt:tsInicio, inicioCrono: 0, esperarPrimerPaso: true, maxLapSec:mxMonitor.maximoVuelta(rootCache.sala || {}) / 1000, avisosMaximos:null, heatId: sala.estado === "FINISHED" ? String(ah) : (sala.heatId || String(ah)), diaKey: sala.estado === "FINISHED" ? claveDiaAmistosa(ah) : (sala.diaKey || claveDiaAmistosa(ah)), resultadoId: "", resultadoGuardado:null, cierreTs:null, ruleta: null };
   if ((sala.modoJuego || "NORMAL") === "RULETA" && typeof RULETA_RETOS !== "undefined" && RULETA_RETOS.length) {
     var reto = RULETA_RETOS[Math.floor(Math.random() * RULETA_RETOS.length)];
     patch.ruleta = { ronda: ah, texto: reto.tit, voz: reto.voz };
@@ -2898,7 +2898,7 @@ function registrarVueltaAmistosa(pUid, evTs, esManual) {
   }
   if (uid !== amistosaCache.hostUid && !esManual) return;
   var ult = Number(p.tsUltimoPaso || 0), heat = String(sala.heatId || sala.tsInicio || "libre");
-  if (sala.esperarPrimerPaso && !ult) {
+  if (!ult) {
     if (esManual) { alert("Espera al primer paso detectado por la antena."); return; }
     p.tsUltimoPaso = ah;
     var primerPasoSala = !sala.inicioCrono;
@@ -3599,21 +3599,33 @@ function registrarVuelta(pUid, evTs, esManual, identificable) {
     }
     _lockVtaLocal[pUid] = ah;
     var snapInicio=motoActivaSnapshot();
-    s.estado = "EN_CURSO"; s.tsInicio = ah; p.tsUltimoPaso = ah; p.monitorLegacyTs = ah; p.baseManual = true;
+    s.estado = "EN_CURSO"; s.tsInicio = ah; p.tsUltimoPaso = 0; p.monitorLegacyTs = ah; p.baseManual = false;
     p.setup_snapshot=snapInicio.setup;p.moto_snapshot=snapInicio;
     fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ estado: "EN_CURSO", tsInicio: ah }) }).catch(function(){});
-    fetch(FB + "/pilotos/" + pUid + ".json", { method: "PATCH", body: JSON.stringify({ tsUltimoPaso: ah, monitorLegacyTs: ah, baseManual:true, setup_snapshot:p.setup_snapshot, moto_snapshot:p.moto_snapshot, enPista: true, tsActivo: ah }) }).catch(function(){});
-    document.getElementById("lblDeltaVivo").innerHTML = "<span style='color:#20c997'>⏱️ Crono iniciado — ¡A rodar!</span>";
-    avisarPasoMetaP(ah); mxHablar("Crono iniciado", vozP);
+    fetch(FB + "/pilotos/" + pUid + ".json", { method: "PATCH", body: JSON.stringify({ tsUltimoPaso: 0, monitorLegacyTs: ah, baseManual:false, setup_snapshot:p.setup_snapshot, moto_snapshot:p.moto_snapshot, enPista: true, tsActivo: ah }) }).catch(function(){});
+    document.getElementById("lblDeltaVivo").innerHTML = "<span style='color:#20c997'>⏱️ Pista abierta — esperando primer paso por meta</span>";
+    mxHablar("Pista abierta, esperando primer paso por meta", vozP);
     pintarSalaUI(); return;
   }
 
   var ult = Number(p.tsUltimoPaso || 0);
   if (ult && s.tsInicio && ult < Number(s.tsInicio)) ult = 0;
+  if (!ult) {
+    if (esManual) { document.getElementById("lblDeltaVivo").textContent = "Espera al primer paso detectado por la antena."; return; }
+    _lockVtaLocal[pUid] = ah; p.tsUltimoPaso = ah;
+    fetch(FB + "/pilotos/" + pUid + ".json", { method:"PATCH", body:JSON.stringify({tsUltimoPaso:ah,sensorOk:true,enPista:true,tsActivo:ah}) })
+      .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);})
+      .catch(function(err){
+        if(p.tsUltimoPaso===ah)p.tsUltimoPaso=0;
+        if(_lockVtaLocal[pUid]===ah)delete _lockVtaLocal[pUid];
+        console.error("No se pudo registrar el primer paso:",err);document.getElementById("lblDeltaVivo").textContent="❌ No se pudo registrar el primer paso: "+err.message;
+      });
+    return;
+  }
   if (ult && (ah - ult) < minMs) return;
   _lockVtaLocal[pUid] = ah;
 
-  var baseT = ult || Number(s.tsInicio || 0) || ah, lap = ah - baseT;
+  var baseT = ult, lap = ah - baseT;
   if (lap < (esManual ? 900 : 1500)) {
     p.tsUltimoPaso = ah;
     fetch(FB + "/pilotos/" + pUid + ".json", { method: "PATCH", body: JSON.stringify({ tsUltimoPaso: ah, enPista: true, tsActivo: ah }) }).catch(function(){});
@@ -3670,8 +3682,6 @@ function sumarVueltaManual() {
     sala.monitor?(sala.monitor.participantes||{})[uid]:(rootCache.pilotos||{})[uid]);
   var base=_soloIndividual ? Number(p.ultimoPaso)||0 : Number(p&&p.tsUltimoPaso)||0;
   if(!_soloIndividual && base && Number(sala.tsInicio)>base)base=0;
-  if(!base && !_soloIndividual && sala.estado==="EN_CURSO" && !(sala.monitor&&sala.monitor.esperarPrimerPaso) && !sala.esperarPrimerPaso)
-    base=Number(sala.monitor&&(sala.monitor.inicioCrono||sala.monitor.inicio)||sala.tsInicio)||0;
   var transcurrido=_soloIndividual ? performance.now()-base : ahora-base;
   if(base && transcurrido<minimoManualP(sala)){
     if(_soloIndividual)p.avisoManualHasta=performance.now()+2000;
@@ -4308,7 +4318,7 @@ function tandaActualParaCompartir() {
     } catch(err) { console.error("No se pudo leer la tanda individual guardada:",err); }
   }
   if (monitor && p) {
-    var activo=monitor.estado==="ACTIVO" && p.situacion==="ACTIVO" && !p.detencionTs, baseMonitor=Number(p.tsUltimoPaso) || (!monitor.esperarPrimerPaso ? Number(monitor.inicioCrono || monitor.inicio) : 0);
+    var activo=monitor.estado==="ACTIVO" && p.situacion==="ACTIVO" && !p.detencionTs, baseMonitor=Number(p.tsUltimoPaso) || 0;
     var max=mxMonitor.maximoVuelta(sala), caducada=baseMonitor && max && ahoraSrv()-baseMonitor>max;
     var limite=mxMonitor.limite(monitor);
     return { vueltaActiva:!!(activo && baseMonitor && !p.vueltaInvalidada && !caducada && (!limite || ahoraSrv()<limite)),
@@ -4318,7 +4328,7 @@ function tandaActualParaCompartir() {
       comparativa:comparativaGuardadaP("monitor:"+monitor.id)||(!p.detencionTs?comparativaActualP():null) };
   }
   if (amistosa && p) {
-    var inicio=Number(sala.tsInicio) || 0, paso=Number(p.tsUltimoPaso) || (!sala.esperarPrimerPaso ? inicio : 0), maximo=mxMonitor.maximoVuelta(sala);
+    var inicio=Number(sala.tsInicio) || 0, paso=Number(p.tsUltimoPaso) || 0, maximo=mxMonitor.maximoVuelta(sala);
     return { vueltaActiva:!!(sala.estado==="EN_CURSO" && paso && !p.eliminado && !p.vueltaInvalidada && (!maximo || ahoraSrv()-paso<=maximo)),
       vueltas:typeof mxRadio!=="undefined"?mxRadio.vueltasConIncidentes(p.tiempos,p.incidentesRadio,false):p.tiempos || [], inicio:Number(sala.inicioCrono||inicio),fin:sala.finTs||0,
       hora_inicio:horaLocalTanda(sala.inicioCrono||inicio),hora_fin:horaLocalTanda(sala.finTs),
@@ -4565,7 +4575,7 @@ function actualizarRelojFluidoP() {
     var p=!amistosa && sala.monitor && (sala.monitor.participantes||{})[uid];
     if(sala.estado==="WARMUP" && Number(sala.tsInicio)>0 && !_deteniendoTandaP && !(p && p.detencionTs))return;
     var inicio=Number(sala.tsInicio)||0, paso=Number(p?p.tsUltimoPaso:yo.tsUltimoPaso)||0;
-    var base=paso && (!inicio || paso>=inicio) ? paso : ((!amistosa && sala.monitor && sala.monitor.esperarPrimerPaso && !sala.monitor.salidaSincronizada) || (amistosa && sala.esperarPrimerPaso && !sala.salidaAt) ? 0 : inicio);
+    var base=paso && (!inicio || paso>=inicio) ? paso : 0;
     var anulada=amistosa ? paso && (yo.vueltaInvalidada || (mxMonitor.maximoVuelta(sala) && ah-paso>mxMonitor.maximoVuelta(sala))) : p && (p.vueltaInvalidada || mxMonitor.caducada(sala,p,ah));
     var cierre=Number(amistosa?sala.cierreTs:(sala.monitor&&sala.monitor.cierreTs))||0;
     var finalizada=amistosa?sala.estado==="FINISHED":sala.estado==="FINISHED"||!!(sala.monitor&&sala.monitor.estado==="FINALIZADO");
@@ -4685,7 +4695,7 @@ function actualizarTandaPiloto() {
     }
   }
   var tIni = Number(s.tsInicio || 0), tPaso = Number(pilotoMonitor ? pilotoMonitor.tsUltimoPaso : yo.tsUltimoPaso) || 0;
-  var b = (tPaso && (!tIni || tPaso >= tIni)) ? tPaso : ((!usaAmistosa && s.monitor && s.monitor.esperarPrimerPaso) || (usaAmistosa && s.esperarPrimerPaso) ? 0 : tIni);
+  var b = (tPaso && (!tIni || tPaso >= tIni)) ? tPaso : 0;
   if(_deteniendoTandaP || pilotoMonitor && pilotoMonitor.detencionTs)return;
   if (s.estado === "WARMUP" && tIni > 0) return;
   if (s.estado !== "EN_CURSO" || !b || ahoraSrv() < b) return;

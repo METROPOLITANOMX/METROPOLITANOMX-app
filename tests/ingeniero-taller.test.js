@@ -759,7 +759,7 @@ test("una respuesta vacía de Gemini muestra el motivo sin atribuirse al motor I
   let motivo;assert.equal(await e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m}),null);
   assert.match(motivo,/Gemini sin respuesta \(MAX_TOKENS\)/);
 });
-test("la charla de radio notifica interferencias y registra HTTP 403 sin revelar la clave",async()=>{
+test("la charla de radio informa HTTP 403 sin atribuirlo a interferencias ni revelar la clave",async()=>{
   const estados=[],warnings=[];
   const fetch=async(url)=>{
     if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-secreta-prueba"};
@@ -772,10 +772,27 @@ test("la charla de radio notifica interferencias y registra HTTP 403 sin revelar
   await new Promise(resolve=>setImmediate(resolve));
   e.ctx.mxIngeniero.procesarRadio("cómo mejorar el agarre");
   await new Promise(resolve=>setImmediate(resolve));
-  assert.match(estados[estados.length-1],/interferencias/);
+  assert.match(estados[estados.length-1],/Gemini error HTTP 403/);
+  assert.doesNotMatch(estados[estados.length-1],/interferencias/);
   assert.ok(warnings.some(w=>w.includes(403)));
   assert.doesNotMatch(estados.join(" "),/clave-secreta-prueba/);
-  assert.doesNotMatch(e.voces[0].t,/HTTP 403/);
+  assert.doesNotMatch(e.voces[0].t,/clave-secreta-prueba|interferencias/);
+});
+test("la charla responde con Gemini y reserva interferencias para falta de conexión",async()=>{
+  const fetch=async url=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("generateContent"))return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Todo listo, vamos a disfrutar la tanda."}'}]}}]})};
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch});
+  e.ctx.mxIngeniero.procesarRadio("qué tal estás");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(e.el.ingenieroRespuesta.textContent,/Todo listo/);
+  const offline=entorno(null,{navigator:{onLine:false}});
+  offline.ctx.mxIngeniero.procesarRadio("qué tal estás");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(offline.el.ingenieroRespuesta.textContent,/interferencias/);
 });
 test("el timeout de Gemini incluye la lectura del cuerpo de la respuesta",async()=>{
   let vencerGemini;

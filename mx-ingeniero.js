@@ -1087,9 +1087,16 @@ var mxIngeniero = (function() {
     return false;
   }
   var mensajeInterferencias="Perdona, hay interferencias en la radio y no te he escuchado bien, ¿me lo repites?";
-  function responderInterferencias(vozPermitida, desdeRadio, turno) {
-    responder(mensajeInterferencias,vozPermitida,false,"nunca",function(){return turno===secuenciaCharla;},"⚠️ Radio",true);
-    notificarEstadoRadio(desdeRadio,mensajeInterferencias,"⚠️ Radio");
+  function responderInterferencias(vozPermitida, desdeRadio, turno, motivo) {
+    if(typeof navigator!=="undefined" && navigator.onLine===false) {
+      responder(mensajeInterferencias,vozPermitida,false,"nunca",function(){return turno===secuenciaCharla;},"⚠️ Radio",true);
+      notificarEstadoRadio(desdeRadio,mensajeInterferencias,"⚠️ Radio");
+      return;
+    }
+    var detalle=/^(?:Modo Demo: Gemini no disponible|Modo Offline activo|sin API key|límite diario (?:alcanzado|configurado en 0)|Firebase (?:clave|límite): HTTP \d{3}|Gemini error HTTP \d{3}|Gemini sin modelos compatibles|Gemini sin respuesta(?: \([A-Z_]{1,40}\))?|tiempo agotado en Gemini|tiempo agotado al leer Firebase)$/.test(motivo) ? motivo : "servicio de IA no disponible";
+    var texto="No puedo responder ahora: "+detalle+".";
+    responder(texto,vozPermitida,false,"nunca",function(){return turno===secuenciaCharla;},"⚠️ IA",true);
+    notificarEstadoRadio(desdeRadio,texto,"⚠️ IA");
   }
   function responderConsultaLocalVisible(texto, vozPermitida, nombre, desdeRadio) {
     var etiqueta="📊 Local";
@@ -1108,13 +1115,13 @@ var mxIngeniero = (function() {
     notificarEstadoRadio(desdeRadio,"Consultando al Ingeniero.");
     return consultarIA(texto,{
       contexto:{},
-      sistema:"Eres un mecánico e ingeniero de equipo cercano. Responde a la frase del piloto de forma natural en español, en una o dos frases cortas, sin inventar datos ni afirmar que has ejecutado acciones. Si la frase es incoherente o incomprensible, pide que la repita por interferencias de radio. Devuelve únicamente JSON con la propiedad respuesta.",
+      sistema:"Eres un mecánico e ingeniero de equipo cercano. Responde a la frase del piloto de forma natural en español, en una o dos frases cortas, sin inventar datos ni afirmar que has ejecutado acciones. Si la frase es incoherente o incomprensible, pide que la repita. Devuelve únicamente JSON con la propiedad respuesta.",
       onFallback:function(razon){motivo=razon;}
     }).then(function(ia){
       if(turno!==secuenciaCharla)return;
       if(!ia || !ia.respuesta) {
         console.warn("Charla del Ingeniero no disponible:",motivo);
-        responderInterferencias(vozPermitida,desdeRadio,turno);
+        responderInterferencias(vozPermitida,desdeRadio,turno,motivo);
         return;
       }
       var respuesta=limitarFrases(ia.respuesta,2);
@@ -1123,7 +1130,7 @@ var mxIngeniero = (function() {
     }).catch(function(err){
       console.error("No se pudo responder a la charla del Ingeniero:",err);
       if(turno!==secuenciaCharla)return;
-      responderInterferencias(vozPermitida,desdeRadio,turno);
+      responderInterferencias(vozPermitida,desdeRadio,turno,"servicio de IA no disponible");
     });
   }
   function procesar(texto, motoInicial, tabInicial, vozPermitida, desdeRadio) {
@@ -1148,7 +1155,8 @@ var mxIngeniero = (function() {
     if(!esComandoOperativoDirecto(texto)) {
       var transcripcion=normalizar(texto).trim();
       if(transcripcion.length<3 || !/[a-z]{2,}/.test(transcripcion)) {
-        responderInterferencias(vozPermitida,!!desdeRadio,turnoCharla);
+        responder("No he entendido la consulta. Repítela, por favor.",vozPermitida,false);
+        notificarEstadoRadio(!!desdeRadio,"No he entendido la consulta. Repítela, por favor.");
         return;
       }
       if(!esConsultaMecanica(texto))

@@ -46,15 +46,34 @@ function crearFirebase() {
   return { state, monitor: context.mxMonitor };
 }
 
-function iniciar(env, modo = "ENTRENAMIENTO", minutos = 5) {
+function iniciar(env, modo = "ENTRENAMIENTO", minutos = 5, conPaso = true) {
   const p = { nombre: "Ana", dorsal: "42", tsActivo: env.state.ahora, enPista: true, ubicacion:{estado:"GPS", ts:env.state.ahora} };
   env.state.pilotos.ana = p;
   const inicio = env.state.ahora + 30000;
   const m = env.monitor.crear(inicio, minutos, modo, env.state.pilotos);
-  if (modo !== "ENTRENAMIENTO") { m.esperarPrimerPaso = false; m.inicioCrono = inicio; }
+  if (conPaso) { m.inicioCrono = inicio; m.participantes.ana.tsUltimoPaso = inicio; }
   env.state.sala = { estado: "VALLA_MX", tsInicio: inicio, modoJuego: modo, duracionMin: minutos, monitor: m };
   return { inicio, id: m.id, p };
 }
+test("cada piloto inicia su vuelta al primer paso en todos los modos, también con salida sincronizada", async () => {
+  for (const modo of ["NORMAL","ENTRENAMIENTO","VIDAS3","CAIDA10","RACHA","CONSISTENCIA","BOMBA","ELIM","REY","SUPERPOLE","RULETA"]) {
+    const e=crearFirebase(),{inicio,p}=iniciar(e,modo,5,false);
+    e.state.sala.monitor=e.monitor.crear(inicio,5,modo,e.state.pilotos,null,null,true);
+    const id=e.state.sala.monitor.id;
+    const b={nombre:"Bea",dorsal:"7",enPista:true,tsActivo:inicio};
+    await e.monitor.unirse("/circuito",id,"bea",b);
+    assert.equal(e.monitor.inicioCrono(e.state.sala.monitor),0,modo);
+    assert.equal((await e.monitor.registrar("/circuito",id,"ana",p,inicio-1,5000)).cambiado,false,modo);
+    await e.monitor.registrar("/circuito",id,"ana",p,inicio+1000,5000);
+    await e.monitor.registrar("/circuito",id,"bea",b,inicio+3000,5000);
+    assert.equal(e.state.sala.monitor.participantes.ana.vueltas,0,modo);
+    assert.equal(e.state.sala.monitor.participantes.bea.vueltas,0,modo);
+    await e.monitor.registrar("/circuito",id,"ana",p,inicio+7000,5000);
+    await e.monitor.registrar("/circuito",id,"bea",b,inicio+11000,5000);
+    assert.equal(e.state.sala.monitor.participantes.ana.ultimaMs,6000,modo);
+    assert.equal(e.state.sala.monitor.participantes.bea.ultimaMs,8000,modo);
+  }
+});
 test("incidentes quedan asociados a la base de vuelta y rechazan pasos concurrentes",async()=>{
   const e=crearFirebase(),{inicio,id,p}=iniciar(e);
   e.state.ahora=inicio+6000;
@@ -74,6 +93,7 @@ test("detener entrenamiento congela solo al piloto y rechaza pasos posteriores",
   const e=crearFirebase(),{inicio,id,p}=iniciar(e);
   const otro={nombre:"Luis",dorsal:"9",tsActivo:inicio,enPista:true};
   await e.monitor.unirse("/circuito",id,"luis",otro);
+  await e.monitor.registrar("/circuito",id,"luis",otro,inicio,4000);
   e.state.ahora=inicio+6000;
   await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,4000);
   e.state.ahora=inicio+7000;
@@ -510,6 +530,7 @@ test("clasificación provisional aplica segundos, vueltas y hora de corrección"
   const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL");
   const b = { nombre:"Bea", dorsal:"7", enPista:true, tsActivo:inicio, ubicacion:{estado:"MANUAL", ts:inicio} };
   await e.monitor.unirse("/circuito", id, "bea", b);
+  await e.monitor.registrar("/circuito", id, "bea", b, inicio, 5000);
   e.state.ahora = inicio + 6000;
   await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000);
   e.state.ahora += 1000;
@@ -586,7 +607,7 @@ test("un paso tardío invalida aunque no se haya ejecutado el vigilante y 0 desa
 });
 
 test("antes del primer paso de una salida no caduca la vuelta individual", async () => {
-  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL", 5);
+  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL", 5, false);
   e.state.sala.monitor.esperarPrimerPaso = true;
   e.state.sala.monitor.inicioCrono = 0;
   e.state.ahora = inicio + 120000;
@@ -622,7 +643,7 @@ test("vigilancia amistosa invalida sin sumar y notifica a la antena", async () =
 });
 
 test("valla espera el primer paso y asigna una sola vez el Holeshot", async () => {
-  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL", 5);
+  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL", 5, false);
   const m = e.state.sala.monitor;
   m.esperarPrimerPaso = true; m.inicioCrono = 0;
   e.state.ahora = inicio + 1000;
@@ -642,7 +663,7 @@ test("valla espera el primer paso y asigna una sola vez el Holeshot", async () =
 });
 
 test("Holeshot anónimo queda pendiente de elección única de Dirección", async () => {
-  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL", 5);
+  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL", 5, false);
   e.state.sala.monitor.esperarPrimerPaso = true; e.state.sala.monitor.inicioCrono = 0;
   e.state.ahora = inicio + 1000;
   await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000, false, false);
@@ -654,7 +675,7 @@ test("Holeshot anónimo queda pendiente de elección única de Dirección", asyn
 });
 
 test("pasos simultáneos de dos pilotos conservan un solo Holeshot y sus bases individuales", async () => {
-  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL", 5);
+  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL", 5, false);
   const b = { nombre:"Bea", dorsal:"7", enPista:true, tsActivo:inicio };
   e.state.sala.monitor.esperarPrimerPaso = true; e.state.sala.monitor.inicioCrono = 0;
   e.state.ahora = inicio + 1000;
@@ -670,7 +691,7 @@ test("pasos simultáneos de dos pilotos conservan un solo Holeshot y sus bases i
 });
 
 test("Holeshot identificado se asigna automáticamente con varios participantes", async () => {
-  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL", 5);
+  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL", 5, false);
   const bea = { nombre:"Bea", dorsal:"7", enPista:true, tsActivo:inicio };
   await e.monitor.unirse("/circuito", id, "bea", bea);
   e.state.sala.monitor.esperarPrimerPaso = true; e.state.sala.monitor.inicioCrono = 0;
@@ -703,7 +724,7 @@ test("guardar manga añade un punto al ganador y bloquea un Holeshot pendiente",
 });
 
 test("pasos anónimos se conservan una sola vez y se asignan por orden con su hora original", async () => {
-  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL", 5);
+  const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL", 5, false);
   e.state.sala.monitor.esperarPrimerPaso = true; e.state.sala.monitor.inicioCrono = 0;
   const bea = { nombre:"Bea", dorsal:"7", enPista:true, tsActivo:inicio };
   await e.monitor.unirse("/circuito", id, "bea", bea);
@@ -733,7 +754,7 @@ test("pasos anónimos se conservan una sola vez y se asignan por orden con su ho
 });
 
 test("descartar un falso primer paso devuelve la salida a espera", async () => {
-  const e = crearFirebase(), { inicio, id } = iniciar(e, "NORMAL", 5);
+  const e = crearFirebase(), { inicio, id } = iniciar(e, "NORMAL", 5, false);
   e.state.sala.monitor.esperarPrimerPaso = true; e.state.sala.monitor.inicioCrono = 0;
   e.state.ahora = inicio + 1000;
   await e.monitor.encolarPaso("/circuito", id, { antId:"ant_1", ts:e.state.ahora }, "");

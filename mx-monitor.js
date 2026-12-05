@@ -86,7 +86,7 @@ var mxMonitor = (function() {
     });
     return { id: String(inicio) + "_" + Math.random().toString(36).slice(2, 8),
       inicio: inicio, duracionMin: duracion, modo: modo, estado: "ACTIVO",
-      esperarPrimerPaso: !salidaSincronizada && modo !== "ENTRENAMIENTO", inicioCrono: salidaSincronizada || modo === "ENTRENAMIENTO" ? inicio : 0,
+      esperarPrimerPaso: true, inicioCrono: 0,
       salidaSincronizada: !!salidaSincronizada,
       holeshotAsignado: false, participantes: participantes, creado: ahoraSrv() };
   }
@@ -104,7 +104,7 @@ var mxMonitor = (function() {
     return valor * 1000;
   }
   function baseVuelta(m, p) {
-    return Number(p.tsUltimoPaso) || (m.esperarPrimerPaso ? 0 : inicioCrono(m));
+    return Number(p.tsUltimoPaso) || 0;
   }
   function caducada(s, p, ahora) {
     var m = s.monitor, base = m && baseVuelta(m, p), maximo = maximoVuelta(s);
@@ -214,7 +214,7 @@ var mxMonitor = (function() {
           else asignarHoleshot(s, pilotoId, p, ts, false, m);
         }
       }
-      if (m.esperarPrimerPaso && !p.tsUltimoPaso) {
+      if (!p.tsUltimoPaso) {
         if (esManual) return null;
         p.tsUltimoPaso = ts; p.revision = (Number(p.revision) || 0) + 1;
         m.participantes[pilotoId] = p;
@@ -341,7 +341,7 @@ var mxMonitor = (function() {
           var corregido=insertarPasoHistorico(p,ts,minimo);
           if(!corregido)throw new Error("El paso antiguo no puede insertarse sin producir tiempos inválidos; conserva la revisión para corregirla manualmente");
         }
-        else if(!anterior&&r.esperarPrimerPaso){p.tsUltimoPaso=ts;}
+        else if(!anterior){p.tsUltimoPaso=ts;}
         else {
           anterior=anterior||Number(r.inicio)||0;
           if(!anterior||ts<=anterior)throw new Error("El paso es anterior al último tiempo guardado; requiere corrección manual");

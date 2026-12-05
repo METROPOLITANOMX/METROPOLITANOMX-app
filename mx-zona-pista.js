@@ -23,7 +23,11 @@ var mxZonaPista = (function() {
   function observar(circuito, recibir, error) {
     var fuente = null, actual = {}, revision = 0, consultando = false, cerrada = false;
     function entregar(valor) {
-      if (valor !== null && !validar(valor)) throw new Error("Zona de pista recibida no válida.");
+      if (valor !== null && !validar(valor)) {
+        error(new Error("Zona de pista recibida no válida; se utilizará la imagen completa."));
+        recibir(copiar(completa));
+        return;
+      }
       recibir(valor === null ? null : copiar(valor));
     }
     function consultar() {

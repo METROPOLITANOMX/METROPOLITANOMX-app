@@ -612,7 +612,7 @@ function actualizarTandaDirector() {
     var s = rootCache.sala || {}, yo = (rootCache.pilotos || {})[uid] || {};
     var pilotoMonitor = s.monitor && s.monitor.participantes && s.monitor.participantes[uid];
     var tIni = Number(s.tsInicio || 0), tPaso = Number(pilotoMonitor ? pilotoMonitor.tsUltimoPaso : yo.tsUltimoPaso) || 0;
-    var b = (tPaso && (!tIni || tPaso >= tIni)) ? tPaso : (s.monitor && s.monitor.esperarPrimerPaso && !s.monitor.salidaSincronizada ? 0 : tIni);
+    var b = (tPaso && (!tIni || tPaso >= tIni)) ? tPaso : 0;
     var el = document.getElementById("vivoRelojP"), rb = document.getElementById("relBol");
     var barL = document.getElementById("barLipoP"), lblL = document.getElementById("lblLipoP");
     if (s.tsInicio && s.estado === "EN_CURSO" && barL && lblL) {

@@ -501,7 +501,8 @@ function registrarVueltaDir(pUid, evTs, esManual, identificable) {
   }
   if (p.eliminado) return;
   if (_lockVtaD[pUid] && (ah - _lockVtaD[pUid]) < minMs) return;
-  if (st === "WARMUP" || st === "TEST" || st === "ESPERA" || st === "SALIDA_30" || st === "VALLA_MX") {
+  if (st === "WARMUP" || st === "TEST" || st === "ESPERA" ||
+      ((st === "SALIDA_30" || st === "VALLA_MX") && (!Number(s.tsInicio) || ah < Number(s.tsInicio)))) {
     _lockVtaD[pUid] = ah; p.sensorOk = true;
     fetch(FB + "/pilotos/" + pUid + ".json", { method: "PATCH", body: JSON.stringify({ sensorOk: true }) }).catch(function(){});
     fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ ultPasoTs: ah, ultPasoTxt: p.nombre + " (Prueba OK)" }) }).catch(function(){});
@@ -509,9 +510,21 @@ function registrarVueltaDir(pUid, evTs, esManual, identificable) {
   }
   var ult = Number(p.tsUltimoPaso || 0);
   if (ult && s.tsInicio && ult < Number(s.tsInicio)) ult = 0;
+  if (!ult) {
+    if (esManual) { alert("Espera al primer paso detectado por la antena."); return; }
+    _lockVtaD[pUid] = ah; p.tsUltimoPaso = ah;
+    fetch(FB + "/pilotos/" + pUid + ".json", { method:"PATCH", body:JSON.stringify({tsUltimoPaso:ah,sensorOk:true}) })
+      .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);})
+      .catch(function(err){
+        if(p.tsUltimoPaso===ah)p.tsUltimoPaso=0;
+        if(_lockVtaD[pUid]===ah)delete _lockVtaD[pUid];
+        console.error("No se pudo registrar el primer paso:",err);alert("No se pudo registrar el primer paso: "+err.message);
+      });
+    return;
+  }
   if (ult && (ah - ult) < minMs) return;
   _lockVtaD[pUid] = ah;
-  var baseT = ult || Number(s.tsInicio || 0) || ah, lap = ah - baseT;
+  var baseT = ult, lap = ah - baseT;
   if (lap < (esManual ? 900 : 1500)) { p.tsUltimoPaso = ah; fetch(FB + "/pilotos/" + pUid + ".json", { method: "PATCH", body: JSON.stringify({ tsUltimoPaso: ah }) }).catch(function(){}); return; }
   var oldMej = Number(p.mejorMs || 0), vrMangaPrev = 0;
   Object.keys(rootCache.pilotos || {}).forEach(function(k){ var px = rootCache.pilotos[k]; if (px && Number(px.mejorMs) > 0 && (!vrMangaPrev || Number(px.mejorMs) < vrMangaPrev)) vrMangaPrev = Number(px.mejorMs); });
