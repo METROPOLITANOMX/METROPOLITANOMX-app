@@ -70,15 +70,15 @@ function radioActualizarP(sala, amistosa) {
   }
   _radioFeedP.conectar(sesion);
 }
-function radioResponderP(texto, prioridad, textoVoz, trato, valido) {
+function radioResponderP(texto, prioridad, textoVoz, trato, valido, esperarMicro) {
   if(typeof modoRally!=="undefined" && modoRally) {
     function adaptar(t){return mxTextoIncidenteRally(t).replace(/la moto/gi,"el coche");}
     texto=adaptar(texto); if(textoVoz)textoVoz=adaptar(textoVoz);
   }
   document.getElementById("estadoMicroRadioP").textContent = texto;
   if(typeof mostrarUltimaRespuestaIngenieroP==="function")mostrarUltimaRespuestaIngenieroP(texto);
-  if (vozP && prioridad===1) hablarEnCola(textoVoz||texto,1,{trato:trato,inmediato:true,vozIngeniero:true});
-  else if (vozP && vozConsultaIngenieroSegura()) hablarEnCola(textoVoz||texto,3,{inmediato:true,valido:function(){return vozConsultaIngenieroSegura() && (!valido || valido());},trato:trato});
+  if (vozP && prioridad===1) hablarEnCola(textoVoz||texto,1,{trato:trato,inmediato:true,vozIngeniero:true,esperarMicro:!!esperarMicro});
+  else if (vozP && vozConsultaIngenieroSegura()) hablarEnCola(textoVoz||texto,3,{inmediato:true,esperarMicro:!!esperarMicro,valido:function(){return vozConsultaIngenieroSegura() && (!valido || valido());},trato:trato});
 }
 function escucharComandosIngenieroP(categoria) {
   var guias = {
@@ -404,6 +404,7 @@ function radioComandoP(c) {
     radioResponderP("Tu mejor vuelta es "+fmtVoz(mejor)+". El "+Math.round(optimas*100/laps.length)+" por ciento de tus vueltas está en ritmo óptimo.",undefined,undefined,"siempre");return;
   }
   if(c.tipo==="sintoma"){
+    if(!mxIngeniero.esConsultaMecanica(c.texto))return mxIngeniero.procesarRadio(c.texto,vozP);
     try { radioResponderP(mxIngeniero.diagnosticarSetupPorSintoma(c.texto),undefined,undefined,"siempre"); }
     catch(err){radioResponderP(err.message,1);}
     return;
@@ -451,7 +452,7 @@ function radioComandoP(c) {
     try { return radioReportarCaidaP(ctx,c.objetivo); }
     catch (err) { radioResponderP(err.message,1); return; }
   }
-  if(c.tipo==="desconocido"){radioResponderP("No he entendido el comando.");return;}
+  if(c.tipo==="desconocido"){radioResponderP("Perdona, hay interferencias en la radio y no te he escuchado bien, ¿me lo repites?",3,undefined,"nunca",undefined,true);return;}
   if(ctx.solo||!ctx.piloto){radioResponderP("No hay una sala compartida disponible.");return;}
   if(!rootCache.radioControl||rootCache.radioControl.permitir!==true){radioResponderP("La radio compartida está bloqueada o no está configurada por Dirección.");return;}
   if(c.tipo==="pique"&&ctx.salaId==="oficial"){radioResponderP("El pique solo está disponible en salas amistosas.");return;}

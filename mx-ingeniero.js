@@ -535,16 +535,16 @@ var mxIngeniero = (function() {
       build:function(f,sm){var c={};poner(c,"aceiteDel",pasoCst(f,"aceiteDel",1,sm));poner(c,"freno",pasoPct(f,"freno",-10,0,100));poner(c,"escFreno",pasoLista(FRENO_ESC,f,"escFreno",-1));
         return {causa:"La horquilla se comprime y rebota demasiado rápido al frenar, o el freno delantero muerde de golpe y la rueda pierde contacto.",campos:c,claves:["aceiteDel","muelleDel","freno","escFreno","barras"],desg:["aceites","freno"],
           breve:"Para el rebote al frenar, al parar sube el aceite de horquilla y suaviza el freno delantero."};}},
-    {id:"delCierra",re:/\b(se cierra|cierra|se mete|se me mete|tuck|se cae (?:hacia )?dentro|se cae en curvas cerradas)\b/,
+    {id:"delCierra",re:/\b(se cierra|cierra|se mete|se me mete|tuck|se cae (?:hacia )?dentro|se cae en curvas?(?: cerradas?)?)\b/,
       build:function(f,sm){var c={};poner(c,"barras",pasoBarras(f,-2));poner(c,"ganancia",pasoPct(f,"ganancia",5,0,100));poner(c,"aceiteDel",pasoCst(f,"aceiteDel",1,sm));
         if(/^alta/i.test(f.alturaLean||""))c.alturaLean="Media (Serie)";
         return {causa:"La rueda delantera gira más de lo que pides y se cierra: suele ser exceso de inclinación, barras demasiado altas o una horquilla que se hunde.",campos:c,claves:["barras","alturaLean","ganancia","aceiteDel"],desg:["aceites"],
           breve:"Para que no se cierre, al parar baja las barras 2 milímetros y sube un poco el MS6X."};}},
-    {id:"delLava",re:/\b(lava|se abre|empuja|pierde la delantera|sin agarre delante|no agarra delante|sub ?gira|se va por fuera|se va de delante|no gira en curva lenta)\b/,
+    {id:"delLava",re:/\b(lava|se abre|empuja|pierde la delantera|sin agarre delante|no agarra delante|sub ?gira|subvira|subviraje|se va por fuera|se va de delante|no gira(?: en curva lenta)?)\b/,
       build:function(f,sm){var c={};poner(c,"barras",pasoBarras(f,2));poner(c,"aceiteDel",pasoCst(f,"aceiteDel",-1,sm));poner(c,"ganancia",pasoPct(f,"ganancia",-5,0,100));
         return {causa:"La delantera pierde apoyo y se abre en curva: falta carga o agarre en el neumático delantero, o la horquilla está demasiado dura para el terreno.",campos:c,claves:["barras","aceiteDel","ganancia","neumaticoDel","insertoDel","terreno"],desg:["aceites"],
           extra:textoNeumatico(f,sm),breve:"Para que la delantera no se abra, al parar sube barras 2 milímetros y revisa el neumático delantero."};}},
-    {id:"inestable",re:/\b(inestable|nervios[ao] en recta|bambolea\w*|wobble|zigzaguea\w*|culebrea\w*|vibra\w*|vibracion\w*)\b/,
+    {id:"inestable",re:/\b(inestable|nervios[ao](?: en recta)?|bambolea\w*|wobble|zigzaguea\w*|culebrea\w*|vibra\w*|vibracion\w*)\b/,
       build:function(f,sm){var c={};poner(c,"ganancia",pasoPct(f,"ganancia",5,0,100));poner(c,"aceiteDel",pasoCst(f,"aceiteDel",1,sm));
         return {causa:"La moto oscila en recta: suele ser poca estabilización del MS6X, horquilla demasiado blanda o holguras en dirección y rodamientos.",campos:c,claves:["ganancia","aceiteDel","salvaservos","varillaje"],desg:["aceites"],
           extra:"Revisa también holguras de la dirección, rodamientos y equilibrado de las ruedas.",breve:"Para la inestabilidad, al parar sube un poco el MS6X y revisa holguras de dirección."};}},
@@ -904,11 +904,11 @@ var mxIngeniero = (function() {
         return {tipo:"rally",texto:"Entra más suave y comprueba el agarre delantero. En boxes revisa geometría y diferencial delantero, cambiando un ajuste cada vez."};
       if(/\b(sobreviraje|sobrevira|se va de atras|derrapa de atras)\b/.test(t))
         return {tipo:"rally",texto:"Dosifica el gas y comprueba el agarre trasero. En boxes revisa convergencia y diferencial trasero antes de cambiar nada."};
-      if(/\b(salto|saltos|rebota|aterrizaje|recepcion)\b/.test(t))
+      if(/\b(salto|saltos|rebota|bota|botando|aterrizaje|recepcion)\b/.test(t))
         return {tipo:"rally",texto:"En los saltos reduce el gas y observa la recepción. Revisa altura y amortiguadores en boxes, sin hacer varios cambios a la vez."};
       if(/\b(traccion|patina|no agarra|agarre)\b/.test(t))
         return {tipo:"rally",texto:"Acelera progresivamente y comprueba neumáticos y superficie. En boxes revisa los diferenciales y cambia un ajuste cada vez."};
-      if(/\b(setup|reglajes|neumaticos|diferencial)\b/.test(t))
+      if(/\b(setup|reglajes?|neumaticos|diferencial)\b/.test(t))
         return {tipo:"rally",texto:"Revisa que los neumáticos correspondan al tramo y comprueba altura, geometría y diferenciales. Describe el comportamiento del coche para concretar."};
       return {tipo:"rally",texto:"Describe si el coche subvira, sobrevira, rebota en los saltos o pierde tracción para revisar el setup."};
     }
@@ -941,12 +941,12 @@ var mxIngeniero = (function() {
       return {tipo:"pieza",piezas:enc.map(function(p){return p.id;}),sintomas:idsSint};
     if(encontrados.length)return {tipo:"diagnostico",sintomas:idsSint};
     if(/\b(direccion|salvaservos|servo)\b/.test(t) && /\b(rebota|rebote|imprecision|salvaservos|servo)\b/.test(t))return {tipo:"perfil",perfil:"direccion"};
-    if(/\b(rebota|rebote|tope|saltos|salto|recepcion)\b/.test(t))perfil="saltos";
+    if(/\b(rebota|rebote|bota|botando|tope|saltos|salto|recepcion)\b/.test(t))perfil="saltos";
     else if(/\b(no gira|gira mal|se va recta al girar|revirado|revirada|tecnico|tecnica|agilidad|curva)\b/.test(t))perfil="tecnica";
     else if(/\b(patina|deslizante|agarre|traccion)\b/.test(t))perfil="deslizante";
     else if(/\b(velocidad|punta|recta|rectas)\b/.test(t))perfil="rectas";
     else if(/\b(direccion|salvaservos|servo)\b/.test(t))return {tipo:"perfil",perfil:"direccion"};
-    if(!perfil && !terreno && generalRe.test(t))return {tipo:"diagnostico",general:true};
+    if(!perfil && !terreno && (generalRe.test(t) || /\b(setup|reglajes?)\b/.test(t)))return {tipo:"diagnostico",general:true};
     if(terreno)return {tipo:"recomendacion",terreno:terreno,perfil:perfil};
     if(perfil && perfil!=="deslizante")return {tipo:"perfil",perfil:perfil};
     if(perfil)return {tipo:"aclarar",texto:"Indica el terreno para elegir un neumático. "+perfiles.deslizante.texto};
@@ -1072,6 +1072,21 @@ var mxIngeniero = (function() {
     }
     return false;
   }
+  function esConsultaMecanica(texto) {
+    var t=normalizar(texto);
+    if(/\b(setup|reglajes?|horquillas?|amortiguadores?|giroscopio|lean\s*bars?|ms\s*(?:6|seis)\s*(?:x|equis)|precarga|salvaservos|suspension|neumaticos?|pinon|corona|slipper|flywheel|variador|esc|punch|diferenciales?|camber|convergencia|traccion)\b/.test(t))return true;
+    if(/\b(rebot\w*|bota|botando|se va de delante|se va de atras|subvira|subviraje|sobrevira|sobreviraje|bambolea\w*|wobble|zigzaguea\w*|culebrea\w*|toca el suelo|(?:hace|hacer|hizo) tope|no gira|se cae en curvas?|pierde la delantera|sin agarre|no agarra|patina|derrapa|pierde potencia|sin potencia|no acelera|no frena|frena poco|se empina|caballito|wheelie)\b/.test(t) || /^tope[.!?]*$/.test(t.trim()))return true;
+    if(/\b(nervios[ao]|inestable)\b/.test(t) && (!/\b(estoy|siento|sientes)\b/.test(t) || /\b(moto|coche)\b/.test(t)))return true;
+    if(/\b(mx\s*(?:14|33|53)|street\s*fighter|slicks?|hot\s*lap)\b/.test(t))return true;
+    if(/\b(moto|coche|motor|freno|cadena|bateria|lipo|ruedas?|aceite|muelle|servo|barras)\b/.test(t) &&
+       /\b(revisa|revisar|analiza|analizar|como|que|ajusta|ajustar|regula|regular|cambia|cambiar|tiene|hace|funciona|caliente|calienta|temperatura|falla|problema|ruido|vibra|pierde|demasiado|poco|dura|blanda|desgaste|salto|saltos)\b/.test(t))return true;
+    return false;
+  }
+  var mensajeInterferencias="Perdona, hay interferencias en la radio y no te he escuchado bien, ¿me lo repites?";
+  function responderInterferencias(vozPermitida, desdeRadio, turno) {
+    responder(mensajeInterferencias,vozPermitida,false,"nunca",function(){return turno===secuenciaCharla;},"⚠️ Radio",true);
+    notificarEstadoRadio(desdeRadio,mensajeInterferencias,"⚠️ Radio");
+  }
   function responderConsultaLocalVisible(texto, vozPermitida, nombre, desdeRadio) {
     var etiqueta="📊 Local";
     try {
@@ -1089,20 +1104,22 @@ var mxIngeniero = (function() {
     notificarEstadoRadio(desdeRadio,"Consultando al Ingeniero.");
     return consultarIA(texto,{
       contexto:{},
-      sistema:"Eres un mecánico e ingeniero de equipo cercano. Responde a la frase del piloto de forma natural en español, en una o dos frases cortas, sin inventar datos ni afirmar que has ejecutado acciones. Devuelve únicamente JSON con la propiedad respuesta.",
+      sistema:"Eres un mecánico e ingeniero de equipo cercano. Responde a la frase del piloto de forma natural en español, en una o dos frases cortas, sin inventar datos ni afirmar que has ejecutado acciones. Si la frase es incoherente o incomprensible, pide que la repita por interferencias de radio. Devuelve únicamente JSON con la propiedad respuesta.",
       onFallback:function(razon){motivo=razon;}
     }).then(function(ia){
       if(turno!==secuenciaCharla)return;
-      var respuesta=ia && ia.respuesta ? limitarFrases(ia.respuesta,2) : "No puedo responder a la charla ahora: "+motivo+".";
-      var etiqueta=ia && ia.respuesta ? "✨ IA" : "⚠️ IA";
-      responder(respuesta,vozPermitida,false,"nunca",function(){return turno===secuenciaCharla;},etiqueta,true);
-      notificarEstadoRadio(desdeRadio,respuesta,etiqueta);
+      if(!ia || !ia.respuesta) {
+        console.warn("Charla del Ingeniero no disponible:",motivo);
+        responderInterferencias(vozPermitida,desdeRadio,turno);
+        return;
+      }
+      var respuesta=limitarFrases(ia.respuesta,2);
+      responder(respuesta,vozPermitida,false,"nunca",function(){return turno===secuenciaCharla;},"✨ IA",true);
+      notificarEstadoRadio(desdeRadio,respuesta,"✨ IA");
     }).catch(function(err){
       console.error("No se pudo responder a la charla del Ingeniero:",err);
       if(turno!==secuenciaCharla)return;
-      var mensaje="No se pudo responder a la charla del Ingeniero.";
-      responder(mensaje,vozPermitida,false,"nunca",function(){return turno===secuenciaCharla;},"⚠️ IA",true);
-      notificarEstadoRadio(desdeRadio,mensaje,"⚠️ IA");
+      responderInterferencias(vozPermitida,desdeRadio,turno);
     });
   }
   function procesar(texto, motoInicial, tabInicial, vozPermitida, desdeRadio) {
@@ -1125,14 +1142,19 @@ var mxIngeniero = (function() {
       return radioComandoP({tipo:"incidente",incidente:"caida"});
     }
     if(!esComandoOperativoDirecto(texto)) {
+      var transcripcion=normalizar(texto).trim();
+      if(transcripcion.length<3 || !/[a-z]{2,}/.test(transcripcion)) {
+        responderInterferencias(vozPermitida,!!desdeRadio,turnoCharla);
+        return;
+      }
+      if(!esConsultaMecanica(texto))
+        return responderCharla(texto,vozPermitida,!!desdeRadio,turnoCharla);
       var analisis=analizar(texto);
       if(analisis.tipo==="rally") {
         responder(nombre+", "+analisis.texto,vozPermitida,false,null,null,"📊 Local");
         notificarEstadoRadio(!!desdeRadio,analisis.texto,"📊 Local");
         return;
       }
-      if(analisis.tipo==="aclarar" && analisis.desconocida)
-        return responderCharla(texto,vozPermitida,!!desdeRadio,turnoCharla);
       responderConsultaLocalVisible(texto,vozPermitida,nombre,!!desdeRadio);
       return;
     }
@@ -1296,11 +1318,12 @@ var mxIngeniero = (function() {
     procesarRadio:function(texto,vozPermitida){return procesar(texto,cfg.moto(),cfg.enGaraje(),vozPermitida,true);},
     cancelarCharla:function(){secuenciaCharla++;},
     diagnosticarSetupPorSintoma:function(texto){
+      if(!esConsultaMecanica(texto))throw new Error("No hay un síntoma mecánico para diagnosticar.");
       var t=normalizar(texto), ids=sintomas.filter(function(s){return s.re.test(t);}).slice(0,2).map(function(s){return s.id;});
       if(!ids.length)throw new Error("No he reconocido el síntoma; describe cuándo y dónde ocurre.");
       var resultado=diagnostico(ids,null,true), clima=_climaCache;
       return "Según el setup guardado. "+resultado.texto+(clima?" Clima disponible: "+clima.temperaturaC+" grados y "+clima.precipitacionMm+" milímetros de precipitación.":" Clima actual no disponible.");
     },
-    analizar:analizar,recomendacion:recomendacion,catalogo:catalogo,humanizarTextoParaVoz:humanizarTextoParaVoz,
+    analizar:analizar,esConsultaMecanica:esConsultaMecanica,recomendacion:recomendacion,catalogo:catalogo,humanizarTextoParaVoz:humanizarTextoParaVoz,
     elegirVoz:elegirVoz,consultarIA:consultarIA,briefingPostManga:briefingPostManga,recopilarContextoPista:recopilarContextoPista};
 })();
