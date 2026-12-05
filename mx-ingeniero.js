@@ -15,6 +15,7 @@ var mxIngeniero = (function() {
     direccion:{texto:"Revisa holguras y varillaje; considera un salvaservos Treal de aluminio con muelle medio o duro, compatible con tu servo.",campos:{salvaservos:"Treal Aluminio",muelleSalva:"Treal Medio (Negro)"}}
   };
   var cfg = null, reconocimiento = null, liberandoReconocimiento = null, timerParcial = null, secuencia = 0, ultima = null, esperandoRadio = false, disciplinaVisual = "";
+  var secuenciaCharla = 0;
   var _geminiApiKey = "", _geminiLimiteDiario = 15, _geminiConfigPromise = Promise.resolve();
   var _geminiConfigCargada = false, _geminiConfigEnCurso = false, _geminiConfigError = "";
   var _geminiClaveModelos = "", _geminiModelos = null, _geminiModelo = "", _geminiCargaModelos = null;
@@ -985,14 +986,15 @@ var mxIngeniero = (function() {
       .replace(/Si endureces demasiado/,"Ten en cuenta que si endureces demasiado")
       .replace(/\s+/g," ").trim();
   }
-  function responder(texto, vozPermitida, requiereParado, trato, valido, etiqueta) {
+  function responder(texto, vozPermitida, requiereParado, trato, valido, etiqueta, esperarMicro) {
     estado(texto,etiqueta);
     if(cfg.alResponder)cfg.alResponder(texto,etiqueta);
     if(vozPermitida===false || (cfg.vozHabilitada && !cfg.vozHabilitada()))return;
     if(!("speechSynthesis" in window)){estado(texto+" La voz no está disponible en este navegador.",etiqueta);return;}
     if(!cfg.vozSegura()){estado(texto+" Voz omitida por seguridad cerca de meta; la respuesta permanece en pantalla.",etiqueta);return;}
-    var opciones={natural:!!requiereParado,trato:trato,inmediato:true,valido:function(){
-      var seguro=(!cfg.vozHabilitada || cfg.vozHabilitada()) && cfg.vozSegura() && (!valido || valido()) && !(requiereParado && cfg.enPista && cfg.enPista());
+    var opciones={natural:!!requiereParado,trato:trato,inmediato:true,esperarMicro:!!esperarMicro,valido:function(){
+      if(valido && !valido())return false;
+      var seguro=(!cfg.vozHabilitada || cfg.vozHabilitada()) && cfg.vozSegura() && !(requiereParado && cfg.enPista && cfg.enPista());
       if(!seguro)estado(texto+" Voz omitida por seguridad en pista; la respuesta permanece en pantalla.",etiqueta);
       return seguro;
     }};
@@ -1036,7 +1038,8 @@ var mxIngeniero = (function() {
   }
   function esComandoOperativoDirecto(texto) {
     var t=normalizar(texto);
-    if(/^(?:caida|me he caido|cambio(?: de)? bateria|bateria nueva|nueva bateria|reset bateria|reiniciar bateria|bateria cargada|salida|dar salida|iniciar(?: la)? tanda|empezar(?: la)? carrera|si|no|stop|parar(?: manga)?|finalizar manga|detener(?: manga)?|prueba de radio|prueba radio|me recibes|comprobar microfono|mantenimiento)\b/.test(t))return true;
+    if(/^(?:si|no)$/.test(t))return true;
+    if(/^(?:caida|me he caido|cambio(?: de)? bateria|bateria nueva|nueva bateria|reset bateria|reiniciar bateria|bateria cargada|salida|dar salida|iniciar(?: la)? tanda|empezar(?: la)? carrera|stop|parar(?: manga)?|finalizar manga|detener(?: manga)?|prueba de radio|prueba radio|me recibes|comprobar microfono|mantenimiento)\b/.test(t))return true;
     if(/^(?:cadena|pinon|corona|flywheel|volante|rodamientos|freno|pinza|cable|aceite|aceites)\b/.test(t) &&
       /\b(nueva|nuevo|nuevas|nuevos|cambiada|cambiado|cambiadas|cambiados|revisada|revisado|revisadas|revisados)\b/.test(t))return true;
     if(/^(?:aplica|aplicar)\b.*\b(?:ajuste|ajustes|recomendacion|cambios)\b/.test(t))return true;
@@ -1057,7 +1060,30 @@ var mxIngeniero = (function() {
       notificarEstadoRadio(desdeRadio,err.message,etiqueta);
     }
   }
+  function responderCharla(texto, vozPermitida, desdeRadio, turno) {
+    var motivo="no disponible";
+    estado("Consultando al Ingeniero...");
+    notificarEstadoRadio(desdeRadio,"Consultando al Ingeniero.");
+    return consultarIA(texto,{
+      contexto:{},
+      sistema:"Eres un mecánico e ingeniero de equipo cercano. Responde a la frase del piloto de forma natural en español, en una o dos frases cortas, sin inventar datos ni afirmar que has ejecutado acciones. Devuelve únicamente JSON con la propiedad respuesta.",
+      onFallback:function(razon){motivo=razon;}
+    }).then(function(ia){
+      if(turno!==secuenciaCharla)return;
+      var respuesta=ia && ia.respuesta ? limitarFrases(ia.respuesta,2) : "No puedo responder a la charla ahora: "+motivo+".";
+      var etiqueta=ia && ia.respuesta ? "✨ IA" : "⚠️ IA";
+      responder(respuesta,vozPermitida,false,"nunca",function(){return turno===secuenciaCharla;},etiqueta,true);
+      notificarEstadoRadio(desdeRadio,respuesta,etiqueta);
+    }).catch(function(err){
+      console.error("No se pudo responder a la charla del Ingeniero:",err);
+      if(turno!==secuenciaCharla)return;
+      var mensaje="No se pudo responder a la charla del Ingeniero.";
+      responder(mensaje,vozPermitida,false,"nunca",function(){return turno===secuenciaCharla;},"⚠️ IA",true);
+      notificarEstadoRadio(desdeRadio,mensaje,"⚠️ IA");
+    });
+  }
   function procesar(texto, motoInicial, tabInicial, vozPermitida, desdeRadio) {
+    var turnoCharla=++secuenciaCharla;
     if(cfg.guiaComandos && cfg.guiaComandos(texto))return;
     if(cfg.procesarNotaVoz) {
       try {
@@ -1071,6 +1097,9 @@ var mxIngeniero = (function() {
       return;
     }
     if(!esComandoOperativoDirecto(texto)) {
+      var analisis=analizar(texto);
+      if(analisis.tipo==="aclarar" && analisis.desconocida)
+        return responderCharla(texto,vozPermitida,!!desdeRadio,turnoCharla);
       responderConsultaLocalVisible(texto,vozPermitida,nombre,!!desdeRadio);
       return;
     }
@@ -1113,6 +1142,7 @@ var mxIngeniero = (function() {
     responder(respuesta,vozPermitida,requiereParado);
   }
   function cerrar() {
+    secuenciaCharla++;
     secuencia++;
     esperandoRadio=false;
     var cierre=interrumpirEscucha();
@@ -1224,7 +1254,8 @@ var mxIngeniero = (function() {
       texto+=contexto && contexto.bateriaLipoMinutos!=null?" LiPo: "+contexto.bateriaLipoMinutos+" minutos de uso estimado; no mide la carga.":" Sin datos de uso de LiPo.";
       return texto+" Inspecciona la moto y la batería antes de rodar.";
     },
-    procesarRadio:function(texto,vozPermitida){procesar(texto,cfg.moto(),cfg.enGaraje(),vozPermitida,true);},
+    procesarRadio:function(texto,vozPermitida){return procesar(texto,cfg.moto(),cfg.enGaraje(),vozPermitida,true);},
+    cancelarCharla:function(){secuenciaCharla++;},
     diagnosticarSetupPorSintoma:function(texto){
       var t=normalizar(texto), ids=sintomas.filter(function(s){return s.re.test(t);}).slice(0,2).map(function(s){return s.id;});
       if(!ids.length)throw new Error("No he reconocido el síntoma; describe cuándo y dónde ocurre.");

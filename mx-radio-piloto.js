@@ -35,11 +35,7 @@ var _radioMicroP = mxRadio.crearMicrofono({
       return mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
     if(/\b(?:a cuanto voy del primero|cuanto me saca el lider|como voy de bateria|cuanto me queda de (?:lipo|bateria)|cual es mi mejor vuelta|como voy de ritmo|apuntale una caida a|se ha caido|rebota de atras|se va de delante|nervios[ao] en recta|no gira en curva lenta|toca el suelo|hace tope|se cae en curvas cerradas)\b/.test(t))
       return mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
-    if(/^(?:que|como|por que|cuando|donde|cual|cuanto|cuanta|debo|deberia|puedo|puedes|conviene|recomienda|recomiendas|recomiendame|explica|explicame|analiza|analizame)\b/.test(t)) {
-      var directo=mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
-      return directo && directo.tipo!=="consulta" && directo.tipo!=="desconocido" ? directo : {tipo:"consulta",texto:texto};
-    }
-    return null;
+    return mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
   },
   procesar:radioComandoP,
   estado:function(texto, activo) {
@@ -55,7 +51,7 @@ window.mxRadioMicroActivo = function(){ return _radioMicroP.escuchando(); };
 if (_mxSpeechActive) _radioMicroP.voz(true);
 window.addEventListener("pagehide", function(){ _radioFeedP.cerrar(); });
 
-function toggleMicroRadioP() { desbloquearAudioP(false); _radioMicroP.alternar(); }
+function toggleMicroRadioP() { mxIngeniero.cancelarCharla(); desbloquearAudioP(false); _radioMicroP.alternar(); }
 function radioContextoP() {
   if (_soloIndividual) return { solo:true, id:_soloIndividual.sessionId, piloto:_soloIndividual, sala:{} };
   var amistosa = usarSalaAmistosa(), sala = amistosa ? (amistosaCache.sala || {}) : (rootCache.sala || {});
@@ -338,6 +334,7 @@ function radioCaidaDirectorP(c,ctx) {
   });
 }
 function radioComandoP(c) {
+  mxIngeniero.cancelarCharla();
   if(c.tipo==="atajo") return mxAtajosP.ejecutar(c.accion);
   if(c.tipo==="guia_comandos") { escucharComandosIngenieroP(c.categoria); return; }
   var ctx=radioContextoP();

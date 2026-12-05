@@ -715,7 +715,7 @@ function hablarEnCola(texto, prioridad, opciones) {
     lang:opciones.lang || "es-ES", valido:opciones.valido, natural:!!opciones.natural,
     pitch:Number.isFinite(opciones.pitch)?opciones.pitch:null, rate:Number.isFinite(opciones.rate)?opciones.rate:null,
     voice:opciones.voice || null, vozIndicada:Object.prototype.hasOwnProperty.call(opciones,"voice"), onerror:opciones.onerror,
-    inmediato:!!opciones.inmediato, vozIngeniero:!!opciones.vozIngeniero || prioridad === 3,
+    inmediato:!!opciones.inmediato, esperarMicro:!!opciones.esperarMicro, vozIngeniero:!!opciones.vozIngeniero || prioridad === 3,
     trato:opciones.trato || (window.mxRespuestaDirectaRadioP ? "siempre" : "auto"),
     listoDesde:Date.now() + (prioridad === 3 && !opciones.inmediato ? 5000 : 0)};
   if (_mxSpeechTimer && (!_mxSpeechActive || item.prioridad < _mxSpeechActive.prioridad)) { clearTimeout(_mxSpeechTimer); _mxSpeechTimer = null; }
@@ -891,11 +891,11 @@ function reproducirSiguienteMx() {
   }
   try {
     var pausas = [];
-    if (typeof window.mxRadioPausarVoz === "function") pausas.push(window.mxRadioPausarVoz(true,item.inmediato));
+    if (typeof window.mxRadioPausarVoz === "function") pausas.push(window.mxRadioPausarVoz(true,item.inmediato && !item.esperarMicro));
     if (typeof mxIngeniero !== "undefined" && mxIngeniero.interrumpirEscucha) pausas.push(mxIngeniero.interrumpirEscucha());
     pausas.push(mxInterrumpirCapturasVoz());
     pausas = pausas.filter(function(p){ return p && typeof p.then === "function"; });
-    if (pausas.length && item.inmediato) {
+    if (pausas.length && item.inmediato && !item.esperarMicro) {
       Promise.all(pausas).catch(function(err){
         console.error("No se pudo liberar el micrófono para la locución:", err);
         mxAvisarErrorVoz("No se pudo liberar el micrófono para el audio: " + err.message);
