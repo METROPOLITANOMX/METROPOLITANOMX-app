@@ -21,7 +21,7 @@ var rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}
 var warmupCaps = {}, perfilesCam = {}, circMeta = { metros: 200, factor: 1.0, metrosConocidos:false };
 var testOn = false, _slidersLocked = true, _tabDir = "control", _dirIniciado = false;
 var _ultEvD = {}, _ultCruceAntD = {}, _lockVtaD = {}, _ultRondaElim = 0, _ultRondaRuleta = 0, _ultMovida = {};
-var _tCalAmbas = null, _esRoot = null, _esImg1 = null, _esImg2 = null, _esWu = null, _timerCronosDir = 0;
+var _tCalAmbas = null, _esRoot = null, _esWu = null, _timerCronosDir = 0;
 var _dirRootPollBusy = false;
 var _roiInit = false, _recogMicro = null, _escuchandoMicro = false;
 var _ultVtasSinc = -1, _ultLapSinc = 0, _bombaExplotada = false, avisoLipoP = false, avisoFinManga = false;
@@ -191,6 +191,7 @@ window.addEventListener("beforeunload", function(e) {
 });
 window.addEventListener("pagehide", function() {
   cerrarFotoFinishDirectaDir();
+  cerrarVistaCamaraDir();
   if (_feedZonaDir) { _feedZonaDir.close(); _feedZonaDir = null; }
   if (_timerCronosDir) clearInterval(_timerCronosDir); _timerCronosDir=0;
   if (_relojFrameDir) cancelAnimationFrame(_relojFrameDir); _relojFrameDir=0;
@@ -204,6 +205,7 @@ window.addEventListener("pageshow",function(ev){
     conectarZonaPistaDir();
     sincronizarCronosDireccion();
     if(_panelDireccion==="capturas")conectarFotoFinishDirectaDir();
+    if(_panelDireccion==="antenas")solicitarVistaCamaraDir(_camaraSeleccionadaDir);
   }
 });
 document.addEventListener("visibilitychange", function() {
@@ -224,7 +226,7 @@ function desbloquearAudioD(av) { desbloquearAudioCore(); if (av) { mxBeep(880, 9
 function salirDirector() {
   if (sesionDirectorEnCurso() && !confirm("Hay una manga o modo en curso. ¿Salir de Dirección? La sesión no se detendrá automáticamente.")) return;
   _saliendoDirector = true;
-  mxGar.cerrarCamaras(); [_esRoot, _esImg1, _esImg2, _esWu].forEach(function(es){ if (es) try { es.close(); } catch (e) {} });
+  mxGar.cerrarCamaras(); cerrarVistaCamaraDir(); [_esRoot, _esWu].forEach(function(es){ if (es) try { es.close(); } catch (e) {} });
   var ops = [fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ dirSession: "", dirTs: 0 }) }).catch(function(){})];
   if (dirPilotoOn) {
     ops.push(fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: false, tsActivo: 0 }) }).catch(function(err){console.error("No se pudo actualizar la señal de Dirección-Piloto:",err);}));
@@ -527,9 +529,6 @@ function conectarSseStreams() {
   _esRoot.addEventListener("put", onRoot); _esRoot.addEventListener("patch", onRoot);
   _esRoot.onerror = function(){ if (_esRoot && _esRoot.readyState === 2) setTimeout(conectarSseStreams, 2500); };
 
-  if (_esImg1) try { _esImg1.close(); } catch (e) {} if (_esImg2) try { _esImg2.close(); } catch (e) {}
-  _esImg1 = bindCamImg("ant_1"); _esImg2 = bindCamImg("ant_2");
-
   if (_esWu) try { _esWu.close(); } catch (e) {}
   _esWu = new EventSource(FB_WU + ".json");
   var onWu = function(e) {
@@ -570,9 +569,8 @@ function iniciarDirector() {
     var videoActivo = _calibracionFeed || !!(rootCache.sala && rootCache.sala.verVivo);
     if (testOn || labAbierto || videoActivo) {
       (labAbierto ? [_camaraSeleccionadaDir] : ["ant_1", "ant_2"]).forEach(function(aid) {
-        var esImg = aid === "ant_1" ? _esImg1 : _esImg2;
-        if (aid === "radar") esImg = null;
-        if (!(rootCache.antenas || {})[aid]) return;
+        var esImg = _idImgVistaDir === aid ? _esImgVistaDir : null;
+        if (!(rootCache.antenas || {})[aid] || !mxAntenaReciente(_dirAntenasObservadas, aid)) return;
         if (esImg && esImg.readyState === 1 && Date.now() - (_camImgLastTs[aid] || 0) < 2500) return;
         if (_camImgPollBusy[aid]) return;
         _camImgPollBusy[aid] = true;
@@ -614,7 +612,7 @@ function actualizarTandaDirector() {
     var s = rootCache.sala || {}, yo = (rootCache.pilotos || {})[uid] || {};
     var pilotoMonitor = s.monitor && s.monitor.participantes && s.monitor.participantes[uid];
     var tIni = Number(s.tsInicio || 0), tPaso = Number(pilotoMonitor ? pilotoMonitor.tsUltimoPaso : yo.tsUltimoPaso) || 0;
-    var b = (tPaso && (!tIni || tPaso >= tIni)) ? tPaso : (s.monitor && s.monitor.esperarPrimerPaso ? 0 : tIni);
+    var b = (tPaso && (!tIni || tPaso >= tIni)) ? tPaso : (s.monitor && s.monitor.esperarPrimerPaso && !s.monitor.salidaSincronizada ? 0 : tIni);
     var el = document.getElementById("vivoRelojP"), rb = document.getElementById("relBol");
     var barL = document.getElementById("barLipoP"), lblL = document.getElementById("lblLipoP");
     if (s.tsInicio && s.estado === "EN_CURSO" && barL && lblL) {
@@ -623,7 +621,7 @@ function actualizarTandaDirector() {
       lblL.textContent = minL.toFixed(1) + "m / 12m";
     } else if (barL && lblL) { barL.style.width = "0%"; lblL.textContent = "0m / 12m"; }
     if (s.estado === "WARMUP" && tIni > 0) return;
-    if (s.estado !== "EN_CURSO" || !b || ahoraSrv() < b) { el.textContent = "00:00.000"; if (rb) rb.textContent = "EN ESPERA"; return; }
+    if ((s.estado !== "EN_CURSO" && !(s.salidaAt && ["VALLA_MX","SALIDA_30"].indexOf(s.estado) >= 0 && ahoraSrv() >= Number(s.salidaAt))) || !b || ahoraSrv() < b) { el.textContent = "00:00.000"; if (rb) rb.textContent = "EN ESPERA"; return; }
     if (pilotoMonitor && (pilotoMonitor.vueltaInvalidada || mxMonitor.caducada(s, pilotoMonitor, ahoraSrv()))) {
       el.textContent = "00.00 · VUELTA ANULADA"; if (rb) rb.textContent = "ESPERANDO META"; return;
     }

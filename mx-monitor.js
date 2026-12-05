@@ -78,7 +78,7 @@ var mxMonitor = (function() {
       rachaLimpia:Number(piloto.rachaLimpia) || 0};
   }
 
-  function crear(inicio, duracion, modo, pilotos, excluidos, garaje) {
+  function crear(inicio, duracion, modo, pilotos, excluidos, garaje, salidaSincronizada) {
     var participantes = {};
     Object.keys(pilotos || {}).forEach(function(id) {
       var p = pilotos[id];
@@ -86,7 +86,8 @@ var mxMonitor = (function() {
     });
     return { id: String(inicio) + "_" + Math.random().toString(36).slice(2, 8),
       inicio: inicio, duracionMin: duracion, modo: modo, estado: "ACTIVO",
-      esperarPrimerPaso: modo !== "ENTRENAMIENTO", inicioCrono: modo === "ENTRENAMIENTO" ? inicio : 0,
+      esperarPrimerPaso: !salidaSincronizada && modo !== "ENTRENAMIENTO", inicioCrono: salidaSincronizada || modo === "ENTRENAMIENTO" ? inicio : 0,
+      salidaSincronizada: !!salidaSincronizada,
       holeshotAsignado: false, participantes: participantes, creado: ahoraSrv() };
   }
 
@@ -200,6 +201,10 @@ var mxMonitor = (function() {
       if (!m.participantes) m.participantes = {};
       var p = m.participantes[pilotoId] || nuevoPiloto(piloto, m.modo);
       if (p.situacion !== "ACTIVO" || (p.detencionTs && (!historico || ts > Number(p.detencionTs)))) return null;
+      if (m.salidaSincronizada && m.modo !== "ENTRENAMIENTO" && !m.holeshotAsignado && !m.holeshotPendienteManual && !esManual) {
+        if (historico || identificable === false) m.holeshotPendienteManual = true;
+        else asignarHoleshot(s, pilotoId, p, ts, false, m);
+      }
       if (m.esperarPrimerPaso && !m.inicioCrono) {
         if (esManual) return null;
         m.inicioCrono = ts;
@@ -378,6 +383,7 @@ var mxMonitor = (function() {
       if (!m.pasosPendientes) m.pasosPendientes = {};
       if (m.pasosPendientes[clave] || (m.pasosResueltos && m.pasosResueltos[clave])) return null;
       m.pasosPendientes[clave] = { ts: ts, antId: antId, pilotoId: pilotoId || "" };
+      if (m.salidaSincronizada && m.modo !== "ENTRENAMIENTO" && !m.holeshotAsignado) m.holeshotPendienteManual = true;
       if (m.estado === "ACTIVO" && m.esperarPrimerPaso && !m.inicioCrono) {
         m.inicioCrono = ts;
         if (m.modo !== "ENTRENAMIENTO") m.holeshotPendienteManual = true;
@@ -491,6 +497,8 @@ var mxMonitor = (function() {
         if (!resultado) throw new Error("El paso no es válido para este piloto o está dentro del antirrebote; descártalo si corresponde");
       }
       delete m.pasosPendientes[clave];
+      if (descartar && m.salidaSincronizada && !m.holeshotAsignado)
+        m.holeshotPendienteManual = pendientes(m).length > 0;
       if (descartar && m.esperarPrimerPaso && !m.holeshotAsignado && Number(m.inicioCrono) === Number(ev.ts)) {
         var siguiente = pendientes(m)[0];
         m.inicioCrono = siguiente ? Number(siguiente.ts) : 0;

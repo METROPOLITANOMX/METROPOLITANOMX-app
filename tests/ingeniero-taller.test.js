@@ -10,11 +10,11 @@ function entorno(procesarNotaVoz, opciones={}) {
   const elementos={}, voces=[], listeners={}, ventana={}, moto={id:1,disc:"MX",setup:{ficha:{precargaTras:"7 mm"}}};
   let actual=moto, garaje=true, seguro=true, pista=false, rec;
   const document={visibilityState:"visible",getElementById:id=>elementos[id]||null,addEventListener:(k,f)=>listeners[k]=f};
-  class SR {constructor(){rec=this;} start(){this.iniciado=true;} stop(){this.onend();} abort(){this.abortado=true;} }
+  class SR {constructor(){rec=this;} start(){this.iniciado=true;} stop(){this.onend();} abort(){this.abortado=true;if(this.onend)this.onend();} }
   const ctx={console:opciones.console||console,document,window:{speechSynthesis:{},SpeechRecognition:SR,addEventListener:(k,f)=>ventana[k]=f},
-    setTimeout:opciones.setTimeout||((fn,ms)=>{if(ms===400)setImmediate(fn);return 1;}),clearTimeout:opciones.clearTimeout||(()=>{}),desbloquearAudioCore(){},mxCancelarIngeniero(){},_mxSpeechActive:null,
+    setTimeout:opciones.setTimeout||((fn,ms)=>{if(ms===400)setImmediate(fn);return 1;}),clearTimeout:opciones.clearTimeout||(()=>{}),desbloquearAudioCore(){},mxCancelarIngeniero(){},_mxSpeechActive:null,_mxUltimaVozFin:0,
     setInterval:opciones.setInterval||setInterval,clearInterval:opciones.clearInterval||clearInterval,EventSource:opciones.EventSource,
-    hablarEnCola:(t,p,o)=>voces.push({t,p,o}),Number,Object,Array,String,Math,RegExp,Error,
+    hablarEnCola:(t,p,o)=>voces.push({t,p,o}),mxRadio:{aceptarTranscripcion:()=>true},Number,Object,Array,String,Math,RegExp,Error,
     FB_ROOT:opciones.fbRoot||"/mx_pro",navigator:opciones.navigator||{onLine:true},
     fetch:opciones.fetch && ((url,opt)=>url.includes("/v1beta/models?") ?
       (opciones.modelosFetch ? opciones.modelosFetch(url,opt) : Promise.resolve({ok:true,json:async()=>({models:[
@@ -57,7 +57,7 @@ test("consola recibe respuestas completas y revisión muestra desgaste y LiPo si
   e.setMoto({disc:"MX",mantenimiento:{total:150,componentes:{}}});
   const informe=e.ctx.mxIngeniero.resumenMantenimiento();
   assert.match(informe,/cadena.*0 %/);assert.match(informe,/LiPo: 9 minutos.*no mide la carga/);
-  e.ctx.mxIngeniero.mostrarRespuesta(informe,"🔧 Local");
+  e.ctx.mxIngeniero.mostrarRespuesta(informe,"🔧 Local",false);
   assert.equal(respuestas[0][0],informe);assert.equal(respuestas[0][1],"🔧 Local");
   assert.equal(e.voces.length,0);
 });
@@ -97,7 +97,7 @@ test("consultas y comandos reconocen las frases y números, con errores explíci
   const i=entorno().ctx.mxIngeniero;
   for(const frase of ["tierra blanda","tierra media","tierra dura","arena","barro","asfalto","supermoto"])assert.equal(i.analizar("Qué neumático pongo para "+frase).tipo,"recomendacion");
   assert.equal(i.analizar("la moto rebota en saltos").perfil,"saltos");
-  assert.equal(i.analizar("no gira bien").perfil,"tecnica");
+  assert.equal(i.analizar("no gira bien").tipo,"diagnostico");
   assert.match(i.analizar("patina mucho").texto,/Indica el terreno/);
   assert.equal(i.analizar("quiero más velocidad punta").perfil,"rectas");
   assert.equal(i.analizar("rebote en dirección").perfil,"direccion");
@@ -200,13 +200,13 @@ test("la voz del taller convierte símbolos y mantiene el texto técnico en pant
   const voz=e.voces[0];
   assert.equal(voz.o.natural,true);assert.match(voz.t,/seiscientos cincuenta/);
   assert.match(voz.t,/ocho milímetros/);assert.match(voz.t,/eme ese seis equis/);
-  assert.match(voz.t,/Mira, te explico por qué/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/Por qué:/);
   assert.doesNotMatch(voz.t,/cSt|\bmm\b|%|\bESC\b|\//);
   assert.match(e.el.ingenieroRespuesta.textContent,/650 cSt/);
   e.el.gDisc.value="SM";e.el.setup_aceiteDel.value="200 cSt";e.el.setup_barras.value="+2 mm";
   e.texto("frenada en asfalto");
   assert.match(e.voces[1].t,/doscientos/);assert.match(e.voces[1].t,/dos milímetros/);
-  assert.match(e.voces[1].t,/por ciento/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/%/);
   assert.doesNotMatch(e.voces[1].t,/cSt|\bmm\b|%|\bESC\b|\//);
 });
 test("la recomendación caduca si cambia la ficha y rechaza disciplina o terreno incompatibles",()=>{
@@ -336,7 +336,7 @@ test("las voces instaladas se distinguen y el estilo se combina con la voz en pr
     assert.equal(seleccion.voice,voces[1]);assert.equal(seleccion.rate,rate);assert.equal(seleccion.pitch,pitch);
   }
   els.vozIngenieroP.value=els.vozIngenieroP.children[2].value;els.estiloIngenieroP.value="androide";
-  ctx.probarRadioP();assert.equal(habladas[0].voice,voces[1]);assert.equal(habladas[0].rate,1.08);assert.equal(habladas[0].pitch,0.65);
+  ctx.probarRadioP();assert.equal(habladas[0].voice,voces[1]);assert.equal(habladas[0].rate,1.02);assert.equal(habladas[0].pitch,0.65);
   habladas[0].onend();
   datos.vozIngeniero=els.vozIngenieroP.children[2].value;
   ctx.window.mxVozPiloto=ctx.vozIngenieroSeleccionadaP;
@@ -387,7 +387,7 @@ test("las respuestas del ingeniero respetan el estilo elegido sin cambiar las op
   assert.ok(personalizado.voces.length);assert.equal(personalizado.voces[0].o.pitch,undefined);assert.equal(personalizado.voces[0].o.rate,undefined);
   const anterior=entorno(null,{estiloVozPersonalizado:()=>false});
   anterior.texto("me recibes");
-  assert.equal(anterior.voces[0].o.pitch,0.86);assert.equal(anterior.voces[0].o.rate,0.96);
+  assert.equal(anterior.voces[0].o.pitch,0.86);assert.equal(anterior.voces[0].o.rate,1.02);
 });
 test("el cierre cuenta solo vueltas válidas y las caídas respetan la personalidad elegida",()=>{
   const piloto=leer("mx-piloto.js"), radio=leer("mx-radio-piloto.js"), voces=[], respuestas=[];
@@ -431,7 +431,7 @@ test("el tono usa marcas reales y conserva los avisos de seguridad",()=>{
 });
 test("micrófono rechaza cambios si se cambia de moto y ofrece alternativa ante error",()=>{
   const e=entorno();e.ctx.mxIngeniero.abrir(true);assert.equal(e.rec.iniciado,true);assert.equal(e.rec.lang,"es-ES");
-  e.setMoto({id:2});e.rec.onresult({results:[[{transcript:"pon piñón 21"}]]});e.rec.onend();
+  e.setMoto({id:2});const resultado=[{transcript:"pon piñón 21"}];resultado.isFinal=true;e.rec.onresult({results:[resultado]});
   assert.match(e.el.ingenieroRespuesta.textContent,/selecciona la moto/);assert.equal(e.el.setup_pinon.value,"");
   e.ctx.mxIngeniero.escuchar();e.rec.onerror({error:"not-allowed"});e.rec.onend();
   assert.match(e.el.ingenieroRespuesta.textContent,/permisos o escribe/);
@@ -456,7 +456,7 @@ test("un síntoma nuevo genera diagnóstico propio, valores numéricos y se pued
   assert.ok(e.el.ingenieroRespuesta.textContent.length<160);
 });
 test("una frase sin síntoma conocido pide datos en vez de repetir la ficha",()=>{
-  const e=entorno();e.texto("hoy me siento raro");
+  const e=entorno();e.texto("la moto tiene un problema raro");
   assert.match(e.el.ingenieroRespuesta.textContent,/delante o detrás/);
   assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Ficha actual/);
 });
@@ -469,12 +469,12 @@ test("consulta abierta revisa coherencia separando neumáticos MX y SM",()=>{
   e.texto("aplica la recomendación");
   assert.match(e.el.setup_neumaticoDel.value,/Street Fighter/);assert.equal(e.el.setup_aceiteDel.value,"350 cSt");
   e.el.gDisc.value="MX";e.el.setup_terreno.value="Tierra Media / Compacta";e.el.setup_neumaticoDel.value="Pro-Line Supermoto Street Fighter";e.el.setup_aceiteDel.value="";
-  e.texto("qué me recomiendas");
+  e.texto("analiza mi setup");
   t=e.el.ingenieroRespuesta.textContent;
   assert.match(t,/neumáticos de asfalto/);assert.match(t,/MX53/);assert.doesNotMatch(t,/Hot Lap|Slick/);
   e.texto("aplica la recomendación");assert.match(e.el.setup_neumaticoDel.value,/MX53/);
 });
-test("Gemini usa contexto, humaniza la respuesta y deja ajustes permitidos para aplicar con cuota diaria",async()=>{
+test("consultarIA usa el contexto ampliado y respeta la cuota diaria",async()=>{
   const llamadas=[],storage={_data:{},getItem(k){return this._data[k]||null;},setItem(k,v){this._data[k]=String(v);}};
   const fetch=async(url,opt)=>{
     llamadas.push({url,opt});
@@ -491,26 +491,23 @@ test("Gemini usa contexto, humaniza la respuesta y deja ajustes permitidos para 
   e.el.setup_precargaTras.value="12 mm";
   e.texto("batería cargada");
   assert.equal(llamadas.filter(x=>x.url.includes("generateContent")).length,0);
-  e.texto("neumáticos para arena");
-  await new Promise(resolve=>setImmediate(resolve));
+  const respuesta=await e.ctx.mxIngeniero.consultarIA("neumáticos para arena",{contextoExtendido:true});
   const gemini=llamadas.find(x=>x.url.includes("generateContent"));
   assert.ok(gemini);assert.match(gemini.url,/gemini-2\.5-flash:generateContent\?key=clave-prueba/);
   const body=JSON.parse(gemini.opt.body),prompt=body.contents[0].parts[0].text;
   assert.match(body.systemInstruction.parts[0].text,/máximo 3 frases/);
-  assert.match(prompt,/bateriaLipoMinutos/);assert.match(prompt,/gapDelanteMs/);assert.match(prompt,/meteorologia/);
+  assert.match(prompt,/bateriaLipoMinutos/);assert.match(prompt,/gapDelanteMs/);
   assert.match(prompt,/"precargaTras":"7 mm"/);assert.match(prompt,/120000/);
   assert.match(body.systemInstruction.parts[0].text,/Ingeniero de Pista/);
-  assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
-  assert.equal(e.voces[e.voces.length-1].o.pitch,1.05);assert.equal(e.voces[e.voces.length-1].o.rate,1.03);
-  assert.match(e.voces[e.voces.length-1].t,/eme ese seis equis/);assert.doesNotMatch(e.voces[e.voces.length-1].t,/MS6X|%/);
-  e.texto("aplica la recomendación");assert.equal(e.el.gGyro.value,"65");
-  e.texto("la moto rebota al frenar");
+  assert.equal(respuesta.respuesta,"Ajusta MS6X al 65%.");
+  assert.equal(respuesta.campos.ganancia,"65");
+  let motivo;
+  assert.equal(await e.ctx.mxIngeniero.consultarIA("segunda consulta",{onFallback:m=>motivo=m}),null);
   assert.equal(llamadas.filter(x=>x.url.includes("generateContent")).length,1);
-  assert.match(e.el.ingenieroRespuesta.textContent,/Diagnóstico:/);
-  assert.match(e.el.ingenieroRespuesta.textContent,/límite diario alcanzado/);
+  assert.match(motivo,/límite diario alcanzado/);
   assert.deepEqual(JSON.parse(storage._data["mx_gemini_uso_piloto-test"]),{fecha:new Date().getFullYear()+"-"+String(new Date().getMonth()+1).padStart(2,"0")+"-"+String(new Date().getDate()).padStart(2,"0"),consultas:1});
 });
-test("una consulta hecha antes de acabar la carga de Firebase espera la clave y no la filtra con reglas locales",async()=>{
+test("consultarIA espera una clave de Firebase todavía pendiente",async()=>{
   const llamadas=[];let liberarClave;
   const fetch=(url)=>{
     llamadas.push(url);
@@ -521,13 +518,12 @@ test("una consulta hecha antes de acabar la carga de Firebase espera la clave y 
     throw new Error("URL externa inesperada");
   };
   const e=entorno(null,{fetch});
-  e.texto("hoy me siento raro");
-  assert.match(e.el.ingenieroRespuesta.textContent,/Consultando al Ingeniero/);
-  await Promise.resolve();
-  liberarClave({ok:true,json:async()=>"clave-demorada"});
+  const consulta=e.ctx.mxIngeniero.consultarIA("hoy me siento raro");
   await new Promise(resolve=>setImmediate(resolve));
+  liberarClave({ok:true,json:async()=>"clave-demorada"});
+  const respuesta=await consulta;
   assert.equal(llamadas.filter(url=>url.includes("generateContent")).length,1);
-  assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
+  assert.match(respuesta.respuesta,/revisar el terreno/);
 });
 test("una clave guardada después de iniciar se vuelve a leer sin recargar la app",async()=>{
   let clave=null,peticiones=0;
@@ -540,15 +536,14 @@ test("una clave guardada después de iniciar se vuelve a leer sin recargar la ap
   };
   const e=entorno(null,{fetch});
   await new Promise(resolve=>setImmediate(resolve));
-  e.texto("la moto rebota al frenar");
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.match(e.el.ingenieroRespuesta.textContent,/sin API key/);
+  let motivo;
+  assert.equal(await e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m}),null);
+  assert.match(motivo,/sin API key/);
   clave="clave-nueva";
-  e.texto("la moto rebota al frenar");
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(peticiones,1);assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
+  const respuesta=await e.ctx.mxIngeniero.consultarIA("consulta");
+  assert.equal(peticiones,1);assert.match(respuesta.respuesta,/Prueba el ajuste/);
 });
-test("precarga el catálogo al recibir la clave y reutiliza la misma petición si se consulta antes de terminar",async()=>{
+test("carga el catálogo al consultar y reutiliza la petición simultánea",async()=>{
   let listas=0,liberar;const generaciones=[];
   const fetch=async(url)=>{
     if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
@@ -559,14 +554,15 @@ test("precarga el catálogo al recibir la clave y reutiliza la misma petición s
   };
   const e=entorno(null,{fetch,modelosFetch:()=>{listas++;return new Promise(resolve=>{liberar=resolve;});}});
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(listas,1);assert.equal(generaciones.length,0);
-  e.texto("la moto rebota");await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(listas,0);assert.equal(generaciones.length,0);
+  const consulta1=e.ctx.mxIngeniero.consultarIA("primera consulta"),consulta2=e.ctx.mxIngeniero.consultarIA("segunda consulta");
+  await new Promise(resolve=>setImmediate(resolve));
   assert.equal(listas,1);assert.equal(generaciones.length,0);
   liberar({ok:true,json:async()=>({models:[{name:"models/gemini-2.5-flash",supportedGenerationMethods:["generateContent"]}]})});
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(generaciones.length,1);assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
-  e.texto("la moto no gira");await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(listas,1);assert.equal(generaciones.length,2);
+  const [respuesta1,respuesta2]=await Promise.all([consulta1,consulta2]);
+  assert.equal(generaciones.length,2);assert.match(respuesta1.respuesta,/Revisa el ajuste/);assert.match(respuesta2.respuesta,/Revisa el ajuste/);
+  await e.ctx.mxIngeniero.consultarIA("tercera consulta");
+  assert.equal(listas,1);assert.equal(generaciones.length,3);
 });
 test("Gemini no espera al clima pendiente y usa el clima cuando ya está cacheado",async()=>{
   let liberarClima;const preguntas=[];
@@ -578,14 +574,13 @@ test("Gemini no espera al clima pendiente y usa el clima cuando ya está cachead
     throw new Error("URL inesperada");
   };
   const e=entorno(null,{fetch});
-  await new Promise(resolve=>setImmediate(resolve));
+  const respuesta=await e.ctx.mxIngeniero.consultarIA("primera consulta");
   assert.equal(typeof liberarClima,"function");
-  e.texto("la moto rebota");await new Promise(resolve=>setImmediate(resolve));
   assert.equal(preguntas.length,1);assert.doesNotMatch(preguntas[0],/meteorologia/);
-  assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
+  assert.match(respuesta.respuesta,/Revisa el ajuste/);
   liberarClima({ok:true,json:async()=>({current:{temperature_2m:22,precipitation:0,wind_speed_10m:5,weather_code:1}})});
   await new Promise(resolve=>setImmediate(resolve));
-  e.texto("la moto no gira");await new Promise(resolve=>setImmediate(resolve));
+  await e.ctx.mxIngeniero.consultarIA("segunda consulta");
   assert.match(preguntas[1],/"temperaturaC":22/);
 });
 test("generateContent dispone de quince segundos completos, incluida la lectura del cuerpo",async()=>{
@@ -604,13 +599,14 @@ test("generateContent dispone de quince segundos completos, incluida la lectura 
   };
   const e=entorno(null,{fetch,setTimeout:setTimer,clearTimeout:clave=>timers.delete(clave)});
   await new Promise(resolve=>setImmediate(resolve));
-  e.texto("la moto rebota");await new Promise(resolve=>setImmediate(resolve));
+  let motivo;const consulta=e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m});
+  await new Promise(resolve=>setImmediate(resolve));
   avanzar(8000);await new Promise(resolve=>setImmediate(resolve));
-  assert.match(e.el.ingenieroRespuesta.textContent,/Consultando/);
+  assert.equal(motivo,undefined);
   avanzar(6999);await new Promise(resolve=>setImmediate(resolve));
-  assert.match(e.el.ingenieroRespuesta.textContent,/Consultando/);
+  assert.equal(motivo,undefined);
   avanzar(1);await new Promise(resolve=>setImmediate(resolve));
-  assert.match(e.el.ingenieroRespuesta.textContent,/tiempo agotado en Gemini/);
+  assert.equal(await consulta,null);assert.match(motivo,/tiempo agotado en Gemini/);
 });
 test("descubre modelos paginados, reintenta un 404 y conserva el modelo que respondió",async()=>{
   const listas=[],generaciones=[];
@@ -639,14 +635,14 @@ test("descubre modelos paginados, reintenta un 404 y conserva el modelo que resp
   };
   const e=entorno(null,{fetch,modelosFetch,console:{warn(){},error(){},log(){}}});
   await new Promise(resolve=>setImmediate(resolve));
-  e.texto("la moto rebota");await new Promise(resolve=>setTimeout(resolve,20));
+  const respuesta=await e.ctx.mxIngeniero.consultarIA("primera consulta");
   assert.equal(listas.length,2);assert.match(listas[1],/pageToken=otra%20pagina/);
   assert.match(generaciones[0].url,/gemini-flash-latest:generateContent/);
   assert.match(generaciones[1].url,/gemini-2\.5-flash:generateContent/);
   assert.equal(generaciones[0].body.generationConfig.thinkingConfig,undefined);
   assert.deepEqual(generaciones[1].body.generationConfig.thinkingConfig,{thinkingBudget:0});
-  assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
-  e.texto("la moto no gira");await new Promise(resolve=>setTimeout(resolve,20));
+  assert.match(respuesta.respuesta,/Ajusta el ritmo/);
+  await e.ctx.mxIngeniero.consultarIA("segunda consulta");
   assert.equal(listas.length,2);assert.equal(generaciones.length,3);
   assert.match(generaciones[2].url,/gemini-2\.5-flash:generateContent/);
 });
@@ -668,12 +664,12 @@ test("rota por modelos estables: 503 y 404 consecutivos y éxito en el tercero, 
   };
   const e=entorno(null,{fetch,modelosFetch,setTimeout:(fn,ms)=>{if(ms===400){esperas.push(ms);setImmediate(fn);}return 1;},console:{warn(){},error(){},log(){}}});
   await new Promise(resolve=>setImmediate(resolve));
-  e.texto("la moto rebota");await new Promise(resolve=>setTimeout(resolve,20));
+  const respuesta=await e.ctx.mxIngeniero.consultarIA("primera consulta");
   assert.equal(usados.length,3);assert.deepEqual(esperas,[400,400]);
   assert.match(usados[0],/gemini-flash-lite-latest:/);assert.match(usados[1],/gemini-3\.1-flash-lite:/);assert.match(usados[2],/gemini-flash-latest:/);
   assert.ok(!usados.some(u=>/preview|exp:/.test(u)));
-  assert.match(e.el.ingenieroRespuesta.textContent,/✨ IA/);
-  e.texto("la moto no gira");await new Promise(resolve=>setTimeout(resolve,20));
+  assert.match(respuesta.respuesta,/Revisa el ajuste/);
+  await e.ctx.mxIngeniero.consultarIA("segunda consulta");
   assert.equal(usados.length,4);assert.match(usados[3],/gemini-flash-latest:/);
 });
 test("si fallan tres modelos distintos cae al local con el último motivo y no prueba un cuarto",async()=>{
@@ -689,8 +685,8 @@ test("si fallan tres modelos distintos cae al local con el último motivo y no p
   };
   const e=entorno(null,{fetch,modelosFetch,console:{warn(){},error(){},log(){}}});
   await new Promise(resolve=>setImmediate(resolve));
-  e.texto("la moto rebota");await new Promise(resolve=>setTimeout(resolve,20));
-  assert.equal(usados.length,3);assert.match(e.el.ingenieroRespuesta.textContent,/⚠️ Radio.*Gemini error HTTP 503.*problemas con la radio/);
+  let motivo;assert.equal(await e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m}),null);
+  assert.equal(usados.length,3);assert.match(motivo,/Gemini error HTTP 503/);
 });test("un fallo al listar modelos informa el HTTP y no intenta generar contenido",async()=>{
   let generaciones=0;
   const fetch=async(url)=>{
@@ -702,9 +698,9 @@ test("si fallan tres modelos distintos cae al local con el último motivo y no p
   };
   const e=entorno(null,{fetch,modelosFetch:async()=>({ok:false,status:403}),console:{warn(){},error(){},log(){}}});
   await new Promise(resolve=>setImmediate(resolve));
-  e.texto("la moto rebota");await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(generaciones,0);assert.match(e.el.ingenieroRespuesta.textContent,/Gemini error HTTP 403/);
-  assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/clave-prueba/);
+  let motivo;assert.equal(await e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m}),null);
+  assert.equal(generaciones,0);assert.match(motivo,/Gemini error HTTP 403/);
+  assert.doesNotMatch(motivo,/clave-prueba/);
 });
 test("sin modelos compatibles se conserva el respaldo local y se vuelve a consultar el catálogo",async()=>{
   let listas=0;
@@ -718,10 +714,10 @@ test("sin modelos compatibles se conserva el respaldo local y se vuelve a consul
     {name:"models/gemini-embedding",supportedGenerationMethods:["embedContent"]}
   ]})};}});
   await new Promise(resolve=>setImmediate(resolve));
-  e.texto("la moto rebota");await new Promise(resolve=>setImmediate(resolve));
-  assert.match(e.el.ingenieroRespuesta.textContent,/Gemini sin modelos compatibles/);
-  e.texto("la moto no gira");await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(listas,3);
+  let motivo;assert.equal(await e.ctx.mxIngeniero.consultarIA("primera consulta",{onFallback:m=>motivo=m}),null);
+  assert.match(motivo,/Gemini sin modelos compatibles/);
+  assert.equal(await e.ctx.mxIngeniero.consultarIA("segunda consulta"),null);
+  assert.equal(listas,2);
 });
 test("el plazo incluye el listado de modelos y no genera contenido si llega tarde",async()=>{
   let vencer,liberar,generaciones=0;
@@ -734,21 +730,21 @@ test("el plazo incluye el listado de modelos y no genera contenido si llega tard
   };
   const e=entorno(null,{fetch,modelosFetch:()=>new Promise(resolve=>{liberar=resolve;}),setTimeout:(fn,ms)=>{if(ms===8000)vencer=fn;return 1;}});
   await new Promise(resolve=>setImmediate(resolve));
-  e.texto("la moto rebota");await new Promise(resolve=>setImmediate(resolve));
+  let motivo;const consulta=e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m});
+  await new Promise(resolve=>setImmediate(resolve));
   vencer();await new Promise(resolve=>setImmediate(resolve));
   liberar({ok:true,json:async()=>({models:[{name:"models/gemini-2.5-flash",supportedGenerationMethods:["generateContent"]}]})});
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(generaciones,0);assert.match(e.el.ingenieroRespuesta.textContent,/tiempo agotado en Gemini/);
+  assert.equal(await consulta,null);assert.equal(generaciones,0);assert.match(motivo,/tiempo agotado en Gemini/);
 });
 test("los errores de lectura Firebase identifican el nodo y código sin exponer claves",async()=>{
   const fetch=async(url)=>url.includes("geminiApiKey.json")
     ? {ok:false,status:403} : {ok:true,json:async()=>15};
   const e=entorno(null,{fetch,console:{warn(){},error(){},log(){}}});
   await new Promise(resolve=>setImmediate(resolve));
-  e.texto("la moto rebota al frenar");
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.match(e.el.ingenieroRespuesta.textContent,/Firebase clave: HTTP 403/);
-  assert.doesNotMatch(e.voces[0].t,/HTTP 403/);
+  let motivo;assert.equal(await e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m}),null);
+  assert.match(motivo,/Firebase clave: HTTP 403/);
+  assert.equal(e.voces.length,0);
 });
 test("una respuesta vacía de Gemini muestra el motivo sin atribuirse al motor IA",async()=>{
   const fetch=async(url)=>{
@@ -760,12 +756,11 @@ test("una respuesta vacía de Gemini muestra el motivo sin atribuirse al motor I
   };
   const e=entorno(null,{fetch});
   await new Promise(resolve=>setImmediate(resolve));
-  e.texto("la moto rebota al frenar");
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.match(e.el.ingenieroRespuesta.textContent,/Gemini sin respuesta \(MAX_TOKENS\)/);
+  let motivo;assert.equal(await e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m}),null);
+  assert.match(motivo,/Gemini sin respuesta \(MAX_TOKENS\)/);
 });
-test("el diagnóstico de radio informa HTTP 403 sin revelar la clave ni leer el error",async()=>{
-  const estados=[];
+test("la charla de radio notifica interferencias y registra HTTP 403 sin revelar la clave",async()=>{
+  const estados=[],warnings=[];
   const fetch=async(url)=>{
     if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-secreta-prueba"};
     if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
@@ -773,11 +768,12 @@ test("el diagnóstico de radio informa HTTP 403 sin revelar la clave ni leer el 
     if(url.includes("generateContent"))return {ok:false,status:403};
     throw new Error("URL inesperada");
   };
-  const e=entorno(null,{fetch,estadoRadio:t=>estados.push(t),console:{warn(){},error(){},log(){}}});
+  const e=entorno(null,{fetch,estadoRadio:t=>estados.push(t),console:{warn:(...args)=>warnings.push(args),error(){},log(){}}});
   await new Promise(resolve=>setImmediate(resolve));
   e.ctx.mxIngeniero.procesarRadio("cómo mejorar el agarre");
   await new Promise(resolve=>setImmediate(resolve));
-  assert.match(estados[estados.length-1],/Gemini error HTTP 403/);
+  assert.match(estados[estados.length-1],/interferencias/);
+  assert.ok(warnings.some(w=>w.includes(403)));
   assert.doesNotMatch(estados.join(" "),/clave-secreta-prueba/);
   assert.doesNotMatch(e.voces[0].t,/HTTP 403/);
 });
@@ -792,13 +788,13 @@ test("el timeout de Gemini incluye la lectura del cuerpo de la respuesta",async(
   };
   const e=entorno(null,{fetch,setTimeout:(fn,ms)=>{if(ms===15000)vencerGemini=fn;return 1;}});
   await new Promise(resolve=>setImmediate(resolve));
-  e.texto("la moto rebota al frenar");
+  let motivo;const consulta=e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(typeof vencerGemini,"function");vencerGemini();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.match(e.el.ingenieroRespuesta.textContent,/tiempo agotado en Gemini/);
+  assert.equal(await consulta,null);assert.match(motivo,/tiempo agotado en Gemini/);
 });
-test("Gemini no recibe comandos operativos ni consulta cuando no hay conexión; fallback local inmediato",async()=>{
+test("los comandos y diagnósticos mecánicos se resuelven localmente sin conexión",async()=>{
   const llamadas=[];
   const fetch=async(url)=>{
     llamadas.push(url);
@@ -812,11 +808,10 @@ test("Gemini no recibe comandos operativos ni consulta cuando no hay conexión; 
   assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Consultando al Ingeniero/);
   e.texto("la moto rebota al frenar");
   assert.match(e.el.ingenieroRespuesta.textContent,/Diagnóstico:/);
-  assert.match(e.el.ingenieroRespuesta.textContent,/📴 Local/);
-  assert.match(e.el.ingenieroRespuesta.textContent,/sin conexión/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/📊 Local/);
   assert.equal(llamadas.filter(url=>url.includes("generateContent")).length,0);
 });
-test("HTTP 429 de Gemini muestra el motivo solo en pantalla y usa reglas locales",async()=>{
+test("consultarIA informa HTTP 429 sin revelar la clave",async()=>{
   let consultas=0;const warnings=[];
   const fetch=async(url)=>{
     if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
@@ -826,15 +821,13 @@ test("HTTP 429 de Gemini muestra el motivo solo en pantalla y usa reglas locales
     throw new Error("URL inesperada");
   };
   const e=entorno(null,{fetch,console:{warn:(...args)=>warnings.push(args),error(){},log(){}}});await new Promise(resolve=>setImmediate(resolve));
-  e.texto("la moto rebota al frenar");await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(consultas,1);assert.match(e.el.ingenieroRespuesta.textContent,/problemas con la radio, estamos arreglándolo en el equipo/);
-  assert.match(e.el.ingenieroRespuesta.textContent,/⚠️ Radio/);
+  let motivo;assert.equal(await e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m}),null);
+  assert.equal(consultas,1);
   assert.equal(warnings.length,1);assert.match(warnings[0][0],/HTTP/);assert.equal(warnings[0][1],429);
-  assert.equal(e.voces[0].o.pitch,0.86);assert.equal(e.voces[0].o.rate,0.96);
-  assert.match(e.el.ingenieroRespuesta.textContent,/Gemini error HTTP 429/);
-  assert.doesNotMatch(e.voces[0].t,/HTTP 429|cuota|Gemini/);
+  assert.match(motivo,/Gemini error HTTP 429/);
+  assert.doesNotMatch(motivo,/clave-prueba/);assert.equal(e.voces.length,0);
 });
-test("briefing post-manga Gemini usa todas las métricas y solo encola su veredicto",async()=>{
+test("briefing post-manga usa el resumen local inmediatamente y no consulta Gemini",async()=>{
   const llamadas=[],fetch=async(url,opt)=>{
     llamadas.push({url,opt});
     if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
@@ -850,19 +843,19 @@ test("briefing post-manga Gemini usa todas las métricas y solo encola su veredi
     mejorVueltaMs:30000,caidaRitmoFinalPct:6.7,caidasAnotadas:{v1:"caída en curva"},minutosLipo:8.5};
   const resultado=await e.ctx.mxIngeniero.briefingPostManga(datos,"Resumen local",true,(texto,gemini)=>{completado={texto,gemini};});
   const peticion=llamadas.find(x=>x.url.includes("generateContent"));
-  assert.ok(peticion);assert.match(peticion.opt.body,/sectores/);assert.match(peticion.opt.body,/caidasAnotadas/);
-  assert.equal(resultado.gemini,true);assert.equal(completado.gemini,true);
-  assert.doesNotMatch(completado.texto,/Cuida la LiPo/);
-  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,1.05);assert.equal(e.voces[0].o.rate,1.03);
-  assert.match(e.voces[0].t,/M S 6 equis/);assert.equal(cancelaciones,0);
+  assert.equal(peticion,undefined);
+  assert.equal(resultado.gemini,false);assert.equal(completado.gemini,false);
+  assert.equal(completado.texto,"Resumen local");
+  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,0.86);assert.equal(e.voces[0].o.rate,1.02);
+  assert.match(e.voces[0].t,/Resumen local/);assert.equal(cancelaciones,0);
 });
 test("briefing post-manga sin conexión usa y locuta solo el resumen local",async()=>{
   const e=entorno(null,{navigator:{onLine:false}});let completado;
   const resultado=await e.ctx.mxIngeniero.briefingPostManga({vueltas:[30000,32000]},"Resumen local",true,
     (texto,gemini)=>{completado={texto,gemini};});
   assert.equal(resultado.gemini,false);assert.equal(completado.texto,"Resumen local");assert.equal(completado.gemini,false);
-  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,0.86);assert.equal(e.voces[0].o.rate,0.96);
-  assert.match(e.el.ingenieroRespuesta.textContent,/📴 Local/);
+  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,0.86);assert.equal(e.voces[0].o.rate,1.02);
+  assert.match(e.el.ingenieroRespuesta.textContent,/📊 Local/);
 });
 test("el diagnóstico añade desgaste de mantenimiento y telemetría de la tanda",()=>{
   const e=entorno(),moto={id:1,disc:"MX",setup:{},mantenimiento:{total:140,componentes:{}}};

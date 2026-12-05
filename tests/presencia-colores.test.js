@@ -58,6 +58,8 @@ function cargarColores() {
   const context = {
     console, Math, Number, Object, Array, Promise, JSON, AbortController, setTimeout, clearTimeout,
     PW:192, PH:108, fondoFull:new Uint8ClampedArray(192*108*4),
+    _limitesPistaAnt:{x:0,y:0,w:192,h:108}, _zonaPistaAnt:{top:0,bottom:100,left:0,right:100},
+    _esSoloPilotoAnt:false, salaCache:{}, _pilotosAnt:{ana:{}},
     cfg:{ nColores:1, roi:{x:0,y:0,w:50,h:100}, orientacion:"V", pxDiff:45, perfilLuz:{lGain:1}, calibracionVivo:true },
     _wuBusy:false, _ultWuTs:0, _ultTxtAnt:"", _ultTxtTs:0,
     _ctxWu:{ drawImage(){} }, _cnvWu:{ toDataURL:() => "imagen" }, _cnv:{},
@@ -69,6 +71,8 @@ function cargarColores() {
   };
   vm.createContext(context);
   vm.runInContext(extract(core, "function rgbLab(", "function activarWakeLock("), context);
+  vm.runInContext(extract(antena, "function interseccionPistaAnt(", "function actualizarFondoPistaAnt("), context);
+  vm.runInContext(extract(antena, "function participantesDorsalAnt(", "function pilotoPorDorsalAnt("), context);
   vm.runInContext(extract(antena, "function analizarColorVivo(", "function detectarColorVivoEnRoi("), context);
   vm.runInContext(extract(antena, "function extraerColores(", "function obtenerFirmasPiloto("), context);
   vm.runInContext(extract(antena, "function obtenerFirmasPiloto(", "function comprobarEsquinasMovidas("), context);

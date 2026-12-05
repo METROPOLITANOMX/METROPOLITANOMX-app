@@ -85,8 +85,8 @@ test("Modo Solo distingue Entrenamiento Libre sin valla de Carrera",()=>{
     const ctx={_soloIndividual:sesion,_lipoP:{ms:0},_salidaVozLipoPendienteP:false,_salidaVozLipoTimerP:null,window:{},performance:{now:()=>ahora},document:{visibilityState:"visible",getElementById:id=>elementos[id]},
       detenerSalidaIndividual:motivo=>{throw Error(motivo);},location:{origin:"https://test"},
       mxHablar:m=>avisos.push(m),vozP:false,radioContextoP:()=>({solo:true}),ahoraSrv:()=>1000000+ahora,
-      registrarUsoMantenimientoP(){},guardarResultadoIndividual(){},sincronizarHistorialIndividual(){},pintarVueltasSoloP(){},actualizarLipoP(){},pedirConfirmacionLipoSalidaP:()=>false,mxBeep(){},
-      radioResponderP:m=>respuestas.push(m)};
+      registrarUsoMantenimientoP(){},guardarResultadoIndividual(){},sincronizarHistorialIndividual(){},sincronizarCiclosPiloto(){},avisarPasoMetaP(){},pintarVueltasSoloP(){},actualizarLipoP(){},pedirConfirmacionLipoSalidaP:()=>false,mxBeep(){},
+      radioResponderP:m=>respuestas.push(m),mxIngeniero:{cancelarCharla(){}}};
     vm.createContext(ctx);vm.runInContext(piloto.slice(inicio,fin),ctx);
     vm.runInContext(leer("mx-radio.js"),ctx);
     const radio=leer("mx-radio-piloto.js");

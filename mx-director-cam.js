@@ -1,7 +1,7 @@
 var _antUltTxtTimers = {}, _antUltTxtTs = {}, _calibracionFeed = false;
 var _camImgLastTs = { ant_1: 0, ant_2: 0, radar: 0 }, _camImgPollBusy = { ant_1: false, ant_2: false, radar: false };
 var _camaraSeleccionadaDir = "ant_1";
-var _vistaCamaraColaDir = Promise.resolve();
+var _vistaActivaDir = "", _peticionesVistaDir = {}, _esImgVistaDir = null, _idImgVistaDir = "";
 var _ultimoErrorCmdCamDir = "", _ultimoErrorCmdCamDirTs = 0;
 var _dirAntenasObservadas = {};
 function antenaVideoEnVivo(a, aid) {
@@ -35,9 +35,43 @@ function seleccionarCamaraDir(aid) {
   if (_panelDireccion === "antenas") solicitarVistaCamaraDir(aid);
 }
 function solicitarVistaCamaraDir(aid) {
-  _vistaCamaraColaDir = _vistaCamaraColaDir.then(function() {
-    return fetchCmdCamDir(FB + "/sala.json", { method:"PATCH", body:JSON.stringify({ previewAntena:aid ? { id:aid, ts:ahoraSrv() } : null }) }, "Solicitar vista de cámara");
-  }).catch(function(err) { console.error("No se pudo actualizar la vista de cámara:", err); });
+  var conectada = !!(aid && (rootCache.antenas || {})[aid] && mxAntenaReciente(_dirAntenasObservadas, aid));
+  var anterior = _vistaActivaDir;
+  var siguiente = conectada ? aid : "";
+  if (anterior !== siguiente) {
+    if (anterior && mxAntenaReciente(_dirAntenasObservadas, anterior)) enviarVistaCamaraDir(anterior, false);
+    _vistaActivaDir = siguiente;
+    cerrarVistaCamaraDir();
+  }
+  if (!siguiente) {
+    if (aid) document.getElementById("tel_" + aid).textContent = "Desconectada";
+    return;
+  }
+  if (!_esImgVistaDir) {
+    _idImgVistaDir = siguiente;
+    _esImgVistaDir = bindCamImg(siguiente);
+  }
+  enviarVistaCamaraDir(siguiente, true);
+}
+function cerrarVistaCamaraDir() {
+  if (_esImgVistaDir) _esImgVistaDir.close();
+  _esImgVistaDir = null; _idImgVistaDir = "";
+}
+function enviarVistaCamaraDir(aid, activa) {
+  var estado = _peticionesVistaDir[aid] || (_peticionesVistaDir[aid] = { ocupada:false, pendiente:null });
+  estado.pendiente = { activo:activa, ts:ahoraSrv() };
+  if (estado.ocupada) return;
+  function enviar() {
+    if (!estado.pendiente) { estado.ocupada = false; return; }
+    var solicitud = estado.pendiente; estado.pendiente = null; estado.ocupada = true;
+    solicitud.ts = ahoraSrv();
+    fetchCmdCamDir(FB + "/sala/previewAntenas/" + aid + ".json?print=silent", {
+      method:"PUT", body:JSON.stringify(solicitud)
+    }, "Solicitar vista de cámara").catch(function(err) {
+      console.error("No se pudo actualizar la vista de " + aid + ":", err);
+    }).finally(enviar);
+  }
+  enviar();
 }
 var _zonaPistaDir = { top:0, bottom:100, left:0, right:100 };
 var _feedZonaDir = null, _zonaDirPendiente = null, _zonaDirGuardando = false, _zonaDirTimer = null, _zonaDirErrorLocal = "";
@@ -206,10 +240,7 @@ function presetTunel(aid, lado) {
 function leerRoiObj(aid) { return { posX: Number(document.getElementById("pos_" + aid).value || 50), x: Number(document.getElementById("rx_" + aid).value || 30), y: Number(document.getElementById("ry_" + aid).value || 15), w: Number(document.getElementById("rw_" + aid).value || 25), h: Number(document.getElementById("rh_" + aid).value || 65) }; }
 function enviarRoiAnt(aid) {
   var roi = leerRoiObj(aid);
-  Promise.all([
-    fetchCmdCamDir(FB + "/sala/roi/" + aid + ".json", { method: "PUT", body: JSON.stringify(roi) }, "Guardar ROI"),
-    fetchCmdCamDir(FB + "/sala/cmd.json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), antId: aid, posX: roi.posX, roi: roi }) }, "Enviar ROI a antena")
-  ]).catch(function(){});
+  fetchCmdCamDir(FB + "/sala/roi/" + aid + ".json", { method: "PUT", body: JSON.stringify(roi) }, "Guardar ROI").catch(function(){});
 }
 function mostrarErrorCmdCamDir(accion, err) {
   var msg = accion + ": " + ((err && err.message) || "sin conexión con Firebase");
@@ -242,11 +273,15 @@ function fetchCmdCamDir(url, opciones, accion) {
 }
 function calibrarUna(aid) {
   var a = (rootCache.antenas || {})[aid];
-  if (!a || !antenaVideoEnVivo(a, aid)) {
-    alert("No se puede calibrar: la cámara " + (aid === "ant_1" ? "Meta" : (aid === "ant_2" ? "de refuerzo" : "Radar")) + " no está transmitiendo fotogramas. Revisa el teléfono y pulsa «Reintentar cámara».");
+  if (!a || !mxAntenaReciente(_dirAntenasObservadas, aid)) {
+    document.getElementById("estadoCamDir").textContent = "Antena desconectada; conecta la cámara antes de calibrar.";
     return;
   }
-  fetchCmdCamDir(FB + "/sala/cmd.json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), antId: aid, calibrar: true, roi: leerRoiObj(aid) }) }, "Calibrar antena")
+  if (!a.camOk || !Number(a.videoWidth) || !Number(a.videoHeight)) {
+    document.getElementById("estadoCamDir").textContent = "Antena conectada, pero la cámara no transmite fotogramas. Revisa el teléfono.";
+    return;
+  }
+  fetchCmdCamDir(FB + "/sala/comandosAntena/" + aid + ".json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), antId: aid, calibrar: true, roi: leerRoiObj(aid) }) }, "Calibrar antena")
   .then(function() {
     document.getElementById("estadoCamDir").textContent = "Orden enviada a " + aid + "; comprueba la confirmación de la antena.";
   }).catch(function(){});
@@ -270,7 +305,7 @@ function calibrarAmbas10s() {
       Promise.all(camarasActivas.map(function(aid, ix) {
         return new Promise(function(resolve, reject) {
           setTimeout(function() {
-            fetchCmdCamDir(FB + "/sala/cmd.json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), antId: aid, calibrar: true, roi: leerRoiObj(aid) }) }, "Calibrar antena")
+            fetchCmdCamDir(FB + "/sala/comandosAntena/" + aid + ".json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), antId: aid, calibrar: true, roi: leerRoiObj(aid) }) }, "Calibrar antena")
               .then(resolve).catch(reject);
           }, ix * 600);
         });
@@ -632,6 +667,12 @@ function pintarAntenasTel() {
     return nombre+": conectada · "+(antenaVideoEnVivo(antena,id)?"vídeo en directo":"sin fotogramas actuales")+
       (id!=="radar" ? (antena.calibrada ? " · calibrada" : " · sin calibrar") : "");
   }).join(" | ");
+  if (_panelDireccion === "antenas") {
+    var seleccionadaConectada = !!(ants[_camaraSeleccionadaDir] && mxAntenaReciente(_dirAntenasObservadas, _camaraSeleccionadaDir));
+    if ((seleccionadaConectada && _vistaActivaDir !== _camaraSeleccionadaDir) || (!seleccionadaConectada && _vistaActivaDir)) {
+      solicitarVistaCamaraDir(_camaraSeleccionadaDir);
+    }
+  }
   return antsAct;
 }
 
@@ -643,9 +684,16 @@ function bindCamImg(aid) {
       if (m.path === "/" && m.data === null) { _camImgLastTs[aid] = Date.now(); document.getElementById("img_" + aid).removeAttribute("src"); return; }
       var im = (m.path === "/" && m.data) ? m.data.img : (m.path === "/img" ? m.data : null);
       if (im) { _camImgLastTs[aid] = Date.now(); document.getElementById("img_" + aid).src = im; }
-    } catch (er) {}
+    } catch (er) { console.error("No se pudo procesar el vídeo de " + aid + ":", er); }
   };
   es.addEventListener("put", onIm); es.addEventListener("patch", onIm);
-  es.onerror = function(){ if (es.readyState === 2) setTimeout(function(){ if (aid === "ant_1") _esImg1 = bindCamImg("ant_1"); else _esImg2 = bindCamImg("ant_2"); }, 2500); };
+  es.onerror = function(){
+    if (_esImgVistaDir !== es) return;
+    if (es.readyState === 2) setTimeout(function(){
+      if (_esImgVistaDir === es && _panelDireccion === "antenas" && _camaraSeleccionadaDir === aid) {
+        _esImgVistaDir = bindCamImg(aid);
+      }
+    }, 2500);
+  };
   return es;
 }

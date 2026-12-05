@@ -3,18 +3,104 @@ var FB_ROOT = FB_BASE + "mx_pro";
 var FB_API_KEY = "AIzaSyBPS5h0t4uX7ENX6xhqI6G5sbDxS0_Ewlc";
 var MX_ADMIN_UID = "CqjwKHGExpVeTMwtNl72LyRFyhd2";
 var _offSrv = 0;
+var _mxRelojConectado = false, _mxRelojOffsetRecibido = false;
+var _mxSalidaTimer = 0, _mxSalidaClave = "", _mxSalidaEjecutada = "", _mxSalidaAt = 0, _mxSalidaCallback = null;
 
 function mxRolClaveInstalacion(clave) {
   var s = String(clave || "").toUpperCase();
   return s.indexOf("DIRECCION") >= 0 ? "DIRECCION" : "";
 }
 
-if (typeof modoDemo==="undefined" || !modoDemo) fetch(FB_BASE + ".info/serverTimeOffset.json")
-  .then(function(r){ return r.ok ? r.json() : 0; })
-  .then(function(o){ if (typeof o === "number") _offSrv = o; })
-  .catch(function(){});
-
-function ahoraSrv() { return Math.round(Date.now() + _offSrv); }
+function ahoraSincronizado() { return Math.round(Date.now() + _offSrv); }
+function ahoraSrv() { return ahoraSincronizado(); }
+function mxRelojListo() {
+  return (typeof modoDemo !== "undefined" && modoDemo) || (_mxRelojConectado && _mxRelojOffsetRecibido);
+}
+function mxEstadoReloj() {
+  var aviso = document.getElementById("mxEstadoReloj");
+  if (!aviso && document.body) {
+    aviso = document.createElement("div"); aviso.id = "mxEstadoReloj";
+    aviso.setAttribute("role", "status");
+    aviso.style.cssText = "background:#6b3000;color:#fff;padding:8px;text-align:center;font:13px sans-serif";
+    document.body.insertBefore(aviso, document.body.firstChild);
+  }
+  if (aviso) {
+    aviso.hidden = mxRelojListo();
+    aviso.textContent = "⚠️ Reloj sin sincronizar con Firebase. Comprueba la conexión antes de iniciar una sesión.";
+  }
+}
+function mxRearmarSalida() {
+  clearTimeout(_mxSalidaTimer); _mxSalidaTimer = 0;
+  if (!_mxSalidaClave || _mxSalidaEjecutada === _mxSalidaClave || !mxRelojListo()) return;
+  var espera = _mxSalidaAt - ahoraSincronizado();
+  if (espera < -2000) { _mxSalidaEjecutada = _mxSalidaClave; return; }
+  _mxSalidaTimer = setTimeout(function() {
+    _mxSalidaTimer = 0;
+    if (_mxSalidaAt > ahoraSincronizado()) { mxRearmarSalida(); return; }
+    if (ahoraSincronizado() - _mxSalidaAt > 2000) { _mxSalidaEjecutada = _mxSalidaClave; return; }
+    _mxSalidaEjecutada = _mxSalidaClave;
+    if (_mxSalidaCallback) _mxSalidaCallback();
+  }, Math.max(0, Math.min(2147483647, espera)));
+}
+function mxProgramarSalida(clave, salidaAt, callback) {
+  if (!clave || !Number.isFinite(salidaAt) || salidaAt <= 0) {
+    clearTimeout(_mxSalidaTimer); _mxSalidaTimer = 0; _mxSalidaClave = ""; return;
+  }
+  if (_mxSalidaClave === clave) { _mxSalidaCallback = callback; return; }
+  _mxSalidaClave = clave; _mxSalidaAt = salidaAt; _mxSalidaCallback = callback;
+  mxRearmarSalida();
+}
+function mxExigirReloj() {
+  if (mxRelojListo()) return true;
+  mxEstadoReloj();
+  alert("Espera a que el reloj se sincronice con Firebase antes de iniciar la sesión.");
+  return false;
+}
+function mxAvisarSalidaTardia(salidaAt) {
+  if (!salidaAt) return;
+  var aviso = document.getElementById("mxAvisoSalidaTardia");
+  if (salidaAt - ahoraSincronizado() >= 1000) {
+    if (aviso) aviso.remove();
+    return;
+  }
+  var mensaje = "⚠️ La salida llegó con poco margen o ya pasó. Algunos dispositivos pueden no recibir la señal; detén la sesión y vuelve a programarla.";
+  console.error(mensaje);
+  if (!aviso) {
+    aviso = document.createElement("div"); aviso.id = "mxAvisoSalidaTardia";
+    aviso.setAttribute("role", "alert");
+    aviso.style.cssText = "background:#8c1c1c;color:#fff;padding:10px;text-align:center;font:14px sans-serif";
+    document.body.insertBefore(aviso, document.body.firstChild);
+  }
+  aviso.textContent = mensaje;
+}
+if (typeof mxRelojRequerido !== "undefined" && mxRelojRequerido && !(typeof modoDemo !== "undefined" && modoDemo)) {
+  mxEstadoReloj();
+  if (typeof firebase === "undefined" || !firebase.database) {
+    console.error("No se pudo cargar el SDK de Firebase para sincronizar el reloj.");
+  } else {
+    try {
+      var _mxRelojApp = firebase.initializeApp({ apiKey:FB_API_KEY, databaseURL:FB_BASE }, "mx-reloj");
+      var _mxRelojDb = _mxRelojApp.database();
+      _mxRelojDb.ref(".info/connected").on("value", function(snapshot) {
+        _mxRelojConectado = snapshot.val() === true;
+        mxEstadoReloj(); mxRearmarSalida();
+      }, function(err) { _mxRelojConectado = false; mxEstadoReloj(); console.error("No se pudo observar la conexión del reloj:", err); });
+      _mxRelojDb.ref(".info/serverTimeOffset").on("value", function(snapshot) {
+        var offset = snapshot.val();
+        if (typeof offset !== "number" || !Number.isFinite(offset)) {
+          _mxRelojOffsetRecibido = false; mxEstadoReloj(); console.error("Firebase devolvió un desfase de reloj inválido."); return;
+        }
+        _offSrv = offset; _mxRelojOffsetRecibido = true;
+        mxEstadoReloj(); mxRearmarSalida();
+      }, function(err) { _mxRelojOffsetRecibido = false; mxEstadoReloj(); console.error("No se pudo sincronizar el reloj:", err); });
+    } catch (err) { console.error("No se pudo iniciar el reloj de Firebase:", err); }
+  }
+} else if (typeof modoDemo === "undefined" || !modoDemo) {
+  fetch(FB_BASE + ".info/serverTimeOffset.json")
+    .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function(offset) { if (typeof offset === "number" && Number.isFinite(offset)) _offSrv = offset; })
+    .catch(function(err) { console.warn("No se pudo consultar el desfase del reloj:", err); });
+}
 
 function mxAvisarNuevaVersion() {
   if (!("serviceWorker" in navigator)) return;

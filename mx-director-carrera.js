@@ -91,6 +91,7 @@ function verFotoFinish() {
 
 function cmdSala(est, limpiar) {
   desbloquearAudioD(false);
+  if ((est === "WARMUP" || est === "SALIDA_30" || est === "VALLA_MX" || est === "ENTRENAMIENTO") && !mxExigirReloj()) return;
   var salaActual = rootCache.sala || {}, monitorActual = salaActual.monitor;
   if (!limpiar && _monitorResetPendiente) { alert("Espera a que termine la preparación de la nueva manga."); return; }
   if (est === "ESPERA" && !limpiar && monitorActual && monitorActual.estado === "ACTIVO") {
@@ -128,31 +129,32 @@ function cmdSala(est, limpiar) {
   _ultRondaElim = 0; _ultRondaRuleta = 0; _bombaExplotada = false; avisoLipoP = false; avisoFinManga = false; _ultSecLoc = -999; _ultSecWu = -1; _wuFinAviso = false; _salidaShowHasta = 0;
   var ahCmd = ahoraSrv();
   var keepVideo = est === "WARMUP" || testOn || _calibracionFeed;
-  var pay = { estado: est, tsInicio: 0, tsCuenta: 0, ruleta: null, dirTs: ahCmd, dirSession: dirSessionId, verVivo: keepVideo };
+  var pay = { estado: est, tsInicio: 0, tsCuenta: 0, salidaAt: null, ruleta: null, dirTs: ahCmd, dirSession: dirSessionId, verVivo: keepVideo };
   var modoRestaurado = "";
   if (rootCache.sala && rootCache.sala.estado === "RADAR" && _radarPrevModo) { modoRestaurado = _radarPrevModo; pay.modoDet = modoRestaurado; }
   var anuncio = "", beepAnuncio = false, urgenteAnuncio = false;
   if (est === "WARMUP") {
-    pay.tsInicio = ahCmd + 180000;
-    anuncio = "Atencion pilotos, llamada a pista, comienza el warm up de 3 minutos"; beepAnuncio = true; urgenteAnuncio = true;
+    pay.salidaAt = ahCmd + 3500; pay.tsInicio = pay.salidaAt + 180000;
+    anuncio = "Atencion pilotos, el warm up comienza en unos segundos"; beepAnuncio = true; urgenteAnuncio = true;
   }
   if (est === "SALIDA_30") {
-    pay.tsCuenta = ahCmd + 30000; pay.tsInicio = pay.tsCuenta;
+    pay.tsCuenta = ahCmd + 30000; pay.tsInicio = pay.tsCuenta; pay.salidaAt = pay.tsInicio;
     anuncio = "Atencion pilotos, llamada a parrilla, treinta segundos para la salida"; beepAnuncio = true;
   }
   if (est === "VALLA_MX") {
     pay.tsCuenta = ahCmd + 30000;
     pay.tsInicio = pay.tsCuenta - 4000 + Math.floor(Math.random() * 5000);
+    pay.salidaAt = pay.tsInicio;
     anuncio = "Atencion pilotos, llamada a parrilla, treinta segundos para la salida"; beepAnuncio = true;
   }
   if (est === "ENTRENAMIENTO") {
-    pay.estado = "EN_CURSO"; pay.tsInicio = ahCmd;
-    anuncio = "Comienza el entrenamiento libre"; beepAnuncio = true;
+    pay.estado = "SALIDA_30"; pay.tsInicio = ahCmd + 3500; pay.tsCuenta = pay.tsInicio; pay.salidaAt = pay.tsInicio;
+    anuncio = "El entrenamiento libre comienza en unos segundos"; beepAnuncio = true;
   }
   if (est === "SALIDA_30" || est === "VALLA_MX" || est === "ENTRENAMIENTO") {
     pay.modoJuego = document.getElementById("selJuego").value;
     pay.duracionMin = Number(document.getElementById("selDur").value) || 0;
-    pay.monitor = mxMonitor.crear(pay.tsInicio, pay.duracionMin, pay.modoJuego, rootCache.pilotos, salaActual.excluidos, rootCache.garaje);
+    pay.monitor = mxMonitor.crear(pay.tsInicio, pay.duracionMin, pay.modoJuego, rootCache.pilotos, salaActual.excluidos, rootCache.garaje, true);
     pay.monitor.requiereConfirmacionDireccion = true;
   }
   if (limpiar) pay.monitor = null;
@@ -161,6 +163,7 @@ function cmdSala(est, limpiar) {
     ? mxMonitor.reemplazarManga(FB,pay).then(function(res){if(!res.cambiado)throw new Error("La sala cambió antes de guardar la nueva manga");return res.sala;})
     : fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(pay) }).then(function(resp){ if (!resp.ok) throw new Error("HTTP " + resp.status); return null; });
   return escrituraSala.then(function(salaActualizada) {
+      mxAvisarSalidaTardia(pay.salidaAt);
       if(salaActualizada)rootCache.sala=salaActualizada;
       else {
         if (!rootCache.sala) rootCache.sala = {};
@@ -692,6 +695,22 @@ function renderSwatches(g) {
 
 function actualizarCronosDir() {
   var s = rootCache.sala || {}, est = s.estado || "ESPERA", t0 = Number(s.tsInicio || 0), ah = ahoraSrv();
+  var salidaAt = Number(s.salidaAt) || 0;
+  var salidaCancelada = salidaAt && s.monitor && s.monitor.estado === "ACTIVO" && Number(s.monitor.cierreTs) > 0 && Number(s.monitor.cierreTs) <= salidaAt;
+  var salidaActiva = salidaAt && !salidaCancelada && ["WARMUP", "SALIDA_30", "VALLA_MX", "EN_CURSO"].indexOf(est) >= 0;
+  mxProgramarSalida(salidaActiva ? "dir:" + salidaAt : "", salidaAt, function() {
+    mxBeep(1100, 260); vibrar([180, 70, 180]);
+    if (est === "WARMUP") { actualizarCronosDir(); return; }
+    _ultSecLoc = -999; _salidaShowHasta = Date.now() + 1800;
+    var overlay = document.getElementById("overlaySem");
+    if (dirPilotoOn || window.innerWidth <= 768 || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches)) {
+      overlay.style.display = "flex"; overlay.style.background = "#00c853";
+      document.getElementById("numSem").textContent = "¡SALIDA!";
+      document.getElementById("txtSem").textContent = est === "VALLA_MX" ? "¡VALLA ABAJO!" : "A TOPE";
+      if (est === "VALLA_MX") document.getElementById("gateBar").classList.add("drop");
+    }
+    if (s.monitor) marcarInicioMonitorDir(s.monitor.id);
+  });
   if (s.monitor && s.monitor.estado === "ACTIVO") {
     if (mxMonitor.limite(s.monitor) && ah >= mxMonitor.limite(s.monitor)) finalizarMonitorDir(false);
     else if ((est === "VALLA_MX" || est === "SALIDA_30") && ah >= t0 && _ultSecLoc === -999) marcarInicioMonitorDir(s.monitor.id);
@@ -699,6 +718,7 @@ function actualizarCronosDir() {
   aplicarBanderaUI(s, "banBanderaAmDir");
   var ov = document.getElementById("overlaySem"), nowLoc = Date.now(), wuBox = document.getElementById("lblWarmupCronoDir");
   var mostrarSemaforoDir = dirPilotoOn || window.innerWidth <= 768 || (!!window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  if (salidaCancelada) { _salidaShowHasta = 0; ov.style.display = "none"; return; }
 
   var inicioManga = s.monitor ? mxMonitor.inicioCrono(s.monitor) : t0;
   if (est === "EN_CURSO" && inicioManga > 0 && Number(s.duracionMin || 0) > 0) {
@@ -714,7 +734,10 @@ function actualizarCronosDir() {
 
   if (est === "WARMUP" && t0 > 0) {
     var dfW = t0 - ah, sgW = Math.max(0, Math.ceil(dfW / 1000));
-    if (dfW > 0 && sgW !== _ultSecWu) {
+    if (salidaAt && ah < salidaAt) {
+      wuBox.style.display = "block";
+      wuBox.textContent = "🔥 WARM-UP COMIENZA EN " + Math.ceil((salidaAt - ah) / 1000) + " s";
+    } else if (dfW > 0 && sgW !== _ultSecWu) {
       _ultSecWu = sgW;
       var mW = Math.floor(sgW / 60), sW = sgW % 60, mmss = (mW < 10 ? "0" : "") + mW + ":" + (sW < 10 ? "0" : "") + sW;
       wuBox.style.display = "block"; wuBox.style.borderColor = "#fd7e14"; wuBox.style.color = "#ffa94d";
@@ -743,7 +766,7 @@ function actualizarCronosDir() {
     return;
   }
 
-  var df = t0 - ah, tCue = Number(s.tsCuenta || 0) || t0, dfCue = tCue - ah, sgCue = Math.ceil(dfCue / 1000);
+  var df = t0 - ah, tCue = salidaAt || Number(s.tsCuenta || 0) || t0, dfCue = tCue - ah, sgCue = Math.ceil(dfCue / 1000);
   if (df > 0 && sgCue !== _ultSecLoc) {
     _ultSecLoc = sgCue;
     if (est === "VALLA_MX") {
@@ -757,7 +780,7 @@ function actualizarCronosDir() {
   }
   if (df <= 0 && _ultSecLoc !== -999) {
     _ultSecLoc = -999; _salidaShowHasta = (df > -1500) ? (nowLoc + 1800) : 0;
-    if (df > -1500) { mxBeep(1100, 260); hablarYAntenas("¡SALIDA!", true); }
+    if (df > -1500 && !salidaAt) { mxBeep(1100, 260); hablarYAntenas("¡SALIDA!", true); }
     if (s.monitor) marcarInicioMonitorDir(s.monitor.id);
     else { s.estado = "EN_CURSO"; fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ estado: "EN_CURSO" }) }).catch(function(){}); }
   }

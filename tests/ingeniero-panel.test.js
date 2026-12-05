@@ -8,12 +8,13 @@ const root=path.join(__dirname,"..");
 const pilot=fs.readFileSync(path.join(root,"mx-piloto.js"),"utf8");
 
 function entorno() {
-  const nodes={ultimaRespuestaIngenieroP:{},btnRepetirIngenieroP:{},estadoConsolaIngenieroP:{}};
+  const nodes={ultimaRespuestaIngenieroP:{},btnRepetirIngenieroP:{},estadoConsolaIngenieroP:{},jefaRespuestaP:{},jefaEstadoP:{},climaEstadoP:{},climaConsejoP:{}};
   const respuestas=[],voces=[];
   const ctx={
     document:{getElementById:id=>nodes[id]},window:{speechSynthesis:{}},console,
-    vozP:true,_modoOfflineP:false,circId:"METROPOLITANO",
-    mxGar:{_s:{hist:[]}},tandaActualParaCompartir:()=>null,
+    vozP:true,_modoOfflineP:false,modoRally:false,_lipoP:{ms:0,vueltas:0},circId:"METROPOLITANO",
+    mxGar:{_s:{hist:[],motos:[{}],idx:0}},tandaActualParaCompartir:()=>null,
+    mxJefa:{analizar:(pregunta,contexto,respaldo,destino)=>{nodes[destino].textContent=respaldo;}},
     mxIngeniero:{
       mostrarRespuesta:(texto,etiqueta)=>{respuestas.push({texto,etiqueta});ctx.mostrarUltimaRespuestaIngenieroP(texto,etiqueta);},
       resumenMantenimiento:()=>"Uso de LiPo y desgaste.",humanizarTextoParaVoz:t=>t
@@ -35,7 +36,8 @@ test("analiza la última tanda guardada, excluyendo vueltas con incidencias",()=
     {id:"otra",circId:"OTRO",inicio:200,desde:2,hasta:3}
   ]}];
   e.ctx.consultaRapidaIngenieroP("tanda");
-  assert.match(e.nodes.ultimaRespuestaIngenieroP.textContent,/1 vuelta válida.*20000/);
+  assert.match(e.nodes.jefaRespuestaP.textContent,/1 vuelta válida.*20000/);
+  e.ctx.mostrarUltimaRespuestaIngenieroP(e.nodes.jefaRespuestaP.textContent);
   assert.equal(e.nodes.btnRepetirIngenieroP.disabled,false);
   e.ctx.repetirIngenieroP();
   assert.equal(e.voces.length,1);assert.match(e.voces[0][0],/20000/);
@@ -51,21 +53,23 @@ test("no confunde una sesión activa sin vuelta en curso con la última terminad
     {id:"en-curso",circId:"METROPOLITANO",inicio:200,desde:1,hasta:2}
   ]}];
   e.ctx.consultaRapidaIngenieroP("tanda");
-  assert.match(e.nodes.ultimaRespuestaIngenieroP.textContent,/Mejor 20000/);
+  assert.match(e.nodes.jefaRespuestaP.textContent,/Mejor 20000/);
 });
 
 test("clima muestra datos reales y una consulta posterior no es pisada por una respuesta tardía",async()=>{
   const e=entorno();
   e.ctx.consultaRapidaIngenieroP("clima");
   await new Promise(resolve=>setImmediate(resolve));
-  assert.match(e.nodes.ultimaRespuestaIngenieroP.textContent,/18 °C.*70 %/);
+  assert.match(e.nodes.climaConsejoP.textContent,/18 °C.*70 %/);
   let terminar;
   e.ctx.consultarClimaCircuitoP=()=>new Promise(resolve=>{terminar=resolve;});
   e.ctx.consultaRapidaIngenieroP("clima");
-  e.ctx.consultaRapidaIngenieroP("mantenimiento");
+  e.ctx.consultarClimaCircuitoP=async()=>({current:{temperature_2m:25,wind_speed_10m:2}});
+  e.ctx.consultaRapidaIngenieroP("clima");
+  await new Promise(resolve=>setImmediate(resolve));
   terminar({current:{temperature_2m:20,wind_speed_10m:2}});
   await new Promise(resolve=>setImmediate(resolve));
-  assert.match(e.nodes.ultimaRespuestaIngenieroP.textContent,/LiPo y desgaste/);
+  assert.match(e.nodes.climaConsejoP.textContent,/25 °C/);
 });
 
 test("el modal de comandos abre, mantiene el foco y vuelve al botón al cerrar",()=>{

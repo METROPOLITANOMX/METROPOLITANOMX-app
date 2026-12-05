@@ -1076,8 +1076,10 @@ var mxIngeniero = (function() {
   }
   function esConsultaMecanica(texto) {
     var t=normalizar(texto);
-    if(/\b(setup|reglajes?|horquillas?|amortiguadores?|giroscopio|lean\s*bars?|ms\s*(?:6|seis)\s*(?:x|equis)|precarga|salvaservos|suspension|neumaticos?|pinon|corona|slipper|flywheel|variador|esc|punch|diferenciales?|camber|convergencia|traccion)\b/.test(t))return true;
-    if(/\b(rebot\w*|bota|botando|se va de delante|se va de atras|subvira|subviraje|sobrevira|sobreviraje|bambolea\w*|wobble|zigzaguea\w*|culebrea\w*|toca el suelo|(?:hace|hacer|hizo) tope|no gira|se cae en curvas?|pierde la delantera|sin agarre|no agarra|patina|derrapa|pierde potencia|sin potencia|no acelera|no frena|frena poco|se empina|caballito|wheelie)\b/.test(t) || /^tope[.!?]*$/.test(t.trim()))return true;
+    if(/\b(setup|reglajes?|horquillas?|amortiguadores?|giroscopio|lean\s*bars?|ms\s*(?:6|seis)\s*(?:x|equis)|precarga|muelle|salvaservos|suspension|neumaticos?|pinon|corona|slipper|flywheel|variador|esc|punch|diferenciales?|camber|convergencia|traccion)\b/.test(t))return true;
+    if(/\b(?:tierra|terreno|pista)\b/.test(t) && /\b(?:blanda|blando|suelta|suelto|humeda|humedo|dura|duro|seca|seco|media|medio|compacta|compacto)\b/.test(t))return true;
+    if(/\b(rebot\w*|bota|botando|se va de delante|se va de atras|se va recta al girar|subvira|subviraje|sobrevira|sobreviraje|bambolea\w*|wobble|zigzaguea\w*|culebrea\w*|toca el suelo|(?:hace|hacer|hizo) tope|no gira|se cae en curvas?|pierde la delantera|sin agarre|no agarra|patina|derrapa|pierde potencia|sin potencia|no acelera|no frena|frena poco|se empina|caballito|wheelie)\b/.test(t) || /^tope[.!?]*$/.test(t.trim()))return true;
+    if(/\b(?:agarre|frenada)\b/.test(t) && /\b(?:delante|detras|atras|fuerte|asfalto|curva)\b/.test(t))return true;
     if(/\b(nervios[ao]|inestable)\b/.test(t) && (!/\b(estoy|siento|sientes)\b/.test(t) || /\b(moto|coche)\b/.test(t)))return true;
     if(/\b(mx\s*(?:14|33|53)|street\s*fighter|slicks?|hot\s*lap)\b/.test(t))return true;
     if(/\b(moto|coche|motor|freno|cadena|bateria|lipo|ruedas?|aceite|muelle|servo|barras)\b/.test(t) &&

@@ -9,7 +9,7 @@ const leer = nombre => fs.readFileSync(path.join(__dirname, "..", nombre), "utf8
 test("un fallo del visor conserva la foto y no bloquea la inicialización", () => {
   const errores=[],estado={hidden:true}, wrapper={addEventListener(){}}, panoramica={};
   const nodos={"taller-escena-wrapper":wrapper,"taller-escena-canvas":panoramica,estadoVisor3DP:estado};
-  const ctx={document:{getElementById:id=>nodos[id],createElement(){throw Error("visor no disponible");}},
+  const ctx={document:{getElementById:id=>nodos[id],addEventListener(){},createElement(){throw Error("visor no disponible");}},window:{addEventListener(){}},
     console:{error:(...args)=>errores.push(args)},mxHangarHtml:()=>"<img alt='foto'>",mxFotoHangar:()=>"foto"};
   const codigo=leer("mx-piloto.js");
   vm.createContext(ctx);
@@ -23,14 +23,14 @@ test("un fallo del visor conserva la foto y no bloquea la inicialización", () =
 
 test("cambiar el color guardado no altera los materiales ni la textura del modelo", () => {
   const codigo=leer("mx-piloto.js"), moto={disc:"MX",color3d:"#ff0000"}, llamadas=[];
-  const ctx={document:{getElementById:()=>({})},console:{error:err=>{throw err;}},
+  const ctx={document:{getElementById:()=>({}),addEventListener(){}},window:{addEventListener(){}},console:{error:(mensaje,err)=>{throw err||Error(mensaje);}},modoRally:false,mxModelos:{seleccion:()=>"modelo"},
     mxGar:{_s:{motos:[moto],idx:0},colorMoto3D:m=>m.color3d}};
   vm.createContext(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("var _visor3DP = null;"),codigo.indexOf("function pintarShowroom()")),ctx);
   const pbr={
     setBaseColorFactor:()=>llamadas.push("factor"),baseColorTexture:{setTexture:()=>llamadas.push("textura")}
   };
-  ctx._visor3DP={disc:"MX",visor:{model:{materials:[{pbrMetallicRoughness:pbr}]}},
+  ctx._visor3DP={disc:"MX",modelo:"modelo",visor:{model:{materials:[{pbrMetallicRoughness:pbr}]}},
     materiales:[{nombre:"material",pbr,original:[1,1,1,1]}]};
   ctx.actualizarModoVistaMotoP=()=>{};
   ctx.ubicarVisor3DP=()=>{};
@@ -49,7 +49,7 @@ test("alternar vista guarda la preferencia y requiere un recorte lateral", () =>
   const moto={fotoShowroomSlot:2,fotosRecortadas:["data:image/png;base64,abcd","","data:image/png;base64,dcba"]};
   const ctx={uid:"ana",mxGar:{_s:{motos:[moto],idx:0}},mxFotoDataValida:v=>typeof v==="string"&&v.startsWith("data:image/"),
     mxFotoHangar:()=>"",localStorage:{setItem:(k,v)=>{guardado[k]=v;}},
-    document:{getElementById:id=>id==="btn-toggle-vista-moto"?boton:id==="estadoVistaMotoP"?estado:null}};
+    document:{addEventListener(){},getElementById:id=>id==="btn-toggle-vista-moto"?boton:id==="estadoVistaMotoP"?estado:null},window:{addEventListener(){}}};
   vm.createContext(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("var _visor3DP = null;"),codigo.indexOf("function pintarShowroom()")),ctx);
   ctx._visor3DP={escena,vista:"3d"};
@@ -71,7 +71,7 @@ test("la rotación táctil se habilita solo con el modelo 3D cargado", () => {
   const boton={setAttribute(k,v){this[k]=v;}}, escena={classList:{
     contains:k=>clases.has(k),toggle(k,v){if(v)clases.add(k);else clases.delete(k);}
   }};
-  const ctx={document:{getElementById:id=>id==="btn-girar-moto3d"?boton:null}};
+  const ctx={document:{addEventListener(){},getElementById:id=>id==="btn-girar-moto3d"?boton:null},window:{addEventListener(){}}};
   vm.createContext(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("var _visor3DP = null;"),codigo.indexOf("function pintarShowroom()")),ctx);
   ctx._visor3DP={escena,visor:{loaded:true},fotoVisible:false};
@@ -91,7 +91,7 @@ test("el pellizco amplía la escena manteniendo el punto de contacto", () => {
   let escala=1;
   const panoramica={style:{setProperty:(nombre,valor)=>{escala=Number(valor);}},
     getBoundingClientRect:()=>({left:-wrapper.scrollLeft,top:-wrapper.scrollTop,width:400*escala,height:225*escala})};
-  const ctx={window:{matchMedia:()=>({matches:true})},console};
+  const ctx={window:{matchMedia:()=>({matches:true}),addEventListener(){}},document:{addEventListener(){}},console};
   const codigo=leer("mx-piloto.js");
   vm.createContext(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("var _visor3DP = null;"),codigo.indexOf("function pintarShowroom()")),ctx);
@@ -133,7 +133,7 @@ test("el garaje presenta una barra compartida y miniaturas de fotos", () => {
 
 test("los accesos rápidos abren el garaje y despliegan el reglaje solicitado", () => {
   const exterior={open:false}, grupo={open:false,parentElement:{closest:()=>exterior}}, el={closest:s=>s==="details"?grupo:null,scrollIntoView(){this.visible=true;}};
-  const ctx={_tabAct:"showroom",verTab(t){ctx._tabAct=t;},document:{getElementById:id=>id==="gGyro"?el:null}};
+  const ctx={_tabAct:"showroom",verTab(t){ctx._tabAct=t;},window:{addEventListener(){}},document:{addEventListener(){},getElementById:id=>id==="gGyro"?el:null}};
   const codigo=leer("mx-piloto.js"), inicio=codigo.indexOf("function abrirAccesoGaraje("), fin=codigo.indexOf("function pintarShowroom()");
   vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
   ctx.abrirAccesoGaraje("gGyro");
@@ -185,7 +185,7 @@ test("la radio en Solo conserva activa la vista de pista y permite volver sin ce
   for(const id of ["tShow","tSala","tGar","tIng","tTmp"]) ids[id]={};
   const clases=new Set(),ctx={_soloIndividual:{},_tabAct:"sala",_vistaPiloto:"sala",vozP:false,
     document:{getElementById:id=>ids[id],body:{classList:{toggle:(k,on)=>on?clases.add(k):clases.delete(k)}}},
-    mxGar:{cerrarCamaras(){},pintarGaraje(){},pintarTiempos(){}},actualizarLipoP(){},activarWakeLock(){},ubicarVisor3DP(){},
+    mxGar:{cerrarCamaras(){},pintarGaraje(){},pintarTiempos(){}},establecerVistaLimpiaP(){},actualizarLipoP(){},activarWakeLock(){},ubicarVisor3DP(){},
     mxCancelarVoz(){},alert(){throw Error("La radio debería estar disponible");}};
   const codigo=leer("mx-piloto.js"), inicio=codigo.indexOf("function verTab("),fin=codigo.indexOf("function abrirAccesoGaraje(");
   vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
@@ -205,7 +205,7 @@ test("la radio escucha al cambiar de Pista a Garaje, Ingeniero y Tiempos hasta a
   const doc={visibilityState:"visible",addEventListener(){},getElementById:id=>ids[id],body:{classList:{toggle(){}}}};
   const ctx={_soloIndividual:null,_tabAct:"sala",_vistaPiloto:"sala",vozP:false,document:doc,
     window:{SpeechRecognition:Reconocimiento,addEventListener(){}},console,setTimeout,clearTimeout,Promise,
-    mxGar:{cerrarCamaras(){},pintarGaraje(){},pintarTiempos(){}},actualizarLipoP(){},activarWakeLock(){},ubicarVisor3DP(){},
+    mxGar:{cerrarCamaras(){},pintarGaraje(){},pintarTiempos(){}},establecerVistaLimpiaP(){},actualizarLipoP(){},activarWakeLock(){},ubicarVisor3DP(){},
     reconciliarNotasVozP(){},pintarShowroom(){},mxCancelarVoz(){throw Error("No debe cancelar la voz al cambiar de pestaña.");},
     alert(){throw Error("Cambio de pestaña inesperadamente bloqueado.");}};
   vm.createContext(ctx);vm.runInContext(leer("mx-radio.js"),ctx);
@@ -255,7 +255,7 @@ test("la compresión respeta dimensiones, tamaño y transparencia incluso sin We
     assert.ok(salida.length<250*1024);
     assert.ok(Math.max(canvas.width,canvas.height)<=(transparente?900:1080));
     assert.match(salida,webp?/^data:image\/webp/:transparente?/^data:image\/png/:/^data:image\/jpeg/);
-    assert.equal(llamadas[0].calidad,0.82);
+    assert.equal(llamadas[0].calidad,0.80);
     assert.ok(llamadas.length>1);
   }
 });
@@ -282,7 +282,7 @@ test("clima usa las coordenadas del circuito y respeta modo offline", async () =
     daily:{time:["2026-12-02","2026-12-03","2026-12-04","2026-12-05","2026-12-06","2026-12-07"],
       weather_code:[0,1,2,3,61,0],temperature_2m_min:[1,2,3,4,5,6],temperature_2m_max:[10,11,12,13,14,15],
       precipitation_probability_max:[0,10,20,30,40,50],wind_speed_10m_max:[1,2,3,4,5,6]}};
-  const ctx={document:{getElementById:id=>nodos[id]},circMeta:{gps:{lat:40.5,lng:-3.8}},circNom:"Circuito",_modoOfflineP:false,
+  const ctx={document:{getElementById:id=>nodos[id]},localStorage:{getItem:()=>"METROPOLITANO"},circMeta:{gps:{lat:40.5,lng:-3.8}},circNom:"Circuito",_modoOfflineP:false,
     navigator:{onLine:true},fetch:url=>{urls.push(url);return Promise.resolve({ok:true,json:()=>Promise.resolve(datos)});},
     esc:String,console,setTimeout,clearTimeout,Date,Number,Promise,encodeURIComponent};
   const codigo=leer("mx-piloto.js");vm.createContext(ctx);
@@ -463,7 +463,7 @@ test("el botón manual respeta el mínimo en entrenamiento y rodar solo",()=>{
   const ctx={Number,Math,Promise,uid:"ana",rootCache:{sala,pilotos:{ana:piloto}},_soloIndividual:null,
     usarSalaAmistosa:()=>false,ahoraSrv:()=>ahora,performance:{now:()=>ahora},document:{getElementById:id=>elementos[id]},
     desbloquearAudioP(){},registrarVuelta(){pasos++;},guardarResultadoIndividual(){guardados++;},sincronizarHistorialIndividual(){},
-    textoTiemposIndividual:()=>"tiempos",registrarUsoMantenimientoP(){}};
+    textoTiemposIndividual:()=>"tiempos",avisarPasoMetaP(){},registrarUsoMantenimientoP(){}};
   vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
   ctx.sumarVueltaManual();assert.equal(pasos,0);assert.match(elementos.lblDeltaVivo.textContent,/tiempo mínimo/);
   ahora=14000;ctx.sumarVueltaManual();assert.equal(pasos,1);
@@ -555,8 +555,8 @@ test("el historial conserva las vueltas con incidentes y guarda sus marcas por s
   vm.createContext(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);
   const meta={id:"monitor:m",inicio:Date.now()};
   ctx.mxGar.sincronizarTandaLocal(meta,[{ms:10000,incidente:"caida"},{ms:11000},{ms:12000,manual:true}]);
-  assert.deepEqual(Array.from(hist[0].vtas),[10000,11000]);
-  assert.deepEqual(Array.from(hist[0].tandas[0].incidentes),["caida",""]);
+  assert.deepEqual(Array.from(hist[0].vtas),[10000,11000,12000]);
+  assert.deepEqual(Array.from(hist[0].tandas[0].incidentes),["caida","",""]);
   ctx.mxGar.sincronizarTandaLocal(meta,[{ms:10000,incidente:"trafico"},{ms:11000}]);
   assert.deepEqual(Array.from(stored.at(-1)[0].tandas[0].incidentes),["trafico",""]);
 });

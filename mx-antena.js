@@ -253,8 +253,8 @@ function iniciarModoSolo() {
     if (s <= 5 && s >= 1) hablarAnt(String(s), false);
     if (s <= 0) {
       clearInterval(_tSoloCal); _tSoloCal = null; _ultPasoLocalTs = 0; pasos = 0;
-      calibrarFondo(); cfg.estado = "EN_CURSO";
-      fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ estado: "EN_CURSO", tsInicio: ahoraSrv() }) }).catch(function(){});
+      calibrarFondo(); cfg.estado = "EN_CURSO"; cfg.salidaAt = 0; cfg.salidaCancelada = false;
+      fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ estado: "EN_CURSO", tsInicio: ahoraSrv(), salidaAt:null }) }).catch(function(){});
       setTimeout(function(){ hablarAnt("Pista calibrada, crono en marcha, dale gas", true); }, 1500);
     }
     s--;
@@ -1112,7 +1112,7 @@ function comprobarEsquinasMovidas(dFull, pxDiff) {
 }
 
 function procFrame() {
-  var v = document.getElementById("vid"); if (!camOk || !antId || !v || v.videoWidth <= 0) return;
+  var v = document.getElementById("vid"); if (!camOk || !antId || !v || v.videoWidth <= 0 || v.videoHeight <= 0) return;
   _fpsCnt++; var ah = Date.now();
   if ((ah - _fpsTs) >= 1000) { _fpsVal = _fpsCnt; _fpsCnt = 0; _fpsTs = ah; }
   if (!_resTxt && v.videoWidth) _resTxt = v.videoWidth + "x" + v.videoHeight;
@@ -1140,12 +1140,17 @@ function procFrame() {
   if ((ah - _colorSampleTs) >= 180) { _colorSampleTs = ah; actualizarColorVivo(dFull); }
 
   var salidaDada = (cfg.estado === "VALLA_MX" || cfg.estado === "SALIDA_30") && cfg.salidaTs > 0 && ahoraSrv() >= cfg.salidaTs;
-  var activa = salidaDada || (cfg.estado === "EN_CURSO" || cfg.estado === "WARMUP" || cfg.estado === "TEST" || cfg.estado === "RADAR");
+  var activa = !cfg.salidaCancelada && (salidaDada || (cfg.estado === "EN_CURSO" && (!cfg.salidaAt || ahoraSrv() >= cfg.salidaAt)) ||
+    (cfg.estado === "WARMUP" && (!cfg.salidaAt || ahoraSrv() >= cfg.salidaAt)) || cfg.estado === "TEST" || cfg.estado === "RADAR");
   if (!activa) {
     if (est === "CRUCE") reiniciarFotogramas(frameActual);
     est = "LIBRE"; _golpeFrames = 0; _trigPendTs = 0; _picoCruceAnt = null; _prevColorContact = false;
     window._movVivo = 0;
-    document.getElementById("lblEstado").textContent = "✅ Antena calibrada — REPOSO [" + cfg.modoDet + "]"; document.getElementById("lblEstado").style.color = "#20c997";
+    var esperandoSalida = !cfg.salidaCancelada && cfg.salidaAt && ["WARMUP", "SALIDA_30", "VALLA_MX", "EN_CURSO"].indexOf(cfg.estado) >= 0 && ahoraSrv() < cfg.salidaAt;
+    document.getElementById("lblEstado").textContent = esperandoSalida ?
+      "⏳ SALIDA EN " + Math.ceil((cfg.salidaAt - ahoraSrv()) / 1000) + " s" :
+      "✅ Antena calibrada — REPOSO [" + cfg.modoDet + "]";
+    document.getElementById("lblEstado").style.color = "#20c997";
     document.getElementById("lblDatos").textContent = "MODO: " + cfg.modoDet + " | " + (_resTxt || "--") + " | " + _fpsVal + "fps";
     document.getElementById("bar").style.width = "0%";
     actualizarFondoSiQuieto(dFull, ah, 0.94);
@@ -1390,7 +1395,14 @@ function procesarSala(s) {
   }
   var autoCurva = s.autoCurva !== false;
   if (cfg.autoCurva !== autoCurva) { _fondoQuietoDesde = 0; _escenaAnteriorFondo = null; _trigPendTs = 0; _picoCruceAnt = null; }
-  cfg.estado = s.estado || "ESPERA"; cfg.salidaTs = Number(s.tsInicio) || 0; cfg.verVivo = !!s.verVivo; cfg.previewAntena = s.previewAntena || null; cfg.autoCurva = autoCurva; cfg.orientacion = s.orientacion || "V";
+  cfg.estado = s.estado || "ESPERA"; cfg.salidaAt = Number(s.salidaAt) || 0;
+  cfg.salidaTs = cfg.salidaAt || Number(s.tsInicio) || 0; cfg.verVivo = !!s.verVivo; cfg.previewAntena = s.previewAntena || null; cfg.previewAntenas = s.previewAntenas || {}; cfg.autoCurva = autoCurva; cfg.orientacion = s.orientacion || "V";
+  cfg.salidaCancelada = !!(cfg.salidaAt && s.monitor && s.monitor.estado === "ACTIVO" && Number(s.monitor.cierreTs) > 0 && Number(s.monitor.cierreTs) <= cfg.salidaAt);
+  var salidaActiva = cfg.salidaAt && !cfg.salidaCancelada && ["WARMUP", "SALIDA_30", "VALLA_MX", "EN_CURSO"].indexOf(cfg.estado) >= 0;
+  mxProgramarSalida(salidaActiva ? "ant:" + cfg.salidaAt : "", cfg.salidaAt, function() {
+    mxBeep(1100, 260); vibrar([180, 70, 180]);
+    document.getElementById("lblEstado").textContent = "🏁 SALIDA SINCRONIZADA";
+  });
   if (estadoPrevio !== cfg.estado) enviarTelemetria();
   cfg.sensPct = umbralDesdeSensibilidad(s.sensPct);
   cfg.colorPct = Math.max(0.06, Math.min(1.0, (Number(s.colorPct || 25)) / 100));
@@ -1403,11 +1415,14 @@ function procesarSala(s) {
   if (s.roi && s.roi[antId]) cfg.roi = s.roi[antId];
   pintarOverlaysVisor();
 
-  if (s.cmd && s.cmd.antId === antId && s.cmd.ts !== ultCmd) {
-    ultCmd = s.cmd.ts;
-    if (Math.abs(ahoraSrv() - Number(s.cmd.ts || 0)) < 20000) {
-      if (s.cmd.roi) { cfg.roi = s.cmd.roi; pintarOverlaysVisor(); } else if (s.cmd.posX) { cfg.roi.posX = Number(s.cmd.posX); pintarOverlaysVisor(); }
-      if (s.cmd.calibrar) calibrarFondo();
+  var cmdPropio = s.comandosAntena && s.comandosAntena[antId];
+  var cmdLegacy = s.cmd && s.cmd.antId === antId ? s.cmd : null;
+  var cmd = Number(cmdPropio && cmdPropio.ts || 0) >= Number(cmdLegacy && cmdLegacy.ts || 0) ? cmdPropio : cmdLegacy;
+  if (cmd && Number(cmd.ts) > Number(ultCmd || 0)) {
+    ultCmd = Number(cmd.ts);
+    if (Math.abs(ahoraSrv() - ultCmd) < 20000) {
+      if (cmd.roi) { cfg.roi = cmd.roi; pintarOverlaysVisor(); } else if (cmd.posX) { cfg.roi.posX = Number(cmd.posX); pintarOverlaysVisor(); }
+      if (cmd.calibrar) calibrarFondo();
     }
   }
   if (s.megafonia && s.megafonia.id && s.megafonia.id !== _ultMegaId) {
@@ -1526,8 +1541,13 @@ setInterval(function() {
 setInterval(function() {
   if (!antenaPuedeOperar() || _esSoloPilotoAnt) return;
   if (!antId) return; var v = document.getElementById("vid");
-  var vistaDir = cfg.previewAntena && cfg.previewAntena.id === antId && Math.abs(ahoraSrv() - Number(cfg.previewAntena.ts)) < 16000;
-  if ((cfg.verVivo || vistaDir || !calibradaOk || cfg.estado === "TEST" || cfg.estado === "WARMUP" || est === "CAL" || Date.now() < _cameraPreviewUntil) && camOk && v && v.videoWidth > 0) {
+  var peticionVista = cfg.previewAntenas && cfg.previewAntenas[antId];
+  if (cfg.previewAntena && cfg.previewAntena.id === antId &&
+      Number(cfg.previewAntena.ts) > Number(peticionVista && peticionVista.ts || 0)) peticionVista = null;
+  var vistaDir = peticionVista ?
+    peticionVista.activo === true && Math.abs(ahoraSrv() - Number(peticionVista.ts)) < 16000 :
+    !!(cfg.previewAntena && cfg.previewAntena.id === antId && Math.abs(ahoraSrv() - Number(cfg.previewAntena.ts)) < 16000);
+  if ((cfg.verVivo || vistaDir || !calibradaOk || cfg.estado === "TEST" || cfg.estado === "WARMUP" || est === "CAL" || Date.now() < _cameraPreviewUntil) && camOk && v && v.videoWidth > 0 && v.videoHeight > 0) {
     if (Date.now() - _lastImageSentAt < 350) return;
     if (_imgBusy) return; _imgBusy = true; _imgCleared = false;
     _lastImageSentAt = Date.now();

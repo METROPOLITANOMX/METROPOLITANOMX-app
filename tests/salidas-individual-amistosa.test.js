@@ -15,7 +15,7 @@ test("salida individual espera primer paso y descarta vueltas que superan el lí
     _soloIndividual:sesion, performance:{ now:() => ahora, timeOrigin:100000 }, window:{ addEventListener:(nombre, fn) => { if (nombre === "message") mensaje = fn; } },
     rootCache:{sala:{minLapSec:7}}, usarSalaAmistosa:() => false,
     location:{ origin:"https://local" }, camaraIndividualLista:() => true, mxHablar:t => voces.push(t), hablarVueltaP:t=>voces.push(t), mxCancelarIngeniero(){}, evaluarIngeniero(){}, vozP:true,
-    ahoraSrv:() => 123456789, sincronizarHistorialIndividual(){}, guardarResultadoIndividual(){}, registrarUsoMantenimientoP(){}, pintarVueltasSoloP(){}, mxBeep(){}, textoTiemposIndividual:() => "", fmtVoz:String,
+    ahoraSrv:() => 123456789, avisarPasoMetaP(){}, sincronizarHistorialIndividual(){}, guardarResultadoIndividual(){}, registrarUsoMantenimientoP(){}, pintarVueltasSoloP(){}, mxBeep(){}, textoTiemposIndividual:() => "", fmtVoz:String,
     document:{ getElementById:id => elementos[id] ||= {} }
   };
   vm.createContext(ctx);
@@ -48,7 +48,7 @@ test("Solo ignora pasos durante la pausa y descarta la vuelta interrumpida al re
     window:{addEventListener:(n,fn)=>{if(n==="message")mensaje=fn;}},location:{origin:"https://local"},
     rootCache:{sala:{minLapSec:5}},usarSalaAmistosa:()=>false,camaraIndividualLista:()=>true,
     mxHablar(){},hablarVueltaP(){},mxCancelarIngeniero(){},evaluarIngeniero(){},vozP:true,
-    ahoraSrv:()=>1,sincronizarHistorialIndividual(){},guardarResultadoIndividual(){},registrarUsoMantenimientoP(){},pintarVueltasSoloP(){},mxBeep(){},textoTiemposIndividual:()=>"",fmtVoz:String,
+    ahoraSrv:()=>1,avisarPasoMetaP(){},sincronizarHistorialIndividual(){},guardarResultadoIndividual(){},registrarUsoMantenimientoP(){},pintarVueltasSoloP(){},mxBeep(){},textoTiemposIndividual:()=>"",fmtVoz:String,
     document:{getElementById:id=>elementos[id] ||= {}}};
   vm.createContext(ctx);
   const inicio=codigo.indexOf('window.addEventListener("message", function(ev)');
@@ -254,7 +254,7 @@ test("warmup y salida amistosa actualizan sala y pilotos conjuntamente", async (
     const ctx={
       amistosaCache:{sala,pilotos:{ana:piloto},antenas:{},garaje:{}}, uid:"ana",
       asegurarOrganizadorAmistoso:()=>true,evaluarChecklistSalidaP:()=>({metaLista:true,completo:true}),pedirConfirmacionLipoSalidaP:()=>false,
-      ahoraSrv:()=>1000,claveDiaAmistosa:()=>"dia",rutaSalaAmistosa:()=>"/room",
+      ahoraSrv:()=>1000,mxExigirReloj:()=>true,mxAvisarSalidaTardia(){},claveDiaAmistosa:()=>"dia",rutaSalaAmistosa:()=>"/room",
       mxMonitor:{maximoVuelta:()=>60000},rootCache:{sala:{}},motoActivaSnapshot:()=>({setup:{}}),
       escribirSalaAmistosa:async (url,metodo,datos)=>{escritos.push({url,metodo,datos});if(fallo)throw new Error("offline");},
       mostrarErrorSalaAmistosa:err=>errores.push(err.message),mxHablar(){},vozP:true,renderSalaAmistosa(){},pintarSalaUI(){},alert(){},
@@ -276,7 +276,7 @@ test("warmup y salida amistosa actualizan sala y pilotos conjuntamente", async (
 test("una nueva manga amistosa no reemplaza una activa y usa otro identificador tras finalizar",async()=>{
   const escritos=[],avisos=[],sala={estado:"EN_CURSO",heatId:"anterior",diaKey:"ayer"};
   const ctx={amistosaCache:{sala,pilotos:{},garaje:{},antenas:{}},asegurarOrganizadorAmistoso:()=>true,
-    evaluarChecklistSalidaP:()=>({metaLista:true,completo:true}),pedirConfirmacionLipoSalidaP:()=>false,alert:t=>avisos.push(t),ahoraSrv:()=>1000,
+    evaluarChecklistSalidaP:()=>({metaLista:true,completo:true}),pedirConfirmacionLipoSalidaP:()=>false,alert:t=>avisos.push(t),ahoraSrv:()=>1000,mxExigirReloj:()=>true,mxAvisarSalidaTardia(){},
     claveDiaAmistosa:()=>"hoy",mxMonitor:{maximoVuelta:()=>60000},rootCache:{sala:{}},
     rutaSalaAmistosa:()=>"/room",escribirSalaAmistosa:async(url,method,datos)=>escritos.push(datos),
     renderSalaAmistosa(){},pintarSalaUI(){},mxHablar(){},mostrarErrorSalaAmistosa:e=>{throw e;},vozP:true,Math,JSON};
@@ -296,7 +296,7 @@ test("parada legacy no muestra éxito ni cambia la sala si falla Firebase", asyn
   let ok=false;
   const ctx={
     Promise, console, FB:"/circuito", rootCache:{sala,pilotos:{},antenas:{},garaje:{}},
-    desbloquearAudioP(){},usarSalaAmistosa:()=>false,evaluarChecklistSalidaP:()=>({}),
+    desbloquearAudioP(){},usarSalaAmistosa:()=>false,evaluarChecklistSalidaP:()=>({}),mxAvisarSalidaTardia(){},
     mxGar:{finalizarTandaLocal(){}}, ahoraSrv:()=>2000, mxHablar:t=>voces.push(t),vozP:true,
     fetch:async()=>({ok,status:503}), actualizarSemaforoP(){}, alert:t=>avisos.push(t)
   };

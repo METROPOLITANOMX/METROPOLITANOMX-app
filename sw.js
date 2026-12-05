@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612100100-pico-dorsal";
+var CACHE_NAME = "mxp-cache-v202612100400-pruebas-ingeniero";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
@@ -16,6 +16,8 @@ var ESSENTIAL_SHELL = [
   "./garaje-hud-fondo.png",
   "./models/promoto-mx.glb",
   "./mx-core.js",
+  "./vendor/firebase/firebase-app-compat.js",
+  "./vendor/firebase/firebase-database-compat.js",
   "./mx-zona-pista.js",
   "./mx-modelos.js",
   "./mx-auth.js",

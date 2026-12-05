@@ -128,7 +128,7 @@ test("un paso anterior al límite se acepta si llega tarde mientras el monitor s
   assert.equal((await cola.monitor.encolarPaso("/circuito",otra.id,{antId:"ant_2",ts:otra.inicio+60000},"")).cambiado,false);
 });
 
-test("un paso de la manga cerrada queda pendiente de revisión sin alterar el resultado", async () => {
+test("un paso identificado de la manga cerrada se incorpora una sola vez", async () => {
   const e=crearFirebase(),{inicio,id,p}=iniciar(e,"ENTRENAMIENTO",0);
   e.state.ahora=inicio+20000;
   await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:inicio+6000,sesionMonitor:id},"ana",p,5000,false);
@@ -137,12 +137,10 @@ test("un paso de la manga cerrada queda pendiente de revisión sin alterar el re
   await e.monitor.finalizar("/circuito",id,false);
   const ev={antId:"ant_1",ts:inicio+12000,sesionMonitor:id,pilotoUid:"ana"};
   const res=await e.monitor.registrarEvento("/circuito",id,ev,"ana",p,5000,false);
-  assert.equal(res.resultado.pendiente,true);
-  assert.equal(e.state.sala.monitor.participantes.ana.vueltas,1);
-  assert.equal(e.monitor.pendientes(e.state.sala.monitor).length,1);
-  assert.equal((await e.monitor.registrarEvento("/circuito",id,ev,"ana",p,5000,false)).cambiado,false);
-  await e.monitor.resolverPaso("/circuito",id,"ant_1_"+(inicio+12000),"ana",false);
+  assert.equal(res.cambiado,true);
   assert.equal(e.state.sala.monitor.participantes.ana.vueltas,2);
+  assert.equal(e.monitor.pendientes(e.state.sala.monitor).length,0);
+  assert.equal((await e.monitor.registrarEvento("/circuito",id,ev,"ana",p,5000,false)).cambiado,false);
   assert.equal((await e.monitor.registrarEvento("/circuito",id,{...ev,ts:inicio+20000},"ana",p,5000,false)).cambiado,false);
   assert.equal((await e.monitor.registrarEvento("/circuito",id,{...ev,ts:inicio+15000,sesionMonitor:"otra"},"ana",p,5000,false)).cambiado,false);
 });
@@ -671,16 +669,14 @@ test("pasos simultáneos de dos pilotos conservan un solo Holeshot y sus bases i
   assert.equal(e.state.sala.monitor.participantes.bea.vueltas, 0);
 });
 
-test("Holeshot con varios participantes queda provisional hasta que Dirección lo confirme", async () => {
+test("Holeshot identificado se asigna automáticamente con varios participantes", async () => {
   const e = crearFirebase(), { inicio, id, p } = iniciar(e, "NORMAL", 5);
   const bea = { nombre:"Bea", dorsal:"7", enPista:true, tsActivo:inicio };
   await e.monitor.unirse("/circuito", id, "bea", bea);
   e.state.sala.monitor.esperarPrimerPaso = true; e.state.sala.monitor.inicioCrono = 0;
   e.state.ahora = inicio + 1000;
   await e.monitor.registrarEvento("/circuito", id, { antId:"ant_1", ts:e.state.ahora, pilotoUid:"ana" }, "ana", p, 5000, false);
-  assert.equal(e.state.sala.monitor.holeshot.provisional, true);
-  await e.monitor.holeshotManual("/circuito", id, "bea");
-  assert.equal(e.state.sala.monitor.holeshot.id, "bea");
+  assert.equal(e.state.sala.monitor.holeshot.id, "ana");
   assert.equal(e.state.sala.monitor.holeshot.provisional, false);
   assert.equal(e.state.sala.monitor.holeshot.ts, e.state.ahora);
 });
@@ -787,7 +783,7 @@ test("el crono muestra transcurrido y restante en entrenamiento, y restante en c
   let ahora = 61000;
   const context = {
     rootCache:{ sala:{ monitor:m }, pilotos:{}, garaje:{} },
-    document:{ getElementById:id => elementos[id] ||= { style:{}, value:"", textContent:"", innerHTML:"", querySelectorAll:() => [] }, querySelectorAll:()=>[] },
+    document:{ visibilityState:"visible",addEventListener(){},getElementById:id => elementos[id] ||= { style:{}, value:"", textContent:"", innerHTML:"", querySelectorAll:() => [] }, querySelectorAll:()=>[] },
     localStorage:{ getItem:() => null }, ordenarPilotos:() => [],
     mxMonitor:{ inicioCrono:x => x.inicio, limite:x => x.duracionMin ? x.inicio + x.duracionMin * 60000 : 0, pendientes:() => [] },
     ahoraSrv:() => ahora, Date:class extends Date {static now(){return ahora;}}, performance:{now:()=>ahora}, _offSrv:0,
@@ -816,7 +812,7 @@ test("el crono muestra transcurrido y restante en entrenamiento, y restante en c
 test("el reloj usa tiempo monotónico entre fotogramas y resincroniza al volver a primer plano",()=>{
   let reloj=1000000,mono=50,visible;
   const elementos={monitorReloj:{style:{}},monitorEstado:{}};
-  const ctx={rootCache:{sala:{monitor:{inicio:990000,inicioCrono:990000,estado:"ACTIVO",modo:"ENTRENAMIENTO",duracionMin:0}}},
+  const ctx={_dirIniciado:true,rootCache:{sala:{monitor:{inicio:990000,inicioCrono:990000,estado:"ACTIVO",modo:"ENTRENAMIENTO",duracionMin:0}}},
     Date:class extends Date{static now(){return reloj;}},performance:{now:()=>mono},_offSrv:0,
     document:{visibilityState:"visible",getElementById:id=>elementos[id],querySelectorAll:()=>[],addEventListener:(event,fn)=>{if(event==="visibilitychange")visible=fn;}},
     mxMonitor:{inicioCrono:m=>m.inicioCrono,limite:()=>0},formatearMinutosSegundos:ms=>Math.round(ms),requestAnimationFrame:()=>1};

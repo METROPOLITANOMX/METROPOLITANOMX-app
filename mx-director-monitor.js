@@ -52,7 +52,7 @@ function actualizarRelojMonitorDir() {
   var referencia=m && m.estado==="FINALIZADO" ? Number(m.fin) : (fin ? Math.min(ah,fin) : ah);
   var restante=fin ? fin-referencia : 0;
   var ms=!m || !inicio || ah<inicio ? 0 : (libre || !Number(m.duracionMin) ? Math.max(0,referencia-inicio) : Math.max(0,restante));
-  if(warmup) { restante=Number(s.tsInicio)-ah;ms=Math.max(0,restante); }
+  if(warmup) { restante=Number(s.tsInicio)-Math.max(ah,Number(s.salidaAt)||0);ms=Math.max(0,restante); }
   var reloj=document.getElementById("monitorReloj");
   reloj.textContent=formatearMinutosSegundos(ms);
   reloj.style.color=m && (m.estado==="FINALIZADO" || (inicio && Number(m.duracionMin) && restante<=10000 && ah>=inicio)) ? "#ff4d5e" :
@@ -60,10 +60,10 @@ function actualizarRelojMonitorDir() {
   if(warmup) reloj.style.color=restante<=10000 ? "#ff4d5e" : (restante<=60000 ? "#ffc107" : "#20c997");
   var estado=!m ? "Resultados provisionales" : (m.estado==="FINALIZADO" ? "🏁 FIN DE SESIÓN · resultados provisionales" : (fin && ah>=fin ? "⏳ SESIÓN DETENIDA · sincronizando pasos" : (ah<Number(m.inicio) ? "Esperando caída de valla" : (!inicio ? "Esperando primer paso" : (libre || !Number(m.duracionMin) ? "Tiempo transcurrido" : "Tiempo restante")))));
   if(libre && inicio && Number(m.duracionMin) && ah>=inicio) estado+=" · Restante "+formatearMinutosSegundos(Math.max(0,restante));
-  document.getElementById("monitorEstado").textContent=warmup ? "Tiempo restante de Warm-Up" : estado;
+  document.getElementById("monitorEstado").textContent=warmup ? (Number(s.salidaAt)>ah ? "Warm-Up pendiente de salida" : "Tiempo restante de Warm-Up") : estado;
   document.querySelectorAll("#tablaCarreraDir .monitor-vuelta").forEach(function(celda) {
     var p=m && (m.participantes || {})[celda.dataset.id];
-    var base=p && Number(p.tsUltimoPaso || (!m.esperarPrimerPaso && inicio) || 0);
+    var base=p && Number(p.tsUltimoPaso || ((!m.esperarPrimerPaso || m.salidaSincronizada) && inicio) || 0);
     var anulada=p && (p.vueltaInvalidada || mxMonitor.caducada(s,p,ah));
     celda.textContent=anulada ? "00:00.000 · ANULADA / ESPERA META" :
       (m && m.estado==="ACTIVO" && (!fin || ah<fin) && p && p.situacion==="ACTIVO" && !p.detencionTs && base && ah>=base ? formatearMinutosSegundos(ah-base) : "—");

@@ -98,7 +98,7 @@ test("las consultas abiertas usan el Ingeniero y no desplazan órdenes locales",
   let rec,config; const comandos=[];
   class SR {constructor(){rec=this;} start(){} abort(){}}
   const c={window:{SpeechRecognition:SR,addEventListener(){}},document:{visibilityState:"visible",addEventListener(){}},
-    console,Promise,setTimeout,clearTimeout,Date,FB_ROOT:"/mx",circId:"x",nombreIngenieroP:"Jarvis",
+    console,Promise,setTimeout,clearTimeout,setInterval,clearInterval,Date,FB_ROOT:"/mx",circId:"x",nombreIngenieroP:"Jarvis",
     cargarAliasIngenieroP:()=>[],_salidaVozLipoPendienteP:false,radioComandoP(){}};
   vm.createContext(c);vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),c);
   const crear=c.mxRadio.crearMicrofono;
@@ -116,8 +116,8 @@ test("las consultas abiertas usan el Ingeniero y no desplazan órdenes locales",
   decir(6,"caída");
   decir(7,"batería");
   await Promise.resolve();
-  assert.deepEqual(comandos.map(x=>x.tipo),["consulta","bateria","incidente","finalizar_tanda","incidente","bateria"]);
-  assert.match(comandos[0].texto,/estrategia sigo/);
+  assert.deepEqual(comandos.map(x=>x.tipo),["consulta","consulta","consulta","bateria","incidente","finalizar_tanda","incidente","bateria"]);
+  assert.match(comandos[2].texto,/estrategia sigo/);
   micro.apagar();
 });
 
@@ -342,12 +342,12 @@ function entornoPiloto(){
     FB_ROOT:"/mx_pro",FB:"/mx_pro/circuitos/x",circId:"x",uid:"ana",miNom:"Ana",nombreIngenieroP:"Jarvis",
     rootCache:{sala:{estado:"EN_CURSO",monitor:{id:"m1",estado:"ACTIVO",participantes:{ana:{dorsal:"7",vueltas:1,tsUltimoPaso:9000}}}},pilotos:{},radioControl:{permitir:false}},
     amistosaCache:{},amistosaId:"",_soloIndividual:null,_mxSpeechActive:null,_ultimaBanderaPiloto:"",vozP:true,
-    usarSalaAmistosa:()=>false,ahoraSrv:()=>10000,vozConsultaIngenieroSegura:()=>true,
+    usarSalaAmistosa:()=>false,ahoraSrv:()=>10000,mxProgramarSalida(){},vozConsultaIngenieroSegura:()=>true,
     getTratoPiloto:()=>"Jefa",performance:{now:()=>10000},
     hablarEnCola:(t,p)=>voces.push([t,p]),mxCancelarIngeniero(){},desbloquearAudioP(){},
     tandaActualParaCompartir:()=>({vueltaActiva:true}),
     guardarResultadoIndividual:()=>true,rutaSalaAmistosa:()=>"/amistosa",
-    mxIngeniero:{procesarRadio(){},analizar:()=>({tipo:"recomendacion"})},ordenarPilotos:()=>[],mxMonitor:{
+    mxIngeniero:{procesarRadio(){},cancelarCharla(){},analizar:()=>({tipo:"recomendacion"})},ordenarPilotos:()=>[],mxMonitor:{
       marcarIncidente(base,id,piloto,paso,tipo){
         const p=contexto.rootCache.sala.monitor.participantes[piloto];
         (p.incidentesRadio||(p.incidentesRadio={}))[paso]=tipo;return Promise.resolve();

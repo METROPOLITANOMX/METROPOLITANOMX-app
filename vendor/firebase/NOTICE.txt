@@ -1,0 +1,4 @@
+Firebase JavaScript SDK 10.14.1 (app-compat and database-compat).
+Copyright Google LLC and Firebase contributors.
+Licensed under Apache License 2.0; see ../tesseract/LICENSE-apache.txt.
+Source: https://github.com/firebase/firebase-js-sdk

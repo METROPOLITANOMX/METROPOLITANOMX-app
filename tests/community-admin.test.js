@@ -18,7 +18,7 @@ function crearContexto(archivo) {
     }
   };
   const context = {
-    document, navigator:{ language:"es" }, localStorage:{ getItem:() => null, setItem() {} },
+    document, window:{addEventListener(){}}, navigator:{ language:"es" }, localStorage:{ getItem:() => null, setItem() {} },
     FB_BASE:"https://firebase.test/", FB_ROOT:"https://firebase.test/mx_pro",
     FB_API_KEY:"test", MX_ADMIN_UID:"admin", ahoraSrv:() => now,
     setTimeout:() => 1, clearTimeout() {}, setInterval() {}, console, Promise,
@@ -66,7 +66,7 @@ function firebaseSimulado(context, initial) {
   return state;
 }
 
-test("la configuración del Ingeniero funciona sin el cupo de Jefa",async()=>{
+test("la configuración guarda los límites independientes del Ingeniero y la Jefa",async()=>{
   const {context:c,elementos}=crearContexto("mx-admin.js"), llamadas=[];
   c.fbAdminJson=async(url,opt)=>{
     llamadas.push({url,opt});
@@ -78,11 +78,10 @@ test("la configuración del Ingeniero funciona sin el cupo de Jefa",async()=>{
   assert.equal(elementos.geminiLimiteDiarioAdmin.value,12);
   c.guardarConfiguracionGeminiAdmin();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(llamadas.length,4);
-  assert.ok(llamadas.every(x=>!/jefa/i.test(x.url)));
+  assert.equal(llamadas.length,6);
+  assert.equal(llamadas.filter(x=>/jefaLimiteDiario/.test(x.url)).length,2);
   assert.match(elementos.estadoConfiguracionGeminiAdmin.textContent,/guardada/);
-  assert.doesNotMatch(fs.readFileSync(path.join(root,"admin.html"),"utf8"),/jefaLimiteDiarioAdmin/);
-  assert.doesNotMatch(fs.readFileSync(path.join(root,"piloto.html"),"utf8"),/cuotaJefaP|consultar Jefe\/a/i);
+  assert.match(fs.readFileSync(path.join(root,"admin.html"),"utf8"),/jefaLimiteDiarioAdmin/);
 });
 
 test("borrar ranking usa la ruta real y el token administrador; informa de los errores",async()=>{
