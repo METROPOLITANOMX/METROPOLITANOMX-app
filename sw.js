@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612081350-radio";
+var CACHE_NAME = "mxp-cache-v202612081400-navegacion";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
@@ -147,7 +147,7 @@ self.addEventListener("fetch", function(e) {
   }
   if (url.indexOf(self.location.origin) !== 0) return;
   var ruta = new URL(url).pathname;
-  if (/\/models\/[^/]+\.glb$/i.test(ruta) && !ruta.endsWith("/models/promoto-sm.glb") && !req.headers.has("range")) {
+  if (/\/models\/[^/]+\.glb$/i.test(ruta) && !req.headers.has("range")) {
     e.respondWith(caches.open(CACHE_NAME).then(function(cache) {
       return cache.match(req, {ignoreSearch:true}).then(function(cached) {
         if (cached) return cached;

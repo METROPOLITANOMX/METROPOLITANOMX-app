@@ -1443,6 +1443,59 @@ function salirPiloto() {
   var op = conservar ? fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: false, tsActivo: 0 }) }) : fetch(FB + "/pilotos/" + uid + ".json", { method: "DELETE" });
   op.catch(function(){}).finally(function(){ localStorage.removeItem("mxp_sesion_piloto"); localStorage.removeItem("mxp_uid"); location.href = "index.html"; });
 }
+function cerrarSesionPilotoP() {
+  if(modoDemo)return;
+  if(confirm("¿Cerrar la sesión de piloto en este dispositivo?"))salirPiloto();
+}
+function modalVisiblePilotoP() {
+  var modales=Array.prototype.slice.call(document.querySelectorAll(".modal,.cam-modal,.ingeniero-modal,[role='dialog']"));
+  var elegido=null, nivel=-Infinity;
+  modales.forEach(function(modal){
+    var estilo=window.getComputedStyle(modal);
+    if(estilo.display==="none" || estilo.visibility==="hidden" || !modal.getClientRects().length)return;
+    var z=Number.parseInt(estilo.zIndex,10);
+    if(!Number.isFinite(z))z=0;
+    if(z>=nivel){elegido=modal;nivel=z;}
+  });
+  return elegido;
+}
+function actualizarAtrasModalPilotoP() {
+  var boton=document.getElementById("btnAtrasModalP");
+  if(boton)boton.hidden=!modalVisiblePilotoP();
+}
+function volverPiloto() {
+  var modal=modalVisiblePilotoP();
+  if(modal) {
+    if(modal.id==="modalConfirmarLipoP") {
+      _lipoConfirmacionCallbackP=null;
+      modal.style.display="none";
+      document.getElementById("estadoLipoP").textContent="Salida cancelada; se conserva el contador de batería.";
+    } else if(modal.id==="ingenieroModal")mxIngeniero.cerrar();
+    else if(modal.id==="modalPermisosP")mxPermisos.cerrar();
+    else if(modal.id==="modalConfigIngenieroP")cerrarConfigIngenieroP();
+    else if(modal.id==="modalComandosIngenieroP")cerrarComandosIngenieroP();
+    else if(modal.id==="modalClimaP")cerrarClimaP();
+    else if(modal.id==="modalFichaModelo3DP")cerrarFichaModelo3DP();
+    else if(modal.id==="modalRecorteFoto")mxGar.cerrarRecorteFoto();
+    else if(modal.id==="mxFichaShare")modal.querySelector(".setup-share-close").click();
+    else modal.style.display="none";
+    actualizarAtrasModalPilotoP();
+    return;
+  }
+  if(_vistaPiloto!=="showroom")verTab(_soloIndividual && _vistaPiloto==="ingeniero"?"sala":"showroom");
+}
+if(typeof MutationObserver!=="undefined") {
+  var _observadorModalPilotoP=new MutationObserver(function(cambios){
+    if(cambios.some(function(cambio){
+      return cambio.type==="attributes" && cambio.target.matches(".modal,.cam-modal,.ingeniero-modal,[role='dialog']") ||
+        cambio.type==="childList" && Array.prototype.some.call(cambio.addedNodes,function(nodo){
+          return nodo.nodeType===1 && (nodo.matches(".modal,.cam-modal,.ingeniero-modal,[role='dialog']") ||
+            nodo.querySelector(".modal,.cam-modal,.ingeniero-modal,[role='dialog']"));
+        });
+    }))actualizarAtrasModalPilotoP();
+  });
+  _observadorModalPilotoP.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["style"]});
+}
 
 function ayudaTab() {
   var g = {
@@ -4357,7 +4410,8 @@ if(modoDemo) {
   var avisoDemo=document.getElementById("avisoDemoP");
   avisoDemo.hidden=false;
   avisoDemo.textContent="🏁 Modo Demo · Bienvenido a la escudería. Cuando quieras, crea tu perfil y activa tu prueba gratuita de 1 mes (30 días).";
-  document.getElementById("btnSalirPiloto").textContent="ACTIVAR 1 MES GRATIS";
+  document.getElementById("btnRegistroDemoP").hidden=false;
+  document.getElementById("sesionGarajeP").hidden=true;
   document.getElementById("lblAntVivo").textContent="📡 EJEMPLO SIN CONEXIÓN";
   document.getElementById("lblEstadoSala").textContent="DEMO";
   document.getElementById("lblUltimaVivo").textContent="Última: "+fmt(mxDemo.vueltas[7]);

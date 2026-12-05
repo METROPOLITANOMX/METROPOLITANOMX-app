@@ -358,17 +358,18 @@ var mxGar = (function() {
       var imagen = mxFotoDataValida(foto) ? '<img src="' + esc(foto) + '" alt="Foto de ' + esc(moto.modelo || "la moto") + '">' : '<div class="garaje-carrusel-sin-foto">Sin foto de la moto</div>';
       return '<article class="garaje-ficha-moto' + (i === _s.idx ? ' activa' : '') + '" data-moto-indice="' + i + '" role="group" aria-label="Ficha de ' + esc(moto.modelo || "moto") + '" onclick="mxGar.seleccionarMotoCarrusel(' + i + ')">' +
         '<button type="button" class="garaje-ficha-titulo" aria-pressed="' + (i === _s.idx) + '" onclick="event.stopPropagation();mxGar.seleccionarMotoCarrusel(' + i + ')">' + esc(moto.modelo || "Moto") + ' · #' + esc(moto.dorsal || "--") + '</button>' +
+        (i === _s.idx ? '<div id="selectorModelo3DGar" class="selector-modelo3d"></div>' : '') +
         '<div class="garaje-ficha-imagen">' + imagen + '</div>' +
         (i === _s.idx ? '<div class="garaje-ficha-acciones-foto"><button type="button" onclick="event.stopPropagation();mxGar.alternarFotoCarrusel(-1)"' + (slots.length < 2 ? ' disabled' : '') + '>‹ Foto anterior</button><button type="button" onclick="event.stopPropagation();mxGar.alternarFotoCarrusel(1)"' + (slots.length < 2 ? ' disabled' : '') + '>Foto siguiente ›</button></div>' +
-          '<div id="selectorModelo3DGar"></div><div class="garaje-valoracion"></div><div class="garaje-ficha-detalle"></div>' : '') + '</article>';
+          '<div class="garaje-valoracion"></div><div class="garaje-ficha-detalle"></div>' : '') + '</article>';
     }).join("");
     actualizarFichaCarrusel();
     pintarSelectorModelo3D();
     centrarMotoCarrusel();
   }
   function pintarSelectorModelo3D() {
-    var contenedor=document.getElementById("selectorModelo3DGar"), moto=_s.motos[_s.idx];
-    if(!contenedor || !moto || typeof mxModelos==="undefined")return;
+    var contenedores=["selectorModelo3DGar","selectorModelo3DTaller"].map(function(id){return document.getElementById(id);}).filter(Boolean), moto=_s.motos[_s.idx];
+    if(!contenedores.length || !moto || typeof mxModelos==="undefined")return;
     var rally=typeof modoRally!=="undefined" && modoRally, seleccion=moto.modelo3d || "";
     var items=mxModelos.disponibles(), encontrado=items.some(function(item){return item.url===seleccion;});
     var opciones='<option value="">Automático según modalidad</option>'+
@@ -376,8 +377,13 @@ var mxGar = (function() {
         return '<option value="'+esc(item.url)+'"'+(item.url===seleccion?' selected':'')+'>'+esc(item.modelo.nombre)+' ('+esc(item.url.slice(7))+')</option>';
       }).join("");
     if(seleccion && !encontrado)opciones+='<option value="'+esc(seleccion)+'" selected disabled>Modelo guardado no disponible</option>';
-    contenedor.innerHTML='<label for="modelo3DGar">🏍️ Modelo 3D del Taller</label><select id="modelo3DGar" onclick="event.stopPropagation()" onchange="event.stopPropagation();mxGar.cambiarModelo3D(this.value)"'+(rally?' disabled':'')+'>'+opciones+'</select>'+
-      '<div role="status" style="font-size:11px;color:#bbb">'+(rally?'Demo Rally: Toyota GR Yaris.':!mxModelos.terminada()?'Comprobando modelos disponibles…':mxModelos.fallo()?'Algunos modelos no se pudieron comprobar; revisa la conexión.':!items.length?'No se encontraron modelos disponibles.':'La elección se guarda en este dispositivo.')+'</div>';
+    var estado=rally?'Demo Rally: Toyota GR Yaris.':location.protocol==="file:"?'Abre la app mediante localhost o HTTPS para cargar los modelos 3D.':
+      !mxModelos.terminada()?'Comprobando modelos disponibles…':mxModelos.fallo()?'Algunos modelos no se pudieron comprobar; revisa la conexión.':!items.length?'No se encontraron modelos disponibles.':'La elección se guarda en este dispositivo.';
+    contenedores.forEach(function(contenedor){
+      var id=contenedor.id==="selectorModelo3DGar"?"modelo3DGar":"modelo3DTaller";
+      contenedor.innerHTML='<label for="'+id+'">🏍️ Modelo 3D</label><select id="'+id+'" onclick="event.stopPropagation()" onchange="event.stopPropagation();mxGar.cambiarModelo3D(this.value)"'+(rally?' disabled':'')+'>'+opciones+'</select>'+
+        '<div role="status" class="selector-modelo3d-estado">'+esc(estado)+'</div>';
+    });
     if(!mxModelos.terminada())mxModelos.cargar().then(function(){
       pintarSelectorModelo3D();
       if(_s.cfg.onGarageChange)_s.cfg.onGarageChange();
