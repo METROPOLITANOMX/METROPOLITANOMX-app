@@ -133,6 +133,10 @@ var mxPermisos = (function() {
   }
   async function solicitar() {
     if (ocupado) return;
+    if(typeof mxJefa!=="undefined" && mxJefa.ocupandoMicro()){
+      document.getElementById("estadoPermisosP").textContent="Espera a que termine la consulta de la Jefa.";
+      return;
+    }
     ocupado = true;
     var actual = generacion, boton = document.getElementById("solicitarPermisosP"), errores = [], intentados = 0;
     boton.disabled = true;

@@ -218,13 +218,13 @@ var mxIngeniero = (function() {
     var frases=String(texto||"").match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)/g)||[];
     return frases.map(function(f){return f.trim();}).filter(Boolean).slice(0,maximo).join(" ");
   }
-  function motivoBloqueoGemini() {
+  function motivoBloqueoGemini(cuotaCompartida) {
     if(cfg.demo)return "Modo Demo: Gemini no disponible";
     if(typeof fetch!=="function")return "fetch no disponible";
     if(typeof navigator==="undefined" || navigator.onLine===false)return "sin conexión";
     if(cfg.offline && cfg.offline())return "Modo Offline activo";
-    if(_geminiConfigCargada && _geminiLimiteDiario<=0)return "límite diario configurado en 0";
-    if(_geminiConfigCargada && usoDiarioGemini(cfg.uid ? cfg.uid() : "").consultas>=_geminiLimiteDiario)return "límite diario alcanzado";
+    if(!cuotaCompartida && _geminiConfigCargada && _geminiLimiteDiario<=0)return "límite diario configurado en 0";
+    if(!cuotaCompartida && _geminiConfigCargada && usoDiarioGemini(cfg.uid ? cfg.uid() : "").consultas>=_geminiLimiteDiario)return "límite diario alcanzado";
     return "";
   }
   function listarModelosGemini(clave, signal, vigente) {
@@ -296,14 +296,17 @@ var mxIngeniero = (function() {
       if(typeof opciones.onFallback==="function")opciones.onFallback(motivo);
       return null;
     }
-    var bloqueo=motivoBloqueoGemini();
+    var bloqueo=motivoBloqueoGemini(opciones.cuotaCompartida);
     if(bloqueo)return Promise.resolve(fallback(bloqueo));
     return asegurarConfigGemini().then(function(){
       if(!_geminiConfigCargada)return fallback(_geminiConfigError||"Firebase no disponible");
       if(!_geminiApiKey)return fallback("sin API key");
-      var motivo=motivoBloqueoGemini();
+      var motivo=motivoBloqueoGemini(opciones.cuotaCompartida);
       if(motivo)return fallback(motivo);
-      if(!reservarConsultaGemini())return fallback("límite diario alcanzado");
+      if(!opciones.cuotaCompartida && !reservarConsultaGemini())return fallback("límite diario alcanzado");
+      return Promise.resolve().then(function(){
+        return opciones.antesDeConsultar ? opciones.antesDeConsultar() : undefined;
+      }).then(function(){
       var enPista=!!(cfg.enPista&&cfg.enPista()), nombreIng=String((cfg.nombre&&cfg.nombre())||"Ingeniero");
       var datosContexto=Object.prototype.hasOwnProperty.call(opciones,"contexto") ? Promise.resolve(opciones.contexto) : recopilarContextoPista();
       return datosContexto.then(function(contexto){
@@ -374,9 +377,10 @@ var mxIngeniero = (function() {
             /^(?:Gemini sin modelos compatibles|Gemini sin respuesta(?: \([A-Z_]{1,40}\))?)$/.test(mensaje)?mensaje:"error de red o respuesta inválida de Gemini");
         });
       });
+      });
     }).catch(function(err){
       console.warn("No se pudo preparar la consulta Gemini:",err&&err.name||"Error");
-      return fallback("error al preparar la consulta Gemini");
+      return fallback(err && err.message || "error al preparar la consulta Gemini");
     });
   }
   function consultaMecanica(texto, terreno, perfil) {
@@ -1220,6 +1224,10 @@ var mxIngeniero = (function() {
     } catch(e) {reconocimiento=null;estado("No se pudo iniciar el micrófono: "+e.message+". Escribe tu consulta.");}
   }
   function abrir(conMicro) {
+    if(typeof mxJefa!=="undefined" && mxJefa.ocupandoMicro()) {
+      document.getElementById("jefaEstadoP").textContent="Espera a que termine la consulta de la Jefa.";
+      return;
+    }
     var libre=typeof window.mxRadioTallerCambio==="function"?window.mxRadioTallerCambio(true):null, turno=++secuencia;
     esperandoRadio=!!libre;
     document.getElementById("ingenieroModal").style.display="flex";

@@ -333,18 +333,18 @@ function mxRegistrarVisita(rol, nombre, circuito) {
     if (!res.ok) throw new Error("Firebase HTTP "+res.status);
   });
 }
-function mxTransaccionFirebase(url, modificar, intento) {
+function mxTransaccionFirebase(url, modificar, intento, signal) {
   intento = intento || 0;
   if (intento >= 15) return Promise.reject(new Error("Demasiados cambios simultáneos; inténtalo de nuevo"));
-  return fetch(url, { headers:{ "X-Firebase-ETag":"true" }, cache:"no-store" }).then(function(r) {
+  return fetch(url, { headers:{ "X-Firebase-ETag":"true" }, cache:"no-store", signal:signal }).then(function(r) {
     if (!r.ok) throw new Error("Lectura Firebase: HTTP " + r.status);
     var etag = r.headers.get("ETag");
     if (!etag) throw new Error("Firebase no devolvió ETag");
     return r.json().then(function(actual) {
       var nuevo = modificar(actual);
       if (nuevo === undefined) return false;
-      return fetch(url, { method:"PUT", headers:{ "if-match":etag }, body:JSON.stringify(nuevo) }).then(function(escritura) {
-        if (escritura.status === 412) return mxTransaccionFirebase(url, modificar, intento + 1);
+      return fetch(url, { method:"PUT", headers:{ "if-match":etag }, body:JSON.stringify(nuevo), signal:signal }).then(function(escritura) {
+        if (escritura.status === 412) return mxTransaccionFirebase(url, modificar, intento + 1, signal);
         if (!escritura.ok) throw new Error("Escritura Firebase: HTTP " + escritura.status);
         return true;
       });
@@ -704,18 +704,19 @@ function mxHablar(t, activo, lang) {
 }
 var _mxSpeechDedupe = {};
 function hablarEnCola(texto, prioridad, opciones) {
-  if (!texto || !("speechSynthesis" in window)) return;
+  if (!texto || !("speechSynthesis" in window)) return false;
   opciones = opciones || {};
   var claveVoz = String(texto).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w\s]/g, " ").replace(/\s+/g, " ").trim();
   var ahoraVoz = Date.now();
   Object.keys(_mxSpeechDedupe).forEach(function(k){ if (ahoraVoz - _mxSpeechDedupe[k] > 4000) delete _mxSpeechDedupe[k]; });
-  if (!opciones.repetible && !opciones.inmediato && claveVoz && _mxSpeechDedupe[claveVoz] && ahoraVoz - _mxSpeechDedupe[claveVoz] < 2500) return;
-  if (claveVoz && ((_mxSpeechActive && _mxSpeechActive.claveVoz === claveVoz) || _mxSpeechQueue.some(function(x){return x.claveVoz===claveVoz;}))) return;
+  if (!opciones.repetible && !opciones.inmediato && claveVoz && _mxSpeechDedupe[claveVoz] && ahoraVoz - _mxSpeechDedupe[claveVoz] < 2500) return false;
+  if (claveVoz && ((_mxSpeechActive && _mxSpeechActive.claveVoz === claveVoz) || _mxSpeechQueue.some(function(x){return x.claveVoz===claveVoz;}))) return false;
   var item = {texto:String(texto), claveVoz:claveVoz, prioridad:prioridad === 3 ? 3 : prioridad === 2 ? 2 : 1,
     lang:opciones.lang || "es-ES", valido:opciones.valido, natural:!!opciones.natural,
     pitch:Number.isFinite(opciones.pitch)?opciones.pitch:null, rate:Number.isFinite(opciones.rate)?opciones.rate:null,
     voice:opciones.voice || null, vozIndicada:Object.prototype.hasOwnProperty.call(opciones,"voice"), onerror:opciones.onerror,
     inmediato:!!opciones.inmediato, esperarMicro:!!opciones.esperarMicro, vozIngeniero:!!opciones.vozIngeniero || prioridad === 3,
+    onfinish:opciones.onfinish,
     trato:opciones.trato || (window.mxRespuestaDirectaRadioP ? "siempre" : "auto"),
     listoDesde:Date.now() + (prioridad === 3 && !opciones.inmediato ? 5000 : 0)};
   if (_mxSpeechTimer && (!_mxSpeechActive || item.prioridad < _mxSpeechActive.prioridad)) { clearTimeout(_mxSpeechTimer); _mxSpeechTimer = null; }
@@ -727,28 +728,38 @@ function hablarEnCola(texto, prioridad, opciones) {
     interrumpido.emitido = false;
     interrumpido.utterance = null;
     if (interrumpido.prioridad === 2) _mxSpeechQueue.unshift(interrumpido);
+    else mxNotificarFinVoz(interrumpido);
   }
   var pos = _mxSpeechQueue.findIndex(function(x){
     return x.prioridad > item.prioridad || (x.prioridad === item.prioridad && item.inmediato && !x.inmediato);
   });
   if (pos < 0) _mxSpeechQueue.push(item); else _mxSpeechQueue.splice(pos, 0, item);
   reproducirSiguienteMx();
+  return true;
+}
+function mxNotificarFinVoz(item) {
+  if (!item || !item.onfinish) return;
+  var fn=item.onfinish; item.onfinish=null;
+  try { fn(); } catch(err) { console.error("No se pudo completar la locución:",err); }
 }
 function mxCancelarIngeniero() {
-  _mxSpeechQueue = _mxSpeechQueue.filter(function(item){return item.prioridad !== 3;});
+  _mxSpeechQueue = _mxSpeechQueue.filter(function(item){if(item.prioridad===3){mxNotificarFinVoz(item);return false;}return true;});
   var cancelado = false;
   if (_mxSpeechActive && _mxSpeechActive.prioridad === 3) {
     cancelado = true;
     if (_mxSpeechWatchdog) { clearTimeout(_mxSpeechWatchdog); _mxSpeechWatchdog = null; }
-    var emitido = _mxSpeechActive.emitido;
+    var canceladoItem = _mxSpeechActive, emitido = _mxSpeechActive.emitido;
     _mxSpeechActive.utterance = null;
     _mxSpeechGeneration++; _mxSpeechActive = null; if (emitido) mxCortarLocucion();
+    mxNotificarFinVoz(canceladoItem);
   }
   if (_mxSpeechTimer && (cancelado || !_mxSpeechActive)) { clearTimeout(_mxSpeechTimer); _mxSpeechTimer = null; }
   reproducirSiguienteMx();
   if (!_mxSpeechActive && typeof window.mxRadioPausarVoz === "function") window.mxRadioPausarVoz(false);
 }
 function mxCancelarVoz() {
+  _mxSpeechQueue.forEach(mxNotificarFinVoz);
+  mxNotificarFinVoz(_mxSpeechActive);
   var habiaVoz = !!(_mxSpeechActive && _mxSpeechActive.emitido);
   if (_mxSpeechActive) _mxSpeechActive.utterance = null;
   _mxSpeechQueue.length = 0; _mxSpeechGeneration++; _mxSpeechActive = null;
@@ -776,7 +787,7 @@ function reproducirSiguienteMx() {
     return;
   }
   _mxSpeechQueue.shift();
-  if (item.valido && !item.valido()) { reproducirSiguienteMx(); return; }
+  if (item.valido && !item.valido()) { mxNotificarFinVoz(item); reproducirSiguienteMx(); return; }
   var terminado = false, generacion = _mxSpeechGeneration;
   _mxSpeechActive = item;
   var finalizar = function() {
@@ -786,6 +797,7 @@ function reproducirSiguienteMx() {
     if (_mxSpeechWatchdog) { clearTimeout(_mxSpeechWatchdog); _mxSpeechWatchdog = null; }
     _mxUltimaVozFin = Date.now();
     if (item.prioridad === 2) _mxUltimaVozVuelta = Date.now();
+    mxNotificarFinVoz(item);
     reproducirSiguienteMx();
     if (!_mxSpeechActive && typeof window.mxRadioPausarVoz === "function") window.mxRadioPausarVoz(false);
   };
@@ -871,6 +883,7 @@ function reproducirSiguienteMx() {
         mxCortarLocucion();
         _mxUltimaVozFin = Date.now();
         if (item.prioridad === 2) _mxUltimaVozVuelta = _mxUltimaVozFin;
+        mxNotificarFinVoz(item);
         reproducirSiguienteMx();
         if (!_mxSpeechActive && typeof window.mxRadioPausarVoz === "function") window.mxRadioPausarVoz(false);
       }

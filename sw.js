@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612081312-charla";
+var CACHE_NAME = "mxp-cache-v202612081320-despacho";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
@@ -19,6 +19,7 @@ var ESSENTIAL_SHELL = [
   "./mx-auth.js",
   "./mx-ficha.js",
   "./mx-ingeniero.js",
+  "./mx-jefa.js",
   "./mx-radio.js",
   "./mx-radio-piloto.js",
   "./mx-atajos.js",

@@ -106,6 +106,7 @@ var mxAtajosP = (function() {
   }
   function capturar() {
     if (captura) return;
+    if(typeof mxJefa!=="undefined" && mxJefa.ocupandoMicro()){estado("Espera a que termine la consulta de la Jefa.");return;}
     var SR=window.SpeechRecognition || window.webkitSpeechRecognition, boton=document.getElementById("capturarAtajoP");
     if (!SR) { estado("Este navegador no admite reconocimiento de voz."); return; }
     var sesion={rec:null,timer:null,cancelada:false,terminada:false};
