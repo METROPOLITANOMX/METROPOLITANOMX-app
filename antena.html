@@ -24,7 +24,13 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
   .modal{display:flex;background:rgba(0,0,0,0.96);z-index:999;padding:20px}
   .caja{background:#161820;border:2px solid #ffc107;border-radius:16px;padding:20px;width:100%;max-width:380px}
   .visor{position:relative;width:100%;height:54vh;background:#000;border:2px solid #383e4c;border-radius:12px;overflow:hidden;margin-bottom:8px}
-  video{width:100%;height:100%;object-fit:cover;display:block}
+  video{width:100%;height:100%;object-fit:contain;display:block}
+  .visor-imagen{position:absolute;overflow:hidden;pointer-events:none}
+  .pista-box{position:absolute;border:2px dashed #00e676;box-sizing:border-box;box-shadow:0 0 0 2000px rgba(0,0,0,.4);z-index:1}
+  .pista-tag{position:absolute;bottom:2px;left:2px;font-size:12px;font-weight:bold;color:#00e676;background:rgba(0,0,0,.8);padding:1px 3px;white-space:nowrap}
+  .pista-controles{margin:8px 0;padding:10px;border:1px solid #278c60;border-radius:8px}
+  .pista-controles label{display:grid;grid-template-columns:85px 1fr 40px;gap:8px;align-items:center;font-size:13px}
+  .pista-controles input{width:100%}
   .roi-box{position:absolute;left:30%;top:15%;width:25%;height:65%;border:2px dashed #0dcaf0;background:rgba(13,202,240,0.12);border-radius:8px;pointer-events:none;z-index:2}
   .roi-tag{position:absolute;top:2px;left:4px;font-size:14px;font-weight:bold;color:#0dcaf0;background:rgba(0,0,0,0.72);padding:1px 4px;border-radius:3px}
   .lin{position:absolute;top:0;bottom:0;left:50%;width:4px;background:#ff2a2a;pointer-events:none;z-index:3}
@@ -78,8 +84,11 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
   <div id="presenciaAntena" class="card" style="font-size:14px"></div>
   <div class="visor">
     <video id="vid" autoplay playsinline muted></video>
-    <div id="roiBox" class="roi-box"><span class="roi-tag">TUNEL ROI</span></div>
-    <div id="lin" class="lin"></div>
+    <div id="visorImagen" class="visor-imagen">
+      <div id="zonaPistaBox" class="pista-box"><span class="pista-tag">🟩 ZONA DE PISTA</span></div>
+      <div id="roiBox" class="roi-box"><span class="roi-tag">TUNEL ROI</span></div>
+      <div id="lin" class="lin"></div>
+    </div>
     <div id="bar" class="bar"></div>
   </div>
   <canvas id="cnv" width="384" height="216" style="display:none"></canvas>
@@ -90,6 +99,15 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
   <div class="panel">
     <div id="lblEstado" style="font-size:17px;font-weight:bold;color:#ffc107;margin-bottom:4px">SELECCIONA PUESTO</div>
     <button onclick="vibrar();reintentarCamaraAntena()" style="background:#343a40;color:#fff;padding:6px 10px;font-size:14px;margin-bottom:4px">🔄 REINTENTAR CÁMARA</button>
+    <div class="pista-controles">
+      <b style="color:#00e676">🟩 ZONA DE PISTA</b>
+      <div style="font-size:12px;color:#bbb">Bordes en porcentaje de la imagen completa. Tras ajustarlos, calibra de nuevo con la pista vacía.</div>
+      <label for="pistaTop">Top <input id="pistaTop" type="range" min="0" max="99" step="1"><output id="pistaTopValor"></output></label>
+      <label for="pistaBottom">Bottom <input id="pistaBottom" type="range" min="1" max="100" step="1"><output id="pistaBottomValor"></output></label>
+      <label for="pistaLeft">Left <input id="pistaLeft" type="range" min="0" max="99" step="1"><output id="pistaLeftValor"></output></label>
+      <label for="pistaRight">Right <input id="pistaRight" type="range" min="1" max="100" step="1"><output id="pistaRightValor"></output></label>
+      <div id="pistaAviso" role="status" style="font-size:12px;color:#ffc107"></div>
+    </div>
     <div id="lblDatos" style="font-size:14px;color:#0dcaf0;font-family:monospace">MODO: ESPERA | MOV: 0% | DISPARO: 7%</div>
     <div id="lblMegaAnt" style="font-size:14px;color:#20c997;margin-top:4px;min-height:14px"></div>
     <div style="font-size:14px;color:#888;margin-top:4px">Pulsa 🌙 OLED tras calibrar para evitar calor bajo el sol.</div>
@@ -97,6 +115,6 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
 
 <script src="mx-core.js?v=202612081330"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
-<script src="mx-antena.js?v=202612081600"></script>
+<script src="mx-antena.js?v=202612081700"></script>
 </body>
 </html>

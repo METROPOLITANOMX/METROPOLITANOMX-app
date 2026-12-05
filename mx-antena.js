@@ -81,6 +81,97 @@ var cfg = {
   roi: { posX: 50, x: 30, y: 15, w: 25, h: 65 }, garajes: {}
 };
 
+var _claveZonaPistaAnt = "mx_antena_zona_pista_v1";
+var _zonaPistaAnt = { top:0, bottom:100, left:0, right:100 };
+var _limitesPistaAnt = { x:0, y:0, w:PW, h:PH };
+function actualizarLimitesPistaAnt() {
+  var x = Math.ceil(_zonaPistaAnt.left * PW / 100), y = Math.ceil(_zonaPistaAnt.top * PH / 100);
+  _limitesPistaAnt = { x:x, y:y, w:Math.max(0, Math.floor(_zonaPistaAnt.right * PW / 100) - x),
+    h:Math.max(0, Math.floor(_zonaPistaAnt.bottom * PH / 100) - y) };
+}
+function interseccionPistaAnt(x, y, w, h) {
+  var z = _limitesPistaAnt, x0 = Math.max(x, z.x), y0 = Math.max(y, z.y);
+  return { x:x0, y:y0, w:Math.max(0, Math.min(x + w, z.x + z.w) - x0),
+    h:Math.max(0, Math.min(y + h, z.y + z.h) - y0) };
+}
+function actualizarFondoPistaAnt(datos, pesoAnterior) {
+  var z = _limitesPistaAnt;
+  if (!fondoFull || fondoFull.length !== datos.length) fondoFull = new Uint8ClampedArray(datos.length);
+  for (var y = z.y; y < z.y + z.h; y++) for (var x = z.x; x < z.x + z.w; x++) {
+    var k = (y * PW + x) * 4;
+    for (var c = 0; c < 3; c++) fondoFull[k+c] = Math.round(fondoFull[k+c] * pesoAnterior + datos[k+c] * (1-pesoAnterior));
+    fondoFull[k+3] = datos[k+3];
+  }
+}
+function ajustarMarcoImagenAnt() {
+  var video = document.getElementById("vid"), marco = document.getElementById("visorImagen");
+  var ancho = video.clientWidth, alto = video.clientHeight;
+  if (video.videoWidth && video.videoHeight && ancho && alto) {
+    var escala = Math.min(ancho / video.videoWidth, alto / video.videoHeight);
+    var w = video.videoWidth * escala, h = video.videoHeight * escala;
+    marco.style.left = ((ancho - w) / 2) + "px"; marco.style.top = ((alto - h) / 2) + "px";
+    marco.style.width = w + "px"; marco.style.height = h + "px";
+  } else {
+    marco.style.left = "0"; marco.style.top = "0"; marco.style.width = "100%"; marco.style.height = "100%";
+  }
+}
+function pintarZonaPistaAnt() {
+  var z = _zonaPistaAnt, caja = document.getElementById("zonaPistaBox");
+  caja.style.left = z.left + "%"; caja.style.top = z.top + "%";
+  caja.style.width = (z.right-z.left) + "%"; caja.style.height = (z.bottom-z.top) + "%";
+  ["Top","Bottom","Left","Right"].forEach(function(nombre) {
+    var clave = nombre.toLowerCase(), control = document.getElementById("pista"+nombre);
+    control.value = z[clave];
+    document.getElementById("pista"+nombre+"Valor").textContent = z[clave] + "%";
+  });
+  document.getElementById("pistaTop").max = z.bottom - 1;
+  document.getElementById("pistaBottom").min = z.top + 1;
+  document.getElementById("pistaLeft").max = z.right - 1;
+  document.getElementById("pistaRight").min = z.left + 1;
+  var linea = Number(cfg.roi && cfg.roi.posX) || 50;
+  var fuera = cfg.orientacion === "H" ? linea < z.top || linea > z.bottom : linea < z.left || linea > z.right;
+  var centro = cfg.orientacion === "H" ? Math.max(10, Math.min(PH - 10, Math.round(linea * PH / 100))) :
+    Math.max(12, Math.min(PW - 12, Math.round(linea * PW / 100)));
+  var franja = cfg.orientacion === "H" ? interseccionPistaAnt(16,centro-8,PW-32,17) :
+    interseccionPistaAnt(centro-9,12,19,PH-24);
+  document.getElementById("pistaAviso").textContent = fuera ?
+    "La línea de meta queda fuera de la zona; amplíala para detectar los pasos." :
+    (!_limitesPistaAnt.w || !_limitesPistaAnt.h ? "Zona demasiado pequeña para el análisis de vídeo; amplíala." :
+      (!franja.w || !franja.h ? "La zona no cubre el área de detección de meta; amplíala." : ""));
+}
+function prepararZonaPistaAnt() {
+  try {
+    var valor = localStorage.getItem(_claveZonaPistaAnt);
+    if (valor) {
+      var guardada = JSON.parse(valor);
+      if (!guardada || !["top","bottom","left","right"].every(function(k){return Number.isInteger(guardada[k]) && guardada[k] >= 0 && guardada[k] <= 100;}) ||
+          guardada.top >= guardada.bottom || guardada.left >= guardada.right) throw new Error("los bordes guardados no son válidos");
+      _zonaPistaAnt = { top:guardada.top, bottom:guardada.bottom, left:guardada.left, right:guardada.right };
+    }
+  } catch (err) {
+    console.error("No se pudo leer la zona de pista:", err);
+    mostrarAvisoAnt("No se pudo leer la zona guardada; comprueba los bordes antes de calibrar.");
+  }
+  actualizarLimitesPistaAnt(); pintarZonaPistaAnt(); ajustarMarcoImagenAnt();
+  ["Top","Bottom","Left","Right"].forEach(function(nombre) {
+    var control = document.getElementById("pista"+nombre), clave = nombre.toLowerCase();
+    control.addEventListener("input", function() {
+      var valor = Number(control.value);
+      if (!Number.isInteger(valor) || valor === _zonaPistaAnt[clave]) return;
+      _zonaPistaAnt[clave] = valor;
+      actualizarLimitesPistaAnt(); pintarZonaPistaAnt();
+      if (calibradaOk || est === "CAL") invalidarCalibracionCamaraAntena("Zona de pista cambiada. Calibra de nuevo con la pista vacía.");
+      try { localStorage.setItem(_claveZonaPistaAnt, JSON.stringify(_zonaPistaAnt)); }
+      catch (err) { console.error("No se pudo guardar la zona de pista:", err); mostrarAvisoAnt("No se pudo guardar la zona de pista en este dispositivo."); }
+    });
+  });
+  var video = document.getElementById("vid");
+  video.addEventListener("loadedmetadata", ajustarMarcoImagenAnt);
+  video.addEventListener("resize", ajustarMarcoImagenAnt);
+  window.addEventListener("resize", ajustarMarcoImagenAnt);
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(ajustarMarcoImagenAnt).observe(video);
+}
+
 function umbralDesdeSensibilidad(nivel) {
   var v = Math.max(2, Math.min(100, Number(nivel) || 7));
   return v / 100;
@@ -195,9 +286,14 @@ function pintarOverlaysVisor() {
   if (cfg.orientacion === "H") { lin.style.left = "0"; lin.style.right = "0"; lin.style.width = "100%"; lin.style.height = "4px"; lin.style.top = (r.posX || 50) + "%"; lin.style.bottom = "auto"; }
   else { lin.style.top = "0"; lin.style.bottom = "0"; lin.style.height = "100%"; lin.style.width = "4px"; lin.style.left = (r.posX || 50) + "%"; lin.style.right = "auto"; }
   var rb = document.getElementById("roiBox"); rb.style.left = (r.x || 0) + "%"; rb.style.top = (r.y || 0) + "%"; rb.style.width = (r.w || 25) + "%"; rb.style.height = (r.h || 65) + "%";
+  pintarZonaPistaAnt();
 }
 
 function calibrarFondo() {
+  if (!_limitesPistaAnt.w || !_limitesPistaAnt.h) {
+    invalidarCalibracionCamaraAntena("Zona de pista demasiado pequeña. Amplíala antes de calibrar.");
+    return;
+  }
   fondoFull = null; framesHit = 0; _golpeFrames = 0; _golpeDesde = 0; _trigPendTs = 0; _prevColorContact = false; ultMsPorPiloto = {};
   _soloEscenaRef = null; _soloQuietDesde = 0; _soloQuietFrames = 0;
   _framesCalSolo = 0;
@@ -218,6 +314,7 @@ function salirAntena() {
 var _cnv = document.getElementById("cnv"), _ctx = _cnv.getContext("2d", { willReadFrequently: true });
 var _cnvProc = document.getElementById("cnvProc"), _ctxProc = _cnvProc.getContext("2d", { willReadFrequently: true });
 var _cnvFf = document.getElementById("cnvFf"), _ctxFf = _cnvFf.getContext("2d");
+var _cnvZonaFoto = document.createElement("canvas"), _ctxZonaFoto = _cnvZonaFoto.getContext("2d");
 var _cnvWu = document.getElementById("cnvWu"), _ctxWu = _cnvWu.getContext("2d");
 var _cnvLive = document.createElement("canvas"); _cnvLive.width = 320; _cnvLive.height = 180;
 var _ctxLive = _cnvLive.getContext("2d");
@@ -269,6 +366,8 @@ function mejorFotogramaColor(frames, fallback) {
   var r = cfg.roi || { x: 30, y: 15, w: 25, h: 65 };
   var x0 = Math.max(0, Math.floor((r.x / 100) * PW)), y0 = Math.max(0, Math.floor((r.y / 100) * PH));
   var w0 = Math.max(12, Math.min(PW - x0, Math.floor((r.w / 100) * PW))), h0 = Math.max(12, Math.min(PH - y0, Math.floor((r.h / 100) * PH)));
+  var zona = interseccionPistaAnt(x0,y0,w0,h0);
+  x0=zona.x; y0=zona.y; w0=zona.w; h0=zona.h;
   var pL = cfg.perfilLuz || {}, lG = pL.lGain || 1.0, diffMin = Math.max(18, (cfg.pxDiff || 45) * 0.70);
   var mejor = frames[0], mejorPuntuacion = -1;
   for (var fi = 0; fi < frames.length; fi++) {
@@ -290,6 +389,8 @@ function analizarColorVivo(r, g, b) {
 }
 
 function colorDominantePorZona(dProc, x0, y0, w0, h0, diffMin, lG, stride) {
+  var zona = interseccionPistaAnt(x0,y0,w0,h0);
+  x0=zona.x; y0=zona.y; w0=zona.w; h0=zona.h;
   var bins = {}, vividCount = 0, sampleCount = 0;
   for (var py = y0; py < y0 + h0; py += stride) {
     for (var px = x0; px < x0 + w0; px += stride) {
@@ -348,6 +449,8 @@ function detectarColorVivoEnRoi(dProc, frames) {
   var r = cfg.roi || { x: 30, y: 15, w: 25, h: 65 };
   var x0 = Math.max(0, Math.floor((r.x / 100) * PW)), y0 = Math.max(0, Math.floor((r.y / 100) * PH));
   var w0 = Math.max(12, Math.min(PW - x0, Math.floor((r.w / 100) * PW))), h0 = Math.max(12, Math.min(PH - y0, Math.floor((r.h / 100) * PH)));
+  var zona = interseccionPistaAnt(x0,y0,w0,h0);
+  x0=zona.x; y0=zona.y; w0=zona.w; h0=zona.h;
   var pL = cfg.perfilLuz || {}, lG = pL.lGain || 1.0, diffMin = Math.max(18, (cfg.pxDiff || 45) * 0.70);
   var bins = {}, lista = frames && frames.length ? frames : [{ data: dProc }];
   for (var fi = 0; fi < lista.length; fi++) {
@@ -372,6 +475,9 @@ function roiLibreParaActualizarFondo(dProc) {
   var r = cfg.roi || { x: 30, y: 15, w: 25, h: 65 };
   var x0 = Math.max(0, Math.floor((r.x / 100) * PW)), y0 = Math.max(0, Math.floor((r.y / 100) * PH));
   var w0 = Math.max(12, Math.min(PW - x0, Math.floor((r.w / 100) * PW))), h0 = Math.max(12, Math.min(PH - y0, Math.floor((r.h / 100) * PH)));
+  var zona = interseccionPistaAnt(x0,y0,w0,h0);
+  x0=zona.x; y0=zona.y; w0=zona.w; h0=zona.h;
+  if (!w0 || !h0) return false;
   var diffMin = Math.max(18, (cfg.pxDiff || 45) * 0.70), lG = (cfg.perfilLuz || {}).lGain || 1.0;
   for (var y = y0; y < y0 + h0; y++) {
     for (var x = x0; x < x0 + w0; x++) {
@@ -477,11 +583,20 @@ function emitirPaso(pid, sinFf, frame, lectura) {
   if (!sinFf && !puestoAuxiliar) {
     try {
       var fotoFuente = (frame && frame.canvas) || _cnv;
-      _cnvFf.width = 854; _cnvFf.height = Math.max(1, Math.round(854 * fotoFuente.height / fotoFuente.width));
-      _ctxFf.drawImage(fotoFuente, 0, 0, _cnvFf.width, _cnvFf.height); _ctxFf.fillStyle = "rgba(255,42,42,0.8)";
+      var sx = Math.ceil(fotoFuente.width * _zonaPistaAnt.left / 100), sy = Math.ceil(fotoFuente.height * _zonaPistaAnt.top / 100);
+      var sw = Math.floor(fotoFuente.width * _zonaPistaAnt.right / 100) - sx, sh = Math.floor(fotoFuente.height * _zonaPistaAnt.bottom / 100) - sy;
+      if (sw <= 0 || sh <= 0) throw new Error("La zona de pista es demasiado pequeña para la Foto-Finish.");
+      var escala = 854 / Math.max(sw, sh);
+      _cnvFf.width = Math.max(1, Math.round(sw * escala)); _cnvFf.height = Math.max(1, Math.round(sh * escala));
+      _cnvZonaFoto.width = sw; _cnvZonaFoto.height = sh;
+      _ctxZonaFoto.drawImage(fotoFuente, sx, sy, sw, sh, 0, 0, sw, sh);
+      _ctxFf.drawImage(_cnvZonaFoto, 0, 0, _cnvFf.width, _cnvFf.height); _ctxFf.fillStyle = "rgba(255,42,42,0.8)";
       var pLine = (cfg.roi && cfg.roi.posX) || 50;
-      if (cfg.orientacion === "H") _ctxFf.fillRect(0, Math.round((pLine / 100) * _cnvFf.height) - 1, _cnvFf.width, 2);
-      else _ctxFf.fillRect(Math.round((pLine / 100) * _cnvFf.width) - 1, 0, 2, _cnvFf.height);
+      var posicionLinea = cfg.orientacion === "H" ? (pLine * fotoFuente.height / 100 - sy) / sh : (pLine * fotoFuente.width / 100 - sx) / sw;
+      if (posicionLinea >= 0 && posicionLinea <= 1) {
+        if (cfg.orientacion === "H") _ctxFf.fillRect(0, Math.round(posicionLinea * _cnvFf.height) - 1, _cnvFf.width, 2);
+        else _ctxFf.fillRect(Math.round(posicionLinea * _cnvFf.width) - 1, 0, 2, _cnvFf.height);
+      }
       fetch(FB_FF, { method: "PUT", body: JSON.stringify(Object.assign({ ts: tsPaso, antNom: antNom, pid: pid || "", modo: cfg.modoDet, img: codificarCapturaNitida(_cnvFf, 0.85, 140000) }, colorData)) })
         .then(function(resp){ return comprobarRespuestaAnt(resp, "Foto-Finish"); }).catch(function(err){ reportarErrorRedAnt("No se pudo enviar la foto", err); });
     } catch (e) { reportarErrorRedAnt("No se pudo preparar la Foto-Finish", e); }
@@ -497,6 +612,8 @@ function emitirPaso(pid, sinFf, frame, lectura) {
 if (!_esSoloPilotoAnt) restaurarPasosPendientesAnt();
 
 function extraerColores(dProc, x0, y0, w0, h0, soloMov, diffMin, lG, frames) {
+  var zona = interseccionPistaAnt(x0,y0,w0,h0);
+  x0=zona.x; y0=zona.y; w0=zona.w; h0=zona.h;
   var bins = {}, cnt = 0, lista = frames && frames.length ? frames : [{ data: dProc }];
   for (var fi = 0; fi < lista.length; fi++) {
     var data = lista[fi].data || lista[fi];
@@ -544,11 +661,13 @@ function codificarCapturaNitida(canvas, calidad, limite) {
 
 function recortarCapturaColor(frame, cropRect) {
   var fuente = (frame && frame.canvas) || _cnv, ancho = fuente.width || 384, alto = fuente.height || 216;
-  var sx = Math.max(0, Math.min(ancho - 1, Math.floor(cropRect.x * ancho / 100)));
-  var sy = Math.max(0, Math.min(alto - 1, Math.floor(cropRect.y * alto / 100)));
-  var sw = Math.max(1, Math.min(ancho - sx, Math.floor(cropRect.w * ancho / 100)));
-  var sh = Math.max(1, Math.min(alto - sy, Math.floor(cropRect.h * alto / 100)));
-  _cnvWu.width = 360; _cnvWu.height = Math.max(1, Math.round(360 * sh / sw));
+  var sx = Math.ceil(Math.max(cropRect.x, _zonaPistaAnt.left) * ancho / 100);
+  var sy = Math.ceil(Math.max(cropRect.y, _zonaPistaAnt.top) * alto / 100);
+  var sw = Math.floor(Math.min(cropRect.x + cropRect.w, _zonaPistaAnt.right) * ancho / 100) - sx;
+  var sh = Math.floor(Math.min(cropRect.y + cropRect.h, _zonaPistaAnt.bottom) * alto / 100) - sy;
+  if (sw <= 0 || sh <= 0) throw new Error("La captura de color no coincide con la zona de pista.");
+  var escala = 360 / Math.max(sw, sh);
+  _cnvWu.width = Math.max(1, Math.round(sw * escala)); _cnvWu.height = Math.max(1, Math.round(sh * escala));
   _ctxWu.drawImage(fuente, sx, sy, sw, sh, 0, 0, _cnvWu.width, _cnvWu.height);
   return codificarCapturaNitida(_cnvWu, 0.82, 100000);
 }
@@ -695,7 +814,10 @@ function evaluarRoiColor(dProc, frames) {
   var listaFrames = frames && frames.length ? frames : [{ data: dProc }];
 
   var recogerFg = function(x0, y0, w0, h0) {
-    var out = [], mY = y0 + Math.floor(h0 * 0.48);
+    var mY = y0 + Math.floor(h0 * 0.48);
+    var zona = interseccionPistaAnt(x0,y0,w0,h0);
+    x0=zona.x; y0=zona.y; w0=zona.w; h0=zona.h;
+    var out = [];
     sampleArea = Math.ceil(w0 / 2) * Math.ceil(h0 / 2) * (listaFrames.length > 1 ? listaFrames.length + 1 : 1);
     for (var fi = 0; fi < listaFrames.length; fi++) {
       var data = listaFrames[fi].data || listaFrames[fi];
@@ -801,9 +923,12 @@ function comprobarEsquinasMovidas(dFull, pxDiff) {
   if (cfg.antiViento === "OFF") return false;
   var limPct = (cfg.antiViento === "ALTO") ? 0.50 : (cfg.antiViento === "MEDIO" ? 0.65 : 0.80);
   var pts = [[6,6],[14,6],[6,14],[PW-7,6],[PW-15,6],[PW-7,14],[6,PH-7],[14,PH-7],[6,PH-15],[PW-7,PH-7],[PW-15,PH-7],[PW-7,PH-15]];
-  var movE = 0;
+  var movE = 0, z = _limitesPistaAnt;
+  if (!z.w || !z.h) return false;
   for (var i = 0; i < pts.length; i++) {
-    var k = (pts[i][1] * PW + pts[i][0]) * 4;
+    var x = z.x + Math.min(z.w-1, Math.floor(pts[i][0] * z.w / PW));
+    var y = z.y + Math.min(z.h-1, Math.floor(pts[i][1] * z.h / PH));
+    var k = (y * PW + x) * 4;
     if ((Math.abs(dFull[k] - fondoFull[k]) + Math.abs(dFull[k + 1] - fondoFull[k + 1]) + Math.abs(dFull[k + 2] - fondoFull[k + 2])) >= pxDiff) movE++;
   }
   return (movE / pts.length) >= limPct;
@@ -817,13 +942,15 @@ function procFrame() {
 
   if (!calibradaOk && est !== "CAL") { _prevColorContact = false; document.getElementById("lblEstado").textContent = "COLOCADA — ESPERANDO CALIBRACION (" + _fpsVal + " fps)"; document.getElementById("lblEstado").style.color = "#ffc107"; return; }
 
+  var zonaCompleta = _zonaPistaAnt.left === 0 && _zonaPistaAnt.top === 0 && _zonaPistaAnt.right === 100 && _zonaPistaAnt.bottom === 100;
+  _ctx.imageSmoothingEnabled = zonaCompleta; _ctxProc.imageSmoothingEnabled = zonaCompleta;
   _ctx.drawImage(v, 0, 0, 384, 216); _ctxProc.drawImage(_cnv, 0, 0, PW, PH);
   var dFull = _ctxProc.getImageData(0, 0, PW, PH).data;
   var frameActual = guardarFotograma(dFull, v);
   var framesFoto = fotogramasRecientes(4), framesColor = framesFoto.slice(0, 2);
   if (est === "CAL" || !fondoFull || fondoFull.length !== dFull.length || ah < calHasta) {
     _prevColorContact = false;
-    fondoFull = new Uint8ClampedArray(dFull); est = "CAL";
+    actualizarFondoPistaAnt(dFull, 0); est = "CAL";
     if (_esSoloPilotoAnt) _framesCalSolo++;
     if (ah >= calHasta && (!_esSoloPilotoAnt || _framesCalSolo >= 3)) {
       calibradaOk = true; est = "LIBRE"; enviarTelemetria();
@@ -844,11 +971,7 @@ function procFrame() {
     document.getElementById("lblEstado").textContent = "CALIBRADA ✓ — REPOSO [" + cfg.modoDet + "]"; document.getElementById("lblEstado").style.color = "#20c997";
     document.getElementById("lblDatos").textContent = "MODO: " + cfg.modoDet + " | " + (_resTxt || "--") + " | " + _fpsVal + "fps";
     document.getElementById("bar").style.width = "0%";
-    if (roiLibreParaActualizarFondo(dFull)) for (var u0 = 0; u0 < dFull.length; u0 += 4) {
-      fondoFull[u0] = Math.round(fondoFull[u0] * 0.94 + dFull[u0] * 0.06);
-      fondoFull[u0 + 1] = Math.round(fondoFull[u0 + 1] * 0.94 + dFull[u0 + 1] * 0.06);
-      fondoFull[u0 + 2] = Math.round(fondoFull[u0 + 2] * 0.94 + dFull[u0 + 2] * 0.06);
-    }
+    if (roiLibreParaActualizarFondo(dFull)) actualizarFondoPistaAnt(dFull, 0.94);
     return;
   }
 
@@ -870,6 +993,7 @@ function procFrame() {
   if (cfg.orientacion === "H") {
     var cy = Math.max(10, Math.min(PH - 10, Math.round((pLine / 100) * PH)));
     for (var y = cy - 8; y <= cy + 8; y += 2) for (var x = 16; x < PW - 16; x += 2) {
+      if (x < _limitesPistaAnt.x || x >= _limitesPistaAnt.x+_limitesPistaAnt.w || y < _limitesPistaAnt.y || y >= _limitesPistaAnt.y+_limitesPistaAnt.h) continue;
       var k = (y * PW + x) * 4; nS++;
       if ((Math.abs(dFull[k] - fondoFull[k]) + Math.abs(dFull[k + 1] - fondoFull[k + 1]) + Math.abs(dFull[k + 2] - fondoFull[k + 2])) >= pxDiff) mov++;
       if (vigilarCalmaSolo && (Math.abs(dFull[k] - _soloEscenaRef[k]) + Math.abs(dFull[k + 1] - _soloEscenaRef[k + 1]) + Math.abs(dFull[k + 2] - _soloEscenaRef[k + 2])) >= umbralCalmaSolo) cambioSolo++;
@@ -877,6 +1001,7 @@ function procFrame() {
   } else {
     var cx = Math.max(12, Math.min(PW - 12, Math.round((pLine / 100) * PW)));
     for (var y2 = 12; y2 < PH - 12; y2 += 2) for (var x2 = cx - 9; x2 <= cx + 9; x2 += 2) {
+      if (x2 < _limitesPistaAnt.x || x2 >= _limitesPistaAnt.x+_limitesPistaAnt.w || y2 < _limitesPistaAnt.y || y2 >= _limitesPistaAnt.y+_limitesPistaAnt.h) continue;
       var k2 = (y2 * PW + x2) * 4; nS++;
       if ((Math.abs(dFull[k2] - fondoFull[k2]) + Math.abs(dFull[k2 + 1] - fondoFull[k2 + 1]) + Math.abs(dFull[k2 + 2] - fondoFull[k2 + 2])) >= pxDiff) mov++;
       if (vigilarCalmaSolo && (Math.abs(dFull[k2] - _soloEscenaRef[k2]) + Math.abs(dFull[k2 + 1] - _soloEscenaRef[k2 + 1]) + Math.abs(dFull[k2 + 2] - _soloEscenaRef[k2 + 2])) >= umbralCalmaSolo) cambioSolo++;
@@ -897,7 +1022,7 @@ function procFrame() {
     } else {
       _soloQuietFrames++;
       if (ah - ultMs > 1400 && ah - _soloQuietDesde >= 2000 && _soloQuietFrames >= 8 && roiLibreParaActualizarFondo(dFull)) {
-        fondoFull.set(dFull); est = "LIBRE"; framesHit = 0; _trigPendTs = 0; _prevColorContact = false;
+        actualizarFondoPistaAnt(dFull, 0); est = "LIBRE"; framesHit = 0; _trigPendTs = 0; _prevColorContact = false;
         reiniciarFotogramas(frameActual);
         _soloEscenaRef = null; _soloQuietDesde = 0; _soloQuietFrames = 0;
         window._movVivo = 0;
@@ -917,11 +1042,7 @@ function procFrame() {
     document.getElementById("lblDatos").textContent = "MODO: " + cfg.modoDet + " (" + cfg.orientacion + ") | MOV: 0%/" + Math.round(sens * 100) + "% | " + _fpsVal + "fps";
     document.getElementById("lblEstado").textContent = (cfg.estado === "WARMUP" ? "🔥 WARM-UP [" + cfg.modoDet + "]" : (cfg.estado === "RADAR" ? "📡 RADAR LISTO" : "VIGILANDO [" + cfg.modoDet + "]"));
     document.getElementById("lblEstado").style.color = "#00e676";
-    if (roiLibreParaActualizarFondo(dFull)) for (var u = 0; u < dFull.length; u += 4) {
-      fondoFull[u] = Math.round(fondoFull[u] * 0.93 + dFull[u] * 0.07);
-      fondoFull[u + 1] = Math.round(fondoFull[u + 1] * 0.93 + dFull[u + 1] * 0.07);
-      fondoFull[u + 2] = Math.round(fondoFull[u + 2] * 0.93 + dFull[u + 2] * 0.07);
-    }
+    if (roiLibreParaActualizarFondo(dFull)) actualizarFondoPistaAnt(dFull, 0.93);
     return;
   }
 
@@ -1565,6 +1686,7 @@ function aplicarAjustesCamaraAntena(track, recalibrar) {
   });
 }
 
+prepararZonaPistaAnt();
 crearPanelCamaraAntena();
 
 function iniciarCamaraAntena(reinicio) {
