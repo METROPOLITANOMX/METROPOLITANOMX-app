@@ -67,6 +67,14 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
   .dir-paneles-botones button[aria-expanded="true"]{background:#0dcaf0;color:#061118;border-color:#0dcaf0}
   .dir-panel{padding-top:8px}
   .dir-panel[hidden]{display:none}
+  body.dir-antenas-abiertas #cabeceraDireccion{display:none}
+  body.dir-antenas-abiertas #panelDirAntenas{position:fixed;inset:0;z-index:80;overflow:auto;background:#090a0c;padding:8px}
+  .antenas-cabecera{position:sticky;top:0;z-index:5;background:#090a0c;padding:4px 0}
+  .antenas-selector{display:flex;gap:4px;overflow-x:auto;margin:6px 0}
+  .antenas-selector button{flex:1 0 auto;background:#202936;color:#fff;padding:7px}
+  .antenas-selector button[aria-pressed="true"]{background:#0dcaf0;color:#061118}
+  #dualCamsSlot{display:block}
+  #dualCamsSlot .cam-card[hidden]{display:none}
   .dir-foto-finish{width:100%;max-height:300px;object-fit:contain;background:#000;border:1px solid #444;border-radius:8px}
   body.sol .dir-cabecera-fija{background:#f3f4f6}
   @media(max-height:500px){.dir-cabecera-fija .monitor-reloj{font-size:24px}.dir-cabecera-fija button{padding:4px 3px;font-size:11px}}
@@ -190,6 +198,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
       </section>
       <section id="panelDirClasificacion" class="dir-panel" aria-label="Clasificación en Vivo" hidden></section>
       <section id="panelDirAntenas" class="dir-panel" aria-label="Estado de Antenas" hidden>
+        <div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('antenas')">← VOLVER A DIRECCIÓN</button></div>
         <div id="resumenAntenasDir" class="card" role="status">Esperando estado de las antenas...</div>
       </section>
       <div class="acc-box" style="border-color:#20c997">
@@ -251,6 +260,13 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           <span id="arw_acc_lab">▼</span>
         </button>
         <div id="acc_lab" class="acc-body">
+          <div class="antenas-selector" aria-label="Seleccionar cámara">
+            <button type="button" id="seleccion_ant_1" aria-pressed="true" onclick="seleccionarCamaraDir('ant_1')">🏁 ANTENA 1 (META)</button>
+            <button type="button" id="seleccion_ant_2" aria-pressed="false" onclick="seleccionarCamaraDir('ant_2')">🛡️ ANTENA 2 (REFUERZO)</button>
+            <button type="button" id="seleccion_radar" aria-pressed="false" onclick="seleccionarCamaraDir('radar')">🚀 RADAR</button>
+          </div>
+          <div id="estadoCamDir" role="status" aria-live="polite"></div>
+          <div id="dualCamsSlot" class="dual-cams"></div>
           <div class="box-sub zona-controles-dir">
             <b style="color:#00e676">🟩 ZONA DE PISTA</b>
             <div style="font-size:12px;color:#bbb">Mismo recorte para todas las antenas de esta sala. Incluye la línea de meta y vuelve a calibrar tras cambiarlo.</div>
@@ -262,12 +278,12 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
             <div id="zonaEstadoDir" role="status" aria-live="polite"></div>
             <button type="button" id="zonaReintentarDir" onclick="guardarZonaPistaDir()" hidden>🔄 Reintentar sincronización</button>
           </div>
-          <div id="dualCamsSlot" class="dual-cams"></div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">
             <button id="btnLockSliders" onclick="vibrar(25);toggleLockSliders()" style="flex:1;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">🔒 CONTROLES BLOQUEADOS</button>
             <button id="btnToggleTest" onclick="vibrar(25);toggleTestAntenas()" style="background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff">🎥 TEST VIVO</button>
             <button onclick="vibrar(25);calibrarAmbas10s()" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000">📍 CALIBRAR CÁMARAS 10s</button>
           </div>
+          <label class="box-sub" style="display:flex;align-items:center;gap:8px"><input id="autoCurvaDir" type="checkbox" checked onchange="setAutoCurvaDir(this.checked)" style="width:auto;margin:0"> 🧠 Malla ancha y fondo adaptable</label>
 
           <div class="box-sub">
             <div style="font-size:14px;font-weight:bold;color:#ffc107;margin-bottom:5px">☀️ PERFILES DE ILUMINACION</div>
@@ -308,7 +324,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
               <div><div style="font-size:14px;color:#aaa;margin-bottom:2px">ORIENTACION META:</div><div class="grid2"><button id="bOriV" onclick="vibrar();setOrientacion('V')" style="background:#0dcaf0;color:#000;font-size:14px;padding:7px">↕️ VERT</button><button id="bOriH" onclick="vibrar();setOrientacion('H')" style="background:#262626;color:#fff;font-size:14px;padding:7px">↔️ HORIZ</button></div></div>
               <div><div style="font-size:14px;color:#aaa;margin-bottom:2px">COLORES A BUSCAR:</div><div class="grid3"><button id="bNCol1" onclick="vibrar();setNColores(1)" style="background:#20c997;color:#000;font-size:14px;padding:7px">1</button><button id="bNCol2" onclick="vibrar();setNColores(2)" style="background:#262626;color:#fff;font-size:14px;padding:7px">2</button><button id="bNCol3" onclick="vibrar();setNColores(3)" style="background:#262626;color:#fff;font-size:14px;padding:7px">3</button></div></div>
             </div>
-            <div class="grid2">
+            <details><summary>⚙️ Ajuste Manual Avanzado</summary><div class="grid2">
               <div><div style="display:flex;justify-content:space-between;font-size:14px;color:#ffc107"><span>SENSIBILIDAD DISPARO:</span><b id="lblSensDir">7%</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngSens',-1,cfgDir,'lblSensDir','%')">-</button><input id="rngSens" type="range" min="2" max="100" value="7" oninput="document.getElementById('lblSensDir').textContent=this.value+'%'" onchange="cfgDir()"><button class="btn-step" onclick="stepSlider('rngSens',1,cfgDir,'lblSensDir','%')">+</button></div></div>
               <div><div style="display:flex;justify-content:space-between;font-size:14px;color:#20c997"><span>MATCH COLOR %:</span><b id="lblColorPctDir">25%</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngColorPct',-1,cfgDir,'lblColorPctDir','%')">-</button><input id="rngColorPct" type="range" min="6" max="100" value="25" oninput="document.getElementById('lblColorPctDir').textContent=this.value+'%'" onchange="cfgDir()"><button class="btn-step" onclick="stepSlider('rngColorPct',1,cfgDir,'lblColorPctDir','%')">+</button></div></div>
               <div><div style="display:flex;justify-content:space-between;font-size:14px;color:#ffa94d"><span>SENS. PIXEL/CONTRASTE:</span><b id="lblPxDiffDir">45</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngPxDiff',-2,cfgDir,'lblPxDiffDir','')">-</button><input id="rngPxDiff" type="range" min="20" max="90" value="45" oninput="document.getElementById('lblPxDiffDir').textContent=this.value" onchange="cfgDir()"><button class="btn-step" onclick="stepSlider('rngPxDiff',2,cfgDir,'lblPxDiffDir','')">+</button></div></div>
@@ -322,7 +338,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
                   <option value="MEDIO">💨 MEDIO (Viento moderado)</option>
                   <option value="ALTO">🌪️ ALTO (Muy sensible)</option>
                 </select>
-              </div>
+              </div></details>
             </div>
           </div>
         </div>
@@ -464,12 +480,12 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
 <script src="mx-garaje.js?v=202612081800"></script>
 <script src="mx-garaje-color.js?v=202612070600"></script>
 <script src="mx-tiempos.js?v=202612081600"></script>
-<script src="mx-director-cam.js?v=202612082100"></script>
+<script src="mx-director-cam.js?v=202612091000"></script>
 <script src="mx-director-carrera.js?v=202612081900"></script>
 <script src="mx-director-admin.js?v=202612081300"></script>
 <script src="mx-director-radio.js?v=202612081900"></script>
 <script src="mx-director-monitor.js?v=202612081900"></script>
-<script src="mx-director-main.js?v=202612082100"></script>
+<script src="mx-director-main.js?v=202612091000"></script>
 <script src="mx-radio-vistas.js?v=202611301400"></script>
 </body>
 </html>

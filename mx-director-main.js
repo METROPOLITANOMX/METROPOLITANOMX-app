@@ -56,7 +56,7 @@ function prepararSubtabsDireccion() {
   clasificacion.appendChild(carrera.parentNode);
   carrera.previousElementSibling.style.display="none"; carrera.style.display="block";
   document.getElementById("arw_acc_carrera").textContent="▼";
-  antenas.insertBefore(document.getElementById("labCamaras"), antenas.firstChild);
+  antenas.insertBefore(document.getElementById("labCamaras"), document.getElementById("resumenAntenasDir"));
   antenas.appendChild(document.getElementById("acc_chk").parentNode);
   antenas.appendChild(document.getElementById("radarPuestoEstadoDir").parentNode);
   prepararZonaPistaDir();
@@ -136,12 +136,14 @@ function abrirPanelDireccion(nombre, mantenerAbierto) {
   }
   if(_panelDireccion==="capturas" && siguiente!=="capturas")cerrarFotoFinishDirectaDir();
   var anterior=_panelDireccion;_panelDireccion=siguiente;
+  document.body.classList.toggle("dir-antenas-abiertas", siguiente==="antenas");
+  if(anterior==="antenas" && siguiente!=="antenas") solicitarVistaCamaraDir("");
   Object.keys(_panelesDireccion).forEach(function(clave){
     var id=_panelesDireccion[clave], abierto=clave===siguiente;
     document.getElementById(id).hidden=!abierto;
     document.querySelector('[aria-controls="'+id+'"]').setAttribute("aria-expanded",String(abierto));
   });
-  if(siguiente==="antenas")pintarZonaPistaDir();
+  if(siguiente==="antenas"){ seleccionarCamaraDir(_camaraSeleccionadaDir); pintarZonaPistaDir(); }
   if(siguiente==="capturas" && anterior!=="capturas"){
     conectarFotoFinishDirectaDir();
     if(document.getElementById("acc_wu").style.display!=="none")refrescarWarmupManual();
@@ -408,9 +410,9 @@ function pintarDirUI() {
 
   if (!_roiInit && s.roi) {
     _roiInit = true;
-    ["ant_1", "ant_2"].forEach(function(aid){ var r = s.roi[aid]; if (!r) return; if (r.posX) document.getElementById("pos_" + aid).value = r.posX; if (typeof r.x === "number") document.getElementById("rx_" + aid).value = r.x; if (typeof r.y === "number") document.getElementById("ry_" + aid).value = r.y; if (typeof r.w === "number") document.getElementById("rw_" + aid).value = r.w; if (typeof r.h === "number") document.getElementById("rh_" + aid).value = r.h; });
+    ["ant_1", "ant_2", "radar"].forEach(function(aid){ var r = s.roi[aid]; if (!r) return; if (r.posX) document.getElementById("pos_" + aid).value = r.posX; if (typeof r.x === "number") document.getElementById("rx_" + aid).value = r.x; if (typeof r.y === "number") document.getElementById("ry_" + aid).value = r.y; if (typeof r.w === "number") document.getElementById("rw_" + aid).value = r.w; if (typeof r.h === "number") document.getElementById("rh_" + aid).value = r.h; });
   }
-  previewRoi("ant_1"); previewRoi("ant_2");
+  previewRoi("ant_1"); previewRoi("ant_2"); previewRoi("radar");
   pintarChecklist(antsAct, pils, s);
 
   var pilSig = (s.modoJuego || "NORMAL") + "|" + (s.monitor && s.monitor.holeshot && s.monitor.holeshot.id || "") + "|" + pils.map(function(p){ return p.id + ":" + p.nombre + ":" + p.dorsal + ":" + mxFirmaTv(gar[p.id]) + ":" + p.vueltas + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado + ":" + (typeof radioEnBoxesVista==="function" && radioEnBoxesVista(p)) + ":" + (p.sectores && p.sectores.baseTs || 0) + ":" + (p.sectores && Array.isArray(p.sectores.parciales) ? p.sectores.parciales.map(function(x){ return x.ts; }).join(",") : ""); }).join("|");
@@ -532,6 +534,7 @@ function iniciarDirector() {
 
   setInterval(function() {
     fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ dirSession: dirSessionId, dirTs: ahoraSrv() }) }).catch(function(){});
+    if (_panelDireccion === "antenas") solicitarVistaCamaraDir(_camaraSeleccionadaDir);
     if (dirPilotoOn && document.visibilityState === "visible") fetch(FB + "/pilotos/" + uid + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).catch(function(err){ console.error("No se pudo actualizar la conexión del piloto de Dirección:", err); });
   }, 7000);
 
@@ -539,16 +542,18 @@ function iniciarDirector() {
     var labAbierto = _panelDireccion==="antenas" && document.getElementById("acc_lab").style.display !== "none";
     var videoActivo = _calibracionFeed || !!(rootCache.sala && rootCache.sala.verVivo);
     if (testOn || labAbierto || videoActivo) {
-      ["ant_1", "ant_2"].forEach(function(aid) {
+      (labAbierto ? [_camaraSeleccionadaDir] : ["ant_1", "ant_2"]).forEach(function(aid) {
         var esImg = aid === "ant_1" ? _esImg1 : _esImg2;
+        if (aid === "radar") esImg = null;
+        if (!(rootCache.antenas || {})[aid]) return;
         if (esImg && esImg.readyState === 1 && Date.now() - (_camImgLastTs[aid] || 0) < 2500) return;
         if (_camImgPollBusy[aid]) return;
         _camImgPollBusy[aid] = true;
-        fetchCmdCamDir(FB_IMG + "/" + aid + ".json?t=" + Date.now(), { cache: "no-store" }, "Recibir vídeo " + aid).then(function(resp){ return resp.json(); }).then(function(d){
+        mxFetchConTimeout(FB_IMG + "/" + aid + ".json?t=" + Date.now(), { cache: "no-store" }, 7000).then(function(resp){ if(!resp.ok) throw new Error("HTTP " + resp.status); return resp.json(); }).then(function(d){
           var im = document.getElementById("img_" + aid);
           if (d && d.img) { _camImgLastTs[aid] = Date.now(); im.src = d.img; }
           else if (!d) { _camImgLastTs[aid] = Date.now(); im.removeAttribute("src"); }
-        }).catch(function(){}).finally(function(){ _camImgPollBusy[aid] = false; });
+        }).catch(function(err){ console.error("No se pudo recibir el vídeo de " + aid + ":", err); var estado=document.getElementById("tel_"+aid); if(estado && _panelDireccion==="antenas" && aid===_camaraSeleccionadaDir) estado.textContent="Vídeo no disponible: "+err.message; }).finally(function(){ _camImgPollBusy[aid] = false; });
       });
     }
     var wuAbierto = _panelDireccion==="capturas" && document.getElementById("acc_wu").style.display !== "none";

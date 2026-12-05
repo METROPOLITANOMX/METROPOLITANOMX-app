@@ -30,6 +30,7 @@ var vozOn = true, camOk = false, PW = 192, PH = 108, fondoFull = null, calHasta 
 var _framesCalSolo = 0;
 var est = "SIN_CAL", calibradaOk = false, ultMs = 0, ultMsPorPiloto = {}, pasos = 0, ultCmd = 0;
 var framesHit = 0, _trigPendTs = 0, _ultWuTs = 0, _golpeFrames = 0, _golpeDesde = 0, _movidaTs = 0, _prevColorContact = false;
+var _fondoQuietoDesde = 0;
 var _soloEscenaRef = null, _soloQuietDesde = 0, _soloQuietFrames = 0;
 var _imgCleared = false, _fpsCnt = 0, _fpsTs = Date.now(), _fpsVal = 0, _resTxt = "", _ultTxtAnt = "";
 var _telBusy = false, _imgBusy = false, _wuBusy = false, _salaPollBusy = false, _garajePollBusy = false, _ultMegaId = "", _ultReacTs = 0, _ultOvaTs = 0;
@@ -278,7 +279,7 @@ function calibrarFondo() {
     invalidarCalibracionCamaraAntena("Zona de pista demasiado pequeña. Amplíala antes de calibrar.");
     return;
   }
-  fondoFull = null; framesHit = 0; _golpeFrames = 0; _golpeDesde = 0; _trigPendTs = 0; _prevColorContact = false; ultMsPorPiloto = {};
+  fondoFull = null; framesHit = 0; _golpeFrames = 0; _golpeDesde = 0; _trigPendTs = 0; _prevColorContact = false; ultMsPorPiloto = {}; _fondoQuietoDesde = 0;
   _soloEscenaRef = null; _soloQuietDesde = 0; _soloQuietFrames = 0;
   _framesCalSolo = 0;
   est = "CAL"; calibradaOk = false; calHasta = Date.now() + 1400; _imgCleared = false; _cameraPreviewUntil = Date.now() + 12000;
@@ -473,6 +474,22 @@ function roiLibreParaActualizarFondo(dProc) {
     }
   }
   return true;
+}
+
+function actualizarFondoSiQuieto(dProc, ahora, mezcla) {
+  if (!cfg.autoCurva || _esSoloPilotoAnt) {
+    if (roiLibreParaActualizarFondo(dProc)) actualizarFondoPistaAnt(dProc, mezcla);
+    return;
+  }
+  var z = _limitesPistaAnt, cambios = 0, muestras = 0, limite = Math.max(18, (cfg.pxDiff || 45) * 0.7);
+  for (var y = z.y; y < z.y + z.h; y += 2) for (var x = z.x; x < z.x + z.w; x += 2) {
+    var k = (y * PW + x) * 4;
+    muestras++;
+    if (Math.abs(dProc[k] - fondoFull[k]) + Math.abs(dProc[k + 1] - fondoFull[k + 1]) + Math.abs(dProc[k + 2] - fondoFull[k + 2]) >= limite) cambios++;
+  }
+  if (!muestras || cambios / muestras >= 0.005 || !roiLibreParaActualizarFondo(dProc)) { _fondoQuietoDesde = 0; return; }
+  if (!_fondoQuietoDesde) _fondoQuietoDesde = ahora;
+  if (ahora - _fondoQuietoDesde >= 2000) actualizarFondoPistaAnt(dProc, mezcla);
 }
 
 var _pasosPendientesAnt = [], _enviandoPasoAnt = false;
@@ -954,7 +971,7 @@ function procFrame() {
     if (_esSoloPilotoAnt) _framesCalSolo++;
     if (ah >= calHasta && (!_esSoloPilotoAnt || _framesCalSolo >= 3)) {
       calibradaOk = true; est = "LIBRE"; enviarTelemetria();
-      document.getElementById("lblEstado").textContent = "CALIBRADA ✓"; document.getElementById("lblEstado").style.color = "#20c997";
+      document.getElementById("lblEstado").textContent = "✅ Antena calibrada"; document.getElementById("lblEstado").style.color = "#20c997";
     } else {
       document.getElementById("lblEstado").textContent = "CALIBRANDO PISTA VACIA..."; document.getElementById("lblEstado").style.color = "#0dcaf0";
     }
@@ -968,10 +985,10 @@ function procFrame() {
     if (est === "CRUCE") reiniciarFotogramas(frameActual);
     est = "LIBRE"; _golpeFrames = 0; _trigPendTs = 0; _prevColorContact = false;
     window._movVivo = 0;
-    document.getElementById("lblEstado").textContent = "CALIBRADA ✓ — REPOSO [" + cfg.modoDet + "]"; document.getElementById("lblEstado").style.color = "#20c997";
+    document.getElementById("lblEstado").textContent = "✅ Antena calibrada — REPOSO [" + cfg.modoDet + "]"; document.getElementById("lblEstado").style.color = "#20c997";
     document.getElementById("lblDatos").textContent = "MODO: " + cfg.modoDet + " | " + (_resTxt || "--") + " | " + _fpsVal + "fps";
     document.getElementById("bar").style.width = "0%";
-    if (roiLibreParaActualizarFondo(dFull)) actualizarFondoPistaAnt(dFull, 0.94);
+    actualizarFondoSiQuieto(dFull, ah, 0.94);
     return;
   }
 
@@ -992,7 +1009,7 @@ function procFrame() {
   var umbralCalmaSolo = Math.max(15, pxDiff * 0.6);
   if (cfg.orientacion === "H") {
     var cy = Math.max(10, Math.min(PH - 10, Math.round((pLine / 100) * PH)));
-    for (var y = cy - 8; y <= cy + 8; y += 2) for (var x = 16; x < PW - 16; x += 2) {
+    for (var y = cy - 8; y <= cy + 8; y += 2) for (var x = cfg.autoCurva && !_esSoloPilotoAnt ? 0 : 16; x < (cfg.autoCurva && !_esSoloPilotoAnt ? PW : PW - 16); x += 2) {
       if (x < _limitesPistaAnt.x || x >= _limitesPistaAnt.x+_limitesPistaAnt.w || y < _limitesPistaAnt.y || y >= _limitesPistaAnt.y+_limitesPistaAnt.h) continue;
       var k = (y * PW + x) * 4; nS++;
       if ((Math.abs(dFull[k] - fondoFull[k]) + Math.abs(dFull[k + 1] - fondoFull[k + 1]) + Math.abs(dFull[k + 2] - fondoFull[k + 2])) >= pxDiff) mov++;
@@ -1000,7 +1017,7 @@ function procFrame() {
     }
   } else {
     var cx = Math.max(12, Math.min(PW - 12, Math.round((pLine / 100) * PW)));
-    for (var y2 = 12; y2 < PH - 12; y2 += 2) for (var x2 = cx - 9; x2 <= cx + 9; x2 += 2) {
+    for (var y2 = cfg.autoCurva && !_esSoloPilotoAnt ? 0 : 12; y2 < (cfg.autoCurva && !_esSoloPilotoAnt ? PH : PH - 12); y2 += 2) for (var x2 = cx - 9; x2 <= cx + 9; x2 += 2) {
       if (x2 < _limitesPistaAnt.x || x2 >= _limitesPistaAnt.x+_limitesPistaAnt.w || y2 < _limitesPistaAnt.y || y2 >= _limitesPistaAnt.y+_limitesPistaAnt.h) continue;
       var k2 = (y2 * PW + x2) * 4; nS++;
       if ((Math.abs(dFull[k2] - fondoFull[k2]) + Math.abs(dFull[k2 + 1] - fondoFull[k2 + 1]) + Math.abs(dFull[k2 + 2] - fondoFull[k2 + 2])) >= pxDiff) mov++;
@@ -1042,10 +1059,11 @@ function procFrame() {
     document.getElementById("lblDatos").textContent = "MODO: " + cfg.modoDet + " (" + cfg.orientacion + ") | MOV: 0%/" + Math.round(sens * 100) + "% | " + _fpsVal + "fps";
     document.getElementById("lblEstado").textContent = (cfg.estado === "WARMUP" ? "🔥 WARM-UP [" + cfg.modoDet + "]" : (cfg.estado === "RADAR" ? "📡 RADAR LISTO" : "VIGILANDO [" + cfg.modoDet + "]"));
     document.getElementById("lblEstado").style.color = "#00e676";
-    if (roiLibreParaActualizarFondo(dFull)) actualizarFondoPistaAnt(dFull, 0.93);
+    actualizarFondoSiQuieto(dFull, ah, 0.93);
     return;
   }
 
+  _fondoQuietoDesde = 0;
   window._movVivo = pctInt;
   document.getElementById("bar").style.width = Math.min(100, Math.round((pct / sens) * 100)) + "%";
   document.getElementById("lblDatos").textContent = "MODO: " + cfg.modoDet + " (" + cfg.orientacion + ") | MOV: " + pctInt + "%/" + Math.round(sens * 100) + "% | " + _fpsVal + "fps";
@@ -1178,7 +1196,9 @@ function procesarSala(s) {
     if (s.estado !== "RADAR") hablarAnt(nomM[nuevoModo] || "Modo actualizado", true);
     enviarTelemetria();
   }
-  cfg.estado = s.estado || "ESPERA"; cfg.salidaTs = Number(s.tsInicio) || 0; cfg.verVivo = !!s.verVivo; cfg.orientacion = s.orientacion || "V";
+  var autoCurva = s.autoCurva !== false;
+  if (cfg.autoCurva !== autoCurva) _fondoQuietoDesde = 0;
+  cfg.estado = s.estado || "ESPERA"; cfg.salidaTs = Number(s.tsInicio) || 0; cfg.verVivo = !!s.verVivo; cfg.previewAntena = s.previewAntena || null; cfg.autoCurva = autoCurva; cfg.orientacion = s.orientacion || "V";
   if (estadoPrevio !== cfg.estado) enviarTelemetria();
   cfg.sensPct = umbralDesdeSensibilidad(s.sensPct);
   cfg.colorPct = Math.max(0.06, Math.min(1.0, (Number(s.colorPct || 25)) / 100));
@@ -1314,7 +1334,8 @@ setInterval(function() {
 setInterval(function() {
   if (!antenaPuedeOperar() || _esSoloPilotoAnt) return;
   if (!antId) return; var v = document.getElementById("vid");
-  if ((cfg.verVivo || !calibradaOk || cfg.estado === "TEST" || cfg.estado === "WARMUP" || est === "CAL" || Date.now() < _cameraPreviewUntil) && camOk && v && v.videoWidth > 0) {
+  var vistaDir = cfg.previewAntena && cfg.previewAntena.id === antId && Math.abs(ahoraSrv() - Number(cfg.previewAntena.ts)) < 16000;
+  if ((cfg.verVivo || vistaDir || !calibradaOk || cfg.estado === "TEST" || cfg.estado === "WARMUP" || est === "CAL" || Date.now() < _cameraPreviewUntil) && camOk && v && v.videoWidth > 0) {
     if (Date.now() - _lastImageSentAt < 350) return;
     if (_imgBusy) return; _imgBusy = true; _imgCleared = false;
     _lastImageSentAt = Date.now();
@@ -1338,7 +1359,7 @@ setInterval(function() {
       _imgBusy = false;
       reportarErrorRedAnt("No se pudo preparar el vídeo", err);
     }
-  } else if (!_imgCleared && calibradaOk && !cfg.verVivo && est !== "CAL") {
+  } else if (!_imgCleared && calibradaOk && !cfg.verVivo && !vistaDir && est !== "CAL") {
     _imgCleared = true;
     fetch(FB_IMG + "/" + antId + ".json", { method: "DELETE" })
       .then(function(resp){ return comprobarRespuestaAnt(resp, "Vídeo"); })
