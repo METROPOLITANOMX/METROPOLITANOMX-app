@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612081400-navegacion";
+var CACHE_NAME = "mxp-cache-v202612081410-taller";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [

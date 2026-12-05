@@ -695,6 +695,7 @@ body.piloto-hud .taller-panoramica .mx-hangar-bike{
 }
 body.piloto-hud .taller-panoramica .showroom-modelo3d{overflow:visible;pointer-events:none;touch-action:none}
 .modelo3d-listo .mx-hangar-bike{visibility:hidden}
+body.piloto-hud .taller-panoramica .mx-hangar:not(.vista-foto) .mx-hangar-bike{display:none!important}
 body.piloto-hud .taller-panoramica .giro-activo .showroom-modelo3d{pointer-events:auto}
 body.piloto-hud .taller-panoramica .vista-foto .mx-hangar-bike{visibility:visible}
 body.piloto-hud .taller-panoramica .vista-foto .showroom-modelo3d{visibility:hidden;pointer-events:none}
@@ -711,7 +712,19 @@ body.piloto-hud .selector-modelo3d{padding:6px;border:1px solid #6fa4ce;border-r
 body.piloto-hud .selector-modelo3d label{display:block;color:#ffdc47;font-weight:bold;font-size:12px}
 body.piloto-hud .selector-modelo3d select{display:block;width:100%;margin:3px 0;min-height:36px;font-size:14px}
 body.piloto-hud .selector-modelo3d-estado{font-size:11px;color:#ddd}
-body.piloto-hud .selector-modelo3d-taller{width:min(230px,100%);max-width:100%}
+body.piloto-hud .selector-modelo3d-taller{
+  position:absolute;top:calc(var(--taller-selector-top,100px) + 4px);left:8px;z-index:5;
+  display:flex;align-items:center;width:min(220px,calc(100% - 16px));min-width:0;
+  border:1px solid #6fa4ce;border-radius:6px;background:rgba(7,15,25,.9);color:#fff
+}
+body.piloto-hud .selector-modelo3d-taller button{
+  flex:none;width:32px;min-height:32px;margin:0;padding:2px;border:0;background:transparent;color:#fff;font-size:13px
+}
+body.piloto-hud .selector-modelo3d-taller button:disabled{opacity:.4}
+body.piloto-hud .modelo3d-nombre{flex:1;min-width:0;text-align:center;font-size:12px;line-height:1.1}
+body.piloto-hud .modelo3d-estado-accesible{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+body.piloto-hud .modelo3d-aviso{position:absolute;top:100%;left:0;width:100%;padding:4px;background:rgba(45,28,24,.94);color:#fff;font-size:11px;line-height:1.2}
+body.piloto-hud #garajeVisor3D .selector-modelo3d-taller{display:none}
 body.piloto-hud #btnAtrasModalP:not([hidden]){position:fixed;top:max(8px,env(safe-area-inset-top));right:8px;z-index:10002;width:auto;margin:0;padding:7px 10px;background:#3b5365;color:#fff}
 body.piloto-hud #estadoVistaMotoP:not([hidden]){
   position:absolute;bottom:90px;right:8px;z-index:5;max-width:min(280px,90%);padding:5px 8px;
@@ -719,6 +732,7 @@ body.piloto-hud #estadoVistaMotoP:not([hidden]){
 }
 body.piloto-hud #showroomEscena #estadoVistaMotoP:not([hidden]){bottom:calc(var(--taller-tabs-bottom,80px) + 90px)}
 body.piloto-hud:not(.showroom-activo) #showroomEscena .taller-controles,
+body.piloto-hud:not(.showroom-activo) #showroomEscena .selector-modelo3d-taller,
 body.piloto-hud:not(.showroom-activo) #showroomEscena #estadoVistaMotoP{display:none}
 body.piloto-hud .garaje-visor3d{
   position:sticky;top:0;z-index:4;height:min(68vmin,calc(100vmin - 120px),430px);margin:0 0 8px;
@@ -1000,6 +1014,20 @@ body.piloto-hud .piloto-identidad-card,body.piloto-hud:not(.sol) .piloto-identid
 .piloto-estadistica .piloto-stat-label{color:#aab8c3;font-size:11px;line-height:1}
 .piloto-estadistica b{color:#f2f5f8;font-size:12px;line-height:1;white-space:nowrap}
 @media(orientation:landscape){
+  body.piloto-hud #showroomEscena .selector-modelo3d-taller{
+    top:calc(var(--taller-top-bottom,40px) + 4px);width:min(190px,32vw)
+  }
+  body.piloto-hud #showroomEscena .taller-controles{
+    top:calc(var(--taller-top-bottom,40px) + 4px);bottom:auto;right:8px;
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:max-content;
+    max-width:calc(100% - min(190px,32vw) - 24px);gap:3px
+  }
+  body.piloto-hud #showroomEscena .taller-controles button{
+    width:100%;min-width:0;min-height:32px;padding:3px 4px;font-size:clamp(9px,1.5vw,11px);line-height:1.1;white-space:normal
+  }
+  body.piloto-hud #showroomEscena #estadoVistaMotoP:not([hidden]){
+    top:calc(var(--taller-top-bottom,40px) + 44px);bottom:auto
+  }
   body.piloto-hud .piloto-identidad-card,body.piloto-hud:not(.sol) .piloto-identidad-card{
     position:fixed;left:8px;bottom:8px;z-index:20;
     width:min(30vw,245px);max-width:245px;margin:0;padding:5px 8px;font-size:.68rem;gap:2px

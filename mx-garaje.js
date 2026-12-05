@@ -367,9 +367,19 @@ var mxGar = (function() {
     pintarSelectorModelo3D();
     centrarMotoCarrusel();
   }
+  function modelosCarrusel3D(moto) {
+    var actual=mxModelos.seleccion(moto), lista=[];
+    mxModelos.disponibles().forEach(function(item){
+      if(item.url==="models/rally-car.glb")return;
+      var indice=lista.findIndex(function(existente){return existente.modelo===item.modelo;});
+      if(indice<0)lista.push(item);
+      else if(item.url===actual)lista[indice]=item;
+    });
+    return lista;
+  }
   function pintarSelectorModelo3D() {
-    var contenedores=["selectorModelo3DGar","selectorModelo3DTaller"].map(function(id){return document.getElementById(id);}).filter(Boolean), moto=_s.motos[_s.idx];
-    if(!contenedores.length || !moto || typeof mxModelos==="undefined")return;
+    var garaje=document.getElementById("selectorModelo3DGar"), taller=document.getElementById("selectorModelo3DTaller"), moto=_s.motos[_s.idx];
+    if((!garaje && !taller) || !moto || typeof mxModelos==="undefined")return;
     var rally=typeof modoRally!=="undefined" && modoRally, seleccion=moto.modelo3d || "";
     var items=mxModelos.disponibles(), encontrado=items.some(function(item){return item.url===seleccion;});
     var opciones='<option value="">Automático según modalidad</option>'+
@@ -379,11 +389,22 @@ var mxGar = (function() {
     if(seleccion && !encontrado)opciones+='<option value="'+esc(seleccion)+'" selected disabled>Modelo guardado no disponible</option>';
     var estado=rally?'Demo Rally: Toyota GR Yaris.':location.protocol==="file:"?'Abre la app mediante localhost o HTTPS para cargar los modelos 3D.':
       !mxModelos.terminada()?'Comprobando modelos disponibles…':mxModelos.fallo()?'Algunos modelos no se pudieron comprobar; revisa la conexión.':!items.length?'No se encontraron modelos disponibles.':'La elección se guarda en este dispositivo.';
-    contenedores.forEach(function(contenedor){
-      var id=contenedor.id==="selectorModelo3DGar"?"modelo3DGar":"modelo3DTaller";
-      contenedor.innerHTML='<label for="'+id+'">🏍️ Modelo 3D</label><select id="'+id+'" onclick="event.stopPropagation()" onchange="event.stopPropagation();mxGar.cambiarModelo3D(this.value)"'+(rally?' disabled':'')+'>'+opciones+'</select>'+
+    if(garaje) {
+      garaje.innerHTML='<label for="modelo3DGar">🏍️ Modelo 3D</label><select id="modelo3DGar" onclick="event.stopPropagation()" onchange="event.stopPropagation();mxGar.cambiarModelo3D(this.value)"'+(rally?' disabled':'')+'>'+opciones+'</select>'+
         '<div role="status" class="selector-modelo3d-estado">'+esc(estado)+'</div>';
-    });
+    }
+    if(taller) {
+      var actual=mxModelos.seleccion(moto), modelo=mxModelos.buscar(actual), lista=modelosCarrusel3D(moto);
+      if(!rally && location.protocol!=="file:" && mxModelos.terminada() && !mxModelos.fallo() && !lista.length)
+        estado="No se encontraron modelos de moto disponibles.";
+      var nombre=modelo?(modelo.nombreCorto || modelo.nombre):"Modelo 3D no disponible";
+      var deshabilitado=rally || lista.length<2;
+      var aviso=location.protocol==="file:" || (mxModelos.terminada() && (mxModelos.fallo() || (!rally && !lista.length)));
+      taller.innerHTML='<button id="modelo3DAnterior" type="button" aria-label="Modelo anterior" onclick="mxGar.avanzarModelo3D(-1)"'+(deshabilitado?' disabled':'')+'>◀</button>'+
+        '<span class="modelo3d-nombre" aria-live="polite" title="'+esc(estado)+'">'+esc(nombre)+'</span>'+
+        '<button id="modelo3DSiguiente" type="button" aria-label="Modelo siguiente" onclick="mxGar.avanzarModelo3D(1)"'+(deshabilitado?' disabled':'')+'>▶</button>'+
+        '<span class="'+(aviso?'modelo3d-aviso':'modelo3d-estado-accesible')+'" role="status">'+esc(estado)+'</span>';
+    }
     if(!mxModelos.terminada())mxModelos.cargar().then(function(){
       pintarSelectorModelo3D();
       if(_s.cfg.onGarageChange)_s.cfg.onGarageChange();
@@ -708,6 +729,17 @@ var mxGar = (function() {
       if(!saveMotos()){if(anterior===undefined)delete moto.modelo3d;else moto.modelo3d=anterior;pintarSelectorModelo3D();return;}
       if(_s.cfg.onGarageChange)_s.cfg.onGarageChange();
       pintarSelectorModelo3D();
+    },
+    avanzarModelo3D: function(direccion) {
+      var moto=_s.motos[_s.idx];
+      if(!moto || (direccion!==1 && direccion!==-1) || (typeof modoRally!=="undefined" && modoRally))return;
+      var lista=modelosCarrusel3D(moto), actual=mxModelos.seleccion(moto);
+      if(lista.length<2)return;
+      var indice=lista.findIndex(function(item){return item.url===actual;});
+      var siguiente=indice<0?(direccion>0?0:lista.length-1):(indice+direccion+lista.length)%lista.length;
+      this.cambiarModelo3D(lista[siguiente].url);
+      var boton=document.getElementById(direccion>0?"modelo3DSiguiente":"modelo3DAnterior");
+      if(boton)boton.focus();
     },
     cambiarPintura3D: function(color) {
       if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error("Color 3D no válido.");

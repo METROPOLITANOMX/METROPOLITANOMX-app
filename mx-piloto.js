@@ -1606,7 +1606,7 @@ function errorVisor3DP(err) {
   if (_visor3DP && _visor3DP.escena) _visor3DP.escena.classList.remove("modelo3d-listo");
   actualizarControlGiroMoto3DP();
   var estado=document.getElementById("estadoVisor3DP");
-  if (estado) { estado.hidden=false; estado.textContent="Visor 3D no disponible; se muestra la foto de la moto."; }
+  if (estado) { estado.hidden=false; estado.textContent="Visor 3D no disponible. Puedes activar Mi Foto Real si tienes una foto recortada."; }
 }
 function fotoLateralRecortadaP(moto) {
   var recortes=moto && Array.isArray(moto.fotosRecortadas) ? moto.fotosRecortadas : [];
@@ -1835,18 +1835,31 @@ function centrarTaller3DP(wrapper) {
   });
 }
 function actualizarControlesTallerP() {
-  var tabs=document.querySelector(".tabs");
-  if (!tabs || _vistaPiloto!=="showroom") return;
-  var rect=tabs.getBoundingClientRect();
-  var distancia=rect.top>=0 && rect.top<=window.innerHeight ? window.innerHeight-rect.top : rect.height;
-  document.body.style.setProperty("--taller-tabs-bottom",Math.max(0,distancia)+"px");
+  if (_vistaPiloto!=="showroom") return;
+  var tabs=document.querySelector(".tabs"), cabecera=document.querySelector(".piloto-top-controls");
+  var identidad=document.querySelector(".piloto-identidad-card");
+  if(tabs) {
+    var rect=tabs.getBoundingClientRect();
+    var distancia=rect.top>=0 && rect.top<=window.innerHeight ? window.innerHeight-rect.top : rect.height;
+    document.body.style.setProperty("--taller-tabs-bottom",Math.max(0,distancia)+"px");
+  }
+  var fondoCabecera=cabecera?Math.max(0,cabecera.getBoundingClientRect().bottom):0;
+  var fondoSelector=fondoCabecera;
+  if(identidad && getComputedStyle(identidad).position!=="fixed")
+    fondoSelector=Math.max(fondoSelector,identidad.getBoundingClientRect().bottom);
+  document.body.style.setProperty("--taller-top-bottom",fondoCabecera+"px");
+  document.body.style.setProperty("--taller-selector-top",fondoSelector+"px");
 }
 function observarTallerP(wrapper) {
   var tabs=document.querySelector(".tabs"), viewport=document.getElementById("taller-escena-viewport");
+  var cabecera=document.querySelector(".piloto-top-controls"), identidad=document.querySelector(".piloto-identidad-card");
   if (typeof ResizeObserver!=="undefined") {
     var medidas=new ResizeObserver(function(){centrarTaller3DP(wrapper); actualizarControlesTallerP();});
     if (viewport) medidas.observe(viewport);
     if (tabs) medidas.observe(tabs);
+    var controles=new ResizeObserver(actualizarControlesTallerP);
+    if (cabecera) controles.observe(cabecera);
+    if (identidad) controles.observe(identidad);
   }
   window.addEventListener("resize",function(){centrarTaller3DP(wrapper); actualizarControlesTallerP();});
   window.addEventListener("scroll",actualizarControlesTallerP,true);
@@ -1936,7 +1949,7 @@ function actualizarVisor3DP(moto) {
     try { var prueba = document.createElement("canvas"); gl = prueba.getContext("webgl2") || prueba.getContext("webgl"); }
     catch (err) { console.warn("WebGL no está disponible; se muestra la foto.",err); }
     if (gl) { var extension = gl.getExtension("WEBGL_lose_context"); if (extension) extension.loseContext(); }
-    else console.warn("WebGL no está disponible; se muestra la foto.");
+    else console.warn("WebGL no está disponible para el visor 3D.");
     var vistaGuardada="3d", avisoVista="";
     try { if (localStorage.getItem("mxp_vista_moto_"+uid)==="foto") vistaGuardada="foto"; }
     catch(err) { console.error("No se pudo leer la vista guardada de la moto:",err); avisoVista="No se pudo leer la vista guardada en este dispositivo."; }
