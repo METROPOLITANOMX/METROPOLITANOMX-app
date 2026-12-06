@@ -1,6 +1,6 @@
 var mxJefa = (function() {
   var limite=null, usadas=null, fecha="", fuentes=[], reloj=null, ocupada=false, escucha=null, version=0;
-  var sistema="Eres la jefa de equipo de una moto de radiocontrol. Responde en español, de forma cercana y breve, usando solo los datos proporcionados. No inventes mediciones ni afirmes haber ejecutado acciones. Devuelve únicamente JSON con la propiedad respuesta.";
+  var sistema="Eres la Jefa de Equipo, cercana y natural. Conversa en español sobre cualquier tema, como una persona. Usa los datos disponibles del piloto y la pista cuando sean pertinentes; si faltan, usa conocimiento general sin inventar mediciones ni mencionar errores de telemetría. No afirmes haber realizado acciones. Sé clara y breve. Devuelve únicamente JSON con la propiedad respuesta.";
   function dia() {
     var d=new Date();
     return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
@@ -48,17 +48,23 @@ var mxJefa = (function() {
   function reservar() {
     if(modoDemo)return Promise.reject(new Error("La Jefa no está disponible en Modo Demo."));
     conectar();
-    if(limite===null || usadas===null)return Promise.reject(new Error("La cuota compartida no está disponible."));
-    if(usadas>=limite)return Promise.reject(new Error("Se ha agotado el cupo de hoy."));
-    var limiteActual=limite, ruta=FB_ROOT+"/jefaCuotaDiaria/"+fecha+".json";
+    var ruta=FB_ROOT+"/jefaCuotaDiaria/"+dia()+".json";
     var controlador=typeof AbortController==="function"?new AbortController():null;
     var timer=controlador ? setTimeout(function(){controlador.abort();},10000) : null;
-    return mxTransaccionFirebase(ruta,function(actual){
-      if(actual===null)actual=0;
-      if(!Number.isInteger(actual) || actual<0)throw new Error("El contador de cuota no es válido.");
-      if(actual>=limiteActual)return;
-      return actual+1;
-    },0,controlador && controlador.signal).then(function(escrito){if(!escrito)throw new Error("Se ha agotado el cupo de hoy.");})
+    return fetch(FB_ROOT+"/configuracionGlobal/jefaLimiteDiario.json?t="+Date.now(),
+      {cache:"no-store",signal:controlador ? controlador.signal : undefined}).then(function(res){
+      if(!res.ok)throw new Error("Firebase límite diario: HTTP "+res.status);
+      return res.json();
+    }).then(function(valor){
+      var limiteActual=valor===null?15:valor;
+      if(!Number.isInteger(limiteActual) || limiteActual<0 || limiteActual>500)throw new Error("El límite diario no es válido.");
+      return mxTransaccionFirebase(ruta,function(actual){
+        if(actual===null)actual=0;
+        if(!Number.isInteger(actual) || actual<0)throw new Error("El contador de cuota no es válido.");
+        if(actual>=limiteActual)return;
+        return actual+1;
+      },0,controlador && controlador.signal);
+    }).then(function(escrito){if(!escrito)throw new Error("Se ha alcanzado el límite diario de consultas.");})
       .catch(function(err){if(err.name==="AbortError")throw new Error("Tiempo agotado al reservar la cuota; comprueba el contador antes de reintentar.");throw err;})
       .finally(function(){if(timer)clearTimeout(timer);});
   }
@@ -77,13 +83,12 @@ var mxJefa = (function() {
       window.mxRadioTallerCambio(false).catch(function(err){console.error("No se pudo reanudar la radio:",err);texto("jefaEstadoP","No se pudo reanudar el micrófono: "+err.message);});
   }
   function solicitar(pregunta, datos, respaldo, sesion, destino, estado, imagen) {
-    var turno=++version, motivo="no disponible";
+    var turno=++version, motivo="no disponible", hablando=false;
     estado=estado || "jefaEstadoP";
     ocupada=true;
-    if(respaldo)texto(destino,respaldo);
     texto(estado,"Consultando análisis inteligente...");
-    return mxIngeniero.consultarIA(pregunta,{cuotaCompartida:destino!=="climaConsejoP",contexto:datos,sistema:sistema,imagen:imagen,
-      antesDeConsultar:destino==="climaConsejoP" ? null : function(){
+    return mxIngeniero.consultarIA(pregunta,{cuotaCompartida:true,contexto:datos,sistema:sistema,imagen:imagen,
+      antesDeConsultar:function(){
         if(turno!==version || sesion && sesion.liberada)throw new Error("Consulta cancelada.");
         return reservar();
       },onFallback:function(m){motivo=m;}}).then(function(ia){
@@ -92,22 +97,27 @@ var mxJefa = (function() {
       var respuesta=String(ia.respuesta).trim();
       texto(destino,respuesta);
       texto(estado,"Respuesta recibida.");
-      if(sesion) {
-        if(!vozP || !vozConsultaIngenieroSegura() || !("speechSynthesis" in window)) {
-          texto("jefaEstadoP","Respuesta escrita; voz desactivada o no disponible en este momento.");
-          liberar(sesion);return;
-        }
+      if(vozP && "speechSynthesis" in window) {
+        hablando=true;
         var encolada=hablarEnCola(respuesta,3,{inmediato:true,esperarMicro:true,trato:"nunca",repetible:true,
-          valido:function(){return turno===version && vozP && vozConsultaIngenieroSegura();},
-          onerror:function(err){texto("jefaEstadoP",mxMensajeErrorVoz(err));},
-          onfinish:function(){liberar(sesion);}});
-        if(!encolada){texto("jefaEstadoP","No se pudo iniciar la locución.");liberar(sesion);}
+          valido:function(){return turno===version && vozP;},
+          onerror:function(err){texto(estado,mxMensajeErrorVoz(err));},
+          onfinish:function(){hablando=false;ocupada=false;liberar(sesion);}});
+        if(!encolada){hablando=false;texto(estado,"No se pudo iniciar la locución.");liberar(sesion);}
+      } else {
+        texto(estado,"Respuesta escrita; voz desactivada o no disponible en este momento.");
+        liberar(sesion);
       }
     }).catch(function(err){
       console.warn("Consulta de la Jefa no disponible:",err.message);
-      if(turno===version)texto(estado,(respaldo?"Se mantiene el análisis local. ":"No se pudo consultar a la Jefa: ")+err.message);
+      if(turno===version) {
+        var aviso=err.message==="Se ha alcanzado el límite diario de consultas." ? err.message : "No se pudo consultar a la Jefa: "+err.message;
+        texto(estado,aviso);
+        if(err.message==="Se ha alcanzado el límite diario de consultas." && vozP)
+          hablarEnCola(aviso,3,{inmediato:true,esperarMicro:true,trato:"nunca"});
+      }
       liberar(sesion);
-    }).finally(function(){ocupada=false;});
+    }).finally(function(){if(!hablando)ocupada=false;});
   }
   function consultarTexto() {
     if(ocupada || escucha){texto("jefaEstadoP","Espera a que termine la consulta actual.");return;}
@@ -153,8 +163,6 @@ var mxJefa = (function() {
     if(ocupada || escucha){texto("jefaEstadoP","Espera a que termine la consulta actual.");return;}
     if(modoDemo){texto("jefaEstadoP","La Jefa no está disponible en Modo Demo.");return;}
     conectar();
-    if(limite===null || usadas===null){texto("jefaEstadoP","La cuota compartida no está disponible.");return;}
-    if(usadas>=limite){texto("jefaEstadoP","Se ha agotado el cupo de hoy.");return;}
     if(mxIngeniero.escuchando() || _entrenamientoIngenieroP || _mxCapturasVoz.length || _mxSpeechActive ||
       document.getElementById("ingenieroModal").style.display!=="none" ||
       window.getComputedStyle(document.getElementById("modalPermisosP")).display!=="none"){texto("jefaEstadoP","Espera a que termine la escucha o el aviso actual.");return;}
@@ -184,6 +192,7 @@ var mxJefa = (function() {
         if(sesion.liberada)return;
         if(sesion.timer)clearTimeout(sesion.timer);
         sesion.rec=null;
+        if(sesion.quitar){sesion.quitar();sesion.quitar=null;}
         if(sesion.cancelada || !sesion.pregunta){if(!sesion.cancelada)texto("jefaEstadoP","No se reconoció ninguna consulta.");liberar(sesion);return;}
         try {solicitar(sesion.pregunta,contexto(),null,sesion,"jefaRespuestaP");}
         catch(err){console.error("No se pudo obtener el contexto:",err);texto("jefaEstadoP","No se pudo preparar la consulta: "+err.message);liberar(sesion);}
@@ -211,9 +220,9 @@ var mxJefa = (function() {
   });
   window.addEventListener("pageshow",function(ev){if(ev.persisted){conectar();if(!modoDemo && !reloj)reloj=setInterval(conectar,60000);}});
   conectar(); if(!modoDemo)reloj=setInterval(conectar,60000);
-  return {texto:consultarTexto,hablar:hablar,analizarNeumatico:analizarNeumatico,ocupandoMicro:function(){return !!escucha;},analizar:function(pregunta,datos,respaldo,destino,estado){
+  return {texto:consultarTexto,hablar:hablar,reservar:reservar,analizarNeumatico:analizarNeumatico,ocupandoMicro:function(){return !!escucha;},analizar:function(pregunta,datos,respaldo,destino,estado){
     destino=destino || "jefaRespuestaP";estado=estado || "jefaEstadoP";
-    if(ocupada || escucha){if(!escucha)version++;texto(destino,respaldo);texto(estado,"Análisis local; espera a que termine la consulta actual.");return;}
+    if(ocupada || escucha){texto(estado,"Espera a que termine la consulta actual.");return;}
     solicitar(pregunta,datos,respaldo,null,destino,estado);
   }};
 })();

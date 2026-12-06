@@ -173,6 +173,13 @@ var mxRadio = (function() {
       var procesados = {}, parcialTexto = "", parcialIndice = -1;
       function procesarTexto(texto, indice) {
         if (!activo || rec !== actual || actual.invalidado || pausadoVoz || pausadoTaller || procesados[indice]) return;
+        if (cfg.consultaDirecta) {
+          procesados[indice] = true;
+          Promise.resolve().then(function(){return cfg.consultaDirecta(texto);}).catch(function(e){
+            console.error("Error procesando radio:", e); estado("No se pudo procesar la consulta: " + e.message);
+          });
+          return;
+        }
         if (cfg.cierreRapido && !aceptarTranscripcion(texto)) { procesados[indice] = true; return; }
         var combinado = nombrePendiente && Date.now() <= nombreHasta ? nombrePendiente + " " + texto : "";
         var comando = cfg.guia && (cfg.guia(texto) || (combinado && cfg.guia(combinado)));

@@ -1,23 +1,6 @@
 var _radioDatosP = {}, _radioSesionP = "", _radioObjetivoP = null, _radioAtaqueP = null, _radioGestionP = null, _radioAvisoTimerP = null;
 var _radioCaidasP = {}, _radioBanderasPropiasP = {};
 var _salidaVozLipoPendienteP = false, _salidaVozLipoTimerP = null;
-function normalizarLlamadaIngenieroP(texto) {
-  return String(texto || "").replace(/^\s*(?:gigi|yiyi|jiji|chichi|ingeniero|oye)(?=$|[\s,.:;!?])[\s,.:;!?]*/i, nombreIngenieroP + " ").trim();
-}
-function tonoConfirmacionRadioP() {
-  desbloquearAudioCore();
-  if (!_mxAudioCtx) { console.warn("El tono de confirmación no está disponible."); return; }
-  try {
-    var oscilador = _mxAudioCtx.createOscillator(), ganancia = _mxAudioCtx.createGain(), inicio = _mxAudioCtx.currentTime;
-    oscilador.frequency.value = 900;
-    ganancia.gain.setValueAtTime(0.0001, inicio);
-    ganancia.gain.linearRampToValueAtTime(0.06, inicio + 0.008);
-    ganancia.gain.linearRampToValueAtTime(0.0001, inicio + 0.06);
-    oscilador.connect(ganancia); ganancia.connect(_mxAudioCtx.destination);
-    oscilador.start(inicio); oscilador.stop(inicio + 0.06);
-    oscilador.onended = function(){ oscilador.disconnect(); ganancia.disconnect(); };
-  } catch (err) { console.warn("No se pudo reproducir el tono de confirmación:", err); }
-}
 function identificarGuiaIngenieroP(texto) {
   var prefijado=mxRadio.analizar(texto,nombreIngenieroP);
   if(prefijado && prefijado.tipo==="guia_comandos")return prefijado;
@@ -37,33 +20,10 @@ var _radioFeedP = mxRadio.crearFeed(FB_ROOT + "/radio/" + encodeURIComponent(cir
 var _radioMicroP = mxRadio.crearMicrofono({
   cierreRapido:true,
   reinicioPersistente:true,
-  nombre:function(){ return nombreIngenieroP; },
-  alias:function(){ return cargarAliasIngenieroP(); },
-  guia:identificarGuiaIngenieroP,
-  atajo:function(texto){
-    var normal=mxRadio.normalizar(normalizarLlamadaIngenieroP(texto)).replace(/[.,]/g," ").replace(/\s+/g," ").trim();
-    var nombre=mxRadio.normalizar(nombreIngenieroP);
-    if(normal.indexOf(nombre+" ")===0)normal=normal.slice(nombre.length).trim();
-    if (/^(?:paso|vuelta)$/.test(normal)) return {tipo:"atajo",accion:"vuelta"};
-    return typeof mxAtajosP !== "undefined" ? mxAtajosP.identificar(normalizarLlamadaIngenieroP(texto)) : null;
-  },
-  nombreAtajo:function(texto){ return /^(?:gigi|yiyi|jiji|chichi|ingeniero|oye)$/i.test(String(texto).trim()) || (typeof mxAtajosP !== "undefined" && mxAtajosP.esNombre(texto)); },
-  sinPrefijo:function(texto){
-    texto=normalizarLlamadaIngenieroP(texto);
-    var t=String(texto||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[¡!¿?;:,.]/g," ").replace(/\s+/g," ").trim();
-    var pack=mxRadio.identificarBateria(texto);if(pack)return pack;
-    if(/^(?:nueva bateria|reset bateria|reiniciar bateria|cambio de bateria)$/.test(t))return {tipo:"reiniciar_bateria"};
-    if(/^(?:salida|dar salida|iniciar (?:la )?tanda|empezar (?:la )?carrera)$/.test(t))return {tipo:"salida_solo"};
-    if(_salidaVozLipoPendienteP&&/^(?:si(?: confirmo| por favor)?|no(?: gracias| confirmo)?)$/.test(t))return {tipo:"confirmacion_lipo",reiniciar:/^si\b/.test(t)};
-    if(/^(?:caida|me he caido|me cai|bateria|tiempo restante|gaps|diferencias|como voy|posicion|resumen|me recibes|prueba de radio)$/.test(t))
-      return mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
-    if(/\b(?:a cuanto voy del primero|cuanto me saca el lider|como voy de bateria|cuanto me queda de (?:lipo|bateria)|cual es mi mejor vuelta|como voy de ritmo|apuntale una caida a|se ha caido|rebota de atras|se va de delante|nervios[ao] en recta|no gira en curva lenta|toca el suelo|hace tope|se cae en curvas cerradas)\b/.test(t))
-      return mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
-    return mxRadio.analizar(texto,nombreIngenieroP) || mxRadio.analizar(nombreIngenieroP+" "+texto,nombreIngenieroP);
-  },
-  procesar:function(comando){
-    if(comando.tipo!=="invalido" && comando.tipo!=="desconocido")tonoConfirmacionRadioP();
-    return radioComandoP(comando);
+  consultaDirecta:function(texto){
+    return Promise.resolve(_radioMicroP.taller(true)).then(function(){
+      return mxIngeniero.procesarRadio(texto,vozP);
+    }).finally(function(){return _radioMicroP.taller(false);});
   },
   estado:function(texto, activo) {
     var b = document.getElementById("btnMicroRadioP");

@@ -213,7 +213,7 @@ else window.location.replace("index.html");
         <button id="agregarAtajoP" type="button">+ Añadir</button>
         <div id="estadoAtajosP" role="status" aria-live="polite"></div>
         <ul id="listaAtajosP"></ul>
-        <p>La transcripción puede enviarse al servicio de reconocimiento de voz del navegador; las acciones se ejecutan sin Gemini.</p>
+        <p>Los atajos guardados no se ejecutan desde las consultas de voz a Gemini. Usa los controles de la aplicación para realizar acciones.</p>
       </section>
     </details>
     <div id="notaRadioP" role="status"></div>
@@ -410,6 +410,12 @@ else window.location.replace("index.html");
     </details>
   </div>
   <div id="sec_ingeniero" style="display:none">
+    <div class="grid3" role="group" aria-label="Secciones del Ingeniero">
+      <button type="button" id="btnPanelIngenieroP" aria-expanded="true" aria-controls="panelConversacionIngenieroP" onclick="abrirPanelIngenieroP('ingeniero')">🎧 INGENIERO</button>
+      <button type="button" id="btnPanelJefaP" aria-expanded="false" aria-controls="panelConversacionJefaP" onclick="abrirPanelIngenieroP('jefa')">👑 JEFA DE EQUIPO</button>
+      <button type="button" id="btnPanelAjustesP" aria-expanded="false" aria-controls="panelAjustesIngenieroP" onclick="abrirPanelIngenieroP('ajustes')">⚙️ AJUSTES Y VOZ</button>
+    </div>
+    <div id="panelConversacionIngenieroP">
     <section class="ingeniero-tarjeta">
       <h3>Consultas rápidas</h3>
       <div class="ingeniero-rapidas">
@@ -428,17 +434,8 @@ else window.location.replace("index.html");
       <div id="ultimaRespuestaIngenieroP" role="status" aria-live="polite">Aún no hay respuestas.</div>
       <div id="estadoConsolaIngenieroP" role="status" aria-live="polite"></div>
     </section>
-    <section class="ingeniero-tarjeta">
-      <h3>Herramientas y ajustes</h3>
-      <div class="ingeniero-herramientas">
-        <button id="btnComandosIngenieroP" type="button" onclick="abrirComandosIngenieroP()">📋 Ver comandos</button>
-        <button type="button" onclick="escucharComandosIngenieroP()">📢 Escuchar Comandos</button>
-        <button type="button" onclick="vibrar();abrirConfigIngenieroP()">⚙️ Configurar</button>
-        <button id="btnPermisosP" type="button" onclick="mxPermisos.abrir()">🔐 Permisos</button>
-        <button id="btnAvisosP" type="button" onclick="mxPush.alternar()" disabled>🔔 Avisos: no disponibles</button>
-      </div>
-      <div id="estadoAvisosP" role="status" aria-live="polite"></div>
-    </section>
+    </div>
+    <div id="panelConversacionJefaP" hidden>
     <section id="despachoJefaP" class="ingeniero-tarjeta">
       <h3>👑 DESPACHO DE LA JEFA DE EQUIPO</h3>
       <p id="jefaCuotaP" role="status" aria-live="polite">📋 Comprobando disponibilidad...</p>
@@ -457,6 +454,20 @@ else window.location.replace("index.html");
       <p>Las consultas se envían a Gemini con el contexto indicado. El reconocimiento de voz puede usar un servicio del navegador. La cuota se consume al iniciar la consulta, incluso si Gemini falla.</p>
       <p>El diagnóstico de neumático envía la imagen seleccionada a Gemini y consume una consulta; la valoración visual es orientativa.</p>
     </section>
+    </div>
+    <div id="panelAjustesIngenieroP" hidden>
+      <section class="ingeniero-tarjeta">
+        <h3>Herramientas y ajustes</h3>
+        <div class="ingeniero-herramientas">
+          <button id="btnComandosIngenieroP" type="button" onclick="abrirComandosIngenieroP()">📋 Ver comandos</button>
+          <button type="button" onclick="escucharComandosIngenieroP()">📢 Escuchar Comandos</button>
+          <button type="button" onclick="vibrar();abrirConfigIngenieroP()">⚙️ Configurar</button>
+          <button id="btnPermisosP" type="button" onclick="mxPermisos.abrir()">🔐 Permisos</button>
+          <button id="btnAvisosP" type="button" onclick="mxPush.alternar()" disabled>🔔 Avisos: no disponibles</button>
+        </div>
+        <div id="estadoAvisosP" role="status" aria-live="polite"></div>
+      </section>
+    </div>
   </div>
   <div id="sec_tiempos" style="display:none"><div id="slotTiempos"></div></div>
 
@@ -467,15 +478,14 @@ else window.location.replace("index.html");
         <button id="btnCerrarComandosP" type="button" aria-label="Cerrar comandos" onclick="cerrarComandosIngenieroP()">✕</button>
       </div>
       <div id="contenidoComandosP" class="comandos-contenido" tabindex="0">
-        <p>Di primero <b id="nombreIngenieroGuiaP">el nombre de tu ingeniero</b> y después el comando.</p>
-        <p>También puedes decir «comandos», «comandos de pista» o «comandos de setup» para escuchar la guía. Los comandos se resuelven localmente; la charla libre puede enviarse a Gemini.</p>
+        <p>Las frases para <b id="nombreIngenieroGuiaP">el ingeniero</b> se envían a Gemini y no ejecutan acciones. Los ejemplos siguientes son informativos; usa los botones para controlar la aplicación.</p>
         <section class="comandos-grupo comandos-personales">
           <h3>⭐ Mis Atajos Personalizados</h3>
           <p id="sinAtajosGuiaP">Todavía no tienes atajos. Puedes añadirlos en Configurar.</p>
           <ul id="guiaAtajosP" class="comandos-lista"></ul>
         </section>
         <section class="comandos-grupo">
-          <h3>🎙️ Órdenes directas</h3>
+          <h3>🎙️ Ejemplos de frases</h3>
           <ul class="comandos-lista">
             <li>🏁 «salida» · salida en Solo con la cámara lista.</li>
             <li>⏹️ «parar» · detiene la tanda; en una manga compartida la detiene para todos.</li>
@@ -506,7 +516,7 @@ else window.location.replace("index.html");
   <div id="ingenieroModal" class="ingeniero-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="ingenieroTitulo">
     <div class="ingeniero-dialogo">
       <div class="ingeniero-dialogo-cabecera"><h2 id="ingenieroTitulo">🎙️ Ingeniero MX</h2><button type="button" onclick="mxIngeniero.cerrar()" aria-label="Cerrar consulta">✕</button></div>
-      <p>El Ingeniero resuelve comandos y síntomas localmente. La charla libre puede enviarse a Gemini; el reconocimiento puede enviar la voz al servicio de tu navegador.</p>
+      <p>Las consultas y el contexto de pista se envían a Gemini; el reconocimiento puede enviar la voz al servicio de tu navegador. Usa los controles de la aplicación para realizar acciones.</p>
       <div id="ingenieroRespuesta" class="ingeniero-vista" role="status" aria-live="polite"></div>
       <button type="button" class="ingeniero-hablar" onclick="mxIngeniero.escuchar()">🎙️ Escuchar consulta</button>
       <button type="button" onclick="radioComandoP({tipo:'prueba_radio'})">📻 Probar recepción de voz</button>
@@ -523,11 +533,11 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
     document.write('<script src="vendor/firebase/firebase-app-compat.js"><\/script>');
     document.write('<script src="vendor/firebase/firebase-database-compat.js"><\/script>');
   }
-  ["mx-core.js?v=202612100200","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612100500",
-   "mx-radio.js?v=202612081500","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612100500",
+  ["mx-core.js?v=202612100200","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612100600",
+   "mx-radio.js?v=202612100600","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612100500",
    "mx-garaje.js?v=202612081800","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612081600",
-   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612100500","mx-radio-piloto.js?v=202612100500",
-   "mx-atajos.js?v=202612081320","mx-jefa.js?v=202612081800","mx-permisos.js?v=202612081320"].forEach(function(src){
+   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612100600","mx-radio-piloto.js?v=202612100600",
+   "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100600","mx-permisos.js?v=202612081320"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
   if (!modoDemo) document.write('<script src="mx-push.js?v=202612060700"><\/script>');

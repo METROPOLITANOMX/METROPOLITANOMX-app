@@ -921,7 +921,7 @@ function prepararConfigIngenieroP() {
   var tituloRadio=document.createElement("h3");tituloRadio.textContent="🎧 INGENIERO DE PISTA";barra.appendChild(tituloRadio);
   var panelIngeniero=document.getElementById("sec_ingeniero");
   panelIngeniero.insertBefore(barra,panelIngeniero.firstChild);
-  panelIngeniero.insertBefore(document.getElementById("notaRadioP"),document.getElementById("despachoJefaP"));
+  document.getElementById("panelConversacionIngenieroP").appendChild(document.getElementById("notaRadioP"));
   consulta.id="btnConsultarIngenieroP";
   [ingeniero,micro,consulta].forEach(function(b){
     barra.appendChild(b);
@@ -933,6 +933,16 @@ function prepararConfigIngenieroP() {
   }
   new MutationObserver(pintarMicroCompacto).observe(micro,{attributes:true,attributeFilter:["aria-pressed"],childList:true});
   pintarMicroCompacto();
+}
+function abrirPanelIngenieroP(panel) {
+  var paneles={ingeniero:["btnPanelIngenieroP","panelConversacionIngenieroP"],
+    jefa:["btnPanelJefaP","panelConversacionJefaP"],ajustes:["btnPanelAjustesP","panelAjustesIngenieroP"]};
+  var abrir=document.getElementById(paneles[panel][1]).hidden;
+  Object.keys(paneles).forEach(function(clave){
+    var activo=clave===panel && abrir;
+    document.getElementById(paneles[clave][1]).hidden=!activo;
+    document.getElementById(paneles[clave][0]).setAttribute("aria-expanded",String(activo));
+  });
 }
 document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible")detenerEntrenamientoIngenieroP();});
 window.addEventListener("pagehide",detenerEntrenamientoIngenieroP);
@@ -4199,7 +4209,7 @@ function revisarParadaSoloPorMangaP() {
   }
 }
 
-var _ultimaRespuestaIngenieroP = "", _versionRespuestaIngenieroP = 0, _consultaClimaConsejoP = 0;
+var _ultimaRespuestaIngenieroP = "", _versionRespuestaIngenieroP = 0;
 function mostrarUltimaRespuestaIngenieroP(texto, etiqueta) {
   if (!texto) return;
   _versionRespuestaIngenieroP++;
@@ -4242,58 +4252,17 @@ function ultimaTandaGuardadaIngenieroP() {
   });
   return mejor;
 }
-function consultaRapidaIngenieroP(tipo, climaActual) {
-  var contexto, pregunta, textoLocal;
+function consultaRapidaIngenieroP(tipo) {
+  var contexto=contextoEquipoIngenieroP(), pregunta;
+  contexto.moto.setup=mxIngeniero.fichaActual(true);
   if (tipo === "tanda") {
-    var tanda = ultimaTandaGuardadaIngenieroP();
-    var vueltas = tanda && Array.isArray(tanda.vueltas) ? tanda.vueltas.filter(function(v) {
-      return v && typeof v === "object" ? !v.manual && !v.invalidada && !v.incidente && Number(v.ms)>0 : Number(v)>0;
-    }) : [];
-    if (!vueltas.length) { document.getElementById("jefaRespuestaP").textContent="No hay una tanda guardada con vueltas válidas para analizar."; document.getElementById("jefaEstadoP").textContent=""; return; }
-    var stats = mxEstadisticasTanda(vueltas);
-    textoLocal=stats.vueltas.length+(stats.vueltas.length===1?" vuelta válida. Mejor ":" vueltas válidas. Mejor ")+fmt(stats.mejor)+", media "+fmt(stats.media)+
-      ", regularidad "+stats.regularidad.toFixed(1)+" %. "+(modoRally?
-        "Compara otra tanda y revisa trazada, agarre y neumáticos antes de cambiar el setup.":
-        mxInformeIngeniero(vueltas,tanda.setup_snapshot).join(" "));
-    contexto={vueltas:stats.vueltas.length,mejorMs:stats.mejor,mediaMs:stats.media,regularidad:stats.regularidad};
-    pregunta="Analiza la regularidad y el ritmo de esta tanda usando exclusivamente estas métricas.";
+    pregunta="Analiza la regularidad y el ritmo de mi última tanda. Si no hay datos, dame consejos generales.";
   } else if (tipo === "mantenimiento") {
-    textoLocal=mxIngeniero.resumenMantenimiento();
-    var moto=mxGar._s.motos[mxGar._s.idx] || {}, mantenimiento=moto.mantenimiento || null, componentes={};
-    if(mantenimiento && mantenimiento.componentes) ["cadena","flywheel","freno","aceites"].forEach(function(nombre){
-      var componente=mantenimiento.componentes[nombre], desde=componente && Number(componente.desde);
-      if(componente && Number.isFinite(desde))componentes[nombre]={desde:desde};
-    });
-    contexto={vueltasMantenimiento:mantenimiento ? Number(mantenimiento.total)||0 : null,componentes:componentes,
-      usoLipoMs:Number(_lipoP.ms)||0,vueltasLipo:Number(_lipoP.vueltas)||0};
     pregunta="Analiza el uso registrado y recomienda inspecciones prudentes. El tiempo de uso LiPo no mide carga ni desgaste eléctrico.";
   } else if (tipo === "clima") {
-    if(!climaActual) {
-      var consultaClima=++_consultaClimaConsejoP;
-      document.getElementById("climaEstadoP").textContent="Consultando clima y ubicación...";
-      consultarClimaCircuitoP().then(function(datos){if(consultaClima===_consultaClimaConsejoP)consultaRapidaIngenieroP("clima",datos);}).catch(function(err){
-        if(consultaClima!==_consultaClimaConsejoP)return;
-        document.getElementById("climaConsejoP").textContent="";
-        document.getElementById("climaEstadoP").textContent="No se pudo consultar el clima: "+err.message;
-      });
-      return;
-    }
-    var datos=climaActual, actual=datos && datos.current, horas=datos && datos.hourly;
-    if (!actual || actual.temperature_2m == null || actual.wind_speed_10m == null) {
-      document.getElementById("climaEstadoP").textContent="La respuesta del clima está incompleta."; return;
-    }
-    var indice = horas && Array.isArray(horas.time) ? horas.time.indexOf(String(actual.time).slice(0,13)+":00") : -1;
-    var lluvia = indice >= 0 && horas.precipitation_probability ? horas.precipitation_probability[indice] : null;
-    textoLocal = "Último clima consultado"+(actual.time?" ("+actual.time+")":"")+": "+actual.temperature_2m+" °C, viento "+actual.wind_speed_10m+" km/h"+
-      (lluvia == null ? "; probabilidad de lluvia no disponible." : "; probabilidad de lluvia "+lluvia+" %.");
-    textoLocal += lluvia != null && Number(lluvia)>=50 ? " Puede haber humedad: revisa agarre y neumáticos antes de cambiar reglajes." :
-      " Comprueba el agarre real antes de ajustar neumáticos o suspensión.";
-    contexto={temperaturaC:Number(actual.temperature_2m),vientoKmH:Number(actual.wind_speed_10m),
-      probabilidadLluvia:lluvia==null?null:Number(lluvia)};
-    pregunta="Da un consejo prudente con estas últimas condiciones meteorológicas consultadas; no afirmes que son actuales.";
+    pregunta="Dame un consejo general de pista para hoy. No inventes condiciones meteorológicas actuales.";
   } else return;
-  if(tipo==="mantenimiento")textoLocal+=" El tiempo de uso no mide la carga de la LiPo.";
-  mxJefa.analizar(pregunta,contexto,textoLocal,tipo==="clima"?"climaConsejoP":"jefaRespuestaP",
+  mxJefa.analizar(pregunta,contexto,null,tipo==="clima"?"climaConsejoP":"jefaRespuestaP",
     tipo==="clima"?"climaEstadoP":"jefaEstadoP");
 }
 function tandaActualParaCompartir() {
@@ -4437,7 +4406,7 @@ function contextoEquipoIngenieroP() {
     var valor=marcas[k], tipo=typeof valor==="string"?valor:valor&&(valor.tipo||valor.incidente||valor.texto)||"";
     return /ca[ií]da/i.test(String(tipo));
   }).length : null;
-  return {moto:{modelo:moto.modelo||"",disc:moto.disc||"MX",
+  return {piloto:miNom||"",circuito:circNom||"",telemetria:telemetriaIngenieroP(),moto:{modelo:moto.modelo||"",disc:moto.disc||"MX",mantenimiento:moto.mantenimiento||null,
       setupAnterior:{terreno:setup.terr||"",horquilla:setup.horq||"",amortiguador:setup.amort||"",transmision:setup.des||"",neumaticos:setup.neum||"",giroscopio:setup.gyro||""}},
     tanda:tanda ? {origen:tanda===actual?"actual":"última guardada",vueltas:vueltas,caidasEnVueltas:caidas,
       caidasSesion:tanda===actual?caidasSesion:null} : null,

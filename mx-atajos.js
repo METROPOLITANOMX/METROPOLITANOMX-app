@@ -254,13 +254,13 @@ var mxAtajosP = (function() {
           MX_FICHA_GRUPOS.forEach(function(g){g.campos.forEach(function(c){if(ficha[c.key])partes.push(c.label+": "+ficha[c.key]);});});
           texto=partes.length?partes.join(". "):"No hay reglajes en la ficha."; break;
         case "lipo": return radioComandoP({tipo:"reiniciar_bateria"});
-        case "aplicar": mxIngeniero.procesarRadio("aplicar último ajuste recomendado",vozP); return;
+        case "aplicar": mxIngeniero.procesarAccion("aplicar último ajuste recomendado",vozP); return;
         case "ms_mas": case "ms_menos":
           if(_tabAct!=="garaje")throw new Error("Abre el Garaje para modificar la hoja de setup.");
           var ganancia=String(mxIngeniero.fichaActual().ganancia || "").match(/^\d+$/);
           if(!ganancia)throw new Error("Indica primero la sensibilidad MS6X en la ficha.");
           var nueva=Math.max(0,Math.min(100,Number(ganancia[0])+(accion==="ms_mas"?5:-5)));
-          mxIngeniero.procesarRadio("pon ms6x a "+nueva,vozP); return;
+          mxIngeniero.procesarAccion("pon ms6x a "+nueva,vozP); return;
         case "bolsillo": abrirBolsillo(); return;
         case "silencio": case "avisos":
           var encender=accion==="avisos";
