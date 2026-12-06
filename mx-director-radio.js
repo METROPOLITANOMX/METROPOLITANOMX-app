@@ -6,12 +6,15 @@ function pintarControlRadioDir() {
   if (!boton || !estado) return;
   var configurado = typeof control.permitir === "boolean";
   boton.disabled = !_radioAutenticado || _radioGuardando || _radioAccediendo;
-  boton.textContent = configurado ? "🎙️ Banderas por voz de pilotos: " + (control.permitir ? "ON" : "OFF") : "🎙️ Activar radio de pilotos";
+  boton.textContent = "🎙️ RADIO PILOTOS: " + (configurado ? (control.permitir ? "ON" : "OFF") : "SIN CONFIGURAR");
+  boton.setAttribute("aria-pressed", String(configurado && control.permitir));
   if (_radioError) estado.textContent = _radioError;
   else if (_radioAccediendo) estado.textContent = "Verificando cuenta Firebase...";
   else if (!_radioAutenticado) estado.textContent = "Inicia sesión con la cuenta Firebase administradora para cambiar este control.";
   else if (!configurado) estado.textContent = "La radio aún no está configurada en este circuito. Actívala después de publicar las reglas.";
   else estado.textContent = control.permitir ? "Radio de pilotos activada." : "Radio de pilotos bloqueada.";
+  var estadoDirecto = document.getElementById("estadoRadioDirectoDir");
+  if (estadoDirecto) estadoDirecto.textContent = !_radioAutenticado && !_radioError ? "Para cambiar la radio, inicia sesión Firebase desde SALA." : estado.textContent;
 }
 function entrarRadioDir() {
   if (_radioAccediendo) return;

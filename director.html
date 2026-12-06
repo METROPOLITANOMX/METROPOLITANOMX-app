@@ -16,9 +16,9 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
 }
 </script>
 <style>
-  .wrap{max-width:940px;margin:0 auto}
-  .top{max-width:940px;border-bottom-color:#0dcaf0}
-  .tabs,.acc-box,.card{max-width:940px}
+  .wrap{max-width:1600px;margin:0 auto}
+  .top{max-width:none;border-bottom-color:#0dcaf0}
+  .tabs,.acc-box,.card{max-width:none}
   .cam-card{background:linear-gradient(180deg,#151b26,#0e121a);border:1px solid #2e3d52;border-radius:10px;padding:10px}
   .visor-dir{position:relative;width:100%;aspect-ratio:16/9;height:auto;background:#000;border-radius:9px;overflow:hidden;border:1px solid #444;margin:6px 0}
   .visor-dir img{width:100%;height:100%;object-fit:contain;display:block}
@@ -62,20 +62,40 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
   .dir-cabecera-fija #banderasRapidasDir{margin:4px 0;padding:4px}
   .dir-cabecera-fija #banderasRapidasDir .grid3{display:flex;gap:4px;overflow-x:auto}
   .dir-cabecera-fija #banderasRapidasDir button{flex:1 0 auto;font-size:12px!important;padding:5px!important}
-  .dir-paneles-botones{display:flex;gap:4px;overflow-x:auto;margin-top:4px}
-  .dir-paneles-botones button{flex:1 0 auto;padding:7px 8px;font-size:12px;background:#202936;color:#fff;border:1px solid #536478}
+  .dir-centro{padding:16px 0}
+  .dir-paneles-botones{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:8px 0 18px}
+  .dir-paneles-botones button{min-height:64px;padding:12px;font-size:15px;text-align:left;background:#202936;color:#fff;border:1px solid #536478}
+  .dir-acciones-directas button{border-color:#20c997;background:#12332c}
   .dir-paneles-botones button[aria-expanded="true"]{background:#0dcaf0;color:#061118;border-color:#0dcaf0}
   .dir-panel{padding-top:8px}
   .dir-panel[hidden]{display:none}
-  body.dir-antenas-abiertas #cabeceraDireccion{display:none}
-  body.dir-antenas-abiertas #panelDirAntenas{position:fixed;inset:0;z-index:80;overflow:auto;background:#090a0c;padding:8px}
-  .antenas-cabecera{position:sticky;top:0;z-index:5;background:#090a0c;padding:4px 0}
+  body.dir-pantalla-abierta #cabeceraDireccion{display:none}
+  body.dir-pantalla-abierta .dir-panel:not([hidden]){position:fixed;inset:0;z-index:80;overflow:auto;background:#090a0c;padding:12px max(12px,env(safe-area-inset-left))}
+  .antenas-cabecera{position:sticky;top:-12px;z-index:5;background:#090a0c;padding:8px 0}
+  .antenas-cabecera button{background:#243643;color:#fff}
+  .dir-panel .acc-head{display:none}
+  .dir-panel #acc_lab,.dir-panel #acc_wu,.dir-panel #acc_carrera,.dir-panel #acc_man{display:block}
+  .dir-panel #acc_wu .dual-cams{display:block}
+  .bandeja-color-dir{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+  .bandeja-color-dir .cap-card{margin:0}
+  .bandeja-color-dir .cap-row{display:block}
+  .bandeja-color-dir .cap-row img{width:100%;height:auto;aspect-ratio:16/10;object-fit:contain}
+  .cap-pilotos-dir{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+  .cap-pilotos-dir button{font-size:13px;padding:7px;background:#20372f;color:#fff}
+  .dir-galeria-fotos{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+  .dir-galeria-fotos img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#000}
+  @media(min-width:950px){
+    #acc_lab{display:grid!important;grid-template-columns:minmax(0,1.4fr) minmax(350px,1fr);gap:10px;align-items:start}
+    #acc_lab>.antenas-selector,#estadoCamDir{grid-column:1/-1}
+    #dualCamsSlot{grid-column:1;grid-row:3 / span 5;position:sticky;top:54px}
+    #acc_lab>.zona-controles-dir,#acc_lab>.cam-acciones-dir,#acc_lab>.box-sub{grid-column:2}
+  }
   .antenas-selector{display:flex;gap:4px;overflow-x:auto;margin:6px 0}
   .antenas-selector button{flex:1 0 auto;background:#202936;color:#fff;padding:7px}
   .antenas-selector button[aria-pressed="true"]{background:#0dcaf0;color:#061118}
   #dualCamsSlot{display:block}
   #dualCamsSlot .cam-card[hidden]{display:none}
-  .dir-foto-finish{width:100%;max-height:300px;object-fit:contain;background:#000;border:1px solid #444;border-radius:8px}
+  .dir-foto-finish{width:100%;max-height:65vh;object-fit:contain;background:#000;border:1px solid #444;border-radius:8px}
   body.sol .dir-cabecera-fija{background:#f3f4f6}
   @media(max-height:500px){.dir-cabecera-fija .monitor-reloj{font-size:24px}.dir-cabecera-fija button{padding:4px 3px;font-size:11px}}
   .monitor-acciones{display:flex;gap:4px;flex-wrap:wrap;min-width:0}
@@ -147,7 +167,6 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
       <input id="emailRadioDir" type="email" autocomplete="username" placeholder="Correo Firebase">
       <input id="claveRadioDir" type="password" autocomplete="current-password" placeholder="Contraseña Firebase">
       <button type="button" onclick="entrarRadioDir()">Iniciar sesión Firebase</button>
-      <button id="btnRadioPilotos" type="button" onclick="cambiarRadioDir()" disabled>🎙️ Activar radio de pilotos</button>
       <div id="estadoRadioDir" role="status" aria-live="polite"></div>
     </details>
     <div class="top">
@@ -178,19 +197,38 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
         <div id="relojFijoDireccion"></div>
         <div id="accionesFijasDireccion" class="dir-acciones-principales"></div>
         <div id="banderasFijasDireccion"></div>
-        <nav class="dir-paneles-botones" aria-label="Herramientas de Dirección">
-          <button type="button" aria-expanded="false" aria-controls="panelDirPilotos" onclick="abrirPanelDireccion('pilotos')">👥 Pilotos y Sala</button>
-          <button type="button" aria-expanded="false" aria-controls="panelDirFormato" onclick="abrirPanelDireccion('formato')">⚙️ Formato de Manga</button>
-          <button type="button" aria-expanded="false" aria-controls="panelDirCapturas" onclick="abrirPanelDireccion('capturas')">📸 Capturas y Holeshot</button>
-          <button type="button" aria-expanded="false" aria-controls="panelDirClasificacion" onclick="abrirPanelDireccion('clasificacion')">🏆 Clasificación en Vivo</button>
-          <button type="button" aria-expanded="false" aria-controls="panelDirAntenas" onclick="abrirPanelDireccion('antenas')">📡 Estado de Antenas</button>
-        </nav>
       </div>
-      <section id="panelDirPilotos" class="dir-panel" aria-label="Pilotos y Sala" hidden></section>
-      <section id="panelDirFormato" class="dir-panel" aria-label="Formato de Manga" hidden></section>
-      <section id="panelDirCapturas" class="dir-panel" aria-label="Capturas y Holeshot" hidden>
+      <div class="dir-centro">
+        <b style="color:#20c997">ACCIONES DIRECTAS</b>
+        <div class="dir-paneles-botones dir-acciones-directas">
+          <button id="btnCalibrarDirectoDir" type="button" onclick="vibrar();calibrarDirectoDir()">🎯 CALIBRAR CÁMARAS</button>
+          <button id="btnRadioPilotos" type="button" onclick="vibrar();cambiarRadioDir()" disabled>🎙️ RADIO PILOTOS: --</button>
+        </div>
+        <div id="estadoAccionesDirectasDir" role="status" aria-live="polite"></div>
+        <div id="estadoRadioDirectoDir" role="status" aria-live="polite"></div>
+        <b style="color:#0dcaf0">CENTRO DE CONTROL</b>
+        <nav class="dir-paneles-botones" aria-label="Pantallas de Dirección">
+          <button type="button" aria-expanded="false" aria-controls="panelDirPilotos" onclick="abrirPanelDireccion('pilotos')">👥 LISTA DE PILOTOS</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirSala" onclick="abrirPanelDireccion('sala')">🏟️ SALA</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirFormato" onclick="abrirPanelDireccion('formato')">⚙️ FORMATO MANGA</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirCapturas" onclick="abrirPanelDireccion('capturas')">🎨 CAPTURAS DE COLOR</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirFoto" onclick="abrirPanelDireccion('foto')">🏁 FOTO-FINISH</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirHoleshot" onclick="abrirPanelDireccion('holeshot')">⚡ HOLESHOT</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirClasificacion" onclick="abrirPanelDireccion('clasificacion')">🏆 CLASIFICACIÓN</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirAntenas" onclick="abrirPanelDireccion('antenas')">📡 ESTADO DE ANTENAS</button>
+        </nav>
+        <details class="card" id="extrasDireccion"><summary>📢 MEGAFONÍA</summary></details>
+        <div id="herramientasDirPiloto"></div>
+      </div>
+      <section id="panelDirPilotos" class="dir-panel" aria-label="Lista de pilotos" hidden><div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('pilotos')">← VOLVER A DIRECCIÓN</button></div><h2>👥 LISTA DE PILOTOS</h2></section>
+      <section id="panelDirSala" class="dir-panel" aria-label="Sala" hidden><div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('sala')">← VOLVER A DIRECCIÓN</button></div><h2>🏟️ SALA</h2><div id="datosSalaDireccion" class="card"></div></section>
+      <section id="panelDirFormato" class="dir-panel" aria-label="Formato de manga" hidden><div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('formato')">← VOLVER A DIRECCIÓN</button></div><h2>⚙️ FORMATO MANGA</h2></section>
+      <section id="panelDirCapturas" class="dir-panel" aria-label="Capturas de color" hidden><div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('capturas')">← VOLVER A DIRECCIÓN</button></div><h2>🎨 CAPTURAS DE COLOR</h2></section>
+      <section id="panelDirFoto" class="dir-panel" aria-label="Foto-Finish" hidden>
+        <div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('foto')">← VOLVER A DIRECCIÓN</button></div>
+        <h2>🏁 FOTO-FINISH</h2>
         <div class="card">
-          <b>📸 Última Foto-Finish de meta</b>
+          <b>📸 Última Foto-Finish disponible</b>
           <img id="fotoFinishDirectaDir" class="dir-foto-finish" alt="Última Foto-Finish de meta" hidden>
           <div id="estadoFotoDirectaDir" role="status" aria-live="polite">Abre este panel para conectar la Foto-Finish.</div>
           <div id="dorsalFotoDir" role="status"></div>
@@ -202,8 +240,10 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           </div>
           <button type="button" onclick="refrescarFotoFinishDir()">🔄 Actualizar Foto-Finish</button>
         </div>
+        <div class="card"><b>Capturas observadas en esta pantalla</b><p>Firebase conserva la última foto; esta galería temporal recoge hasta 12 recibidas mientras está abierta y se pierde al recargar.</p><div id="galeriaFotoDir" class="dir-galeria-fotos"></div></div>
       </section>
-      <section id="panelDirClasificacion" class="dir-panel" aria-label="Clasificación en Vivo" hidden></section>
+      <section id="panelDirHoleshot" class="dir-panel" aria-label="Holeshot" hidden><div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('holeshot')">← VOLVER A DIRECCIÓN</button></div><h2>⚡ HOLESHOT</h2></section>
+      <section id="panelDirClasificacion" class="dir-panel" aria-label="Clasificación en vivo" hidden><div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('clasificacion')">← VOLVER A DIRECCIÓN</button></div><h2>🏆 CLASIFICACIÓN</h2></section>
       <section id="panelDirAntenas" class="dir-panel" aria-label="Estado de Antenas" hidden>
         <div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('antenas')">← VOLVER A DIRECCIÓN</button></div>
         <div id="resumenAntenasDir" class="card" role="status">Esperando estado de las antenas...</div>
@@ -287,7 +327,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
             <div id="zonaEstadoDir" role="status" aria-live="polite"></div>
             <button type="button" id="zonaReintentarDir" onclick="guardarZonaPistaDir()" hidden>🔄 Reintentar sincronización</button>
           </div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">
+          <div class="cam-acciones-dir" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">
             <button id="btnLockSliders" onclick="vibrar(25);toggleLockSliders()" style="flex:1;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">🔒 CONTROLES BLOQUEADOS</button>
             <button id="btnToggleTest" onclick="vibrar(25);toggleTestAntenas()" style="background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff">🎥 TEST VIVO</button>
             <button onclick="vibrar(25);calibrarAmbas10s()" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000">📍 CALIBRAR CÁMARAS 10s</button>
@@ -347,8 +387,8 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
                   <option value="MEDIO">💨 MEDIO (Viento moderado)</option>
                   <option value="ALTO">🌪️ ALTO (Muy sensible)</option>
                 </select>
-              </div></details>
-            </div>
+              </div>
+            </div></details>
           </div>
         </div>
       </div>
@@ -360,8 +400,8 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
         </button>
         <div id="acc_wu" class="acc-body">
           <div class="dual-cams">
-            <div class="box-sub"><b style="color:#38d9a9;font-size:14px">📷 ANTENA 1 / TEMP</b><div id="bandeja_ant_1" style="margin-top:6px;max-height:240px;overflow-y:auto">Sin capturas.</div></div>
-            <div class="box-sub"><b style="color:#3bc9db;font-size:14px">📷 ANTENA 2</b><div id="bandeja_ant_2" style="margin-top:6px;max-height:240px;overflow-y:auto">Sin capturas.</div></div>
+            <div class="box-sub"><b style="color:#38d9a9;font-size:14px">📷 ANTENA 1 / TEMP</b><div id="bandeja_ant_1" class="bandeja-color-dir" style="margin-top:6px">Sin capturas.</div></div>
+            <div class="box-sub"><b style="color:#3bc9db;font-size:14px">📷 ANTENA 2</b><div id="bandeja_ant_2" class="bandeja-color-dir" style="margin-top:6px">Sin capturas.</div></div>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
             <span style="font-size:14px;color:#aaa">Selecciona varias capturas para un piloto. Máximo 6 por antena y tipo (Warm-Up o Test).</span>
@@ -386,7 +426,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
         </button>
         <div id="acc_man" class="acc-body">
           <div id="lblWarmupCronoDir" style="display:none;background:#2b1908;border:1px solid #fd7e14;border-radius:8px;padding:8px;margin-bottom:8px;text-align:center;font-size:16px;font-weight:bold;color:#ffa94d">🔥 WARM-UP: 03:00</div>
-          <div class="grid2">
+          <div id="formatoCarreraDir" class="grid2">
             <div><label for="selJuego">Modo de carrera</label><select id="selJuego" onchange="cfgDir()"><option value="NORMAL">Carrera Normal</option><option value="BOMBA">💣 Bomba Reloj (45s)</option><option value="ELIM">💀 Eliminacion (60s)</option><option value="REY">👑 Rey de la Pista</option><option value="SUPERPOLE">⏱️ Superpole (1 Vuelta)</option><option value="RULETA">🎲 Ruleta Loca MX</option><option value="ENTRENAMIENTO" selected>⏱️ Entrenamiento Libre</option><option value="VIDAS3">❤️ 3 Vidas (Supervivencia)</option><option value="CAIDA10">⏱️ +10 s por Caída</option><option value="RACHA">🔥 Racha Limpia</option><option value="CONSISTENCIA">🎯 Consistencia (Cero Caídas)</option></select></div>
             <div><label for="selDur">Tiempo de manga</label><select id="selDur" onchange="cfgDir()"><option value="5">5 Minutos</option><option value="10">10 Minutos</option><option value="15">15 Minutos</option><option value="20">20 Minutos</option><option value="30">30 Minutos</option><option value="0" selected>Sin límite</option></select></div>
           </div>
@@ -496,12 +536,12 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
 <script src="mx-garaje.js?v=202612081800"></script>
 <script src="mx-garaje-color.js?v=202612070600"></script>
 <script src="mx-tiempos.js?v=202612081600"></script>
-<script src="mx-director-cam.js?v=202612101000"></script>
+<script src="mx-director-cam.js?v=202612101100"></script>
 <script src="mx-director-carrera.js?v=202612101000"></script>
 <script src="mx-director-admin.js?v=202612081300"></script>
-<script src="mx-director-radio.js?v=202612081900"></script>
+<script src="mx-director-radio.js?v=202612101100"></script>
 <script src="mx-director-monitor.js?v=202612100200"></script>
-<script src="mx-director-main.js?v=202612101000"></script>
+<script src="mx-director-main.js?v=202612101100"></script>
 <script src="mx-radio-vistas.js?v=202611301400"></script>
 </body>
 </html>

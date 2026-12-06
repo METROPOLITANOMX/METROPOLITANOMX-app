@@ -291,6 +291,58 @@ function calibrarUna(aid) {
     document.getElementById("estadoCamDir").textContent = "Orden enviada a " + aid + "; comprueba la confirmación de la antena.";
   }).catch(function(){});
 }
+var _calibracionRapidaDir = null;
+function calibrarDirectoDir() {
+  if (_calibracionRapidaDir) return;
+  var estado = document.getElementById("estadoAccionesDirectasDir"), antenas = rootCache.antenas || {};
+  var ids = Object.keys(antenas).filter(function(id) { return antenas[id] && mxAntenaReciente(_dirAntenasObservadas, id); });
+  if (!ids.length) { estado.textContent = "⚠️ No hay antenas conectadas para calibrar."; return; }
+  var operacion = { puestos:{}, timer:null }, boton = document.getElementById("btnCalibrarDirectoDir");
+  _calibracionRapidaDir = operacion; boton.disabled = true;
+  estado.textContent = "⏳ Enviando calibración. Mantén la pista vacía.";
+  ids.forEach(function(id) { operacion.puestos[id] = { ts:ahoraSrv(), enviado:false, vioCal:false, confirmado:false, error:"" }; });
+  operacion.timer = setTimeout(function() {
+    if (_calibracionRapidaDir !== operacion) return;
+    actualizarCalibracionRapidaDir(true);
+  }, 15000);
+  ids.forEach(function(id) {
+    var puesto = operacion.puestos[id];
+    fetchCmdCamDir(FB + "/sala/comandosAntena/" + encodeURIComponent(id) + ".json", {
+      method:"PUT", body:JSON.stringify({ ts:puesto.ts, antId:id, calibrar:true })
+    }, "Calibrar " + id).then(function() {
+      puesto.enviado = true;
+      if (_calibracionRapidaDir === operacion) actualizarCalibracionRapidaDir();
+    }).catch(function(err) {
+      puesto.error = err.message || "error de conexión";
+      if (_calibracionRapidaDir === operacion) actualizarCalibracionRapidaDir();
+    });
+  });
+}
+function actualizarCalibracionRapidaDir(agotado) {
+  var operacion = _calibracionRapidaDir;
+  if (!operacion) return;
+  var antenas = rootCache.antenas || {}, pendientes = [], errores = [];
+  Object.keys(operacion.puestos).forEach(function(id) {
+    var puesto = operacion.puestos[id], antena = antenas[id];
+    if (antena && Number(antena.ts) >= puesto.ts) {
+      if (antena.calibrada === false) puesto.vioCal = true;
+      if (puesto.vioCal && antena.calibrada === true) puesto.confirmado = true;
+    }
+    if (puesto.error) errores.push(id + ": " + puesto.error);
+    else if (!puesto.enviado || !puesto.confirmado) pendientes.push(id);
+  });
+  var estado = document.getElementById("estadoAccionesDirectasDir");
+  if (pendientes.length && !agotado) {
+    estado.textContent = "⏳ Calibrando: " + pendientes.join(", ") + (errores.length ? " · Error: " + errores.join("; ") : "");
+    return;
+  }
+  clearTimeout(operacion.timer); _calibracionRapidaDir = null;
+  document.getElementById("btnCalibrarDirectoDir").disabled = false;
+  if (errores.length || pendientes.length) {
+    estado.textContent = "⚠️ " + (errores.length ? "Error: " + errores.join("; ") + ". " : "") +
+      (pendientes.length ? "Sin confirmación de calibración: " + pendientes.join(", ") + "." : "");
+  } else estado.textContent = "✅ Cámaras calibradas: " + Object.keys(operacion.puestos).join(", ");
+}
 function calibrarAmbas10s() {
   desbloquearAudioD(false); if (_tCalAmbas) return;
   var camarasActivas = Object.keys(rootCache.antenas || {}).filter(function(aid) {
@@ -500,10 +552,21 @@ function refrescarWarmupManual() {
   });
 }
 var _capturasSeleccionadasDir = {}, _capturasAsignandoDir = {};
+function nombreColorCapturaDir(garaje) {
+  var colores = Array.isArray(garaje.colores) ? garaje.colores.slice() : [];
+  if (!colores.length) ["firmasWarmup", "firmasVivo"].forEach(function(campo) {
+    Object.keys(garaje[campo] || {}).forEach(function(aid) {
+      var firmas = garaje[campo][aid];
+      if (Array.isArray(firmas)) firmas.forEach(function(f) { if (f && Array.isArray(f.colores)) colores = colores.concat(f.colores); });
+    });
+  });
+  var nombres = colores.map(function(c) { return c && (c.nom || c.nombre || c.hex) || ""; }).filter(Boolean);
+  return nombres.length ? Array.from(new Set(nombres)).slice(0, 3).join(" + ") : "Sin color";
+}
 function pintarBandejasWarmup() {
   var actEl = document.activeElement; if (actEl && actEl.id && actEl.id.indexOf("selCap_") === 0) return;
   var pils = rootCache.pilotos || {}, gar = rootCache.garaje || {};
-  var sig = Object.keys(warmupCaps).map(function(k){ var c=warmupCaps[k]||{};return k+":"+(c.dorsal||"")+":"+(c.dorsalEstado||""); }).join(",") + "|" + Object.keys(pils).join(",") + "|" + Object.keys(gar).map(function(k){ return k + ":" + (gar[k] && gar[k].firmasWarmup ? JSON.stringify(gar[k].firmasWarmup).length : 0) + ":" + (gar[k] && gar[k].firmasVivo ? JSON.stringify(gar[k].firmasVivo).length : 0); }).join(",");
+  var sig = Object.keys(warmupCaps).map(function(k){ var c=warmupCaps[k]||{};return k+":"+(c.dorsal||"")+":"+(c.dorsalEstado||""); }).join(",") + "|" + Object.keys(pils).map(function(k){return k+":"+(pils[k] && pils[k].nombre || "")+":"+(pils[k] && pils[k].dorsal || "");}).join(",") + "|" + Object.keys(gar).map(function(k){ return k + ":" + mxFirmaTv(gar[k] || {}); }).join(",");
   if (sig === _lastWuSig) return;
   _lastWuSig = sig;
 
@@ -528,7 +591,12 @@ function pintarBandejasWarmup() {
       var c = warmupCaps[cid], cols = (c.colores || []).map(function(cl){ return '<span style="display:inline-block;width:16px;height:16px;border-radius:3px;border:1px solid #fff;background:' + esc(cl.hex || "#fff") + ';margin-right:4px;vertical-align:middle"></span>'; }).join("");
       var colTxt = c.colorNom ? (' <b style="color:#ffc107">' + esc(c.colorNom) + '</b>') : '';
       if (c.antId === "ant_2") colTxt += c.dorsal ? ' <b>🔢 Dorsal detectado: #' + esc(c.dorsal) + '</b>' : (c.dorsalEstado === "analizando" ? ' 🔢 Analizando dorsal...' : c.dorsalEstado === "error" ? ' ⚠️ Error de lectura de dorsal' : ' 🔢 Dorsal no detectado');
-      return '<div class="cap-card"><div class="cap-row">' + (c.img ? '<img src="' + c.img + '">' : '') + '<div style="flex:1;min-width:0"><label class="chk-inline" style="font-size:11px"><input type="checkbox" data-captura="' + esc(cid) + '" onchange="seleccionarCapturaDir(this)"' + (_capturasSeleccionadasDir[cid] ? ' checked' : '') + '> Seleccionar captura</label><div style="font-size:10px;color:#0dcaf0;margin-bottom:3px">' + (c.fuente === "VIVO" ? "🧪 TEST VIVO • " : "🔥 WARM-UP • ") + esc(c.antNom || c.antId) + ' • ' + new Date(c.ts || Date.now()).toLocaleTimeString("es-ES") + '</div><div style="margin-bottom:4px">' + cols + colTxt + '</div><select id="selCap_' + esc(cid) + '" style="margin-bottom:4px;padding:5px;font-size:11px">' + optsP + '</select><div style="display:flex;gap:4px"><button onclick="vibrar(25);asignarCapturaPiloto(\'' + esc(cid) + '\')" style="flex:1;background:#20c997;color:#000;padding:5px;font-size:10px">+ ASIGNAR</button><button onclick="vibrar();descartarCaptura(\'' + esc(cid) + '\')" style="background:#3a1c1c;color:#ff4d5e;padding:5px 8px;font-size:10px">✕</button></div></div></div></div>';
+      var botonesPilotos = Object.keys(pils).filter(function(id) { return pils[id] && pils[id].nombre; }).map(function(id) {
+        var piloto = pils[id], garaje = gar[id] || {};
+        return '<button type="button" data-captura="' + esc(cid) + '" data-piloto="' + esc(id) + '" onclick="vibrar(25);asignarCapturaPiloto(this.dataset.captura,this.dataset.piloto)">' +
+          '#' + esc(piloto.dorsal || "--") + ' ' + esc(piloto.nombre) + ' · ' + coloresMonitor(garaje, "TODO") + ' ' + esc(nombreColorCapturaDir(garaje)) + '</button>';
+      }).join("");
+      return '<div class="cap-card"><div class="cap-row">' + (mxFotoDataValida(c.img) ? '<img src="' + c.img + '" alt="Captura de color">' : '') + '<div style="min-width:0"><label class="chk-inline" style="font-size:13px"><input type="checkbox" data-captura="' + esc(cid) + '" onchange="seleccionarCapturaDir(this)"' + (_capturasSeleccionadasDir[cid] ? ' checked' : '') + '> Seleccionar captura</label><div style="font-size:13px;color:#0dcaf0;margin-bottom:3px">' + (c.fuente === "VIVO" ? "🧪 TEST VIVO • " : "🔥 WARM-UP • ") + esc(c.antNom || c.antId) + ' • ' + new Date(c.ts || Date.now()).toLocaleTimeString("es-ES") + '</div><div>' + cols + colTxt + '</div><div class="cap-pilotos-dir">' + (botonesPilotos || "Sin pilotos inscritos.") + '</div><details><summary>Otras opciones de asignación</summary><select id="selCap_' + esc(cid) + '">' + optsP + '</select><button data-captura="' + esc(cid) + '" onclick="vibrar(25);asignarCapturaPiloto(this.dataset.captura)">+ ASIGNAR</button></details><button data-captura="' + esc(cid) + '" onclick="vibrar();descartarCaptura(this.dataset.captura)" style="background:#3a1c1c;color:#ff4d5e">✕ DESCARTAR</button></div></div></div>';
     }).join("") : '<div style="color:#777;font-size:11px">Sin capturas.</div>';
   });
   var res = Object.keys(gar).filter(function(k){ return gar[k] && (gar[k].firmasWarmup || gar[k].firmasVivo); }).map(function(k){
@@ -584,8 +652,9 @@ function guardarCapturaPilotoDir(cid, pUid) {
     });
   }).finally(function(){delete _capturasAsignandoDir[cid];});
 }
-function asignarCapturaPiloto(cid) {
-  var sel=document.getElementById("selCap_"+cid), pUid=sel ? sel.value : "";
+function asignarCapturaPiloto(cid, pUid) {
+  var sel=document.getElementById("selCap_"+cid);
+  pUid = pUid || (sel ? sel.value : "");
   return guardarCapturaPilotoDir(cid,pUid).then(function(){hablarYAntenas("Captura asignada",false);})
     .catch(function(err){console.error("No se pudo asignar la captura:",err);alert("No se pudo asignar la captura: "+err.message);});
 }
