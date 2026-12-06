@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612101100-centro-direccion";
+var CACHE_NAME = "mxp-cache-v202612101200-ingeniero-paddock";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
