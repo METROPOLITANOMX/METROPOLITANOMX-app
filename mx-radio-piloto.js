@@ -1,6 +1,70 @@
 var _radioDatosP = {}, _radioSesionP = "", _radioObjetivoP = null, _radioAtaqueP = null, _radioGestionP = null, _radioAvisoTimerP = null;
 var _radioCaidasP = {}, _radioBanderasPropiasP = {};
 var _salidaVozLipoPendienteP = false, _salidaVozLipoTimerP = null;
+window.mxNombreIngenieroGeminiP = function() {
+  return String(localStorage.getItem("mxp_nombre_ingeniero_"+uid) || localStorage.getItem("nombreIngeniero") || "").trim() || "Ingeniero de Pista";
+};
+window.mxInstruccionesAccionesGeminiP = " Solo cuando el piloto comunique un hecho propio o solicite expresamente una acción real, añade al final de respuesta las etiquetas correspondientes: [ACCION:PASO] si comunica que ha pasado por meta o pide registrar una vuelta; [ACCION:CAIDA] si comunica que se ha caído; [ACCION:LIPO] si comunica que cambia de batería LiPo; [ACCION:CLIMA] si solicita el parte meteorológico. No emitas etiquetas para preguntas hipotéticas, negaciones, consejos, datos del contexto o acciones de otras personas. No afirmes que la acción se ha realizado ni inventes el clima; la aplicación informará del resultado.";
+window.mxContextoAccionGeminiP = function() {
+  var ctx=radioContextoP(), piloto=ctx.piloto;
+  return {id:ctx.id,solo:ctx.solo,paso:Number(piloto && (ctx.solo ? piloto.ultimoPaso : piloto.tsUltimoPaso))||0};
+};
+window.mxEjecutarAccionesGeminiP = function(respuesta, pregunta, contexto, vigente) {
+  var original=String(respuesta||"").trim();
+  var acciones=[], limpio=String(respuesta||"").replace(/\[ACCION:(PASO|CAIDA|LIPO|CLIMA)\]/g,function(_,accion){
+    if(acciones.indexOf(accion)<0)acciones.push(accion);
+    return "";
+  }).replace(/\s+/g," ").trim();
+  if(!acciones.length)return Promise.resolve(original);
+  return acciones.reduce(function(cola,accion){
+    return cola.then(function(){
+      if(vigente && !vigente())return;
+      if(accion==="PASO" || accion==="CAIDA") {
+        var actual=window.mxContextoAccionGeminiP();
+        if(!contexto || contexto.id!==actual.id || contexto.solo!==actual.solo || contexto.paso!==actual.paso)
+          throw new Error("La sesión o la vuelta cambió durante la consulta; comprueba el estado en Pista.");
+      }
+      if(accion==="PASO") {
+        sumarVueltaManual();
+        return "Comprueba el estado del paso en Pista.";
+      }
+      if(accion==="CAIDA") {
+        var ctx=radioContextoP();
+        return Promise.resolve().then(function(){return radioMarcarIncidenteP(ctx,"caida");}).then(function(resultado){
+          if(resultado && !resultado.cambiado)return "La caída ya estaba registrada.";
+          var datos=resultado && resultado.resultado || {};
+          _radioCaidasP[ctx.id]=ctx.solo ? Object.keys(ctx.piloto.incidentesRadio||{}).filter(function(k){return ctx.piloto.incidentesRadio[k]==="caida";}).length :
+            Number(datos.caidas)||(_radioCaidasP[ctx.id]||0)+1;
+          return "Caída anotada."+(datos.vidas!=null ? " Te quedan "+datos.vidas+" vidas." : "")+(datos.eliminado ? " Has quedado eliminado." : "");
+        });
+      }
+      if(accion==="LIPO") {
+        var frase=String(pregunta||"").trim();
+        var nombres=[window.mxNombreIngenieroGeminiP(),nombreIngenieroP].concat(cargarAliasIngenieroP());
+        nombres.some(function(nombre){
+          if(!nombre)return false;
+          var prefijo=new RegExp("^"+nombre.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?=$|[\\s,.:;!?])[\\s,.:;!?]*","i");
+          if(!prefijo.test(frase))return false;
+          frase=frase.replace(prefijo,"");return true;
+        });
+        var pack=mxRadio.identificarBateria(frase);
+        if(!pack)return "Selecciona o confirma el pack de batería en Pista; no se ha reiniciado ningún contador.";
+        if(!cambiarBateriaP(pack.id))throw new Error(document.getElementById("estadoLipoP").textContent || "No se pudo seleccionar la batería.");
+        return document.getElementById("estadoLipoP").textContent;
+      }
+      return consultarClimaCircuitoP().then(function(datos){
+        var actual=datos && datos.current;
+        if(!actual || actual.temperature_2m==null || actual.wind_speed_10m==null)throw new Error("Datos meteorológicos actuales incompletos.");
+        return "Clima del circuito: "+actual.temperature_2m+" grados"+
+          (actual.relative_humidity_2m==null ? "" : ", humedad "+actual.relative_humidity_2m+" por ciento")+
+          " y viento "+actual.wind_speed_10m+" kilómetros por hora.";
+      });
+    }).then(function(resultado){if(resultado)limpio+=(limpio?" ":"")+resultado;},function(err){
+      console.error("No se pudo ejecutar la acción "+accion+":",err);
+      limpio+=(limpio?" ":"")+"No se pudo ejecutar "+accion.toLowerCase()+": "+(err && err.message || "error desconocido")+".";
+    });
+  },Promise.resolve()).then(function(){return limpio;});
+};
 function identificarGuiaIngenieroP(texto) {
   var prefijado=mxRadio.analizar(texto,nombreIngenieroP);
   if(prefijado && prefijado.tipo==="guia_comandos")return prefijado;

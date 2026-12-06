@@ -83,31 +83,33 @@ var mxJefa = (function() {
       window.mxRadioTallerCambio(false).catch(function(err){console.error("No se pudo reanudar la radio:",err);texto("jefaEstadoP","No se pudo reanudar el micrófono: "+err.message);});
   }
   function solicitar(pregunta, datos, respaldo, sesion, destino, estado, imagen) {
-    var turno=++version, motivo="no disponible", hablando=false;
+    var turno=++version, motivo="no disponible", hablando=false, contextoAccion=window.mxContextoAccionGeminiP();
     estado=estado || "jefaEstadoP";
     ocupada=true;
     texto(estado,"Consultando análisis inteligente...");
-    return mxIngeniero.consultarIA(pregunta,{cuotaCompartida:true,contexto:datos,sistema:sistema,imagen:imagen,
+    return mxIngeniero.consultarIA(pregunta,{cuotaCompartida:true,contexto:datos,sistema:sistema+(window.mxInstruccionesAccionesGeminiP||""),imagen:imagen,
       antesDeConsultar:function(){
         if(turno!==version || sesion && sesion.liberada)throw new Error("Consulta cancelada.");
         return reservar();
       },onFallback:function(m){motivo=m;}}).then(function(ia){
       if(turno!==version)return;
       if(!ia || !ia.respuesta)throw new Error(motivo);
-      var respuesta=String(ia.respuesta).trim();
-      texto(destino,respuesta);
-      texto(estado,"Respuesta recibida.");
-      if(vozP && "speechSynthesis" in window) {
-        hablando=true;
-        var encolada=hablarEnCola(respuesta,3,{inmediato:true,esperarMicro:true,trato:"nunca",repetible:true,
-          valido:function(){return turno===version && vozP;},
-          onerror:function(err){texto(estado,mxMensajeErrorVoz(err));},
-          onfinish:function(){hablando=false;ocupada=false;liberar(sesion);}});
-        if(!encolada){hablando=false;texto(estado,"No se pudo iniciar la locución.");liberar(sesion);}
-      } else {
-        texto(estado,"Respuesta escrita; voz desactivada o no disponible en este momento.");
-        liberar(sesion);
-      }
+      return Promise.resolve(window.mxEjecutarAccionesGeminiP(String(ia.respuesta).trim(),pregunta,contextoAccion,function(){return turno===version && !(sesion && sesion.liberada);})).then(function(respuesta){
+        if(turno!==version)return;
+        texto(destino,respuesta);
+        texto(estado,"Respuesta recibida.");
+        if(vozP && "speechSynthesis" in window) {
+          hablando=true;
+          var encolada=hablarEnCola(respuesta,3,{inmediato:true,esperarMicro:true,trato:"nunca",repetible:true,
+            valido:function(){return turno===version && vozP;},
+            onerror:function(err){texto(estado,mxMensajeErrorVoz(err));},
+            onfinish:function(){hablando=false;ocupada=false;liberar(sesion);}});
+          if(!encolada){hablando=false;texto(estado,"No se pudo iniciar la locución.");liberar(sesion);}
+        } else {
+          texto(estado,"Respuesta escrita; voz desactivada o no disponible en este momento.");
+          liberar(sesion);
+        }
+      });
     }).catch(function(err){
       console.warn("Consulta de la Jefa no disponible:",err.message);
       if(turno===version) {

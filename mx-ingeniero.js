@@ -1117,7 +1117,7 @@ var mxIngeniero = (function() {
     }
   }
   function responderCharla(texto, vozPermitida, desdeRadio, turno) {
-    var motivo="no disponible";
+    var motivo="no disponible", contextoAccion=window.mxContextoAccionGeminiP();
     estado("Consultando al Ingeniero...");
     notificarEstadoRadio(desdeRadio,"Consultando al Ingeniero.");
     return consultarIA(texto,{
@@ -1128,7 +1128,7 @@ var mxIngeniero = (function() {
         if(typeof mxJefa==="undefined")throw new Error("La cuota compartida no está disponible");
         return mxJefa.reservar();
       },
-      sistema:"Eres Gigi, un ingeniero de pista cercano y natural. Conversa en español sobre cualquier tema, como una persona. Usa los datos disponibles del piloto y la pista cuando sean pertinentes; si faltan, usa conocimiento general sin inventar mediciones ni mencionar errores de telemetría. No afirmes haber realizado acciones. Sé claro y breve. Devuelve únicamente JSON con la propiedad respuesta.",
+      sistema:"Eres "+JSON.stringify(window.mxNombreIngenieroGeminiP())+", un ingeniero de pista cercano y natural. Conversa en español sobre cualquier tema, como una persona. Usa los datos disponibles del piloto y la pista cuando sean pertinentes; si faltan, usa conocimiento general sin inventar mediciones ni mencionar errores de telemetría. No afirmes haber realizado acciones. Sé claro y breve. Devuelve únicamente JSON con la propiedad respuesta."+(window.mxInstruccionesAccionesGeminiP||""),
       onFallback:function(razon){motivo=razon;}
     }).then(function(ia){
       if(turno!==secuenciaCharla)return;
@@ -1137,9 +1137,11 @@ var mxIngeniero = (function() {
         responderInterferencias(vozPermitida,desdeRadio,turno,motivo);
         return;
       }
-      var respuesta=String(ia.respuesta).trim();
-      responder(respuesta,vozPermitida,false,"nunca",function(){return turno===secuenciaCharla;},"✨ IA",true);
-      notificarEstadoRadio(desdeRadio,respuesta,"✨ IA");
+      return Promise.resolve(window.mxEjecutarAccionesGeminiP(String(ia.respuesta).trim(),texto,contextoAccion,function(){return turno===secuenciaCharla;})).then(function(respuesta){
+        if(turno!==secuenciaCharla)return;
+        responder(respuesta,vozPermitida,false,"nunca",function(){return turno===secuenciaCharla;},"✨ IA",true);
+        notificarEstadoRadio(desdeRadio,respuesta,"✨ IA");
+      });
     }).catch(function(err){
       console.error("No se pudo responder a la charla del Ingeniero:",err);
       if(turno!==secuenciaCharla)return;
