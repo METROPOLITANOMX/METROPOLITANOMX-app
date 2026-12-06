@@ -271,6 +271,8 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
             <button type="button" id="seleccion_ant_1" aria-pressed="true" onclick="seleccionarCamaraDir('ant_1')">🏁 ANTENA 1 (META)</button>
             <button type="button" id="seleccion_ant_2" aria-pressed="false" onclick="seleccionarCamaraDir('ant_2')">🛡️ ANTENA 2 (REFUERZO)</button>
             <button type="button" id="seleccion_radar" aria-pressed="false" onclick="seleccionarCamaraDir('radar')">🚀 RADAR</button>
+            <button type="button" id="seleccion_radar_a" aria-pressed="false" onclick="seleccionarCamaraDir('radar_a')">📡 RADAR A</button>
+            <button type="button" id="seleccion_radar_b" aria-pressed="false" onclick="seleccionarCamaraDir('radar_b')">📡 RADAR B</button>
           </div>
           <div id="estadoCamDir" role="status" aria-live="polite"></div>
           <div id="dualCamsSlot" class="dual-cams"></div>
@@ -406,16 +408,20 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
           </div>
 
           <div class="box-sub" style="border-color:#0dcaf0;margin-top:8px">
-            <b style="color:#0dcaf0;font-size:14px">📡 MODO RADAR (META + TERCER MÓVIL)</b>
+            <b style="color:#0dcaf0;font-size:14px">📡 RADAR INDEPENDIENTE (A + B)</b>
+            <div style="font-size:14px;color:#ddd;margin-top:6px">1. Coloca Radar A al inicio de la recta, perpendicular a 90°.<br>2. Coloca Radar B unos metros más adelante.<br>3. Introduce la distancia exacta entre ambas líneas, en metros. Calibra cada cámara con la pista vacía.</div>
+            <label for="selTipoRadarDir" style="display:block;margin-top:6px">Puestos de medición</label>
+            <select id="selTipoRadarDir"><option value="AB">Radar A → Radar B</option><option value="LEGACY">Meta + Radar anterior</option></select>
             <div style="display:flex;gap:6px;align-items:center;margin-top:6px">
               <div style="width:115px">
                 <div style="font-size:14px;color:#aaa;margin-bottom:2px">DISTANCIA (m):</div>
-                <input id="inpRadarDist" type="number" min="1" max="500" step="0.5" value="10" onchange="guardarDistRadar()" style="margin:0;padding:7px;font-size:14px">
+                <input id="inpRadarDist" type="number" min="0.1" max="500" step="0.1" value="10" onchange="guardarDistRadar()" style="margin:0;padding:7px;font-size:14px">
               </div>
               <button id="btnRadarDir" onclick="vibrar(25);toggleRadarDir()" style="flex:1;background:#262626;color:#0dcaf0;padding:11px 8px;font-size:14px;margin-top:12px">📡 RADAR: OFF</button>
             </div>
-            <div id="lblRadarResDir" style="font-size:16px;font-weight:bold;color:#0dcaf0;background:#090b0f;border:1px solid #2b384a;border-radius:8px;padding:8px;margin-top:7px;text-align:center">📡 Radar en espera (Meta ↔ Radar)</div>
+            <div id="lblRadarResDir" style="font-size:16px;font-weight:bold;color:#0dcaf0;background:#090b0f;border:1px solid #2b384a;border-radius:8px;padding:8px;margin-top:7px;text-align:center">📡 Radar en espera (A → B)</div>
             <div id="radarPuestoEstadoDir" style="font-size:14px;color:#aaa;margin-top:5px;text-align:center">📱 Móvil Radar: desconectado</div>
+            <div id="radarMedicionesDir" style="font-size:14px;color:#ddd;margin-top:6px"></div>
           </div>
 
           <div id="megafoniaRapidaDir" class="box-sub">
@@ -480,7 +486,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
 <script>var mxRelojRequerido = true;</script>
 <script src="vendor/firebase/firebase-app-compat.js"></script>
 <script src="vendor/firebase/firebase-database-compat.js"></script>
-<script src="mx-core.js?v=202612100200"></script>
+<script src="mx-core.js?v=202612101000"></script>
 <script src="mx-zona-pista.js?v=202612100500"></script>
 <script src="mx-radio.js?v=202612081500"></script>
 <script src="mx-auth.js?v=202611301300"></script>
@@ -490,12 +496,12 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
 <script src="mx-garaje.js?v=202612081800"></script>
 <script src="mx-garaje-color.js?v=202612070600"></script>
 <script src="mx-tiempos.js?v=202612081600"></script>
-<script src="mx-director-cam.js?v=202612100500"></script>
-<script src="mx-director-carrera.js?v=202612100500"></script>
+<script src="mx-director-cam.js?v=202612101000"></script>
+<script src="mx-director-carrera.js?v=202612101000"></script>
 <script src="mx-director-admin.js?v=202612081300"></script>
 <script src="mx-director-radio.js?v=202612081900"></script>
 <script src="mx-director-monitor.js?v=202612100200"></script>
-<script src="mx-director-main.js?v=202612100500"></script>
+<script src="mx-director-main.js?v=202612101000"></script>
 <script src="mx-radio-vistas.js?v=202611301400"></script>
 </body>
 </html>

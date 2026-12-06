@@ -45,6 +45,7 @@ var _ultMegaIdP = "", _ultReacTsP = 0, _esRoot = null, _lastSalaSig = "";
 var _monitorSincId = "", _monitorFinP = false, _monitorFinReintentoP = 0, _monitorFinAuthIdP = "", _monitorUnionP = false, _monitorUnionReintentoP = 0, _monitorInicioP = false, _monitorInicioReintentoP = 0;
 var _monitorSetupP=false,_monitorSetupReintentoP=0;
 var amistosaId = "", amistosaCache = {}, _esAmistosa = null, _amEventosVistos = {}, _amLockVta = {}, _amUltFin = "", _amRadarPaso = null;
+var _amRadarIndependiente = {}, _amRadarInicio = 0, _amRadarCambiando = false;
 var _amFinReintento = 0;
 var _amFinAuthIdP = "";
 var _amColaPasos = [], _amProcesandoPaso = false;
@@ -2350,7 +2351,7 @@ function conectarSseAmistosa() {
         else applySsePatch(amistosaCache, m.path, m.data, e.type === "put");
         if (m.path === "/" || m.path.indexOf("/antenas") === 0) mxRegistrarAntenas(_amistosaAntenasObservadas, amistosaCache.antenas);
         mxEventosOrdenados(amistosaCache.eventos).forEach(function(ev){
-          if(ev.pilotoUid===uid && ev.antId!=="radar" && !/^sector_\d+$/.test(ev.antId) &&
+          if(ev.pilotoUid===uid && ev.antId!=="radar" && ev.antId!=="radar_a" && ev.antId!=="radar_b" && !/^sector_\d+$/.test(ev.antId) &&
              Math.abs(ahoraSrv()-Number(ev.ts))<5000)avisarPasoMetaP(ev.ts);
           if(uid===amistosaCache.hostUid)manejarEventoSalaAmistosa(ev);
         });
@@ -2371,6 +2372,10 @@ function manejarEventoSalaAmistosa(ev) {
   if (_amEventosVistos[key]) return;
   _amEventosVistos[key] = true;
   var ts = Number(ev.ts), ahora = ahoraSrv();
+  if (ev.antId === "radar_a" || ev.antId === "radar_b") {
+    procesarRadarIndependienteAmistoso(ev, sala);
+    return;
+  }
   if(heatEvento!==heatActual) {
     if(amistosaCache.resultados&&amistosaCache.resultados[heatEvento])encolarPasoTardioAmistoso(ev,heatEvento);
     return;
@@ -2447,10 +2452,10 @@ function renderSalaAmistosa() {
     if (document.activeElement !== duration) duration.value = String(Number(sala.duracionMin) || 0);
     var radarDist = document.getElementById("inpRadarDistAm"), radarBtn = document.getElementById("btnRadarAmistoso");
     if (radarDist && document.activeElement !== radarDist) radarDist.value = String(Number(sala.radarDist) || 4);
-    if (radarDist) radarDist.disabled = status === "RADAR";
+    if (radarDist) radarDist.disabled = !!sala.radarActivo || status === "RADAR";
     if (radarBtn) {
-      radarBtn.textContent = status === "RADAR" ? "⏹ DETENER RADAR" : "📡 ACTIVAR RADAR";
-      radarBtn.disabled = status !== "RADAR" && status !== "ESPERA" && status !== "FINISHED";
+      radarBtn.textContent = sala.radarActivo || status === "RADAR" ? "⏹ DETENER RADAR" : "📡 ACTIVAR RADAR";
+      radarBtn.disabled = false;
     }
     var tray = document.getElementById("amWarmupTray");
     if (tray) tray.style.display = "block";
@@ -2462,10 +2467,10 @@ function renderSalaAmistosa() {
   }
   var radarStatus = document.getElementById("amRadarStatus"), radarKmh = Number(sala.radarLastKmh || 0), radarMax = Number(sala.radarMaxKmh || 0);
   if (radarStatus) {
-    if (status === "RADAR") {
+    if (sala.radarActivo || status === "RADAR") {
       radarStatus.textContent = radarKmh > 0
         ? "📡 RADAR ACTIVO · " + radarKmh.toFixed(1) + " km/h · MÁX " + radarMax.toFixed(1) + " km/h"
-        : "📡 RADAR ACTIVO · Esperando paso por META y REFUERZO";
+        : "📡 RADAR ACTIVO · Esperando Radar A y B";
       radarStatus.style.color = "#63e6be";
     } else if (radarKmh > 0) {
       radarStatus.textContent = "📡 ÚLTIMA VELOCIDAD · " + radarKmh.toFixed(1) + " km/h · MÁX " + radarMax.toFixed(1) + " km/h";
@@ -2475,10 +2480,13 @@ function renderSalaAmistosa() {
       radarStatus.style.color = "#ffc107";
     }
   }
+  mxPintarRadarMediciones(document.getElementById("amRadarMediciones"), sala);
   var roles = room.rolesAntena || {};
   document.getElementById("amUltimoResultado").innerHTML =
     "Meta: " + (roles.ant_1 && Math.abs(ahoraSrv() - Number(roles.ant_1.ts || 0)) < 15000 ? "🟢 conectada" : "⚪ libre") +
-    " · Refuerzo: " + (roles.ant_2 && Math.abs(ahoraSrv() - Number(roles.ant_2.ts || 0)) < 15000 ? "🟢 conectada" : "⚪ libre");
+    " · Refuerzo: " + (roles.ant_2 && Math.abs(ahoraSrv() - Number(roles.ant_2.ts || 0)) < 15000 ? "🟢 conectada" : "⚪ libre") +
+    " · Radar A: " + (roles.radar_a && Math.abs(ahoraSrv() - Number(roles.radar_a.ts || 0)) < 15000 ? "🟢 conectado" : "⚪ libre") +
+    " · Radar B: " + (roles.radar_b && Math.abs(ahoraSrv() - Number(roles.radar_b.ts || 0)) < 15000 ? "🟢 conectado" : "⚪ libre");
   if (sala.estado === "FINISHED" && sala.resultadoId && room.resultados && room.resultados[sala.resultadoId]) {
     var result = room.resultados[sala.resultadoId];
     document.getElementById("amUltimoResultado").innerHTML += "<br><b style='color:#ffc107'>🏁 RESULTADO AMISTOSO GUARDADO</b><br>" +
@@ -2538,6 +2546,28 @@ function asegurarOrganizadorAmistoso() {
   if (uid !== amistosaCache.hostUid) { alert("Solo el organizador puede cambiar la manga."); return false; }
   return true;
 }
+function procesarRadarIndependienteAmistoso(ev, sala) {
+  var inicio = Number(sala.radarInicioTs) || 0, ts = Number(ev.ts);
+  if (!sala.radarActivo || ts < inicio || Math.abs(ahoraSrv() - ts) > 15000) return;
+  if (_amRadarInicio !== inicio) {
+    if (_amRadarIndependiente.timer) clearTimeout(_amRadarIndependiente.timer);
+    _amRadarIndependiente = {}; _amRadarInicio = inicio;
+  }
+  var salaId = amistosaId, base = rutaSalaAmistosa();
+  mxRadarEncolar(_amRadarIndependiente, ev, sala.radarDist, function(medicion) {
+    if (amistosaId !== salaId || uid !== amistosaCache.hostUid) return;
+    var piloto = (amistosaCache.pilotos || {})[medicion.pilotoUid], nombre = piloto && piloto.nombre || "";
+    if (!piloto) medicion.pilotoUid = "";
+    mxRadarGuardar(base, medicion, inicio, nombre).then(function(resultado) {
+      if (!resultado) return;
+      var ahora = ahoraSrv(), kmh = resultado.kmh;
+      return escribirSalaAmistosa(base + "/sala/megafonia.json", "PUT", {
+        id:"radar-" + medicion.id, ts:ahora, texto:"Radar. " + (nombre ? nombre + ", " : "") + kmh.toFixed(1) + " kilómetros por hora",
+        beep:true, urgente:false, tipo:"RADAR", destinoUid:medicion.pilotoUid
+      });
+    }).catch(mostrarErrorSalaAmistosa);
+  });
+}
 function procesarPasoRadarAmistoso(ev) {
   var aid = String(ev.antId), ts = Number(ev.ts), anterior = _amRadarPaso;
   var sala = amistosaCache.sala || {}, distancia = Number(sala.radarDist) || 4;
@@ -2568,49 +2598,37 @@ function procesarPasoRadarAmistoso(ev) {
   }).catch(mostrarErrorSalaAmistosa);
 }
 function toggleRadarAmistoso() {
+  if (_amRadarCambiando) return;
   if (!asegurarOrganizadorAmistoso()) return;
   var sala = amistosaCache.sala || {};
-  if (sala.estado === "RADAR") {
-    _amRadarPaso = null;
-    var ahora = ahoraSrv(), stopPatch = {
-      estado: sala.radarPrevEstado || "ESPERA", tsInicio: 0, tsCuenta: 0,
-      modoDet: sala.radarPrevModoDet || "GAR", radarPrevModoDet: null, radarPrevEstado: null,
-      megafonia: { id: "radar-stop-" + ahora, ts: ahora, texto: "Radar amistoso detenido", beep: false, urgente: false, tipo: "RADAR" }
-    };
+  if (sala.radarActivo || sala.estado === "RADAR") {
+    var stopPatch = { radarActivo:false };
+    if (sala.estado === "RADAR") Object.assign(stopPatch, {
+      estado:sala.radarPrevEstado || "ESPERA", tsInicio:0, tsCuenta:0,
+      modoDet:sala.radarPrevModoDet || "GAR", radarPrevModoDet:null, radarPrevEstado:null
+    });
+    _amRadarCambiando = true;
     escribirSalaAmistosa(rutaSalaAmistosa() + "/sala.json", "PATCH", stopPatch).then(function() {
+      _amRadarPaso = null;
+      if (_amRadarIndependiente.timer) clearTimeout(_amRadarIndependiente.timer);
+      _amRadarIndependiente = {}; _amRadarInicio = 0;
       Object.assign(sala, stopPatch); renderSalaAmistosa(); pintarSalaUI();
-    }).catch(mostrarErrorSalaAmistosa);
+    }).catch(mostrarErrorSalaAmistosa).finally(function() { _amRadarCambiando = false; });
     return;
   }
-  if (sala.estado !== "ESPERA" && sala.estado !== "FINISHED") {
-    alert("Detén la manga y espera a que la sala esté libre antes de activar el Radar.");
-    return;
-  }
-  var ahora = ahoraSrv(), roles = amistosaCache.rolesAntena || {}, antenas = amistosaCache.antenas || {};
-  var antenasListas = ["ant_1", "ant_2"].every(function(aid) {
-    var role = roles[aid], ant = antenas[aid];
-    return role && Math.abs(ahora - Number(role.ts || 0)) < 15000 &&
-      ant && Math.abs(ahora - Number(ant.ts || 0)) < 15000 && ant.camOk === true && ant.calibrada === true;
-  });
-  if (!antenasListas) {
-    alert("Conecta y calibra META y REFUERZO, y confirma que ambas cámaras estén activas antes de iniciar el Radar.");
-    return;
-  }
+  var ahora = ahoraSrv();
   var input = document.getElementById("inpRadarDistAm"), distancia = Number(input && input.value);
   if (!isFinite(distancia) || distancia <= 0 || distancia > 500) {
     alert("Introduce la distancia real entre antenas, mayor que 0 y hasta 500 metros.");
     return;
   }
   _amRadarPaso = null;
-  var texto = "Radar amistoso activado", patch = {
-    estado: "RADAR", radarPrevEstado: sala.estado || "ESPERA",
-    modoDet: "TODO", radarPrevModoDet: sala.modoDet || "GAR", radarDist: distancia,
-    radarLastKmh: 0, radarMaxKmh: 0, radarLastTs: 0, radarLastTxt: "",
-    megafonia: { id: "radar-start-" + ahora, ts: ahora, texto: texto, beep: true, urgente: false, tipo: "RADAR" }
-  };
+  var patch = { radarActivo:true, radarInicioTs:ahora, radarDist:distancia,
+    radarLastKmh:0, radarMaxKmh:0, radarLastTs:0, radarLastTxt:"", radarMediciones:null, radarPilotos:null };
+  _amRadarCambiando = true;
   escribirSalaAmistosa(rutaSalaAmistosa() + "/sala.json", "PATCH", patch).then(function() {
     Object.assign(sala, patch); renderSalaAmistosa(); pintarSalaUI();
-  }).catch(mostrarErrorSalaAmistosa);
+  }).catch(mostrarErrorSalaAmistosa).finally(function() { _amRadarCambiando = false; });
 }
 var temporizadorMinLapAmistosa = null, guardandoMinLapAmistosa = 0;
 function programarMinLapAmistosa() {
@@ -2844,7 +2862,10 @@ function salirSalaAmistosa() {
 function ofrecerAntenaAmistosa(tipo) {
   if (!usarSalaAmistosa()) { alert("Únete a una sala activa antes de ofrecer el teléfono como antena."); return; }
   if (uid === amistosaCache.hostUid) { alert("Mantén abierto el móvil del organizador para controlar la salida y registrar la manga. Pide a otro piloto que ceda su teléfono como antena."); return; }
-  var aid = tipo === "META" ? "ant_1" : "ant_2", path = rutaSalaAmistosa() + "/rolesAntena/" + aid;
+  var puestos = { META:"ant_1", REFUERZO:"ant_2", RADAR_A:"radar_a", RADAR_B:"radar_b" };
+  var aid = puestos[tipo];
+  if (!aid) { alert("Puesto de antena no válido."); return; }
+  var path = rutaSalaAmistosa() + "/rolesAntena/" + aid;
   fbJson(path + ".json").then(function(claim) {
     if (claim && claim.uid !== uid && Math.abs(ahoraSrv() - Number(claim.ts || 0)) < 15000) { alert("Ese puesto ya está ocupado por otro teléfono."); return; }
     var data = { uid: uid, nombre: miNom, tipo: tipo, ts: ahoraSrv() };
@@ -3737,7 +3758,7 @@ function manejarEventoAntena(ev) {
       (monitorEvento && monitorEvento.estado === "ACTIVO" && tsEvento >= Number(monitorEvento.inicio) && tsEvento <= ahoraEvento + 5000)) {
     var s = rootCache.sala || {};
     if (!archivo&&!tardio&&s.estado === "RADAR") return;
-    if (ev.antId === "radar" || /^sector_\d+$/.test(ev.antId)) return;
+    if (ev.antId === "radar" || ev.antId === "radar_a" || ev.antId === "radar_b" || /^sector_\d+$/.test(ev.antId)) return;
     var md = s.modoDet || "TODO";
     if (md !== "TODO" && !ev.pilotoUid && !tardio && !archivo) return;
     var dirOn = (s.dirTs && Math.abs(ahoraSrv() - Number(s.dirTs)) < 30000);

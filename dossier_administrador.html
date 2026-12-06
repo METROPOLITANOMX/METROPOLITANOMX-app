@@ -162,7 +162,7 @@
     <h2>4. Puestos de antena y calibración</h2>
     <h3>Colocación física</h3>
     <ol>
-      <li>Coloca <b>Antena 1 en Meta</b> y, si se utiliza, <b>Antena 2 como Refuerzo</b>. El Radar oficial usa un tercer móvil y mide la distancia indicada desde Meta; puede funcionar durante la manga sin detener el cronometraje de vueltas.</li>
+      <li>Coloca <b>Antena 1 en Meta</b> y, si se utiliza, <b>Antena 2 como Refuerzo</b>. Radar A y Radar B son puestos independientes que pueden funcionar a la vez sin detener el cronometraje.</li>
       <li>Fija cada móvil con la cámara trasera orientada hacia el paso; evita que el soporte vibre, se mueva o quede al alcance de las motos.</li>
       <li>Mantén una línea de visión limpia. La tierra, sombras, otras motos y espectadores dentro de la zona de paso pueden afectar a la detección.</li>
       <li>Utiliza el teléfono en vertical u horizontal según la zona de pista y configura la misma orientación en Dirección.</li>
@@ -172,7 +172,7 @@
     <ul>
       <li><b>Antena 1 (Meta):</b> puesto principal de meta.</li>
       <li><b>Antena 2 (Refuerzo):</b> segundo puesto para reforzar detecciones.</li>
-      <li><b>Radar:</b> tercer móvil dedicado a detectar el paso a la distancia configurada desde Meta; Dirección muestra velocidad y velocidad máxima.</li>
+      <li><b>Radar A / Radar B:</b> dos cámaras dedicadas a la recta; Dirección muestra las mediciones y la velocidad punta de los pilotos identificados. El puesto Radar anterior sigue disponible con la opción Meta + Radar.</li>
       <li><b>Sectores:</b> Admin configura el número de puntos y se coloca un móvil en cada uno. Los tiempos parciales por piloto se guardan cuando se identifica el color; en «Cualquier paso» los cruces se muestran como anónimos.</li>
       <li><b>Antena temporal/Piloto:</b> puesto temporal con nombre propio, útil para pruebas o configuraciones puntuales.</li>
       <li><b>Rodar solo:</b> modo para una sola persona/dispositivo en meta.</li>
@@ -304,13 +304,12 @@
 
     <h3>Radar oficial de velocidad</h3>
     <ol>
-      <li>Detén la manga y deja el estado libre para Radar.</li>
-      <li>Conecta y calibra dos cámaras; coloca sus líneas de detección con la separación real entre ellas.</li>
+      <li>Conecta Radar A al inicio de la recta y Radar B más adelante, perpendiculares al paso; calibra ambos con la pista vacía.</li>
       <li>Introduce en metros la distancia entre las líneas de disparo, no una estimación de la longitud total del teléfono.</li>
-      <li>Pulsa Activar Radar. El modo espera el paso de ambas cámaras y calcula <code>velocidad = distancia / diferencia de tiempo × 3,6</code>.</li>
-      <li>Revisa tiempo entre detecciones, última velocidad y máximo. Para terminar pulsa Parar Radar; luego vuelve a configurar la detección normal y, si corresponde, recalibra.</li>
+      <li>Pulsa Activar Radar, incluso sin iniciar una manga. Se calcula <code>velocidad = distancia / diferencia de tiempo × 3,6</code>; conserva Dirección abierta y conectada.</li>
+      <li>Revisa la tabla de últimas mediciones y los máximos. Para terminar pulsa Parar Radar; no modifica la manga. Para el sistema anterior selecciona Meta + Radar y usa una manga activa.</li>
     </ol>
-    <p>Radar necesita dos pasos correlacionables. Una cámara aislada puede detectar movimiento, pero no basta para calcular la velocidad entre dos puntos. La precisión depende de la distancia medida, colocación de las líneas, visibilidad, respuesta de cámara y relojes sincronizados.</p>
+    <p>Radar empareja los pasos por orden A → B; si se pierde un paso o hay adelantamientos o motos sin separación visible, puede asociar mal la medición. La precisión depende de la distancia, las líneas, la visibilidad, la cámara y los relojes. No es un radar certificado.</p>
 
     <h3>Megafonía</h3>
     <ul>
@@ -330,18 +329,18 @@
       <li>Comparte el código de cuatro cifras. Si hay ubicación GPS, las salas cercanas se pueden descubrir dentro de un radio de 3 km; si no hay GPS, se confirma el código manualmente.</li>
       <li>Los demás pilotos se unen con el código o desde la lista. Deben estar en el mismo circuito y sala activa.</li>
       <li>El anfitrión se queda en Piloto. No debe abandonar la pantalla durante la manga: su conexión mantiene el control y procesa eventos de las antenas.</li>
-      <li>Otros participantes pueden prestar teléfonos para Meta y Refuerzo. Reservan el puesto desde la sala y el teléfono abre Antena; el organizador conserva el dispositivo de control.</li>
+      <li>Otros participantes pueden prestar teléfonos para Meta, Refuerzo, Radar A y Radar B. Reservan el puesto desde la sala y el teléfono abre Antena; el organizador conserva el dispositivo de control.</li>
       <li>El anfitrión configura modo/duración, inicia Warm-Up, asigna o comprueba colores y después pulsa Valla MX.</li>
     </ol>
     <p>En una sala amistosa el Warm-Up dura tres minutos y anuncia parrilla al terminar; luego el anfitrión debe accionar Valla MX. La manga puede detenerse manualmente o al agotar su duración. Tras el corte se esperan 60 segundos para sincronizar pasos; el anfitrión debe seguir conectado hasta que el resultado quede guardado. Un paso que llegue después puede quedar fuera.</p>
 
     <h3>Radar amistoso (actualización de la sala)</h3>
     <ol>
-      <li>Requiere dos puestos: Meta y Refuerzo. Ambos deben tener conexión reciente, cámara activa y pista calibrada.</li>
+      <li>Reserva Radar A y Radar B en teléfonos separados; ambos deben tener conexión, cámara activa y pista calibrada.</li>
       <li>Desde el dispositivo anfitrión introduce la distancia real entre las dos líneas de detección, en metros (0,1–500).</li>
-      <li>Activa Radar desde el panel de la sala. Solo se permite cuando la sala está en espera o la manga anterior está finalizada.</li>
+      <li>Activa Radar desde el panel de la sala, antes o durante la manga; mantén conectado al organizador.</li>
       <li>Al detectar sucesivamente las dos antenas, la velocidad y el máximo aparecen en la sala para los participantes conectados y se anuncian por megafonía.</li>
-      <li>Para parar, pulsa Detener Radar o el botón general de parar. Se restaura el estado y el método de detección anteriores.</li>
+      <li>Para parar el radar, pulsa Detener Radar. La manga y su método de detección no se modifican.</li>
     </ol>
     <div class="callout warn">El resultado no tiene valor de radar certificado. Mide con cuidado la distancia física entre las zonas efectivas de disparo, conserva las cámaras inmóviles y no coloques a una persona en la trayectoria para probarlo.</div>
 
@@ -444,7 +443,7 @@
         <tr><td>Barra de movimiento sube pero no identifica</td><td>El movimiento y la identidad por color son pruebas diferentes. Comprueba modo distinto de TODO y firma válida.</td><td>Prueba GAR o Firmas Warm-Up, reduce prudentemente el umbral de color si rechaza una pasada real y revisa el resultado en el túnel ROI.</td></tr>
         <tr><td>Falsos pasos/doble vuelta</td><td>¿Hay sombras, trípode vibrando, fondo sin calibrar o dos cámaras detectando un mismo paso?</td><td>Estabiliza y recalibra; ajusta anti-viento/contraste; revisa anti-rebote de vuelta. Corrige con -1v solo cuando confirmes el error.</td></tr>
         <tr><td>Warm-Up no arranca</td><td>En oficial: debe haber una cámara reciente, calibrada y operativa. En amistosa: debe haber al menos una antena compartida conectada/calibrada.</td><td>Revisa telemetría y estado de cámara; recalibra la pista vacía. Si la sala está en Radar, detén Radar primero.</td></tr>
-        <tr><td>Radar no da velocidad</td><td>Radar necesita dos cámaras y dos eventos recientes; verifica los dos puestos, calibración, distancia real y movimiento a través de ambas líneas.</td><td>En amistosa revisa conexión y rol Meta/Refuerzo. Repite en zona segura y confirma distancia entre líneas, no entre pantallas.</td></tr>
+        <tr><td>Radar no da velocidad</td><td>Radar necesita dos cámaras y dos eventos recientes; verifica los dos puestos, calibración, distancia real y movimiento a través de ambas líneas.</td><td>En amistosa revisa conexión y roles Radar A/B y mantén conectado al organizador. Confirma la distancia entre líneas, no entre pantallas.</td></tr>
         <tr><td>Sin voz o megafonía</td><td>Revisa volumen, mute, permiso de audio y estado de Audio/Voz en cada móvil.</td><td>Toca el botón de Audio una vez en cada dispositivo; prueba un mensaje breve. La lectura en pantalla puede seguir funcionando aunque la voz esté desactivada.</td></tr>
         <tr><td>Dirección figura ocupada</td><td>Puede seguir viva una sesión anterior con heartbeat reciente.</td><td>Confirma que el director anterior cerró la pantalla; espera a que caduque o toma relevo con autorización. No abras otra sesión en paralelo.</td></tr>
         <tr><td>No se une a la sala amistosa</td><td>Revisa código de cuatro cifras, circuito, estado ACTIVE y ubicación dentro de 3 km si ambos móviles ofrecen GPS.</td><td>Si no hay ubicación, confirma el código manualmente. El participante debe unirse como piloto antes de ofrecer su móvil como antena.</td></tr>

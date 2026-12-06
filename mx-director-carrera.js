@@ -1,4 +1,5 @@
 var _radarArm = null, _radarMaxKmh = 0, _radarPrevModo = "";
+var _radarIndependienteDir = {}, _radarInicioDir = 0, _radarCambiandoDir = false;
 var _monitorResetPendiente = false;
 
 var _geminiActaDirOcupada = false;
@@ -383,48 +384,80 @@ function copiarActaWhatsAppDir() {
 
 function guardarDistRadar() {
   var el = document.getElementById("inpRadarDist");
-  var d = Number((el && el.value) || localStorage.getItem("mxp_radar_dist") || 10);
-  if (!d || d < 1) d = 1; if (d > 500) d = 500;
-  if (el) el.value = d;
+  var d = Number(el && el.value);
+  if (!isFinite(d) || d <= 0 || d > 500) { alert("Introduce una distancia entre 0 y 500 metros, mayor que cero."); return; }
   localStorage.setItem("mxp_radar_dist", String(d));
   if (rootCache.sala && (rootCache.sala.radarActivo || rootCache.sala.estado === "RADAR")) {
-    rootCache.sala.radarDist = d;
-    fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ radarDist: d, dirTs: ahoraSrv(), dirSession: dirSessionId }) }).catch(function(){});
+    fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ radarDist: d, dirTs: ahoraSrv(), dirSession: dirSessionId }) })
+      .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); })
+      .catch(function(err) { console.error("No se pudo guardar la distancia del radar:", err); alert("No se pudo guardar la distancia del radar: " + err.message); });
   }
 }
 
 function toggleRadarDir() {
+  if (_radarCambiandoDir) return;
   desbloquearAudioD(false);
   var s = rootCache.sala || {}, lbl = document.getElementById("lblRadarResDir");
   if (s.radarActivo || s.estado === "RADAR") {
-    _radarArm = null; _radarMaxKmh = 0;
     var payOff;
     if (s.estado === "RADAR") {
-      var restModo = _radarPrevModo || "TODO"; _radarPrevModo = "";
+      var restModo = _radarPrevModo || "TODO";
       payOff = { estado: "ESPERA", modoDet: restModo, radarActivo: false, radarLastTxt: "", verVivo: false, dirTs: ahoraSrv(), dirSession: dirSessionId };
     } else {
       payOff = { radarActivo: false, radarLastKmh: 0, radarMaxKmh: 0, radarLastTxt: "", dirTs: ahoraSrv(), dirSession: dirSessionId };
     }
-    Object.assign(s, payOff);
-    if (lbl) lbl.textContent = "Velocidad medida: -- km/h";
-    fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(payOff) }).catch(function(){});
-    pintarDirUI(); hablarYAntenas("Modo radar desactivado", false);
+    _radarCambiandoDir = true;
+    fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(payOff) }).then(function(r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      _radarArm = null; _radarMaxKmh = 0; _radarPrevModo = "";
+      if (_radarIndependienteDir.timer) clearTimeout(_radarIndependienteDir.timer);
+      _radarIndependienteDir = {}; _radarInicioDir = 0;
+      if (rootCache.sala) Object.assign(rootCache.sala, payOff);
+      if (lbl) lbl.textContent = "Velocidad medida: -- km/h";
+      pintarDirUI(); hablarYAntenas("Modo radar desactivado", false);
+    }).catch(function(err) { console.error("No se pudo detener el radar:", err); if (lbl) lbl.textContent = "❌ No se pudo detener el radar: " + err.message; })
+      .finally(function() { _radarCambiandoDir = false; });
     return;
   }
   var elD = document.getElementById("inpRadarDist");
-  var d = Number((elD && elD.value) || localStorage.getItem("mxp_radar_dist") || 10);
-  if (!d || d < 1) d = 10; if (d > 500) d = 500;
+  var d = Number(elD && elD.value);
+  if (!isFinite(d) || d <= 0 || d > 500) { alert("Introduce una distancia entre 0 y 500 metros, mayor que cero."); return; }
   if (elD) elD.value = d;
   localStorage.setItem("mxp_radar_dist", String(d));
   _radarArm = null; _radarMaxKmh = 0;
-  var txtW = "📡 Radar activo (" + d + " m) — Esperando Meta y Radar...";
-  var payOn = { radarActivo: true, radarDist: d, radarMaxKmh: 0, radarLastKmh: 0, radarLastTxt: txtW, dirTs: ahoraSrv(), dirSession: dirSessionId };
-  if (!rootCache.sala) rootCache.sala = {};
-  Object.assign(rootCache.sala, payOn);
-  if (lbl) lbl.textContent = txtW;
-  fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(payOn) }).catch(function(){});
-  pintarDirUI();
-  hablarYAntenas("Modo radar activado a " + d + " metros", true, true, true);
+  var tipoRadar = document.getElementById("selTipoRadarDir").value === "LEGACY" ? "LEGACY" : "AB";
+  var txtW = "📡 Radar activo (" + d + " m) — Esperando " + (tipoRadar === "LEGACY" ? "Meta y Radar anterior" : "Radar A y B") + "...";
+  var payOn = { radarActivo: true, radarTipo:tipoRadar, radarInicioTs: ahoraSrv(), radarDist: d, radarMaxKmh: 0, radarLastKmh: 0, radarLastTxt: txtW, radarMediciones: null, radarPilotos: null, dirTs: ahoraSrv(), dirSession: dirSessionId };
+  _radarCambiandoDir = true;
+  fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(payOn) }).then(function(r) {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    if (!rootCache.sala) rootCache.sala = {};
+    Object.assign(rootCache.sala, payOn);
+    if (lbl) lbl.textContent = txtW;
+    pintarDirUI(); hablarYAntenas("Modo radar activado a " + d + " metros", true, true, true);
+  }).catch(function(err) { console.error("No se pudo activar el radar:", err); if (lbl) lbl.textContent = "❌ No se pudo activar el radar: " + err.message; })
+    .finally(function() { _radarCambiandoDir = false; });
+}
+
+function procesarRadarIndependienteDir(ev, sala) {
+  var inicio = Number(sala.radarInicioTs) || 0, ts = Number(ev.ts);
+  if (!sala.radarActivo || sala.radarTipo === "LEGACY" || ts < inicio || Math.abs(ahoraSrv() - ts) > 15000) return;
+  if (_radarInicioDir !== inicio) {
+    if (_radarIndependienteDir.timer) clearTimeout(_radarIndependienteDir.timer);
+    _radarIndependienteDir = {}; _radarInicioDir = inicio;
+  }
+  mxRadarEncolar(_radarIndependienteDir, ev, sala.radarDist, function(medicion) {
+    var piloto = (rootCache.pilotos || {})[medicion.pilotoUid], nombre = piloto && piloto.nombre || "";
+    if (!piloto) medicion.pilotoUid = "";
+    mxRadarGuardar(FB, medicion, inicio, nombre).then(function(resultado) {
+      if (!resultado) return;
+      var kmh = resultado.kmh;
+      hablarYAntenas("Radar. " + (nombre ? nombre + ", " : "") + kmh.toFixed(1).replace(".", " punto ") + " kilómetros por hora", true, true, true, "RADAR", medicion.pilotoUid);
+    }).catch(function(err) {
+      console.error("No se pudo guardar la medición de radar:", err);
+      var lbl = document.getElementById("lblRadarResDir"); if (lbl) lbl.textContent = "❌ No se pudo guardar la medición: " + err.message;
+    });
+  });
 }
 
 function procesarPasoRadar(ev, modoAntiguo) {
@@ -654,6 +687,10 @@ function manejarEventoAntena(ev) {
   if (!ev || !ev.ts || !ev.antId || _ultEvD[ev.antId + ":" + ev.ts]) return;
   _ultEvD[ev.antId + ":" + ev.ts] = true;
   var salaActual = rootCache.sala || {}, monitorActual=salaActual.monitor;
+  if (ev.antId === "radar_a" || ev.antId === "radar_b") {
+    procesarRadarIndependienteDir(ev, salaActual);
+    return;
+  }
   var monitorEvento=!ev.sesionMonitor?monitorActual:(monitorActual&&ev.sesionMonitor===monitorActual.id?monitorActual:(salaActual.monitorHistorial||{})[ev.sesionMonitor]);
   var tsEvento = Number(ev.ts), ahoraEvento = ahoraSrv();
   var tardio = monitorEvento && monitorEvento.estado === "FINALIZADO" && ev.sesionMonitor === monitorEvento.id;
@@ -668,7 +705,7 @@ function manejarEventoAntena(ev) {
       (monitorEvento && monitorEvento.estado === "ACTIVO" && tsEvento >= Number(monitorEvento.inicio) && tsEvento <= ahoraEvento + 5000)) {
     var s = rootCache.sala || {};
     if (!archivo&&!tardio&&s.estado === "RADAR") { procesarPasoRadar(ev, true); return; }
-    if (!archivo&&s.radarActivo && s.estado === "EN_CURSO" && (ev.antId === "ant_1" || ev.antId === "radar")) procesarPasoRadar(ev, false);
+    if (!archivo&&s.radarActivo && (s.radarTipo === "LEGACY" || !s.radarInicioTs) && s.estado === "EN_CURSO" && (ev.antId === "ant_1" || ev.antId === "radar")) procesarPasoRadar(ev, false);
     if (ev.antId === "radar") return;
     if (/^sector_\d+$/.test(ev.antId)) {
       if (s.estado === "EN_CURSO" && ev.pilotoUid) registrarParcialSector(ev, false);

@@ -1,5 +1,6 @@
 var _antUltTxtTimers = {}, _antUltTxtTs = {}, _calibracionFeed = false;
-var _camImgLastTs = { ant_1: 0, ant_2: 0, radar: 0 }, _camImgPollBusy = { ant_1: false, ant_2: false, radar: false };
+var _camImgLastTs = { ant_1: 0, ant_2: 0, radar: 0, radar_a: 0, radar_b: 0 }, _camImgPollBusy = { ant_1: false, ant_2: false, radar: false, radar_a: false, radar_b: false };
+var _puestosCamDir = ["ant_1", "ant_2", "radar", "radar_a", "radar_b"];
 var _camaraSeleccionadaDir = "ant_1";
 var _vistaActivaDir = "", _peticionesVistaDir = {}, _esImgVistaDir = null, _idImgVistaDir = "";
 var _ultimoErrorCmdCamDir = "", _ultimoErrorCmdCamDirTs = 0;
@@ -7,11 +8,11 @@ var _dirAntenasObservadas = {};
 function antenaVideoEnVivo(a, aid) {
   return mxAntenaVideoEnVivo(_dirAntenasObservadas, aid, a);
 }
-document.getElementById("dualCamsSlot").innerHTML = ["ant_1", "ant_2", "radar"].map(function(aid, ix) {
-  var tit = ix === 0 ? "📡 ANTENA 1 (META)" : (ix === 1 ? "📡 ANTENA 2 (REFUERZO)" : "🚀 RADAR"), col = ix === 0 ? "#38d9a9" : "#3bc9db";
+document.getElementById("dualCamsSlot").innerHTML = _puestosCamDir.map(function(aid, ix) {
+  var tit = { ant_1:"📡 ANTENA 1 (META)", ant_2:"📡 ANTENA 2 (REFUERZO)", radar:"🚀 RADAR ANTERIOR", radar_a:"📡 RADAR A", radar_b:"📡 RADAR B" }[aid], col = ix === 0 ? "#38d9a9" : "#3bc9db";
   var fields = [["rx", "TUNEL X", 30, 0, 85], ["ry", "TUNEL Y", 15, 0, 85], ["rw", "ANCHO W", 25, 10, 80], ["rh", "ALTO H", 65, 10, 85]];
   return '<div class="cam-card" id="camara_' + aid + '"' + (ix ? ' hidden' : '') + '>' +
-    '<div style="display:flex;justify-content:space-between;align-items:center"><b style="color:' + col + ';font-size:12px">' + tit + '</b><button onclick="vibrar();calibrarUna(\'' + aid + '\')" style="background:' + col + ';color:#000;padding:5px 8px;font-size:10px">📍 CALIBRAR ' + (ix === 2 ? 'RADAR' : ix + 1) + '</button></div>' +
+    '<div style="display:flex;justify-content:space-between;align-items:center"><b style="color:' + col + ';font-size:12px">' + tit + '</b><button onclick="vibrar();calibrarUna(\'' + aid + '\')" style="background:' + col + ';color:#000;padding:5px 8px;font-size:10px">📍 CALIBRAR ' + (ix < 2 ? ix + 1 : tit) + '</button></div>' +
     '<div class="visor-dir"><img id="img_' + aid + '" alt="Sin señal"><div id="zonaMarco_' + aid + '" class="zona-marco-dir"><div id="zonaCaja_' + aid + '" class="zona-pista-dir"><span>🟩 ZONA DE PISTA</span></div></div><div id="trig_' + aid + '" class="trig-line"></div><div id="roi_' + aid + '" class="roi-tunnel"><span class="roi-lbl">TUNEL ROI</span></div><div id="tel_' + aid + '" class="tel-bar">Esperando antena...</div></div>' +
     '<div class="color-readout"><span id="colorDot_' + aid + '" class="color-dot"></span><b id="colorTxt_' + aid + '">ESPERANDO COLOR VIVO</b><span id="colorPct_' + aid + '"></span></div>' +
     '<details><summary>⚙️ Línea y túnel ROI</summary>' +
@@ -25,9 +26,9 @@ document.getElementById("dualCamsSlot").innerHTML = ["ant_1", "ant_2", "radar"].
 }).join("");
 
 function seleccionarCamaraDir(aid) {
-  if (["ant_1", "ant_2", "radar"].indexOf(aid) < 0) return;
+  if (_puestosCamDir.indexOf(aid) < 0) return;
   _camaraSeleccionadaDir = aid;
-  ["ant_1", "ant_2", "radar"].forEach(function(id) {
+  _puestosCamDir.forEach(function(id) {
     document.getElementById("camara_" + id).hidden = id !== aid;
     document.getElementById("seleccion_" + id).setAttribute("aria-pressed", String(id === aid));
   });
@@ -89,7 +90,7 @@ function ajustarMarcoZonaDir(aid) {
 }
 function pintarZonaPistaDir() {
   var z = _zonaPistaDir;
-  ["ant_1", "ant_2", "radar"].forEach(function(aid) {
+  _puestosCamDir.forEach(function(aid) {
     var caja = document.getElementById("zonaCaja_" + aid);
     caja.style.left = z.left + "%"; caja.style.top = z.top + "%";
     caja.style.width = (z.right - z.left) + "%"; caja.style.height = (z.bottom - z.top) + "%";
@@ -174,13 +175,13 @@ function prepararZonaPistaDir() {
       _zonaDirTimer = setTimeout(guardarZonaPistaDir, 250);
     });
   });
-  ["ant_1", "ant_2", "radar"].forEach(function(aid) {
+  _puestosCamDir.forEach(function(aid) {
     var img = document.getElementById("img_" + aid);
     img.addEventListener("load", function() { ajustarMarcoZonaDir(aid); });
     img.addEventListener("error", function() { ajustarMarcoZonaDir(aid); });
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(function() { ajustarMarcoZonaDir(aid); }).observe(img);
   });
-  window.addEventListener("resize", function() { ["ant_1", "ant_2", "radar"].forEach(ajustarMarcoZonaDir); });
+  window.addEventListener("resize", function() { _puestosCamDir.forEach(ajustarMarcoZonaDir); });
 }
 function conectarZonaPistaDir() {
   if (_feedZonaDir) return;
@@ -348,7 +349,7 @@ function setModoAnt(m) {
       pintarDirUI();
     }).catch(function(){});
 }
-function setOrientacion(o) { fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ orientacion: o, dirTs: ahoraSrv(), dirSession: dirSessionId }) }).catch(function(){}); previewRoi("ant_1"); previewRoi("ant_2"); previewRoi("radar"); }
+function setOrientacion(o) { fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ orientacion: o, dirTs: ahoraSrv(), dirSession: dirSessionId }) }).catch(function(){}); _puestosCamDir.forEach(previewRoi); }
 function setNColores(n) {
   fetchCmdCamDir(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ nColores: n, dirTs: ahoraSrv(), dirSession: dirSessionId }) }, "Cambiar número de colores")
     .then(function() {
@@ -628,7 +629,7 @@ function borrarFirmasWuPiloto(pUid) {
 function pintarAntenasTel() {
   var s = rootCache.sala || {}, ants = rootCache.antenas || {}, ah = ahoraSrv(), md = s.modoDet || "TODO", antsAct = [];
   document.getElementById("autoCurvaDir").checked = s.autoCurva !== false;
-  ["ant_1", "ant_2", "radar"].forEach(function(aid) {
+  _puestosCamDir.forEach(function(aid) {
     var a = ants[aid], tel = document.getElementById("tel_" + aid);
     var msgTs = a ? Number(a.ultTxtTs || 0) : 0, msgAge = ah - msgTs;
     var msg = a && a.ultTxt && msgTs > 0 && msgAge >= 0 && msgAge < 5000 ? a.ultTxt : "";
@@ -650,10 +651,10 @@ function pintarAntenasTel() {
       colorPct.textContent = cn ? "DOMINANTE " + (Number(a.colorRatio) || 0) + "% DE COLOR VIVO" : "";
     }
     if (a && mxAntenaReciente(_dirAntenasObservadas, aid)) {
-      if (aid !== "radar") antsAct.push(aid);
+      if (aid === "ant_1" || aid === "ant_2") antsAct.push(aid);
       if (a.movidaTs && (ah - Number(a.movidaTs)) < 12000) {
         tel.style.color = "#ff4d5e"; tel.textContent = "⚠️ MOVIDA POR GOLPE/VIENTO";
-        if (_ultMovida[aid] !== a.movidaTs) { _ultMovida[aid] = a.movidaTs; hablarYAntenas(aid === "radar" ? "Radar movido" : "Antena " + (aid === "ant_1" ? "1" : "2") + " movida", false); }
+        if (_ultMovida[aid] !== a.movidaTs) { _ultMovida[aid] = a.movidaTs; hablarYAntenas(aid.indexOf("radar") === 0 ? "Radar movido" : "Antena " + (aid === "ant_1" ? "1" : "2") + " movida", false); }
       } else {
         var mAct = a.modoActivo || md, mOk = (mAct === md);
         var videoOk = antenaVideoEnVivo(a, aid);
@@ -664,12 +665,12 @@ function pintarAntenasTel() {
     } else { tel.style.color = "#888"; tel.textContent = "Desconectada"; }
   });
   var resumen=document.getElementById("resumenAntenasDir");
-  if(resumen)resumen.textContent=["ant_1","ant_2","radar"].map(function(id){
-    var nombre=id==="ant_1"?"Meta":id==="ant_2"?"Refuerzo":"Radar", antena=ants[id];
+  if(resumen)resumen.textContent=_puestosCamDir.map(function(id){
+    var nombre=id==="ant_1"?"Meta":id==="ant_2"?"Refuerzo":id==="radar_a"?"Radar A":id==="radar_b"?"Radar B":"Radar anterior", antena=ants[id];
     if(!antena || !mxAntenaReciente(_dirAntenasObservadas,id))return nombre+": desconectada";
     if(antena.camOk===false)return nombre+": conectada · cámara sin señal";
     return nombre+": conectada · "+(antenaVideoEnVivo(antena,id)?"vídeo en directo":"sin fotogramas actuales")+
-      (id!=="radar" ? (antena.calibrada ? " · calibrada" : " · sin calibrar") : "");
+      (antena.calibrada ? " · calibrada" : " · sin calibrar");
   }).join(" | ");
   if (_panelDireccion === "antenas") {
     var seleccionadaConectada = !!(ants[_camaraSeleccionadaDir] && mxAntenaReciente(_dirAntenasObservadas, _camaraSeleccionadaDir));

@@ -51,6 +51,8 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
       <button id="btnPuestoMeta" onclick="vibrar();elegirRanura('ant_1','ANTENA 1 (META)')" style="width:100%;background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;margin-bottom:8px;box-shadow:0 4px 0 #087f5b">📡 ANTENA 1 (META)</button>
       <button id="btnPuestoRefuerzo" onclick="vibrar();elegirRanura('ant_2','ANTENA 2 (REFUERZO)')" style="width:100%;background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000;margin-bottom:8px;box-shadow:0 4px 0 #087990">📡 ANTENA 2 (REFUERZO)</button>
       <button id="btnPuestoRadar" onclick="vibrar();elegirRanura('radar','RADAR')" style="width:100%;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;margin-bottom:8px;box-shadow:0 4px 0 #8a5600">📡 RADAR (TERCER MÓVIL)</button>
+      <button onclick="vibrar();elegirRanura('radar_a','RADAR A')" style="width:100%;background:#ffe066;color:#000;margin-bottom:8px">📡 RADAR A (INICIO RECTA)</button>
+      <button onclick="vibrar();elegirRanura('radar_b','RADAR B')" style="width:100%;background:#ffe066;color:#000;margin-bottom:8px">📡 RADAR B (FINAL RECTA)</button>
       <button id="btnPuestoSectores" onclick="vibrar();abrirSelectorSectores()" style="width:100%;background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff;margin-bottom:8px;box-shadow:0 4px 0 #362078">⏱️ SECTORES</button>
       <div id="listaSectoresAntena" style="display:none;margin:0 0 8px"></div>
       <button id="btnPuestoTemporal" onclick="vibrar();elegirTemporal()" style="width:100%;background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff;margin-bottom:8px;box-shadow:0 4px 0 #362078">📱 ANTENA TEMPORAL / PILOTO</button>
@@ -102,10 +104,10 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
 <script>var mxRelojRequerido = true;</script>
 <script src="vendor/firebase/firebase-app-compat.js"></script>
 <script src="vendor/firebase/firebase-database-compat.js"></script>
-<script src="mx-core.js?v=202612100200"></script>
+<script src="mx-core.js?v=202612101000"></script>
 <script src="mx-zona-pista.js?v=202612100500"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
 <script src="mx-antena-ocr.js?v=202612100100"></script>
-<script src="mx-antena.js?v=202612100500"></script>
+<script src="mx-antena.js?v=202612101000"></script>
 </body>
 </html>

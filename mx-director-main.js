@@ -395,16 +395,23 @@ function pintarDirUI() {
     document.getElementById("lblEstadoGlobDir").textContent = statusDir;
   }
   var bRad = document.getElementById("btnRadarDir"), elRD = document.getElementById("inpRadarDist"), elRR = document.getElementById("lblRadarResDir"), esRad = radarActivo;
-  var puestoRadarEstado = document.getElementById("radarPuestoEstadoDir"), puestoRadar = (rootCache.antenas || {}).radar;
+  var puestoRadarEstado = document.getElementById("radarPuestoEstadoDir"), puestosRadar = rootCache.antenas || {};
   if (puestoRadarEstado) {
-    var radarConectado = puestoRadar && Math.abs(ah - Number(puestoRadar.ts || 0)) < 15000;
-    puestoRadarEstado.textContent = radarConectado ? "📱 Móvil Radar conectado" + (puestoRadar.camOk === false ? " · cámara sin señal" : "") : "📱 Móvil Radar desconectado";
-    puestoRadarEstado.style.color = radarConectado ? (puestoRadar.camOk === false ? "#ffc107" : "#20c997") : "#aaa";
+    puestoRadarEstado.textContent = ["radar_a", "radar_b"].map(function(id) {
+      var radar = puestosRadar[id], conectado = radar && mxAntenaReciente(_dirAntenasObservadas, id);
+      return (id === "radar_a" ? "Radar A: " : "Radar B: ") + (conectado ? (radar.camOk === false ? "cámara sin señal" : (radar.calibrada ? "conectado y calibrado" : "sin calibrar")) : "desconectado");
+    }).join(" · ");
   }
+  mxPintarRadarMediciones(document.getElementById("radarMedicionesDir"), s);
   if (bRad) {
     bRad.textContent = esRad ? "🔴 PARAR RADAR" : "📡 ACTIVAR RADAR";
     bRad.style.background = esRad ? "linear-gradient(180deg,#ff6b6b,#e03131)" : "linear-gradient(180deg,#3bc9db,#0dcaf0)";
     bRad.style.color = esRad ? "#fff" : "#000";
+  }
+  var tipoRadarDir = document.getElementById("selTipoRadarDir");
+  if (tipoRadarDir) {
+    if (document.activeElement !== tipoRadarDir && s.radarActivo) tipoRadarDir.value = s.radarTipo || "LEGACY";
+    tipoRadarDir.disabled = esRad;
   }
   if (elRD && document.activeElement !== elRD && Number(s.radarDist) > 0) elRD.value = s.radarDist;
   if (elRR) {
@@ -439,9 +446,9 @@ function pintarDirUI() {
 
   if (!_roiInit && s.roi) {
     _roiInit = true;
-    ["ant_1", "ant_2", "radar"].forEach(function(aid){ var r = s.roi[aid]; if (!r) return; if (r.posX) document.getElementById("pos_" + aid).value = r.posX; if (typeof r.x === "number") document.getElementById("rx_" + aid).value = r.x; if (typeof r.y === "number") document.getElementById("ry_" + aid).value = r.y; if (typeof r.w === "number") document.getElementById("rw_" + aid).value = r.w; if (typeof r.h === "number") document.getElementById("rh_" + aid).value = r.h; });
+    _puestosCamDir.forEach(function(aid){ var r = s.roi[aid]; if (!r) return; if (r.posX) document.getElementById("pos_" + aid).value = r.posX; if (typeof r.x === "number") document.getElementById("rx_" + aid).value = r.x; if (typeof r.y === "number") document.getElementById("ry_" + aid).value = r.y; if (typeof r.w === "number") document.getElementById("rw_" + aid).value = r.w; if (typeof r.h === "number") document.getElementById("rh_" + aid).value = r.h; });
   }
-  previewRoi("ant_1"); previewRoi("ant_2"); previewRoi("radar");
+  _puestosCamDir.forEach(previewRoi);
   pintarChecklist(antsAct, pils, s);
 
   var pilSig = (s.modoJuego || "NORMAL") + "|" + (s.monitor && s.monitor.holeshot && s.monitor.holeshot.id || "") + "|" + pils.map(function(p){ return p.id + ":" + p.nombre + ":" + p.dorsal + ":" + mxFirmaTv(gar[p.id]) + ":" + p.vueltas + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado + ":" + (typeof radioEnBoxesVista==="function" && radioEnBoxesVista(p)) + ":" + (p.sectores && p.sectores.baseTs || 0) + ":" + (p.sectores && Array.isArray(p.sectores.parciales) ? p.sectores.parciales.map(function(x){ return x.ts; }).join(",") : ""); }).join("|");

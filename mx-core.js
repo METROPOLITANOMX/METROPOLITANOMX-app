@@ -1050,6 +1050,74 @@ function mxEventosOrdenados(eventos) {
     .sort(function(a, b) { return Number(a.ts) - Number(b.ts); });
 }
 
+function mxRadarEncolar(estado, evento, distancia, alMedir) {
+  var ant = evento && evento.antId, ts = Number(evento && evento.ts);
+  if ((ant !== "radar_a" && ant !== "radar_b") || !isFinite(ts) || ts <= 0) return;
+  distancia = Number(distancia);
+  if (!isFinite(distancia) || distancia <= 0 || distancia > 500) throw new Error("La distancia del radar no es válida.");
+  if (!estado.a) { estado.a = []; estado.b = []; }
+  var cola = ant === "radar_a" ? estado.a : estado.b;
+  cola.push(evento);
+  cola.sort(function(a, b) { return Number(a.ts) - Number(b.ts); });
+  if (estado.timer) return;
+  estado.timer = setTimeout(function() {
+    estado.timer = null;
+    var ahora = ahoraSrv(), ventana = Math.max(15000, distancia * 3600);
+    estado.a = estado.a.filter(function(e) { return ahora - Number(e.ts) <= ventana; });
+    estado.b = estado.b.filter(function(e) { return ahora - Number(e.ts) <= ventana; });
+    while (estado.a.length && estado.b.length) {
+      var a = estado.a[0], b = estado.b[0], dt = Number(b.ts) - Number(a.ts);
+      if (dt <= 0) { estado.b.shift(); continue; }
+      if (dt > ventana) { estado.a.shift(); continue; }
+      var ambiguo = estado.a.length > 1 || estado.b.length > 1;
+      estado.a.shift(); estado.b.shift();
+      var pa = a.pilotoUid || "", pb = b.pilotoUid || "";
+      var pid = pa && pb ? (pa === pb ? pa : "") : (!ambiguo ? pa || pb : "");
+      alMedir({ id: "r_" + a.ts + "_" + b.ts, tsA:Number(a.ts), tsB:Number(b.ts), ms:dt, pilotoUid:pid });
+    }
+  }, 250);
+}
+
+function mxRadarGuardar(base, medicion, inicio, nombre) {
+  var resultado = null;
+  return mxTransaccionFirebase(base + "/sala.json", function(sala) {
+    if (!sala || !sala.radarActivo || Number(sala.radarInicioTs) !== inicio) return undefined;
+    var distancia = Number(sala.radarDist);
+    if (!isFinite(distancia) || distancia <= 0 || !medicion.ms) throw new Error("Distancia o tiempo de radar inválidos.");
+    var registros = sala.radarMediciones || {};
+    if (registros[medicion.id]) return undefined;
+    var kmh = Math.round(distancia / (medicion.ms / 1000) * 36) / 10;
+    resultado = { kmh:kmh };
+    registros[medicion.id] = { ts:medicion.tsB, ms:medicion.ms, distancia:distancia, kmh:kmh,
+      pilotoUid:medicion.pilotoUid, nombre:nombre || "" };
+    Object.keys(registros).sort(function(a, b) { return Number(registros[b].ts) - Number(registros[a].ts); })
+      .slice(30).forEach(function(id) { delete registros[id]; });
+    sala.radarMediciones = registros;
+    if (medicion.tsB >= Number(sala.radarLastTs || 0)) {
+      sala.radarLastKmh = kmh; sala.radarLastTs = medicion.tsB;
+      sala.radarLastTxt = kmh.toFixed(1) + " km/h" + (nombre ? " · " + nombre : " · Sin identificar");
+    }
+    sala.radarMaxKmh = Math.max(Number(sala.radarMaxKmh) || 0, kmh);
+    if (medicion.pilotoUid) {
+      sala.radarPilotos = sala.radarPilotos || {};
+      sala.radarPilotos[medicion.pilotoUid] = Math.max(Number(sala.radarPilotos[medicion.pilotoUid]) || 0, kmh);
+    }
+    return sala;
+  }).then(function(guardado) { return guardado ? resultado : null; });
+}
+
+function mxPintarRadarMediciones(elemento, sala) {
+  if (!elemento) return;
+  var registros = sala.radarMediciones || {};
+  var filas = Object.keys(registros).map(function(id) { return registros[id]; })
+    .sort(function(a, b) { return Number(b.ts) - Number(a.ts); }).slice(0, 10);
+  elemento.innerHTML = filas.length ? '<b>ÚLTIMAS MEDICIONES</b>' + filas.map(function(r) {
+    var maximo = r.pilotoUid && sala.radarPilotos && Number(sala.radarPilotos[r.pilotoUid]);
+    return '<div>' + esc(r.nombre || "Sin identificar") + ' · ' + Number(r.kmh).toFixed(1) + ' km/h' +
+      (maximo > 0 ? ' · punta ' + maximo.toFixed(1) + ' km/h' : '') + '</div>';
+  }).join("") : "Sin mediciones todavía.";
+}
+
 function mxRecuperarPasosAntesDeCerrar(base, id, getRoot, procesar) {
   return fbJson(base + ".json?t=" + Date.now()).then(function(datos) {
     if (!datos || !datos.sala || !datos.sala.monitor || datos.sala.monitor.id !== id) {

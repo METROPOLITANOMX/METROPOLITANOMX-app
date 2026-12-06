@@ -317,6 +317,8 @@ else window.location.replace("index.html");
           <div id="lblEstadoAmistosa" style="font-size:14px;color:#0dcaf0;margin-top:4px"></div>
           <div id="listaPilotosAmistosa" style="font-size:14px;margin-top:7px"></div>
           <div id="amRadarStatus" role="status" aria-live="polite" style="margin-top:8px;padding:8px;border:1px solid #3a4653;border-radius:9px;background:#11171e;color:#ffc107;font-size:14px;font-weight:bold">📡 Radar amistoso desactivado</div>
+          <div style="font-size:14px;color:#ddd;margin-top:6px">1. Coloca Radar A al inicio de la recta, perpendicular a 90°.<br>2. Coloca Radar B unos metros más adelante.<br>3. El organizador introduce la distancia exacta entre ambas líneas, en metros. Calibra las cámaras con la pista vacía.</div>
+          <div id="amRadarMediciones" style="font-size:14px;color:#ddd;margin-top:6px"></div>
         </div>
         <div id="amOrganizerControls" style="display:none;margin-top:7px">
           <div class="grid2">
@@ -361,6 +363,8 @@ else window.location.replace("index.html");
         <div class="grid2">
           <button onclick="vibrar();ofrecerAntenaAmistosa('META')" style="background:#202b35;color:#0dcaf0;padding:9px">📱 USAR COMO META</button>
           <button onclick="vibrar();ofrecerAntenaAmistosa('REFUERZO')" style="background:#202b35;color:#20c997;padding:9px">📱 USAR COMO REFUERZO</button>
+          <button onclick="vibrar();ofrecerAntenaAmistosa('RADAR_A')" style="background:#202b35;color:#ffc107;padding:9px">📱 USAR COMO RADAR A</button>
+          <button onclick="vibrar();ofrecerAntenaAmistosa('RADAR_B')" style="background:#202b35;color:#ffc107;padding:9px">📱 USAR COMO RADAR B</button>
         </div>
         <div id="amUltimoResultado" style="font-size:14px;color:#ddd;margin-top:8px"></div>
         <div id="amRevisionPasos" style="display:none;margin-top:8px;padding:8px;border:1px solid #ffc107;border-radius:8px;background:#1f1b12">
@@ -533,10 +537,10 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
     document.write('<script src="vendor/firebase/firebase-app-compat.js"><\/script>');
     document.write('<script src="vendor/firebase/firebase-database-compat.js"><\/script>');
   }
-  ["mx-core.js?v=202612100200","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612100800",
+  ["mx-core.js?v=202612101000","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612100800",
    "mx-radio.js?v=202612100600","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612100500",
    "mx-garaje.js?v=202612081800","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612081600",
-   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612100600","mx-radio-piloto.js?v=202612100800",
+   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612101000","mx-radio-piloto.js?v=202612100800",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612081320"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
