@@ -56,9 +56,9 @@ function errorComunidad(err) {
   preciosLicenciaListos = false;
   document.getElementById("boteComunitario").textContent = "No se pudo comprobar el bote y los precios: " + (err.message || "error de conexión");
 }
-function cargarComunidad() {
+function cargarComunidad(forzar) {
   var version = ++versionComunidad;
-  return fbJson(FB_BASE + "config_comunidad.json?t=" + Date.now()).then(function(config) {
+  return mxFirebaseCache.leer(FB_BASE + "config_comunidad.json",forzar===true).then(function(config) {
     if (version === versionComunidad) aplicarComunidad(config);
     return config;
   }).catch(function(err) { if (version === versionComunidad) errorComunidad(err); throw err; });
@@ -66,24 +66,8 @@ function cargarComunidad() {
 function iniciarComunidad() {
   cargarComunidad().catch(function(){});
   setInterval(function() {
-    if (comunidadActual && preciosLicenciaListos) cargarComunidad().catch(function(){});
-  }, 60000);
-  if (typeof EventSource === "undefined") {
-    setInterval(function(){ cargarComunidad().catch(function(){}); }, 15000);
-    return;
-  }
-  var stream = new EventSource(FB_BASE + "config_comunidad.json");
-  function cambio(evento) {
-    try {
-      var dato = JSON.parse(evento.data);
-      if (evento.type === "put" && dato.path === "/") { versionComunidad++; aplicarComunidad(dato.data); }
-      else cargarComunidad().catch(function(){});
-    } catch (err) { errorComunidad(err); }
-  }
-  stream.addEventListener("put", cambio);
-  stream.addEventListener("patch", cambio);
-  stream.addEventListener("cancel", function() { versionComunidad++; errorComunidad(new Error("acceso al bote denegado")); });
-  stream.onerror = function() { versionComunidad++; errorComunidad(new Error("conexión en tiempo real interrumpida")); };
+    if (document.visibilityState==="visible") cargarComunidad().catch(function(){});
+  }, 240000);
 }
 
 function obtenerDeviceId() {
@@ -805,7 +789,7 @@ function solicitarCodigoBizum() {
   var ventana = window.open("about:blank", "_blank");
   if (ventana) ventana.opener = null;
   msg.style.color = "#0dcaf0"; msg.textContent = "Registrando solicitud...";
-  cargarComunidad().then(function() {
+  cargarComunidad(true).then(function() {
     if (!preciosLicenciaListos) throw new Error("No se pudo confirmar el precio actualizado.");
     if (precioComunitario(plan, periodo) !== importe) solicitud.precio_cambio_durante_envio = true;
     if (comunidadActual.pendiente) solicitud.bote_pendiente_actualizar = true;
@@ -831,8 +815,8 @@ function cambiarCircuitoIdx(val) {
   if (_presenciaIdx) _presenciaIdx.comprobar();
 }
 
-function cargarListaCircuitos() {
-  fbJson(FB_ROOT + "/circuitos_lista.json?t=" + Date.now()).then(function(ls) {
+function cargarListaCircuitos(forzar) {
+  mxFirebaseCache.leer(FB_ROOT + "/circuitos_lista.json",forzar===true).then(function(ls) {
     var s = document.getElementById("selCircuitoIdx"); if (!s) return;
     var h = '<option value="METROPOLITANO">🏁 METROPOLITANO CIRCUIT (MADRID)</option>';
     if (ls) Object.keys(ls).forEach(function(k){ if (k !== "METROPOLITANO" && ls[k] && ls[k].nombre) h += '<option value="' + esc(k) + '">🌍 ' + esc(ls[k].nombre) + ' (' + esc(ls[k].pais || "") + ')</option>'; });
@@ -840,7 +824,7 @@ function cargarListaCircuitos() {
     if (s.selectedIndex < 0) { circAct = "METROPOLITANO"; circNom = "METROPOLITANO CIRCUIT"; localStorage.setItem("mxp_circ_id", circAct); localStorage.setItem("mxp_circ_nom", circNom); s.value = circAct; }
     else { circNom = limpiarIcono(s.options[s.selectedIndex].text); localStorage.setItem("mxp_circ_nom", circNom); }
     document.getElementById("hudCircuito").textContent = circNom;
-  }).catch(function(){});
+  }).catch(function(err){console.error("No se pudieron cargar los circuitos:",err);document.getElementById("mAuth").textContent="No se pudieron actualizar los circuitos: "+err.message;});
 }
 
 function guardarNuevoCircuito() {
@@ -849,11 +833,12 @@ function guardarNuevoCircuito() {
   if (!nom || !pais) { msg.style.color = "#ff4d5e"; msg.textContent = "Escribe nombre y pais"; return; }
   var cid = nom.toUpperCase().replace(/[^A-Z0-9]/g, "_").slice(0, 22) + "_" + Math.floor(10 + Math.random() * 89);
   fbJson(FB_ROOT + "/circuitos_lista/" + cid + ".json", { method: "PUT", body: JSON.stringify({ nombre: nom, pais: pais, sup: sup, metros: mts, factor: fac, ts: ahoraSrv() }) })
-    .then(function(){ circAct = cid; circNom = nom; localStorage.setItem("mxp_circ_id", cid); localStorage.setItem("mxp_circ_nom", nom); msg.textContent = ""; cargarListaCircuitos(); actualizarEstadoSala(); if (localStorage.getItem("mxp_uid")) location.href = "piloto.html"; else abrir("menu"); })
+    .then(function(){ circAct = cid; circNom = nom; localStorage.setItem("mxp_circ_id", cid); localStorage.setItem("mxp_circ_nom", nom); msg.textContent = ""; cargarListaCircuitos(true); actualizarEstadoSala(); if (localStorage.getItem("mxp_uid")) location.href = "piloto.html"; else abrir("menu"); })
     .catch(function(){ msg.style.color = "#ff4d5e"; msg.textContent = "Error al guardar"; });
 }
 
 function actualizarEstadoSala() {
+  if(document.visibilityState!=="visible")return;
   var t = Date.now(), baseConsulta = FB_CIRC();
   Promise.all([fbJson(baseConsulta + "/sala.json?t=" + t), fbJson(baseConsulta + "/pilotos.json?t=" + t)]).then(function(res) {
     if (baseConsulta !== FB_CIRC()) return;
@@ -877,40 +862,32 @@ function actualizarEstadoSala() {
 }
 
 function abrirGlobal(sub) { if (localStorage.getItem("mxp_inst_role") === "ANTENA") return; abrir("pGlobal"); verSubGlobal(sub || "MUN"); }
-var _mundialFeed = null, _mundialConsulta = 0;
+var _mundialConsulta = 0;
 function cerrarRankingEnVivo() {
-  if (_mundialFeed) { _mundialFeed.close(); _mundialFeed=null; }
   _mundialConsulta++;
-}
-function conectarRankingEnVivo() {
-  if (_mundialFeed || typeof EventSource === "undefined") return;
-  var feed=new EventSource(FB_ROOT + "/rankingMundial.json");
-  _mundialFeed=feed;
-  ["put","patch"].forEach(function(tipo){feed.addEventListener(tipo,function(){if(_mundialFeed===feed)cargarMundial();});});
-  feed.onerror=function(){console.warn("La actualización en vivo del ranking se ha interrumpido; el navegador intentará reconectar.");};
 }
 function verSubGlobal(sub) {
   document.getElementById("subGMun").style.display = (sub === "MUN") ? "block" : "none";
   document.getElementById("subGPad").style.display = (sub === "PAD") ? "block" : "none";
   document.getElementById("tabGMun").className = "tab" + (sub === "MUN" ? " act" : "");
   document.getElementById("tabGPad").className = "tab" + (sub === "PAD" ? " act" : "");
-  if (sub === "MUN") { cargarMundial(); conectarRankingEnVivo(); }
+  if (sub === "MUN") { cargarMundial(); }
   else { cerrarRankingEnVivo(); cargarPaddock(); }
 }
 window.addEventListener("pagehide",cerrarRankingEnVivo);
 window.addEventListener("pageshow",function(ev){
   if(ev.persisted && document.getElementById("pGlobal").style.display!=="none" &&
     document.getElementById("subGMun").style.display==="block") {
-    cargarMundial();conectarRankingEnVivo();
+    cargarMundial();
   }
 });
 
-function cargarMundial() {
+function cargarMundial(forzar) {
   var consulta=++_mundialConsulta, fil = document.getElementById("filSupMun").value, ord = document.getElementById("ordMun").value, bx = document.getElementById("listaMundial");
   bx.innerHTML = "<div style='padding:10px;color:#888'>Cargando...</div>";
   Promise.all([
-    fbJson(FB_ROOT + "/rankingMundial/"+encodeURIComponent(fil)+".json?t=" + Date.now()),
-    (fil==="MX" || fil==="SM") ? fbJson(FB_ROOT + "/mundial.json?t=" + Date.now()) : Promise.resolve(null)
+    mxFirebaseCache.leer(FB_ROOT + "/rankingMundial/"+encodeURIComponent(fil)+".json",forzar===true),
+    (fil==="MX" || fil==="SM") ? mxFirebaseCache.leer(FB_ROOT + "/mundial.json",forzar===true) : Promise.resolve(null)
   ]).then(function(datos) {
     if(consulta!==_mundialConsulta)return;
     var m=datos[0]||{}, anteriores=datos[1]||{};
@@ -950,28 +927,32 @@ function darLikePaddock(id) {
     return p;
   }).then(function() {
     localStorage.setItem("mxp_like_" + id, "1");
-    cargarPaddock();
+    cargarPaddock(true);
   }).catch(function(err) {
     console.error("No se pudo registrar el like:", err);
     alert("No se pudo registrar el like. Vuelve a intentarlo: " + err.message);
   });
 }
-var _datosFichaPaddock = {};
+var _datosFichaPaddock = {}, _paddockConsulta=0;
 function compartirFichaPaddock(id) {
   var moto = _datosFichaPaddock[id];
   if (!moto) { alert("La moto ya no está disponible. Vuelve a abrir el Paddock."); return; }
   mxCompartirFichaVisual(moto, { nombre:moto.piloto, mejorMs:moto.mejorMs });
 }
-function cargarPaddock() {
-  var fil = document.getElementById("filSupPad").value, bx = document.getElementById("listaPaddock");
+function cargarPaddock(forzar) {
+  var consulta=++_paddockConsulta, fil = document.getElementById("filSupPad").value, bx = document.getElementById("listaPaddock");
   bx.innerHTML = "<div style='padding:10px;color:#888'>Cargando motos...</div>";
-  Promise.all([fbJson(FB_ROOT + "/paddock.json?t=" + Date.now()), fbJson(FB_ROOT + "/paddock_fotos.json?t=" + Date.now())]).then(function(res) {
-    var pd = res[0], fts = res[1] || {};
+  mxFirebaseCache.leer(FB_ROOT + "/paddock.json",forzar===true).then(function(pd) {
+    if(consulta!==_paddockConsulta)return;
     if (!pd) { bx.innerHTML = "<div style='color:#888;padding:10px'>Aun no hay motos en el Paddock.</div>"; return; }
     var arr = Object.keys(pd).map(function(k){ return Object.assign({ id: k }, pd[k]); }).filter(function(x){ return x && x.modelo && (fil === "TODOS" || (x.disc || "MX") === fil); });
     arr.sort(function(a, b){ return (Number(b.likes || 0) - Number(a.likes || 0)) || (Number(b.ts || 0) - Number(a.ts || 0)); });
+    arr=arr.slice(0,30);
+    return Promise.all(arr.map(function(x){return mxFirebaseCache.leer(FB_ROOT+"/paddock_fotos/"+encodeURIComponent(x.id)+".json",forzar===true);})).then(function(fotos){
+    if(consulta!==_paddockConsulta)return;
+    var fts={};arr.forEach(function(x,i){fts[x.id]=fotos[i];});
     _datosFichaPaddock = {};
-    bx.innerHTML = arr.slice(0, 30).map(function(x) {
+    bx.innerHTML = arr.map(function(x) {
       var img = mxHangarHtml(x, fts[x.id] && fts[x.id].img);
       _datosFichaPaddock[x.id] = Object.assign({}, x, { fotos:[fts[x.id] && fts[x.id].img || ""], fotosRecortadas:[], fotoShowroomSlot:null });
       var liked = !!localStorage.getItem("mxp_like_" + x.id) || !!(x.votosDispositivos && x.votosDispositivos[idVotantePaddock()]);
@@ -979,7 +960,8 @@ function cargarPaddock() {
         "<div class='paddock-meta'>" + esc(x.piloto) + " • " + esc(x.circuito || "Global") + " • " + esc(x.disc || "MX") + (x.mvp ? (" • 🏆 " + esc(x.mvp)) : "") + "</div><span class='paddock-open'>🔧 VER FICHA TÉCNICA</span></summary>" + mxFichaHtml(x) + "<button class='setup-share-button' onclick=\"compartirFichaPaddock('" + esc(escJs(x.id)) + "')\">📲 COMPARTIR FICHA EN WHATSAPP</button></details>" +
         "<button onclick=\"darLikePaddock('" + esc(escJs(x.id)) + "')\" style='width:auto;padding:5px 9px;font-size:11px;background:" + (liked ? "#20c997" : "#262626") + ";color:" + (liked ? "#000" : "#ffc107") + "'>👍 " + (Number(x.likes) || 0) + "</button></div>";
     }).join("") || "<div style='color:#888;padding:10px'>Sin motos.</div>";
-  }).catch(function(err){ console.error("Error cargando Paddock:", err); bx.innerHTML = "<div style='color:#ff4d5e;padding:10px'>Error cargando Paddock</div>"; });
+    });
+  }).catch(function(err){ if(consulta!==_paddockConsulta)return;console.error("Error cargando Paddock:", err); bx.innerHTML = "<div style='color:#ff4d5e;padding:10px'>Error cargando Paddock</div>"; });
 }
 
 aplicarIdioma();
@@ -994,5 +976,6 @@ if(registroDesdeDemo) {
   iniciarComunidad();
   comprobarLicenciaAlCargar();
   window.addEventListener("online", comprobarLicenciaAlCargar);
-  setInterval(actualizarEstadoSala, 2500);
+  setInterval(actualizarEstadoSala, 30000);
+  document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")actualizarEstadoSala();});
 }

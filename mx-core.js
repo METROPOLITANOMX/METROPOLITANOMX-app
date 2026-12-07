@@ -1,4 +1,4 @@
-var FB_BASE = "https://metropolitano-mx-circuit-default-rtdb.firebaseio.com/";
+var FB_BASE = "https://metropolitano2-fb8ff-default-rtdb.europe-west1.firebasedatabase.app/";
 var FB_ROOT = FB_BASE + "mx_pro";
 var FB_API_KEY = "AIzaSyBPS5h0t4uX7ENX6xhqI6G5sbDxS0_Ewlc";
 var MX_ADMIN_UID = "CqjwKHGExpVeTMwtNl72LyRFyhd2";
@@ -531,6 +531,34 @@ function fbJson(url, opt) {
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   });
+}
+var mxFirebaseCache = (function() {
+  var entradas = {}, ttl = 240000;
+  function leer(url, forzar) {
+    var anterior=entradas[url], ahora=Date.now();
+    if(!forzar && anterior && (anterior.pendiente || ahora-anterior.ts<ttl))return anterior.promesa;
+    var entrada={ts:ahora,pendiente:true};
+    entrada.promesa=fbJson(url,{cache:"no-store"}).then(function(valor){
+      entrada.ts=Date.now();entrada.pendiente=false;return valor;
+    },function(err){if(entradas[url]===entrada)delete entradas[url];throw err;});
+    entradas[url]=entrada;return entrada.promesa;
+  }
+  function invalidar(url){delete entradas[url];}
+  return {leer:leer,invalidar:invalidar};
+})();
+function mxFotoFirebase(origen, ancho, alto) {
+  if (!(ancho>0 && alto>0)) throw new Error("La imagen no tiene dimensiones válidas.");
+  var escala=Math.min(1,400/Math.max(ancho,alto)), cv=document.createElement("canvas");
+  for (;;) {
+    cv.width=Math.max(1,Math.round(ancho*escala));cv.height=Math.max(1,Math.round(alto*escala));
+    var ctx=cv.getContext("2d");if(!ctx)throw new Error("El navegador no permite comprimir la imagen.");
+    ctx.fillStyle="#fff";ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(origen,0,0,cv.width,cv.height);
+    var imagen=cv.toDataURL("image/jpeg",0.65);
+    if(!/^data:image\/jpeg;base64,/i.test(imagen))throw new Error("El navegador no pudo comprimir la foto en JPEG.");
+    if(imagen.length<35*1024)return imagen;
+    if(cv.width===1 && cv.height===1)throw new Error("No se pudo reducir la foto a menos de 35 KB.");
+    escala*=Math.min(0.9,Math.sqrt((35*1024-1)/imagen.length)*0.95);
+  }
 }
 function mxRegistrarVisita(rol, nombre, circuito) {
   var ts=ahoraSrv(), id="v_"+ts+"_"+Math.random().toString(36).slice(2,12);

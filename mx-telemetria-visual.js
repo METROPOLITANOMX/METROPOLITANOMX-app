@@ -57,21 +57,30 @@ var mxTelemetriaPublica = (function() {
     mxTelemetriaVisual.dibujar(box.querySelector(".ble-publica-actitud"),m,item.disc,item.inclinacionMax);
   }
   function iniciar(alCambiar) {
-    if(feed || typeof EventSource==="undefined" || typeof FB_ROOT!=="string")return;
     callback=alCambiar;
-    feed=new EventSource(FB_ROOT+"/telemetriaEnVivo.json");
+  }
+  function cerrarFeed() {
+    if(feed)feed.close();feed=null;conectado=false;datos={};
+    if(timer)clearInterval(timer);timer=null;
+  }
+  function conectar() {
+    cerrarFeed();
+    if(!seleccionado || document.visibilityState!=="visible" || typeof EventSource==="undefined" || typeof FB_ROOT!=="string")return;
+    var id=seleccionado, abierto=new EventSource(FB_ROOT+"/telemetriaEnVivo/"+encodeURIComponent(id)+".json");
+    feed=abierto;
     function aviso(texto){var el=document.getElementById("estadoTelemetriaPublica");if(el)el.textContent=texto;}
-    feed.onopen=function(){conectado=true;aviso("");actualizar();};
-    ["put","patch"].forEach(function(tipo){feed.addEventListener(tipo,function(evento){
+    abierto.onopen=function(){if(feed!==abierto)return;conectado=true;aviso("");actualizar();};
+    ["put","patch"].forEach(function(tipo){abierto.addEventListener(tipo,function(evento){
+      if(feed!==abierto)return;
       try {
         var mensaje=JSON.parse(evento.data);
-        if(mensaje.path==="/" && tipo==="put")datos=mensaje.data||{};
-        else applySsePatch(datos,mensaje.path,mensaje.data,tipo==="put");
+        if(mensaje.path==="/" && tipo==="put")datos[id]=mensaje.data;
+        else {if(!datos[id])datos[id]={};applySsePatch(datos[id],mensaje.path,mensaje.data,tipo==="put");}
         actualizar();
       } catch(err){console.error("No se pudo actualizar la telemetría pública:",err);}
     });});
-    feed.onerror=function(){conectado=false;actualizar();aviso("Telemetría pública desconectada; intentando reconectar.");console.warn("La telemetría pública está desconectada; el navegador intentará reconectar.");};
-    feed.addEventListener("cancel",function(evento){conectado=false;actualizar();aviso("Firebase denegó la lectura de telemetría pública; revisa las reglas desplegadas.");console.error("Firebase denegó la lectura de telemetría pública:",evento.data);});
+    abierto.onerror=function(){if(feed!==abierto)return;conectado=false;actualizar();aviso("Telemetría pública desconectada; intentando reconectar.");};
+    abierto.addEventListener("cancel",function(evento){if(feed!==abierto)return;conectado=false;actualizar();aviso("Firebase denegó la lectura de telemetría pública; revisa las reglas desplegadas.");console.error("Firebase denegó la lectura de telemetría pública:",evento.data);});
     timer=setInterval(actualizar,2000);
   }
   function abrir(id) {
@@ -80,10 +89,13 @@ var mxTelemetriaPublica = (function() {
     if(!box){
       box=document.createElement("div");box.id="mxTelemetriaPublica";box.className="modal";
       box.innerHTML='<div class="modal-box"><b class="ble-publica-titulo">📡 Telemetría</b><div class="ble-publica-actitud"></div><p class="ble-publica-datos"></p><label>Dirección <progress data-canal="s" max="200"></progress></label><label>Gas / freno trasero <progress data-canal="g" max="200"></progress></label><label>Freno delantero <progress data-canal="fb" max="100"></progress></label><button type="button" class="ble-publica-cerrar">CERRAR</button></div>';
-      box.querySelector(".ble-publica-cerrar").onclick=function(){box.style.display="none";seleccionado="";};
+      box.querySelector(".ble-publica-cerrar").onclick=function(){box.style.display="none";seleccionado="";cerrarFeed();};
       document.body.appendChild(box);
     }
-    box.style.display="flex";actualizar();
+    box.style.display="flex";conectar();actualizar();
   }
+  document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")conectar();else{cerrarFeed();actualizar();}});
+  window.addEventListener("pagehide",cerrarFeed);
+  window.addEventListener("pageshow",function(ev){if(ev.persisted)conectar();});
   return {iniciar:iniciar,disponible:disponible,abrir:abrir};
 })();

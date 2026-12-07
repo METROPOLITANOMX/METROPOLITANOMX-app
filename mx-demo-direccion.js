@@ -35,7 +35,7 @@
   }}}};
   function ruta(url) {
     var u=new URL(String(url),location.href);
-    if(u.hostname!=="metropolitano-mx-circuit-default-rtdb.firebaseio.com" || !/\.json$/.test(u.pathname))
+    if(u.hostname!=="metropolitano2-fb8ff-default-rtdb.europe-west1.firebasedatabase.app" || !/\.json$/.test(u.pathname))
       throw new Error("Conexión externa desactivada en la demo de Dirección.");
     return u.pathname.replace(/\.json$/,"").split("/").filter(Boolean).map(decodeURIComponent);
   }

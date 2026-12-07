@@ -30,10 +30,20 @@ var mxTelemetriaVueltas = (function() {
     var urls=rutas(uid,disc,circ,id,vuelta.fin), gps={};
     var publico=Object.assign({},vuelta,{piloto:String(nombre||"Piloto").slice(0,40),uid:uid,disc:disc,circuito:circ,sesion:id,
       campos:["tsRelativo","spd","g","fb","s","roll","pitch"]});
-    publico.muestras=vuelta.muestras.map(function(m,i){
-      if(compartirGps && typeof m[7]==="number" && typeof m[8]==="number")gps[i]=[m[7],m[8]];
-      return m.slice(0,7);
-    });
+    var originales=vuelta.muestras, cantidad=Math.min(120,originales.length), codificador=new TextEncoder();
+    do {
+      gps={};
+      publico.muestras=Array.from({length:cantidad},function(_,i){
+        var m=originales[cantidad===1?0:Math.round(i*(originales.length-1)/(cantidad-1))];
+        if(compartirGps && typeof m[7]==="number" && typeof m[8]==="number")
+          gps[i]=[Math.round(m[7]*100000)/100000,Math.round(m[8]*100000)/100000];
+        return m.slice(0,7).map(function(v,j){return typeof v==="number"&&j>0?Math.round(v*100)/100:v;});
+      });
+      var indice=Object.assign({},publico);delete indice.muestras;delete indice.campos;
+      if(codificador.encode(JSON.stringify(publico)).length+codificador.encode(JSON.stringify(gps)).length+codificador.encode(JSON.stringify(indice)).length<5000)break;
+      cantidad=Math.floor(cantidad*0.9);
+    } while(cantidad>0);
+    if(!cantidad)throw new Error("No se pudo reducir la vuelta pública a menos de 5 KB.");
     var resumen=Object.assign({},publico);delete resumen.muestras;delete resumen.campos;
     return fbJson(urls.vuelta,{method:"PUT",body:JSON.stringify(publico)}).then(function(){
       return fbJson(urls.gps,{method:Object.keys(gps).length?"PUT":"DELETE",body:Object.keys(gps).length?JSON.stringify(gps):undefined});
@@ -55,14 +65,14 @@ var mxTelemetriaVueltas = (function() {
     var box=document.getElementById("mxVueltasBLE");
     if(box)return box;
     box=document.createElement("div");box.id="mxVueltasBLE";box.className="modal";
-    box.innerHTML='<div class="modal-box ble-vueltas-box"><h3>📊 TELEMETRÍA DE VUELTAS</h3><div class="ble-vueltas-estado" role="status"></div><div class="ble-vueltas-lista"></div><div class="ble-vueltas-detalle"></div><button type="button" class="ble-vueltas-cerrar">CERRAR</button></div>';
+    box.innerHTML='<div class="modal-box ble-vueltas-box"><h3>📊 TELEMETRÍA DE VUELTAS</h3><div class="ble-vueltas-estado" role="status"></div><button type="button" class="ble-vueltas-actualizar">🔄 Actualizar</button><div class="ble-vueltas-lista"></div><div class="ble-vueltas-detalle"></div><button type="button" class="ble-vueltas-cerrar">CERRAR</button></div>';
     box.querySelector(".ble-vueltas-cerrar").onclick=function(){revisionVista++;parar();box.style.display="none";};
     document.body.appendChild(box);return box;
   }
   function estado(texto){modal().querySelector(".ble-vueltas-estado").textContent=texto;}
-  function listar(disc,circ) {
+  function listar(disc,circ,forzar) {
     parar();var revision=++revisionVista;
-    var box=modal();box.style.display="flex";box.querySelector(".ble-vueltas-lista").replaceChildren();box.querySelector(".ble-vueltas-detalle").replaceChildren();
+    var box=modal();box.style.display="flex";box.querySelector(".ble-vueltas-actualizar").onclick=function(){listar(disc,circ,true);};box.querySelector(".ble-vueltas-lista").replaceChildren();box.querySelector(".ble-vueltas-detalle").replaceChildren();
     estado("Cargando vueltas públicas de "+circ+" · "+disc+"...");
     try {
       propias(disc,circ).sort(function(a,b){return a.ms-b.ms;}).forEach(function(v){
@@ -71,8 +81,8 @@ var mxTelemetriaVueltas = (function() {
       });
     } catch(err){console.error("No se pudo leer el historial BLE propio:",err);estado("No se pudo leer el historial propio: "+err.message);}
     return Promise.all([
-      fbJson(FB_ROOT+"/telemetriaIndice/"+ruta(disc)+"/"+ruta(circ)+".json"),
-      fbJson(FB_ROOT+"/telemetriaSesiones/"+ruta(disc)+"/"+ruta(circ)+".json")
+      mxFirebaseCache.leer(FB_ROOT+"/telemetriaIndice/"+ruta(disc)+"/"+ruta(circ)+".json",forzar===true),
+      mxFirebaseCache.leer(FB_ROOT+"/telemetriaSesiones/"+ruta(disc)+"/"+ruta(circ)+".json",forzar===true)
     ]).then(function(resultado){
       if(revision!==revisionVista)return;
       indicePublico=resultado[0]||{};var sesiones=resultado[1]||{},filas=[];

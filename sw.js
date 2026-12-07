@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612111600-telemetria-vueltas";
+var CACHE_NAME = "mxp-cache-v202612071945-firebase-url";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
@@ -187,7 +187,7 @@ self.addEventListener("fetch", function(e) {
 });
 
 self.addEventListener("push", function(e) {
-  var configuracion = "https://metropolitano-mx-circuit-default-rtdb.firebaseio.com/mx_pro/configuracionGlobal/";
+  var configuracion = "https://metropolitano2-fb8ff-default-rtdb.europe-west1.firebasedatabase.app/mx_pro/configuracionGlobal/";
   e.waitUntil(Promise.all([
     fetch(configuracion + "pushHabilitado.json", {cache:"no-store"}).then(function(res) {
       if (!res.ok) throw new Error("No se pudo consultar la configuración Push.");

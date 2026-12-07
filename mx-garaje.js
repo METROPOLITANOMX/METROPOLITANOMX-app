@@ -71,10 +71,7 @@ function mxFotoPaddock(foto) {
     img.onerror = function(){ reject(new Error("No se pudo abrir la foto para publicar.")); };
     img.onload = function() {
       try {
-        var escala = Math.min(1,480/img.naturalWidth,320/img.naturalHeight), cv = document.createElement("canvas");
-        cv.width = Math.max(1,Math.round(img.naturalWidth*escala)); cv.height = Math.max(1,Math.round(img.naturalHeight*escala));
-        cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);
-        var reducida = mxOptimizarFoto(cv, cv.width, cv.height, 220000);
+        var reducida = mxFotoFirebase(img,img.naturalWidth,img.naturalHeight);
         resolve(reducida);
       } catch (err) { reject(err); }
     };
@@ -1134,10 +1131,7 @@ var mxGar = (function() {
       img.onload = function() {
         try {
           if (_s.motos[_s.idx] !== m) throw new Error("La moto activa ha cambiado; vuelve a autorizar su foto.");
-          var cv = document.createElement("canvas"), factor = Math.min(1, 480 / img.width, 320 / img.height);
-          cv.width = Math.max(1, Math.round(img.width * factor)); cv.height = Math.max(1, Math.round(img.height * factor));
-          cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
-          var datos = { motoId:m.podioMotoId, img:mxOptimizarFoto(cv, cv.width, cv.height, 250000), autorizada:true, ts:ahoraSrv() };
+          var datos = { motoId:m.podioMotoId, img:mxFotoFirebase(img,img.naturalWidth,img.naturalHeight), autorizada:true, ts:ahoraSrv() };
           fetch(_s.cfg.fbCirc + "/garaje/" + encodeURIComponent(_s.cfg.uid) + ".json", { method:"PATCH", body:JSON.stringify({ motoId:m.podioMotoId }) }).then(function(r) {
             if (!r.ok) throw new Error("HTTP " + r.status);
             if (_s.motos[_s.idx] !== m) throw new Error("La moto activa ha cambiado; vuelve a autorizar su foto.");

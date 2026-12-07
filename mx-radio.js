@@ -343,11 +343,11 @@ var mxRadio = (function() {
   function crearFeed(url, cambio, error) {
     var fuente = null, actual = "", datos = {}, vistos = {};
     function conectar(id) {
-      if (id === actual) return;
+      if (id === actual && fuente) return;
       if (fuente) fuente.close();
-      actual = id; datos = {}; vistos = {};
-      cambio(datos, []);
-      if (!id) return;
+      fuente=null;
+      if(id!==actual){actual = id; datos = {}; vistos = {}; cambio(datos, []);}
+      if (!id || document.visibilityState !== "visible") return;
       try {
         var q = "?orderBy=" + encodeURIComponent('"sesion"') + "&equalTo=" + encodeURIComponent(JSON.stringify(id));
         var abierto = new EventSource(url + ".json" + q);
@@ -365,6 +365,10 @@ var mxRadio = (function() {
               if (clave.indexOf("/") !== -1) throw new Error("Actualización parcial de radio inesperada");
               if (m.data === null) delete datos[clave]; else datos[clave] = m.data;
             }
+            document.addEventListener("visibilitychange",function(){
+              if(document.visibilityState==="visible")conectar(actual);
+              else if(fuente){fuente.close();fuente=null;}
+            });
             var nuevos = [];
             Object.keys(datos).forEach(function(k) {
               if (!vistos[k] && datos[k]) { vistos[k] = true; nuevos.push(datos[k]); }

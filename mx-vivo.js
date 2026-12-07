@@ -6,7 +6,7 @@ var FB_FF = FB_ROOT + "/foto_finish/" + circId + ".json";
 var miNomV = localStorage.getItem("mxp_nom") || "Aficionado";
 var votoHecho = false, votoMvpHecho = false, ultReacMs = 0, toquesOva = 0;
 var modoMec = false, vozMec = false, _ultVtasMec = {}, _esRoot = null, _lastVivoSig = "", _lastEstTxtV = "", _lastRootSseTs = 0, _vivoPollBusy = false, _timerCronoVivo = 0;
-var _esResultadosAm = null, _resultadosAmHoy = {}, _diaResultadosAm = "";
+var _resultadosAmHoy = {}, _diaResultadosAm = "";
 var rootCache = { sala: {}, pilotos: {}, garaje: {}, campeonato: {} };
 var esIngles = !(navigator.language || "es").toLowerCase().startsWith("es");
 
@@ -37,32 +37,17 @@ function pintarResultadosAmistosos() {
       '</div>';
   }).join("");
 }
-function conectarResultadosAmistosos() {
+function conectarResultadosAmistosos(forzar) {
+  if(document.visibilityState!=="visible")return;
   var day = diaLocalResultadosAm();
-  if (_diaResultadosAm === day && _esResultadosAm && _esResultadosAm.readyState === 1) return;
-  if (_esResultadosAm) try { _esResultadosAm.close(); } catch (e) {}
-  _diaResultadosAm = day; _resultadosAmHoy = {};
+  _diaResultadosAm = day;
   var path = FB_ROOT + "/resultados_dia_amistosas/" + circId + "/" + day;
-  fbJson(path + ".json").then(function(data) {
+  mxFirebaseCache.leer(path + ".json",forzar===true).then(function(data) {
+    if(_diaResultadosAm!==day)return;
     _resultadosAmHoy = data || {}; pintarResultadosAmistosos();
   }).catch(function(err) {
     console.warn("No se pudieron cargar los resultados amistosos del día:", err);
   });
-  try {
-    _esResultadosAm = new EventSource(path + ".json");
-    var onSse = function(ev) {
-      try {
-        var m = JSON.parse(ev.data); if (!m || !m.path) return;
-        if (m.path === "/") _resultadosAmHoy = m.data || {};
-        else applySsePatch(_resultadosAmHoy, m.path, m.data, ev.type === "put");
-        pintarResultadosAmistosos();
-      } catch (err) { console.error("Resultado amistoso inválido:", err); }
-    };
-    _esResultadosAm.addEventListener("put", onSse); _esResultadosAm.addEventListener("patch", onSse);
-    _esResultadosAm.onerror = function() {
-      if (_esResultadosAm && _esResultadosAm.readyState === 2) setTimeout(conectarResultadosAmistosos, 2500);
-    };
-  } catch (err) { console.error("No se pudo abrir la conexión de resultados amistosos:", err); }
 }
 
 if (esIngles) {
@@ -153,7 +138,7 @@ function verSetupRival(pid) {
   var p = (rootCache.pilotos || {})[pid] || {}, g = (rootCache.garaje || {})[pid] || {};
   document.getElementById("mSetTit").textContent = "🏍️ #" + (p.dorsal || g.dorsal || "--") + " " + (p.nombre || "Piloto");
   document.getElementById("mSetBody").innerHTML = "<b>" + (esIngles ? "Bike:" : "Moto:") + "</b> " + esc(g.modelo || "Losi Promoto-MX") + " (" + esc(g.disc || "MX") + ")<br><b>" + (esIngles ? "Best Lap:" : "Mejor Vuelta:") + "</b> <span class='tv-rp'>" + fmt(p.mejorMs) + "</span> (" + (Number(p.vueltas) || 0) + "v)" + mxFichaHtml(g);
-  if(mxTelemetriaPublica.disponible(pid)){
+  if(typeof mxTelemetriaPublica!=="undefined"){
     var boton=document.createElement("button");boton.type="button";boton.textContent="📡 VER TELEMETRÍA EN VIVO";
     boton.onclick=function(){mxTelemetriaPublica.abrir(pid);};document.getElementById("mSetBody").appendChild(boton);
   }
@@ -263,7 +248,7 @@ function pintarVivo() {
       var pl = mxPlacaTv(p.dorsal, g), sw = renderSwatches(g);
       var clsT = (p.mejorMs && p.mejorMs === bestAll) ? "tv-vr" : "tv-rp";
       h += '<div class="fila' + (p.eliminado ? ' elim' : '') + '" style="cursor:pointer" onclick="vibrar();verSetupRival(\'' + esc(escJs(p.id)) + '\')">' +
-        '<div>' + (p.activo ? "🟢" : "⚪") + (mj === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + '</b>' + (mxTelemetriaPublica.disponible(p.id)?' <button type="button" onclick="event.stopPropagation();mxTelemetriaPublica.abrir(\''+esc(escJs(p.id))+'\')">📡 TELEMETRÍA</button>':'') + (typeof radioEnBoxesVista==="function" && radioEnBoxesVista(p) ? ' 🛠️ EN BOXES' : '') + (mvpLeader && p.nombre === mvpLeader ? ' <span style="background:#5f3dc4;color:#fff;font-size:9px;padding:1px 5px;border-radius:4px">🏅 MVP</span>' : '') + ' <span style="font-size:11px;color:#0dcaf0">(' + (p.vueltas || 0) + 'v' + (p.sensorOk ? ' ✓' : '') + esc(dif) + ')</span><div style="font-size:10px;color:#888">🏍️ ' + esc(g.modelo || "Losi Promoto-MX") + ' (' + esc(g.disc || "MX") + ') • Toca para setup</div></div>' +
+        '<div>' + (p.activo ? "🟢" : "⚪") + (mj === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + '</b> <button type="button" onclick="event.stopPropagation();mxTelemetriaPublica.abrir(\''+esc(escJs(p.id))+'\')">📡 VER TELEMETRÍA</button>' + (typeof radioEnBoxesVista==="function" && radioEnBoxesVista(p) ? ' 🛠️ EN BOXES' : '') + (mvpLeader && p.nombre === mvpLeader ? ' <span style="background:#5f3dc4;color:#fff;font-size:9px;padding:1px 5px;border-radius:4px">🏅 MVP</span>' : '') + ' <span style="font-size:11px;color:#0dcaf0">(' + (p.vueltas || 0) + 'v' + (p.sensorOk ? ' ✓' : '') + esc(dif) + ')</span><div style="font-size:10px;color:#888">🏍️ ' + esc(g.modelo || "Losi Promoto-MX") + ' (' + esc(g.disc || "MX") + ') • Toca para setup</div></div>' +
         '<div style="text-align:right"><b class="' + clsT + '" style="font-size:14px">' + fmt(p.mejorMs) + '</b><div style="font-size:10px;color:#aaa">Ult: ' + fmt(p.ultimaMs) + '</div></div></div>';
     });});
     var lpv = document.getElementById("lblPistaVivo");
@@ -284,6 +269,8 @@ function pintarVivo() {
 
 function conectarSseVivo() {
   if (_esRoot) try { _esRoot.close(); } catch (e) {}
+  _esRoot=null;
+  if(document.visibilityState!=="visible")return;
   try {
     _esRoot = new EventSource(FB + ".json");
     var onSse = function(e) {
@@ -300,8 +287,9 @@ function conectarSseVivo() {
   } catch (e) { console.error("No se pudo conectar la actualización en vivo:", e); }
 }
 function refrescarVivo() {
-  if (_diaResultadosAm !== diaLocalResultadosAm()) conectarResultadosAmistosos();
-  if (_esRoot && _esRoot.readyState === 1 && Date.now() - _lastRootSseTs < 9000) return;
+  if(document.visibilityState!=="visible")return;
+  conectarResultadosAmistosos();
+  if (_esRoot && _esRoot.readyState === 1) return;
   if (_vivoPollBusy) return;
   _vivoPollBusy = true;
   fbJson(FB + ".json?t=" + Date.now()).then(function(r){
@@ -340,5 +328,9 @@ function sincronizarCronoVivo() {
 setInterval(actualizarPresenciaVivo,1000);
 mxTelemetriaPublica.iniciar(function(){_lastVivoSig="";pintarVivo();});
 document.addEventListener("visibilitychange",sincronizarCronoVivo);
+document.addEventListener("visibilitychange",function(){
+  if(document.visibilityState==="visible"){conectarSseVivo();conectarResultadosAmistosos();refrescarVivo();}
+  else{if(_esRoot)_esRoot.close();_esRoot=null;}
+});
 window.addEventListener("pagehide",function(){if(_timerCronoVivo)clearInterval(_timerCronoVivo);_timerCronoVivo=0;});
 window.addEventListener("pageshow",function(ev){if(ev.persisted)sincronizarCronoVivo();});

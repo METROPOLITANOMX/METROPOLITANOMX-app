@@ -2297,7 +2297,7 @@ function verSetupSala(pid) {
   var p = (datos.pilotos || {})[pid] || {}, g = (datos.garaje || {})[pid] || {};
   document.getElementById("mSetTitP").textContent = "🏍️ #" + (p.dorsal || g.dorsal || "--") + " " + (p.nombre || "Piloto");
   document.getElementById("mSetBodyP").innerHTML = "<b>Moto:</b> " + esc(g.modelo || "Losi Promoto-MX") + "<br><b>Mejor vuelta:</b> " + fmt(p.mejorMs) + " (" + (Number(p.vueltas) || 0) + "v)" + mxFichaHtml(g);
-  if(typeof mxTelemetriaPublica!=="undefined" && mxTelemetriaPublica.disponible(pid)){
+  if(!modoDemo && typeof mxTelemetriaPublica!=="undefined"){
     var boton=document.createElement("button");boton.type="button";boton.textContent="📡 VER TELEMETRÍA EN VIVO";
     boton.onclick=function(){mxTelemetriaPublica.abrir(pid);};document.getElementById("mSetBodyP").appendChild(boton);
   }
@@ -2420,8 +2420,8 @@ function recuperarSalaAmistosa() {
 }
 function conectarSseAmistosa() {
   if (_esAmistosa) try { _esAmistosa.close(); } catch (e) {}
-  if (!amistosaId) return;
   _esAmistosa = null;
+  if (!amistosaId || document.visibilityState !== "visible") return;
   try {
     _esAmistosa = new EventSource(rutaSalaAmistosa() + ".json");
     var onSse = function(e) {
@@ -4280,7 +4280,7 @@ function pintarSalaUI() {
         s.modoJuego === "CONSISTENCIA" ? ' · 🎯 ' + (Number.isFinite(p.indiceConsistenciaMs)?fmt(p.indiceConsistenciaMs):"--") : '';
       var tiempoFila=s.modoJuego==="CONSISTENCIA"?(Number.isFinite(p.indiceConsistenciaMs)?fmt(p.indiceConsistenciaMs):"--"):fmt(p.mejorMs);
       h += '<div class="fila setup-pilot-row pista-clasificacion-row' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '" role="button" tabindex="0" onclick="verSetupSala(\'' + esc(escJs(p.id)) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}">' +
-        '<div class="pista-piloto-identidad">' + (p.activo ? "🟢" : "⚪") + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + ' 🔧</b>' + (typeof mxTelemetriaPublica!=="undefined" && mxTelemetriaPublica.disponible(p.id)?' <button type="button" onclick="event.stopPropagation();mxTelemetriaPublica.abrir(\''+esc(escJs(p.id))+'\')">📡 TELEMETRÍA</button>':'') + (p.sensorOk ? ' ✓' : '') + (p.eliminado ? ' 💀' : '') + estadoModo + '</div>' +
+        '<div class="pista-piloto-identidad">' + (p.activo ? "🟢" : "⚪") + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + ' 🔧</b>' + (!modoDemo && typeof mxTelemetriaPublica!=="undefined"?' <button type="button" onclick="event.stopPropagation();mxTelemetriaPublica.abrir(\''+esc(escJs(p.id))+'\')">📡 VER TELEMETRÍA</button>':'') + (p.sensorOk ? ' ✓' : '') + (p.eliminado ? ' 💀' : '') + estadoModo + '</div>' +
         '<div class="pista-piloto-metricas"><span>' + (p.vueltas || 0) + ' vueltas</span><span class="pista-ritmo ' + (ritmoPista?ritmoPista.clase:"") + '">' + iconoRitmo + ' Última: ' + fmt(p.ultimaMs) + '</span><span>Mejor: ' + fmt(p.mejorMs) + '</span><b>' + (s.modoJuego==="ENTRENAMIENTO"?"Dif. PB: ":"Dif. líder: ") + diferenciaLider(p,ix) + '</b></div>' +
         (s.modoJuego==="ENTRENAMIENTO"?'<div class="pista-entreno-vueltas">'+(vueltasEntreno||"Esperando vueltas.")+'</div>':'')+
         (s.modoJuego === "CONSISTENCIA" ? '<div class="pista-piloto-score">Índice: <b class="' + clsTime + '">' + tiempoFila + '</b></div>' : '') + '</div>';
@@ -4320,6 +4320,8 @@ function pintarSalaUI() {
 
 function conectarSseUnico() {
   if (_esRoot) try { _esRoot.close(); } catch (e) {}
+  _esRoot=null;
+  if(document.visibilityState!=="visible")return;
   try {
     _esRoot = new EventSource(FB + ".json");
     var onSse = function(e) {
@@ -4770,6 +4772,7 @@ _intervalosPiloto.push(setInterval(function(){
   actualizarSenalPiloto(true);
 }, 7000));
 _intervalosPiloto.push(setInterval(function() {
+  if(document.visibilityState!=="visible")return;
   if (!_esRoot || _esRoot.readyState !== 1) {
     fbJson(FB + ".json?t=" + Date.now()).then(function(r) {
       if (!r) return;
@@ -4837,6 +4840,11 @@ function actualizarTandaPiloto() {
   }
 }
 if(!modoDemo){iniciarIntervalosPiloto();sincronizarCiclosPiloto();}
+document.addEventListener("visibilitychange",function(){
+  if(modoDemo)return;
+  if(document.visibilityState==="visible"){conectarSseUnico();conectarSseAmistosa();}
+  else{if(_esRoot)_esRoot.close();if(_esAmistosa)_esAmistosa.close();_esRoot=null;_esAmistosa=null;}
+});
 window.addEventListener("pagehide",function(){
   if(_relojFramePiloto)cancelAnimationFrame(_relojFramePiloto);_relojFramePiloto=0;
   if(_timerTandaPiloto)clearInterval(_timerTandaPiloto);_timerTandaPiloto=0;

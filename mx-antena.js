@@ -749,7 +749,7 @@ function emitirPaso(pid, sinFf, frame, lectura) {
         if (orientacionFoto === "H") _ctxFf.fillRect(0, Math.round(posicionLinea * _cnvFf.height) - 1, _cnvFf.width, 2);
         else _ctxFf.fillRect(Math.round(posicionLinea * _cnvFf.width) - 1, 0, 2, _cnvFf.height);
       }
-      var datosFoto = Object.assign({ ts: tsPaso, tsCaptura: tsCaptura, retrasoCapturaMs: retrasoCaptura, antId:antId, antNom: antNom, pid: pid || "", modo: datosPaso.modo, img: codificarCapturaNitida(_cnvFf, 0.80, 140000) }, colorData);
+      var datosFoto = Object.assign({ ts: tsPaso, tsCaptura: tsCaptura, retrasoCapturaMs: retrasoCaptura, antId:antId, antNom: antNom, pid: pid || "", modo: datosPaso.modo, img: codificarCapturaNitida(_cnvFf) }, colorData);
       if (antId === "ant_2") {
         datosFoto.dorsalEstado = frame && frame.dorsal ? "detectado" : "analizando";
         if (frame && frame.dorsal) datosFoto.dorsal = frame.dorsal;
@@ -805,30 +805,8 @@ function extraerColores(dProc, x0, y0, w0, h0, soloMov, diffMin, lG, frames) {
   return { cnt: cnt, colores: lista.filter(function(c){ return c.cnt >= minimo; }).slice(0, Math.max(1, Math.min(3, Number(cfg.nColores) || 1))) };
 }
 
-function codificarCapturaNitida(canvas, calidad, limite) {
-  var imagen = canvas.toDataURL("image/webp", calidad), formato = "image/webp";
-  if (imagen.indexOf("data:image/webp") !== 0) { formato = "image/jpeg"; imagen = canvas.toDataURL(formato, calidad); }
-  if (limite && imagen.length > limite) {
-    var minimo = 0, maximo = calidad, mejor = canvas.toDataURL(formato, minimo);
-    while (mejor.length > limite && (canvas.width > 1 || canvas.height > 1)) {
-      var copia = document.createElement("canvas");
-      copia.width = canvas.width; copia.height = canvas.height;
-      copia.getContext("2d").drawImage(canvas, 0, 0);
-      canvas.width = Math.max(1, Math.floor(copia.width * 0.8));
-      canvas.height = Math.max(1, Math.floor(copia.height * 0.8));
-      canvas.getContext("2d").drawImage(copia, 0, 0, canvas.width, canvas.height);
-      mejor = canvas.toDataURL(formato, minimo);
-    }
-    if (mejor.length > limite) throw new Error("La imagen supera el límite permitido por Firebase.");
-    for (var i = 0; i < 5; i++) {
-      var intento = (minimo + maximo) / 2, candidata = canvas.toDataURL(formato, intento);
-      if (candidata.length <= limite) { minimo = intento; mejor = candidata; }
-      else maximo = intento;
-    }
-    imagen = mejor;
-    mostrarAvisoAnt("Imagen comprimida para respetar el límite de Firebase.");
-  }
-  return imagen;
+function codificarCapturaNitida(canvas) {
+  return mxFotoFirebase(canvas,canvas.width,canvas.height);
 }
 
 function recortarCapturaColor(frame, cropRect) {
@@ -841,7 +819,7 @@ function recortarCapturaColor(frame, cropRect) {
   var escala = 360 / Math.max(sw, sh);
   _cnvWu.width = Math.max(1, Math.round(sw * escala)); _cnvWu.height = Math.max(1, Math.round(sh * escala));
   _ctxWu.drawImage(fuente, sx, sy, sw, sh, 0, 0, _cnvWu.width, _cnvWu.height);
-  return codificarCapturaNitida(_cnvWu, 0.82, 100000);
+  return codificarCapturaNitida(_cnvWu);
 }
 
 function procesarCapturaColor(dProc, frame, soloPrueba, frames) {
@@ -1536,7 +1514,7 @@ setInterval(function() {
     try {
       _cnvLive.width = 480; _cnvLive.height = Math.max(1, Math.round(480 * v.videoHeight / v.videoWidth));
       _ctxLive.drawImage(v, 0, 0, _cnvLive.width, _cnvLive.height);
-      var imagenViva = codificarCapturaNitida(_cnvLive, 0.55, 160000);
+      var imagenViva = codificarCapturaNitida(_cnvLive);
       mxFetchConTimeout(FB_IMG + "/" + antId + ".json?print=silent", {
         method: "PUT",
         body: JSON.stringify({ ts: ahoraSrv(), img: imagenViva })
