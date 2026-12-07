@@ -1592,6 +1592,7 @@ function verTab(t) {
     actualizarLipoP();
   }
   _tabAct = siguiente; _vistaPiloto = t; if (t !== "garaje") mxGar.cerrarCamaras();
+  if(entradaSala && typeof mxTelemetriaBLE!=="undefined")mxTelemetriaBLE.recuperar();
   if(t!=="showroom") establecerVistaLimpiaP(false);
   document.body.classList.toggle("showroom-activo", t === "showroom");
   actualizarLipoP();
@@ -2296,6 +2297,10 @@ function verSetupSala(pid) {
   var p = (datos.pilotos || {})[pid] || {}, g = (datos.garaje || {})[pid] || {};
   document.getElementById("mSetTitP").textContent = "🏍️ #" + (p.dorsal || g.dorsal || "--") + " " + (p.nombre || "Piloto");
   document.getElementById("mSetBodyP").innerHTML = "<b>Moto:</b> " + esc(g.modelo || "Losi Promoto-MX") + "<br><b>Mejor vuelta:</b> " + fmt(p.mejorMs) + " (" + (Number(p.vueltas) || 0) + "v)" + mxFichaHtml(g);
+  if(typeof mxTelemetriaPublica!=="undefined" && mxTelemetriaPublica.disponible(pid)){
+    var boton=document.createElement("button");boton.type="button";boton.textContent="📡 VER TELEMETRÍA EN VIVO";
+    boton.onclick=function(){mxTelemetriaPublica.abrir(pid);};document.getElementById("mSetBodyP").appendChild(boton);
+  }
   document.getElementById("modalSetupP").style.display = "flex";
 }
 
@@ -3621,6 +3626,10 @@ window.addEventListener("message", function(ev) {
     }
     var salaIndividual = usarSalaAmistosa() ? (amistosaCache.sala || {}) : (rootCache.sala || {});
     if (lap < (Number(salaIndividual.minLapSec) > 0 ? Number(salaIndividual.minLapSec) : 5) * 1000) return;
+    if(!s.baseManual && typeof mxTelemetriaBLE!=="undefined" && Number.isFinite(performance.timeOrigin)){
+      try {mxTelemetriaBLE.pasoIndividual(performance.timeOrigin+s.ultimoPaso+_offSrv,performance.timeOrigin+ahora+_offSrv);}
+      catch(err){console.error("No se pudo asociar la telemetría a la vuelta:",err);document.getElementById("bleGuardadoP").textContent="La vuelta se cuenta, pero no se pudo asociar su telemetría: "+err.message;}
+    }
     s.ultimoPaso = ahora; s.vueltas++; s.ultima = lap;
     if (s.vueltasFisicas !== undefined) s.vueltasFisicas++;
     registrarUsoMantenimientoP(s.sessionId,s.vueltasFisicas === undefined ? s.vueltas : s.vueltasFisicas);
@@ -4271,7 +4280,7 @@ function pintarSalaUI() {
         s.modoJuego === "CONSISTENCIA" ? ' · 🎯 ' + (Number.isFinite(p.indiceConsistenciaMs)?fmt(p.indiceConsistenciaMs):"--") : '';
       var tiempoFila=s.modoJuego==="CONSISTENCIA"?(Number.isFinite(p.indiceConsistenciaMs)?fmt(p.indiceConsistenciaMs):"--"):fmt(p.mejorMs);
       h += '<div class="fila setup-pilot-row pista-clasificacion-row' + (p.id === uid ? ' yo' : '') + (p.eliminado ? ' elim' : '') + '" role="button" tabindex="0" onclick="verSetupSala(\'' + esc(escJs(p.id)) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}">' +
-        '<div class="pista-piloto-identidad">' + (p.activo ? "🟢" : "⚪") + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + ' 🔧</b>' + (p.sensorOk ? ' ✓' : '') + (p.eliminado ? ' 💀' : '') + estadoModo + '</div>' +
+        '<div class="pista-piloto-identidad">' + (p.activo ? "🟢" : "⚪") + (s.modoJuego === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + ' 🔧</b>' + (typeof mxTelemetriaPublica!=="undefined" && mxTelemetriaPublica.disponible(p.id)?' <button type="button" onclick="event.stopPropagation();mxTelemetriaPublica.abrir(\''+esc(escJs(p.id))+'\')">📡 TELEMETRÍA</button>':'') + (p.sensorOk ? ' ✓' : '') + (p.eliminado ? ' 💀' : '') + estadoModo + '</div>' +
         '<div class="pista-piloto-metricas"><span>' + (p.vueltas || 0) + ' vueltas</span><span class="pista-ritmo ' + (ritmoPista?ritmoPista.clase:"") + '">' + iconoRitmo + ' Última: ' + fmt(p.ultimaMs) + '</span><span>Mejor: ' + fmt(p.mejorMs) + '</span><b>' + (s.modoJuego==="ENTRENAMIENTO"?"Dif. PB: ":"Dif. líder: ") + diferenciaLider(p,ix) + '</b></div>' +
         (s.modoJuego==="ENTRENAMIENTO"?'<div class="pista-entreno-vueltas">'+(vueltasEntreno||"Esperando vueltas.")+'</div>':'')+
         (s.modoJuego === "CONSISTENCIA" ? '<div class="pista-piloto-score">Índice: <b class="' + clsTime + '">' + tiempoFila + '</b></div>' : '') + '</div>';
@@ -4570,7 +4579,7 @@ mxGar.init({
     return !_soloIndividual && monitor.estado!=="ACTIVO" && ["WARMUP","SALIDA_30","VALLA_MX","EN_CURSO"].indexOf(sala.estado)<0;
   },
   ingeniero:true, galeriaUnificada:true,
-  onGarageChange: function(){pintarShowroom();actualizarPropulsionP();},
+  onGarageChange: function(){pintarShowroom();actualizarPropulsionP();if(typeof mxTelemetriaBLE!=="undefined")mxTelemetriaBLE.cambiarVehiculo();},
   onSetupPreview: actualizarVistaSetup3DP,
   onStatsChange: actualizarCabeceraPilotoP,
   onGarageSynced: function(g) {
@@ -4581,10 +4590,6 @@ mxGar.init({
     }).catch(function(err) {
       throw new Error("Circuito actualizado, pero no la sala amistosa: " + err.message);
     });
-    if(!modoDemo && !_pilotoEnDireccion){
-      mxGar.cargarCategoriasNube();
-      window.addEventListener("online",function(){mxGar.cargarCategoriasNube();});
-    }
   },
   getNom: function(){ return miNom; }, getRoot: function(){ return rootCache; }, getTandaActual:tandaActualParaCompartir,getComparativa:comparativaActualP,
   cronicaDisponible:function(){return !!datosCronicaP();},copiarCronica:copiarCronicaP,
@@ -4600,6 +4605,10 @@ mxGar.init({
     }
   }
 });
+if(!modoDemo && !_pilotoEnDireccion){
+  mxGar.cargarCategoriasNube();
+  window.addEventListener("online",function(){mxGar.cargarCategoriasNube();});
+}
 prepararConfigIngenieroP();
 pintarNombreIngenieroP();
 window.mxVozPiloto = vozIngenieroSeleccionadaP;
@@ -4610,6 +4619,7 @@ if ("speechSynthesis" in window) {
   else speechSynthesis.onvoiceschanged = pintarVocesIngenieroP;
 }
 if(!modoDemo) {
+  mxTelemetriaPublica.iniciar(function(){_lastSalaSig="";pintarSalaUI();});
   _presenciaPiloto = mxPresencia.crear({ elemento:"presenciaPiloto" });
   inscribirPilotoAuto();
   conectarSseUnico();

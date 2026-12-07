@@ -5,6 +5,99 @@
     "mx_pro": {
       ".read": false,
       ".write": false,
+      "telemetriaEnVivo": {
+      ".read": true,
+      "$uid": {
+        ".write": "newData.val() === null || (newData.hasChildren(['nombre', 'disc', 'circuito', 'ts']) && newData.child('nombre').isString() && newData.child('nombre').val().length <= 40 && newData.child('disc').isString() && newData.child('disc').val().length <= 30 && newData.child('circuito').isString() && newData.child('circuito').val().length <= 100 && newData.child('ts').isNumber() && newData.child('ts').val() >= now - 300000 && newData.child('ts').val() <= now + 300000)",
+        "nombre": { ".validate": true },
+        "disc": { ".validate": true },
+        "circuito": { ".validate": true },
+        "ts": { ".validate": true },
+        "inclinacionMax": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 180" },
+        "muestra": {
+          ".validate": "newData.hasChildren()",
+          "t1": { ".validate": "newData.isNumber() && newData.val() >= -55 && newData.val() <= 300" },
+          "t2": { ".validate": "newData.isNumber() && newData.val() >= -55 && newData.val() <= 300" },
+          "t3": { ".validate": "newData.isNumber() && newData.val() >= -55 && newData.val() <= 300" },
+          "v": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+          "s": { ".validate": "newData.isNumber() && newData.val() >= -100 && newData.val() <= 100" },
+          "g": { ".validate": "newData.isNumber() && newData.val() >= -100 && newData.val() <= 100" },
+          "fb": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+          "roll": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+          "pitch": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+          "yaw": { ".validate": "newData.isNumber() && newData.val() >= -2000 && newData.val() <= 2000" },
+          "gx": { ".validate": "newData.isNumber() && newData.val() >= -20 && newData.val() <= 20" },
+          "gy": { ".validate": "newData.isNumber() && newData.val() >= -20 && newData.val() <= 20" },
+          "spd": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 400" },
+          "lat": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+          "lon": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+          "hdg": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 360" },
+          "$other": { ".validate": false }
+        },
+        "$other": { ".validate": false }
+      }
+      },
+      "telemetriaSesiones": {
+        ".read": true,
+        "$categoria": {
+          "$circuito": {
+            "$uid": {
+              "$sesion": {
+                ".write": true,
+                ".validate": "newData.hasChildren(['uid','disc','circuito','piloto','inicio','fin','sesion']) && newData.child('uid').val() === $uid && newData.child('disc').val() === $categoria && newData.child('circuito').val() === $circuito && newData.child('piloto').isString() && newData.child('piloto').val().length <= 40 && newData.child('sesion').isString() && newData.child('sesion').val().length <= 200 && newData.child('inicio').isNumber() && newData.child('fin').isNumber()"
+              }
+            }
+          }
+        }
+      },
+      "telemetriaIndice": {
+        ".read": true,
+        "$categoria": {
+          "$circuito": {
+            "$uid": {
+              "$vuelta": {
+                ".write": true,
+                ".validate": "newData.hasChildren(['uid','disc','circuito','piloto','inicio','fin','ms','sesion']) && newData.child('uid').val() === $uid && newData.child('disc').val() === $categoria && newData.child('circuito').val() === $circuito && newData.child('piloto').isString() && newData.child('piloto').val().length <= 40 && newData.child('sesion').isString() && newData.child('sesion').val().length <= 200 && newData.child('inicio').isNumber() && newData.child('fin').isNumber() && newData.child('ms').isNumber() && newData.child('ms').val() > 0 && newData.child('fin').val() - newData.child('inicio').val() === newData.child('ms').val()"
+              }
+            }
+          }
+        }
+      },
+      "telemetriaVueltas": {
+        ".read": true,
+        "$categoria": {
+          "$circuito": {
+            "$uid": {
+              "$vuelta": {
+                ".write": true,
+                ".validate": "newData.hasChildren(['uid','disc','circuito','piloto','inicio','fin','ms','sesion','muestras']) && newData.child('uid').val() === $uid && newData.child('disc').val() === $categoria && newData.child('circuito').val() === $circuito && newData.child('piloto').isString() && newData.child('piloto').val().length <= 40 && newData.child('sesion').isString() && newData.child('sesion').val().length <= 200 && newData.child('inicio').isNumber() && newData.child('fin').isNumber() && newData.child('ms').isNumber() && newData.child('ms').val() > 0 && newData.child('fin').val() - newData.child('inicio').val() === newData.child('ms').val()",
+                "muestras": {
+                  "$muestra": {
+                    ".validate": "$muestra.matches(/^(0|[1-9][0-9]{0,5})$/) && newData.child('0').isNumber() && newData.child('0').val() >= 0 && newData.child('0').val() < newData.parent().parent().child('ms').val()",
+                    "$campo": { ".validate": "$campo.matches(/^[0-6]$/) && newData.isNumber()" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "telemetriaTrazadas": {
+        ".read": true,
+        "$uid": {
+          ".write": true,
+          "$categoria": {
+            "$circuito": {
+              "$vuelta": {
+                "$muestra": {
+                  ".validate": "$muestra.matches(/^(0|[1-9][0-9]{0,5})$/) && newData.child('0').isNumber() && newData.child('0').val() >= -90 && newData.child('0').val() <= 90 && newData.child('1').isNumber() && newData.child('1').val() >= -180 && newData.child('1').val() <= 180",
+                  "$campo": { ".validate": "$campo.matches(/^[01]$/) && newData.isNumber()" }
+                }
+              }
+            }
+          }
+        }
+      },
       "cuentas": {
         ".read": false,
         ".write": false,

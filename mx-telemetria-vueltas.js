@@ -1,0 +1,210 @@
+var mxTelemetriaVueltas = (function() {
+  var reproductor=null, indicePublico={}, revisionVista=0;
+  function ruta(s){return encodeURIComponent(String(s)).replace(/\./g,"%2E");}
+  function claveSesion(s){
+    return Array.prototype.map.call(new TextEncoder().encode(String(s)),function(b){return b.toString(16).padStart(2,"0");}).join("");
+  }
+  function rutas(uid,disc,circ,id,fin) {
+    var clave=String(fin)+"_"+claveSesion(id), raiz=ruta(disc)+"/"+ruta(circ)+"/"+ruta(uid)+"/"+clave;
+    return {
+      vuelta:FB_ROOT+"/telemetriaVueltas/"+raiz+".json",
+      indice:FB_ROOT+"/telemetriaIndice/"+raiz+".json",
+      gps:FB_ROOT+"/telemetriaTrazadas/"+ruta(uid)+"/"+ruta(disc)+"/"+ruta(circ)+"/"+clave+".json"
+    };
+  }
+  function crear(intervalo,datos) {
+    var temperatura=null,velocidad=null,inclinacion=null,gas=0,freno=0,del=0,nGas=0,nDel=0;
+    var muestras=datos.map(function(m){
+      if(typeof m[1]==="number")velocidad=velocidad===null?m[1]:Math.max(velocidad,m[1]);
+      if(typeof m[5]==="number")inclinacion=inclinacion===null?Math.abs(m[5]):Math.max(inclinacion,Math.abs(m[5]));
+      [m[9],m[10],m[11]].forEach(function(t){if(typeof t==="number")temperatura=temperatura===null?t:Math.max(temperatura,t);});
+      if(typeof m[2]==="number"){gas+=Math.max(0,m[2]);freno+=Math.max(0,-m[2]);nGas++;}
+      if(typeof m[3]==="number"){del+=m[3];nDel++;}
+      return [Math.floor(m[0]-intervalo.inicio),m[1],m[2],m[3],m[4],m[5],m[6],m[7],m[8]];
+    });
+    return {inicio:intervalo.inicio,fin:intervalo.fin,ms:intervalo.fin-intervalo.inicio,
+      velocidadMax:velocidad,inclinacionMax:inclinacion,temperaturaMax:temperatura,
+      gasMedio:nGas?gas/nGas:null,frenoTrasMedio:nGas?freno/nGas:null,frenoDelMedio:nDel?del/nDel:null,muestras:muestras};
+  }
+  function publicar(uid,disc,circ,id,nombre,vuelta,compartirGps) {
+    var urls=rutas(uid,disc,circ,id,vuelta.fin), gps={};
+    var publico=Object.assign({},vuelta,{piloto:String(nombre||"Piloto").slice(0,40),uid:uid,disc:disc,circuito:circ,sesion:id,
+      campos:["tsRelativo","spd","g","fb","s","roll","pitch"]});
+    publico.muestras=vuelta.muestras.map(function(m,i){
+      if(compartirGps && typeof m[7]==="number" && typeof m[8]==="number")gps[i]=[m[7],m[8]];
+      return m.slice(0,7);
+    });
+    var resumen=Object.assign({},publico);delete resumen.muestras;delete resumen.campos;
+    return fbJson(urls.vuelta,{method:"PUT",body:JSON.stringify(publico)}).then(function(){
+      return fbJson(urls.gps,{method:Object.keys(gps).length?"PUT":"DELETE",body:Object.keys(gps).length?JSON.stringify(gps):undefined});
+    }).then(function(){return fbJson(urls.indice,{method:"PUT",body:JSON.stringify(resumen)});});
+  }
+  function eliminarGps(uid) {
+    return fbJson(FB_ROOT+"/telemetriaTrazadas/"+ruta(uid)+".json",{method:"DELETE",keepalive:true});
+  }
+  function publicarSesion(uid,disc,circ,nombre,meta,datos) {
+    var resumen={uid:uid,disc:disc,circuito:circ,piloto:String(nombre||"Piloto").slice(0,40),sesion:String(meta.id),
+      inicio:Number(meta.inicio),fin:Number(meta.fin)||0,velocidadMax:datos.velocidadMax,inclinacionMax:datos.inclinacionMax,
+      temperaturaMax:datos.temperaturaMax,gasMedio:datos.muestrasGas?datos.sumaGas/datos.muestrasGas:null,
+      frenoTrasMedio:datos.muestrasGas?datos.sumaFrenoTras/datos.muestrasGas:null,
+      frenoDelMedio:datos.muestrasFrenoDel?datos.sumaFrenoDel/datos.muestrasFrenoDel:null};
+    var path=ruta(disc)+"/"+ruta(circ)+"/"+ruta(uid)+"/"+claveSesion(meta.id);
+    return fbJson(FB_ROOT+"/telemetriaSesiones/"+path+".json",{method:"PUT",body:JSON.stringify(resumen)});
+  }
+  function modal() {
+    var box=document.getElementById("mxVueltasBLE");
+    if(box)return box;
+    box=document.createElement("div");box.id="mxVueltasBLE";box.className="modal";
+    box.innerHTML='<div class="modal-box ble-vueltas-box"><h3>📊 TELEMETRÍA DE VUELTAS</h3><div class="ble-vueltas-estado" role="status"></div><div class="ble-vueltas-lista"></div><div class="ble-vueltas-detalle"></div><button type="button" class="ble-vueltas-cerrar">CERRAR</button></div>';
+    box.querySelector(".ble-vueltas-cerrar").onclick=function(){revisionVista++;parar();box.style.display="none";};
+    document.body.appendChild(box);return box;
+  }
+  function estado(texto){modal().querySelector(".ble-vueltas-estado").textContent=texto;}
+  function listar(disc,circ) {
+    parar();var revision=++revisionVista;
+    var box=modal();box.style.display="flex";box.querySelector(".ble-vueltas-lista").replaceChildren();box.querySelector(".ble-vueltas-detalle").replaceChildren();
+    estado("Cargando vueltas públicas de "+circ+" · "+disc+"...");
+    try {
+      propias(disc,circ).sort(function(a,b){return a.ms-b.ms;}).forEach(function(v){
+        var boton=document.createElement("button");boton.type="button";boton.textContent="📍 MI VUELTA · "+fmt(v.ms);
+        boton.onclick=function(){revisionVista++;presentar(v,box);};box.querySelector(".ble-vueltas-lista").appendChild(boton);
+      });
+    } catch(err){console.error("No se pudo leer el historial BLE propio:",err);estado("No se pudo leer el historial propio: "+err.message);}
+    return Promise.all([
+      fbJson(FB_ROOT+"/telemetriaIndice/"+ruta(disc)+"/"+ruta(circ)+".json"),
+      fbJson(FB_ROOT+"/telemetriaSesiones/"+ruta(disc)+"/"+ruta(circ)+".json")
+    ]).then(function(resultado){
+      if(revision!==revisionVista)return;
+      indicePublico=resultado[0]||{};var sesiones=resultado[1]||{},filas=[];
+      Object.keys(indicePublico).forEach(function(pid){Object.keys(indicePublico[pid]||{}).forEach(function(k){
+        var r=indicePublico[pid][k];if(r && Number(r.ms)>0)filas.push({uid:pid,clave:k,datos:r});
+      });});
+      filas.sort(function(a,b){return Number(a.datos.ms)-Number(b.datos.ms);});
+      estado(filas.length?"Vueltas públicas · marcas de tiempo estimadas; la ubicación se muestra solo si el piloto la comparte.":"No hay vueltas públicas con telemetría en este circuito y categoría.");
+      var lista=box.querySelector(".ble-vueltas-lista");
+      filas.forEach(function(f){
+        var boton=document.createElement("button");boton.type="button";boton.textContent="📡 "+String(f.datos.piloto||"Piloto")+" · "+fmt(Number(f.datos.ms));
+        boton.onclick=function(){abrir(f.uid,disc,circ,f.clave);};lista.appendChild(boton);
+      });
+      Object.keys(sesiones).forEach(function(pid){Object.keys(sesiones[pid]||{}).forEach(function(k){
+        var s=sesiones[pid][k];if(!s)return;
+        var boton=document.createElement("button");boton.type="button";boton.textContent="📋 TANDA · "+String(s.piloto||"Piloto")+" · "+new Date(Number(s.inicio)).toLocaleString("es-ES");
+        boton.onclick=function(){revisionVista++;parar();estado("Resumen público de tanda; no corresponde a una vuelta individual.");var detalle=box.querySelector(".ble-vueltas-detalle");detalle.replaceChildren();detalle.textContent=resumen(s);};
+        lista.appendChild(boton);
+      });});
+      if(!filas.length && Object.keys(sesiones).length)estado("Hay resúmenes de tandas públicas; aún no hay vueltas grabadas.");
+    }).catch(function(err){if(revision!==revisionVista)return;console.error("No se pudieron cargar las vueltas públicas:",err);estado("No se pudieron cargar las vueltas públicas: "+err.message+". Las vueltas locales siguen disponibles.");});
+  }
+  function leerVuelta(uid,disc,circ,clave) {
+    var base=ruta(disc)+"/"+ruta(circ)+"/"+ruta(uid)+"/"+ruta(clave);
+    return Promise.all([
+      fbJson(FB_ROOT+"/telemetriaVueltas/"+base+".json"),
+      fbJson(FB_ROOT+"/telemetriaTrazadas/"+ruta(uid)+"/"+ruta(disc)+"/"+ruta(circ)+"/"+ruta(clave)+".json")
+    ]).then(function(r){
+      if(!r[0] || !r[0].muestras)throw new Error("La vuelta ya no está disponible.");
+      var v=r[0], gps=r[1]||{};
+      v.muestras=Object.keys(v.muestras).map(function(k){
+        var m=v.muestras[k],p=gps[k]||[];
+        return [Number(m[0]),m[1],m[2],m[3],m[4],m[5],m[6],p[0],p[1]];
+      }).filter(function(m){return Number.isFinite(m[0]);}).sort(function(a,b){return a[0]-b[0];});
+      if(!v.muestras.length)throw new Error("La vuelta no contiene muestras válidas.");
+      return v;
+    });
+  }
+  function texto(v,u) {return typeof v==="number"&&Number.isFinite(v)?(Math.round(v*100)/100)+" "+u:"--";}
+  function resumen(v) {
+    return "Velocidad: "+texto(v.velocidadMax,"km/h")+" · Inclinación: "+texto(v.inclinacionMax,"°")+" · Temperatura: "+texto(v.temperaturaMax,"°C")+
+      " · Gas medio: "+texto(v.gasMedio,"%")+" · Freno delantero / trasero medio: "+texto(v.frenoDelMedio,"%")+" / "+texto(v.frenoTrasMedio,"%");
+  }
+  function parar(){if(reproductor){clearInterval(reproductor);reproductor=null;}}
+  function prepararTrazada(canvas,muestras) {
+    var cx=canvas.getContext("2d"),w=canvas.width,h=canvas.height,fondo=document.createElement("canvas");
+    fondo.width=w;fondo.height=h;var dibujo=fondo.getContext("2d");
+    dibujo.fillStyle="#101e29";dibujo.fillRect(0,0,w,h);
+    var puntos=muestras.filter(function(m){return typeof m[7]==="number"&&typeof m[8]==="number";});
+    if(!puntos.length){dibujo.fillStyle="#ddd";dibujo.fillText("Sin GPS compartido",12,25);return function(){cx.drawImage(fondo,0,0);};}
+    var cos=Math.max(0.01,Math.cos(puntos[0][7]*Math.PI/180));
+    var xs=puntos.map(function(p){return p[8]*cos;}),ys=puntos.map(function(p){return p[7];});
+    var x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+    xs.forEach(function(x,i){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,ys[i]);y1=Math.max(y1,ys[i]);});
+    var escala=Math.min((w-24)/(x1-x0||1e-8),(h-24)/(y1-y0||1e-8));
+    function xy(p){return [(w-(x1-x0)*escala)/2+(p[8]*cos-x0)*escala,(h-(y1-y0)*escala)/2+(y1-p[7])*escala];}
+    dibujo.beginPath();dibujo.strokeStyle="#39e6ac";dibujo.lineWidth=2;
+    puntos.forEach(function(p,i){var q=xy(p);if(i)dibujo.lineTo(q[0],q[1]);else dibujo.moveTo(q[0],q[1]);});dibujo.stroke();
+    return function(actual){
+      cx.drawImage(fondo,0,0);
+      if(actual && typeof actual[7]==="number"&&typeof actual[8]==="number"){var q=xy(actual);cx.fillStyle="#ffcd55";cx.beginPath();cx.arc(q[0],q[1],5,0,Math.PI*2);cx.fill();}
+    };
+  }
+  function pintarPaso(v,n,box,trazada) {
+    var m=v.muestras[n],visual=box.querySelector(".ble-replay-actitud");
+    box.querySelector(".ble-replay-tiempo").textContent="Tiempo: "+texto(m[0]/1000,"s")+" · Velocidad: "+texto(m[1],"km/h")+" · Dirección: "+texto(m[4],"%");
+    [["g",m[2],100],["fb",m[3],0]].forEach(function(p){var el=box.querySelector('[data-replay="'+p[0]+'"]');el.hidden=typeof p[1]!=="number";if(!el.hidden)el.value=p[1]+p[2];});
+    mxTelemetriaVisual.dibujar(visual,{s:m[4],g:m[2],fb:m[3],roll:m[5],pitch:m[6]},v.disc,v.inclinacionMax);
+    trazada(m);
+  }
+  function dibujarCurvas(canvas,v,velocidadMax) {
+    var c=canvas.getContext("2d"),w=canvas.width,h=canvas.height;c.clearRect(0,0,w,h);c.fillStyle="#101e29";c.fillRect(0,0,w,h);
+    [[1,"#50cfff",velocidadMax],[2,"#39e6ac",100],[3,"#ffca55",100],[2,"#ff5964",100,true]].forEach(function(canal){
+      c.beginPath();c.strokeStyle=canal[1];var iniciado=false;
+      v.muestras.forEach(function(m){if(typeof m[canal[0]]!=="number"){iniciado=false;return;}
+        var x=10+(w-20)*m[0]/Math.max(1,v.ms),valor=canal[3]?Math.max(0,-m[2]):Math.max(0,m[canal[0]]),n=valor/canal[2],y=h-10-(h-20)*n;
+        if(iniciado)c.lineTo(x,y);else{c.moveTo(x,y);iniciado=true;}
+      });c.stroke();
+    });
+  }
+  function propias(disc,circ) {
+    var actual=localStorage.getItem("mxp_uid");if(!actual)return [];
+    var candidatas=[],hist;
+    try {hist=JSON.parse(localStorage.getItem("mxp_hist_"+actual+"_"+disc)||"[]");}
+    catch(err){console.error("No se pudo leer la telemetría propia:",err);throw new Error("No se pudo leer el historial propio.");}
+    if(!Array.isArray(hist))throw new Error("El historial propio no es válido.");
+    hist.forEach(function(d){(d.tandas||[]).forEach(function(t){if(t.circId===circ && t.telemetriaBLE)(t.telemetriaBLE.vueltasBLE||[]).forEach(function(v){if(v.muestras&&v.muestras.length)candidatas.push(Object.assign({disc:disc,circuito:circ,piloto:"Tu vuelta"},v));});});});
+    return candidatas;
+  }
+  function mejorPropia(disc,circ) {
+    return propias(disc,circ).sort(function(a,b){return a.ms-b.ms;})[0]||null;
+  }
+  function comparar(v,box) {
+    var propia;
+    try{propia=mejorPropia(v.disc,v.circuito);}catch(err){estado(err.message);return;}
+    var cont=box.querySelector(".ble-comparacion");cont.replaceChildren();
+    if(!propia){cont.textContent="No hay una vuelta propia con telemetría guardada en este navegador para este circuito y categoría.";return;}
+    var escalaVelocidad=Math.max(1,Number(v.velocidadMax)||0,Number(propia.velocidadMax)||0);
+    [v,propia].forEach(function(x,i){
+      var bloque=document.createElement("div"),titulo=document.createElement("b"),datos=document.createElement("p"),leyenda=document.createElement("small"),canvas=document.createElement("canvas");
+      titulo.textContent=i?"Tu mejor vuelta con telemetría · "+fmt(x.ms):"Vuelta seleccionada · "+fmt(x.ms);datos.textContent=resumen(x);
+      leyenda.textContent="Azul: velocidad (escala común "+texto(escalaVelocidad,"km/h")+") · verde: gas · rojo: freno trasero · amarillo: freno delantero; eje horizontal: progreso temporal.";
+      canvas.width=400;canvas.height=150;bloque.append(titulo,datos,leyenda,canvas);cont.appendChild(bloque);dibujarCurvas(canvas,x,escalaVelocidad);
+    });
+  }
+  function presentar(v,box) {
+      parar();var detalle=box.querySelector(".ble-vueltas-detalle");
+      estado("Vuelta de "+String(v.piloto||"Piloto")+" · "+fmt(v.ms)+" · sincronización estimada.");
+      detalle.innerHTML='<p class="ble-resumen"></p><button type="button" class="ble-reproducir">▶️ REPRODUCIR VUELTA</button><button type="button" class="ble-comparar">📊 COMPARAR TELEMETRÍA</button><div class="ble-replay-actitud"></div><div class="ble-replay-tiempo"></div><label>Gas / freno trasero <progress data-replay="g" max="200"></progress></label><label>Freno delantero <progress data-replay="fb" max="100"></progress></label><canvas class="ble-replay-traza" width="400" height="200"></canvas><input class="ble-replay-pos" type="range" min="0" value="0"><div class="ble-comparacion"></div>';
+      detalle.querySelector(".ble-resumen").textContent=resumen(v);
+      var trazada=prepararTrazada(detalle.querySelector(".ble-replay-traza"),v.muestras);
+      var barra=detalle.querySelector(".ble-replay-pos");barra.max=v.muestras.length-1;
+      barra.oninput=function(){parar();detalle.querySelector(".ble-reproducir").textContent="▶️ REPRODUCIR VUELTA";pintarPaso(v,Number(barra.value),detalle,trazada);};
+      detalle.querySelector(".ble-comparar").onclick=function(){comparar(v,detalle);};
+      detalle.querySelector(".ble-reproducir").onclick=function(){
+        if(reproductor){parar();this.textContent="▶️ REPRODUCIR VUELTA";return;}
+        if(Number(barra.value)>=v.muestras.length-1)barra.value=0;
+        var boton=this,inicio=performance.now()-v.muestras[Number(barra.value)][0];boton.textContent="⏸️ PAUSAR";
+        reproductor=setInterval(function(){
+          var t=performance.now()-inicio,n=Number(barra.value);
+          while(n<v.muestras.length-1 && v.muestras[n+1][0]<=t)n++;
+          barra.value=n;pintarPaso(v,n,detalle,trazada);
+          if(n>=v.muestras.length-1){parar();boton.textContent="▶️ REPRODUCIR VUELTA";}
+        },100);
+      };
+      pintarPaso(v,0,detalle,trazada);
+  }
+  function abrir(uid,disc,circ,clave) {
+    parar();var revision=++revisionVista,box=modal(),detalle=box.querySelector(".ble-vueltas-detalle");detalle.replaceChildren();estado("Cargando vuelta...");
+    return leerVuelta(uid,disc,circ,clave).then(function(v){if(revision===revisionVista)presentar(v,box);})
+      .catch(function(err){if(revision!==revisionVista)return;console.error("No se pudo abrir la vuelta:",err);estado("No se pudo abrir la vuelta: "+err.message);});
+  }
+  window.addEventListener("pagehide",parar);
+  return {crear:crear,publicar:publicar,publicarSesion:publicarSesion,eliminarGps:eliminarGps,listar:listar};
+})();

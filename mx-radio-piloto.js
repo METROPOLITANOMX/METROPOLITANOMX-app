@@ -6,14 +6,89 @@ var mxTelemetriaBLE = (function() {
   var FFE0="0000ffe0-0000-1000-8000-00805f9b34fb", FFE1="0000ffe1-0000-1000-8000-00805f9b34fb";
   var dispositivo=null, caracteristica=null, reconectar=false, timerReconexion=null, conectando=false, seleccionando=false, generacion=0;
   var decoder=new TextDecoder(), buffer="", sesiones={}, timerGuardado=null, ultimaAlerta={motor:0,voltaje:0}, ultimoTrazo=0, ultimaSesionTrazo="";
+  var vehiculoConectado="", ultimaMuestra=null, ultimaMuestraTs=0, ultimaMedicion=null;
+  var publicar=false, ocultarUbicacion=true, publicacionCola=Promise.resolve(), revisionPublicacion=0, remotoPosible=false, retiradaPendiente=false;
+  var relojesBLE={}, esperaBLE=[], ultimaTandaBLE="", publicadasBLE={}, publicadasSesionesBLE={};
   var rangos={t1:[-55,300],t2:[-55,300],t3:[-55,300],v:[0,100],s:[-100,100],g:[-100,100],fb:[0,100],
-    roll:[-180,180],yaw:[-2000,2000],gx:[-20,20],gy:[-20,20],spd:[0,400],lat:[-90,90],lon:[-180,180],hdg:[0,360]};
+    roll:[-180,180],pitch:[-180,180],yaw:[-2000,2000],gx:[-20,20],gy:[-20,20],spd:[0,400],lat:[-90,90],lon:[-180,180],hdg:[0,360]};
+  function vehiculo(){return mxGar._s.motos[mxGar._s.idx]||{};}
+  function estadoPublicacion(texto){var el=document.getElementById("blePublicacionEstado");if(el)el.textContent=texto;}
+  function pintarAlias(){var el=document.getElementById("bleAlias");if(el)el.textContent=vehiculo().bleAlias||"Sin etiqueta";}
+  function rutaPublica(){return FB_ROOT+"/telemetriaEnVivo/"+encodeURIComponent(uid)+".json";}
+  function encolarPublicacion(datos,revision,fechaMuestra,idTanda) {
+    publicacionCola=publicacionCola.catch(function(){}).then(function(){
+      if(revision!==revisionPublicacion)return;
+      var tanda=datos && sesionActiva();
+      if(datos && (!publicar || !dispositivo || !dispositivo.gatt.connected || !caracteristica || !tanda || tanda.id!==idTanda || Date.now()-fechaMuestra>5000))return;
+      if(datos)remotoPosible=true;
+      return fbJson(rutaPublica(),{method:datos?"PUT":"DELETE",body:datos?JSON.stringify(datos):undefined,keepalive:!datos}).then(function(){
+        if(revision!==revisionPublicacion)return;
+        remotoPosible=!!datos;
+        if(!datos)retiradaPendiente=false;
+        estadoPublicacion(datos?"Telemetría pública en vivo.":"Telemetría pública detenida.");
+      });
+    }).catch(function(err){
+      remotoPosible=true;if(!datos)retiradaPendiente=false;
+      console.error("No se pudo actualizar la telemetría pública:",err);
+      estadoPublicacion("Error al actualizar o retirar los datos públicos: "+err.message+". Comprueba la conexión; los datos anteriores pueden seguir visibles.");
+      aviso("Error al actualizar o retirar telemetría pública: "+err.message+". Los datos anteriores pueden seguir visibles.");
+    });
+  }
+  function retirarPublicacion() {
+    revisionPublicacion++;
+    retiradaPendiente=false;
+    if(remotoPosible){retiradaPendiente=true;encolarPublicacion(null,revisionPublicacion);}
+  }
+  function emitir() {
+    var tanda;
+    try {tanda=dispositivo?contextoTanda():null;}
+    catch(err){console.error("No se pudo actualizar la tanda BLE:",err);aviso("No se pudo actualizar la tanda BLE: "+err.message);if(remotoPosible && !retiradaPendiente)retirarPublicacion();return;}
+    if(!publicar || typeof modoDemo!=="undefined" && modoDemo || !dispositivo || !dispositivo.gatt.connected || !caracteristica || !ultimaMuestra || Date.now()-ultimaMuestraTs>5000 || !tanda) {
+      if(remotoPosible && !retiradaPendiente)retirarPublicacion();
+      return;
+    }
+    var m=Object.assign({},ultimaMuestra);
+    if(ocultarUbicacion){delete m.lat;delete m.lon;}
+    encolarPublicacion({nombre:String(miNom||"Piloto").slice(0,40),disc:String(vehiculo().disc||"MX"),circuito:String(circId),ts:{".sv":"timestamp"},
+      muestra:m,inclinacionMax:ultimaMedicion && typeof ultimaMedicion.inclinacionMax==="number" ? ultimaMedicion.inclinacionMax : null},revisionPublicacion,ultimaMuestraTs,tanda.id);
+  }
+  function cambiarPrivacidad(origen){
+    publicar=document.getElementById("bleCompartir").checked;
+    ocultarUbicacion=document.getElementById("blePrivacidad").checked;
+    try {localStorage.setItem("mxp_ble_publicar_"+uid,publicar?"1":"0");localStorage.setItem("mxp_ble_privacidad_"+uid,ocultarUbicacion?"1":"0");}
+    catch(err){console.error("No se pudieron guardar las preferencias BLE:",err);estadoPublicacion("No se pudieron guardar las preferencias: "+err.message);}
+    retirarPublicacion();
+    publicadasBLE={};publicadasSesionesBLE={};
+    if(origen==="ubicacion"){
+      try {if(ocultarUbicacion)localStorage.setItem("mxp_ble_retirar_gps_"+uid,"1");else localStorage.removeItem("mxp_ble_retirar_gps_"+uid);}
+      catch(err){console.error("No se pudo guardar la retirada de GPS:",err);aviso("No se pudo guardar la retirada de GPS: "+err.message);}
+      if(ocultarUbicacion && !(typeof modoDemo!=="undefined" && modoDemo))retirarGpsPublico();
+    }
+    if(publicar)estadoPublicacion("Compartir activado: se publicará solo con sesión activa y datos recientes.");
+    else estadoPublicacion(remotoPosible?"Retirando telemetría pública...":"Telemetría pública detenida.");
+  }
+  function retirarGpsPublico(){
+    publicacionCola=publicacionCola.catch(function(){}).then(function(){
+      if(!ocultarUbicacion)return;
+      return mxTelemetriaVueltas.eliminarGps(uid).then(function(){
+        try {localStorage.removeItem("mxp_ble_retirar_gps_"+uid);}
+        catch(err){console.error("No se pudo guardar la confirmación de retirada GPS:",err);aviso("Se retiró la ubicación pública, pero no se pudo guardar la confirmación: "+err.message);}
+        document.getElementById("blePrivacidadEstado").textContent="Ubicación retirada de las vueltas públicas.";
+      });
+    }).catch(function(err){
+      console.error("No se pudo retirar el GPS público:",err);
+      document.getElementById("blePrivacidadEstado").textContent="No se pudo retirar la ubicación pública: "+err.message+". Los datos anteriores pueden seguir visibles.";
+      estadoPublicacion("No se pudo retirar el GPS de las vueltas públicas: "+err.message+". Los datos anteriores pueden seguir visibles.");
+      aviso("No se pudo retirar el GPS de las vueltas públicas: "+err.message);
+    });
+  }
   function aviso(texto) {
     ["bleAvisoP","bleAvisoGar"].forEach(function(id){var el=document.getElementById(id);if(el)el.textContent=texto;});
   }
   function estado(texto,activo) {
     document.querySelectorAll(".ble-estado").forEach(function(el){el.textContent=texto;});
     document.getElementById("blePanelP").hidden=!activo;
+    var badge=document.getElementById("bleHardwarePiloto");if(badge)badge.hidden=!activo;
   }
   function limpiarDato(v,rango) {
     return typeof v==="number" && Number.isFinite(v) && v!==-1 && v!==-999 && v>=rango[0] && v<=rango[1]?v:null;
@@ -57,8 +132,11 @@ var mxTelemetriaBLE = (function() {
       var item=sesiones[clave];
       if(!item.pendiente)return;
       try {
+        actualizarVueltas(item);
+        if(Array.isArray(item.datos.muestrasCron))item.datos.trazadaCron=item.datos.muestrasCron.filter(function(m){return typeof m[7]==="number"&&typeof m[8]==="number";}).sort(function(a,b){return a[0]-b[0];}).map(function(m){return {lat:m[7],lon:m[8]};});
         mxGar.guardarTelemetriaTanda(item.meta,item.datos,item.categoria);
         item.pendiente=false;
+        publicarVueltas(item);
       } catch(err) {
         console.error("No se pudo guardar la telemetría BLE:",err);
         errorGuardado="No se pudo guardar la telemetría en el historial: "+err.message+". Libera espacio y mantén la página abierta.";
@@ -94,21 +172,142 @@ var mxTelemetriaBLE = (function() {
       mxGar._s.hist.forEach(function(d){(d.tandas||[]).forEach(function(t){if(t.id===tanda.id && t.circId===circId && t.telemetriaBLE)anterior=t.telemetriaBLE;});});
       item=sesiones[clave]={categoria:disc,meta:{id:tanda.id,inicio:tanda.inicio,circuito:tanda.circuito||circNom,moto:tanda.moto,setup_snapshot:tanda.setup_snapshot},datos:anterior?JSON.parse(JSON.stringify(anterior)):{trazada:[]},pendiente:false};
       if(!Array.isArray(item.datos.trazada))item.datos.trazada=[];
+      if(!anterior)item.datos.vehiculoId=vehiculo().mxVehiculoId;
     }
+    if(item.datos.vehiculoId!==vehiculo().mxVehiculoId)throw new Error("Esta tanda contiene datos de otro vehículo o no identifica el vehículo original; inicia otra tanda para no mezclar telemetrías.");
+    if(tanda.fin && item.meta.fin!==Number(tanda.fin)){item.meta.fin=Number(tanda.fin);item.pendiente=true;programarGuardado();}
+    if(!Array.isArray(item.datos.intervalosBLE))item.datos.intervalosBLE=[];
+    (Array.isArray(tanda.vueltas)?tanda.vueltas:[]).forEach(function(v,i,lista){
+      if(!v || typeof v!=="object" || v.manual || v.invalidada || v.fueraTiempo || !Number.isFinite(Number(v.ts)) || Number(v.ts)<=0 || !Number.isFinite(Number(v.ms)) || Number(v.ms)<=0)return;
+      if(String(tanda.id).indexOf("amistosa:")===0 && i && lista[i-1] && lista[i-1].manual)return;
+      agregarIntervalo(item,Number(v.ts)-Number(v.ms),Number(v.ts));
+    });
     return item;
+  }
+  function agregarIntervalo(item,inicio,fin) {
+    inicio=Math.round(inicio);fin=Math.round(fin);
+    if(!Number.isFinite(inicio)||!Number.isFinite(fin)||fin<=inicio)return;
+    var corregido=item.datos.intervalosBLE.find(function(v){return v.fin===fin;});
+    if(corregido && corregido.inicio!==inicio){corregido.inicio=inicio;item.pendiente=true;programarGuardado();return;}
+    if(!item.datos.intervalosBLE.some(function(v){return v.inicio===inicio && v.fin===fin;})){
+      item.datos.intervalosBLE.push({inicio:inicio,fin:fin});item.pendiente=true;programarGuardado();
+    }
+  }
+  function actualizarVueltas(item) {
+    var muestras=Array.isArray(item.datos.muestrasCron)?item.datos.muestrasCron:[];
+    var intervalos=(item.datos.intervalosBLE||[]).slice().sort(function(a,b){return a.inicio-b.inicio;}), grupos=intervalos.map(function(){return [];});
+    muestras.forEach(function(m){
+      var izquierda=0,derecha=intervalos.length-1,indice=-1;
+      while(izquierda<=derecha){var medio=Math.floor((izquierda+derecha)/2);if(intervalos[medio].inicio<=m[0]){indice=medio;izquierda=medio+1;}else derecha=medio-1;}
+      if(indice>=0 && m[0]<intervalos[indice].fin)grupos[indice].push(m);
+    });
+    item.datos.vueltasBLE=intervalos.map(function(v,i){
+      if(!grupos[i].length)return null;
+      grupos[i].sort(function(a,b){return a[0]-b[0];});
+      return mxTelemetriaVueltas.crear(v,grupos[i]);
+    }).filter(Boolean);
+  }
+  function publicarVueltas(item) {
+    if(!publicar || typeof modoDemo!=="undefined" && modoDemo)return;
+    var sessionKey=item.categoria+"|"+circId+"|"+item.meta.id, anterior=publicadasSesionesBLE[sessionKey]||{};
+    var datosSesionPublica={velocidadMax:item.datos.velocidadMax,inclinacionMax:item.datos.inclinacionMax,temperaturaMax:item.datos.temperaturaMax,
+      muestrasGas:item.datos.muestrasGas,sumaGas:item.datos.sumaGas,sumaFrenoTras:item.datos.sumaFrenoTras,
+      muestrasFrenoDel:item.datos.muestrasFrenoDel,sumaFrenoDel:item.datos.sumaFrenoDel};
+    var firmaSesion=JSON.stringify([item.meta.fin||0,datosSesionPublica]);
+    if(Date.now()-(anterior.ts||0)>=15000 || item.meta.fin && firmaSesion!==anterior.firma){
+      publicadasSesionesBLE[sessionKey]={ts:Date.now(),firma:firmaSesion};
+      var metaSesionPublica=Object.assign({},item.meta),revisionSesion=revisionPublicacion;
+      publicacionCola=publicacionCola.catch(function(){}).then(function(){
+        if(!publicar || revisionSesion!==revisionPublicacion){
+          delete publicadasSesionesBLE[sessionKey];if(publicar){item.pendiente=true;programarGuardado();}return;
+        }
+        return mxTelemetriaVueltas.publicarSesion(uid,item.categoria,circId,miNom,metaSesionPublica,datosSesionPublica);
+      }).catch(function(err){
+        delete publicadasSesionesBLE[sessionKey];item.pendiente=true;
+        console.error("No se pudo publicar el resumen de la tanda:",err);aviso("No se pudo publicar el resumen de la tanda: "+err.message);
+        if(!timerGuardado)timerGuardado=setTimeout(function(){timerGuardado=null;guardarPendientes();},10000);
+      });
+    }
+    (item.datos.vueltasBLE||[]).forEach(function(v){
+      var clave=item.categoria+"|"+circId+"|"+item.meta.id+"|"+v.fin;
+      var firma=JSON.stringify(v.muestras);
+      if(publicadasBLE[clave]===firma)return;
+      publicadasBLE[clave]=firma;
+      var revision=revisionPublicacion;
+      var copia=JSON.parse(JSON.stringify(v));
+      publicacionCola=publicacionCola.catch(function(){}).then(function(){
+        if(!publicar || revision!==revisionPublicacion){
+          delete publicadasBLE[clave];if(publicar){item.pendiente=true;programarGuardado();}return;
+        }
+        return mxTelemetriaVueltas.publicar(uid,item.categoria,circId,item.meta.id,miNom,copia,!ocultarUbicacion);
+      }).catch(function(err){
+        delete publicadasBLE[clave];
+        console.error("No se pudo publicar la vuelta con telemetría:",err);
+        estadoPublicacion("No se pudo publicar la vuelta: "+err.message);
+        aviso("No se pudo publicar la vuelta con telemetría: "+err.message);
+        item.pendiente=true;
+        if(!timerGuardado)timerGuardado=setTimeout(function(){timerGuardado=null;guardarPendientes();},10000);
+      });
+    });
+  }
+  function contextoTanda() {
+    var tanda=tandaActualParaCompartir(), activa=sesionActiva();
+    if(tanda && tanda.id && tanda.inicio){
+      var existe=Object.keys(sesiones).some(function(k){return sesiones[k].meta.id===tanda.id;});
+      if(!activa && !existe)return null;
+      var item=datosSesion(tanda);
+      if(ultimaTandaBLE && ultimaTandaBLE!==tanda.id)Object.keys(sesiones).forEach(function(k){
+        var anterior=sesiones[k];
+        if(anterior.meta.id===ultimaTandaBLE && !anterior.meta.fin){anterior.meta.fin=Number(tanda.inicio);anterior.pendiente=true;programarGuardado();}
+      });
+      ultimaTandaBLE=tanda.id;
+      if(item.pendiente)programarGuardado();
+    }
+    return activa;
+  }
+  function itemParaMuestra(tanda,ts) {
+    if(tanda)datosSesion(tanda);
+    var candidatos=Object.keys(sesiones).map(function(k){return sesiones[k];}).filter(function(item){
+      return item.datos.vehiculoId===vehiculo().mxVehiculoId && ts>=Number(item.meta.inicio) &&
+        (item.meta.fin ? ts<Number(item.meta.fin) : !!tanda && item.meta.id===tanda.id);
+    }).sort(function(a,b){return Number(b.meta.inicio)-Number(a.meta.inicio);});
+    if(!candidatos.length){
+      mxGar._s.hist.forEach(function(d){(d.tandas||[]).forEach(function(t){
+        if(t.circId!==circId || !t.telemetriaBLE || t.telemetriaBLE.vehiculoId!==vehiculo().mxVehiculoId || !Number(t.fin) || ts<Number(t.inicio) || ts>=Number(t.fin))return;
+        var item=datosSesion({id:t.id,inicio:t.inicio,fin:t.fin,circuito:t.circuito,moto:t.moto,setup_snapshot:t.setup_snapshot,vueltas:[]});
+        candidatos.push(item);
+      });});
+      candidatos.sort(function(a,b){return Number(b.meta.inicio)-Number(a.meta.inicio);});
+    }
+    return candidatos[0]||null;
   }
   function maximo(datos,clave,valor) {
     if(valor!==null && (typeof datos[clave]!=="number" || valor>datos[clave]))datos[clave]=valor;
   }
-  function registrar(muestra,tanda) {
-    if(!tanda)return null;
-    var item=datosSesion(tanda), datos=item.datos;
+  function registrar(muestra,tanda,ts,identificador) {
+    var item=ts===null?(tanda?datosSesion(tanda):null):itemParaMuestra(tanda,ts);
+    if(!item)return null;
+    var datos=item.datos;
+    if(ts!==null){
+      if(!Array.isArray(datos.muestrasCron))datos.muestrasCron=[];
+      if(!item.muestrasVistas)item.muestrasVistas=new Set(datos.muestrasCron.map(function(m){return m[12];}));
+      if(item.muestrasVistas.has(identificador))return datos;
+      item.muestrasVistas.add(identificador);
+      datos.muestrasCron.push([ts,muestra.spd,muestra.g,muestra.fb,muestra.s,muestra.roll,muestra.pitch,muestra.lat,muestra.lon,muestra.t1,muestra.t2,muestra.t3,identificador]);
+    }
     maximo(datos,"velocidadMax",muestra.spd);
     [muestra.t1,muestra.t2,muestra.t3].forEach(function(t){maximo(datos,"temperaturaMax",t);});
     maximo(datos,"temperaturaMotorMax",muestra.t1);
+    maximo(datos,"temperaturaEscMax",muestra.t2);maximo(datos,"temperaturaLipoMax",muestra.t3);
     maximo(datos,"inclinacionMax",muestra.roll===null?null:Math.abs(muestra.roll));
     maximo(datos,"frenoDelMax",muestra.fb);maximo(datos,"frenoTrasMax",muestra.g===null?null:Math.max(0,-muestra.g));
     if(muestra.v!==null && (typeof datos.voltajeMin!=="number" || muestra.v<datos.voltajeMin))datos.voltajeMin=muestra.v;
+    if(muestra.g!==null){
+      datos.muestrasGas=(Number(datos.muestrasGas)||0)+1;
+      datos.sumaGas=(Number(datos.sumaGas)||0)+Math.max(0,muestra.g);
+      datos.sumaFrenoTras=(Number(datos.sumaFrenoTras)||0)+Math.max(0,-muestra.g);
+    }
+    if(muestra.fb!==null){datos.muestrasFrenoDel=(Number(datos.muestrasFrenoDel)||0)+1;datos.sumaFrenoDel=(Number(datos.sumaFrenoDel)||0)+muestra.fb;}
     if(muestra.lat!==null && muestra.lon!==null)datos.trazada.push({lat:muestra.lat,lon:muestra.lon});
     item.pendiente=true;programarGuardado();
     return datos;
@@ -124,9 +323,10 @@ var mxTelemetriaBLE = (function() {
     texto("bleSPD",form(m.spd));texto("bleROLL",form(m.roll));
     texto("bleGForce",form(m.gx)+" / "+form(m.gy));texto("bleTemps",form(m.t1)+" / "+form(m.t2)+" / "+form(m.t3));
     texto("bleV",form(m.v));texto("bleYaw",form(m.yaw)+" / "+form(m.hdg));texto("bleGPS",(m.lat===null?"--":m.lat.toFixed(6))+" / "+(m.lon===null?"--":m.lon.toFixed(6)));
+    if(typeof mxTelemetriaVisual!=="undefined")mxTelemetriaVisual.dibujar(document.getElementById("bleActitud"),m,vehiculo().disc,datos&&datos.inclinacionMax);
     var sesion=sesionActiva(), id=sesion?sesion.id:"";
     if(id!==ultimaSesionTrazo || Date.now()-ultimoTrazo>=1000){
-      dibujarTrazada(document.getElementById("bleTrazada"),datos && datos.trazada || []);
+      dibujarTrazada(document.getElementById("bleTrazada"),datos && (datos.trazadaCron||datos.trazada) || []);
       ultimaSesionTrazo=id;ultimoTrazo=Date.now();
     }
   }
@@ -139,30 +339,52 @@ var mxTelemetriaBLE = (function() {
       ultimaAlerta.voltaje=ahora;radioResponderP("¡Batería baja a "+form(m.v)+" voltios, última vuelta y a boxes!",1);
     }
   }
-  function procesarLinea(linea,tanda) {
-    var obj=JSON.parse(linea);
+  function procesarObjeto(obj,tanda) {
     if(!obj || typeof obj!=="object" || Array.isArray(obj))throw new Error("El paquete BLE no es un objeto JSON.");
     var muestra={};Object.keys(rangos).forEach(function(k){muestra[k]=limpiarDato(obj[k],rangos[k]);});
-    return {muestra:muestra,datos:registrar(muestra,tanda)};
+    if(obj.ts===undefined && obj.buf===undefined && obj.boot===undefined)return {muestra:muestra,datos:registrar(muestra,tanda,null,""),retrasada:false};
+    if(!Number.isSafeInteger(obj.ts)||obj.ts<0 || !Number.isSafeInteger(obj.boot)||obj.boot<0 || (obj.buf!==0 && obj.buf!==1))
+      throw new Error("El paquete BLE requiere ts y boot enteros no negativos y buf igual a 0 o 1.");
+    var clave=String(dispositivo && dispositivo.id||"")+"|"+String(obj.boot), reloj=relojesBLE[clave];
+    if(!reloj && obj.buf===1){esperaBLE.push({clave:clave,obj:obj});aviso("Búfer recibido: esperando una muestra directa del mismo arranque para sincronizarlo.");return null;}
+    if(!reloj)reloj=relojesBLE[clave]={offset:ahoraSrv()-obj.ts,ultimoDirecto:obj.ts};
+    if(obj.buf===0){
+      if(obj.ts<reloj.ultimoDirecto)throw new Error("El reloj del ESP32 retrocedió sin cambiar boot; no se asignarán estas muestras.");
+      reloj.ultimoDirecto=obj.ts;
+      var pendientes=esperaBLE.filter(function(p){return p.clave===clave;});
+      esperaBLE=esperaBLE.filter(function(p){return p.clave!==clave;});
+      pendientes.forEach(function(p){
+        try {procesarObjeto(p.obj,tanda);}
+        catch(err){esperaBLE.push(p);console.error("No se pudo procesar una muestra del búfer:",err);aviso("No se pudo procesar una muestra del búfer: "+err.message);}
+      });
+    }
+    var tiempo=obj.ts+reloj.offset;
+    if(!Number.isFinite(tiempo) || tiempo>ahoraSrv()+5000)throw new Error("La marca de tiempo BLE está fuera del rango sincronizado.");
+    var datos=registrar(muestra,tanda,tiempo,clave+":"+obj.ts+":"+JSON.stringify(muestra));
+    if(!datos && obj.buf===1)aviso("Una muestra del búfer no coincide con una tanda conocida y no se ha asignado.");
+    return {muestra:muestra,datos:datos,retrasada:obj.buf===1};
+  }
+  function procesarLinea(linea,tanda) {
+    return procesarObjeto(JSON.parse(linea),tanda);
   }
   function recibir(evento) {
     var ultima=null,tanda;
     try {
-      tanda=sesionActiva();
+      tanda=contextoTanda();
       buffer+=decoder.decode(evento.target.value,{stream:true});
       var pos;
       while((pos=buffer.indexOf("\n"))>=0){
         var linea=buffer.slice(0,pos).trim();buffer=buffer.slice(pos+1);
         if(!linea)continue;
-        try {ultima=procesarLinea(linea,tanda);}catch(err){console.error("No se pudo procesar una línea BLE:",err);aviso("No se pudo procesar una línea BLE: "+err.message);}
+        try {var procesada=procesarLinea(linea,tanda);if(procesada && !procesada.retrasada)ultima=procesada;}catch(err){console.error("No se pudo procesar una línea BLE:",err);aviso("No se pudo procesar una línea BLE: "+err.message);}
       }
       if(buffer.trim()) {
         var completa=false;
         try {JSON.parse(buffer);completa=true;}catch(err){if(!(err instanceof SyntaxError))throw err;}
-        if(completa){var paquete=buffer;buffer="";ultima=procesarLinea(paquete,tanda);}
+        if(completa){var paquete=buffer;buffer="";var procesadaFinal=procesarLinea(paquete,tanda);if(procesadaFinal && !procesadaFinal.retrasada)ultima=procesadaFinal;}
       }
       if(buffer.length>65536){buffer="";decoder=new TextDecoder();throw new Error("Paquete BLE incompleto demasiado largo.");}
-      if(ultima){estado("🟢 En Vivo",true);pintar(ultima.muestra,ultima.datos);alertar(ultima.muestra);}
+      if(ultima){ultimaMuestra=ultima.muestra;ultimaMedicion=ultima.datos;ultimaMuestraTs=Date.now();estado("🟢 En Vivo",true);pintarAlias();pintar(ultima.muestra,ultima.datos);alertar(ultima.muestra);}
     } catch(err){console.error("No se pudo procesar la telemetría BLE:",err);aviso("Error de telemetría: "+err.message);}
   }
   function servicioNotificaciones(server) {
@@ -195,7 +417,7 @@ var mxTelemetriaBLE = (function() {
   }
   function perdida() {
     if(caracteristica)caracteristica.removeEventListener("characteristicvaluechanged",recibir);
-    caracteristica=null;buffer="";decoder=new TextDecoder();guardarPendientes();
+    caracteristica=null;buffer="";decoder=new TextDecoder();ultimaMuestra=null;retirarPublicacion();guardarPendientes();
     var vacia={};Object.keys(rangos).forEach(function(k){vacia[k]=null;});ultimoTrazo=0;pintar(vacia,null);
     if(reconectar){aviso("Conexión BLE perdida; se intentará recuperar el mismo dispositivo.");programarReconexion();}
     else estado("Desconectado",false);
@@ -220,10 +442,15 @@ var mxTelemetriaBLE = (function() {
       console.error("No se pudo conectar la telemetría BLE:",err);
       aviso("No se pudo conectar la telemetría: "+err.message+". Se reintentará automáticamente.");
       if(dispositivo && dispositivo.gatt.connected)dispositivo.gatt.disconnect();
-    }).finally(function(){conectando=false;if(turno===generacion && reconectar && (!dispositivo.gatt.connected || !caracteristica))programarReconexion();});
+    }).finally(function(){
+      conectando=false;
+      if(reconectar && dispositivo && (!dispositivo.gatt.connected || !caracteristica))programarReconexion();
+      else if(turno!==generacion && typeof _tabAct!=="undefined" && _tabAct==="sala")recuperar();
+    });
   }
   function desconectar() {
     reconectar=false;generacion++;if(timerReconexion)clearTimeout(timerReconexion);timerReconexion=null;
+    retirarPublicacion();ultimaMuestra=null;vehiculoConectado="";
     if(dispositivo) {
       dispositivo.removeEventListener("gattserverdisconnected",perdida);
       if(dispositivo.gatt.connected)dispositivo.gatt.disconnect();
@@ -231,7 +458,28 @@ var mxTelemetriaBLE = (function() {
     if(caracteristica)caracteristica.removeEventListener("characteristicvaluechanged",recibir);
     dispositivo=null;caracteristica=null;buffer="";decoder=new TextDecoder();guardarPendientes();estado("Desconectado",false);aviso("Telemetría desconectada.");
   }
-  window.addEventListener("pagehide",guardarPendientes);
+  function recuperar() {
+    var m=vehiculo(), id=m.bleDeviceId, turno=generacion;
+    if(!id || dispositivo || conectando || seleccionando || typeof modoDemo!=="undefined" && modoDemo)return;
+    if(!navigator.bluetooth || typeof navigator.bluetooth.getDevices!=="function"){
+      aviso("Este navegador no permite recuperar automáticamente el módulo. Pulsa TELEMETRÍA BLE y selecciónalo.");return;
+    }
+    navigator.bluetooth.getDevices().then(function(lista){
+      if(turno!==generacion || vehiculo()!==m || dispositivo)return;
+      var elegido=lista.find(function(d){return d.id===id;});
+      if(!elegido){aviso("El permiso del módulo de este vehículo no está disponible. Pulsa TELEMETRÍA BLE y selecciónalo.");return;}
+      dispositivo=elegido;vehiculoConectado=m.mxVehiculoId;reconectar=true;
+      dispositivo.addEventListener("gattserverdisconnected",perdida);
+      estado("Conectando...",false);return abrirConexion(++generacion);
+    }).catch(function(err){console.error("No se pudo recuperar el módulo BLE:",err);aviso("No se pudo recuperar el módulo: "+err.message+". Selecciónalo manualmente.");});
+  }
+  document.getElementById("bleCompartir").checked=localStorage.getItem("mxp_ble_publicar_"+uid)==="1";
+  document.getElementById("blePrivacidad").checked=localStorage.getItem("mxp_ble_privacidad_"+uid)!=="0";
+  publicar=document.getElementById("bleCompartir").checked;ocultarUbicacion=document.getElementById("blePrivacidad").checked;
+  if(ocultarUbicacion && localStorage.getItem("mxp_ble_retirar_gps_"+uid)==="1" && !(typeof modoDemo!=="undefined" && modoDemo))retirarGpsPublico();
+  window.addEventListener("online",function(){if(ocultarUbicacion && localStorage.getItem("mxp_ble_retirar_gps_"+uid)==="1" && !(typeof modoDemo!=="undefined" && modoDemo))retirarGpsPublico();});
+  pintarAlias();setInterval(emitir,1500);
+  window.addEventListener("pagehide",function(){guardarPendientes();retirarPublicacion();});
   return {
     conectar:function() {
       if(typeof modoDemo!=="undefined" && modoDemo){aviso("La telemetría real no está disponible en modo demo. Entra con una cuenta real.");return;}
@@ -239,10 +487,13 @@ var mxTelemetriaBLE = (function() {
         aviso("Web Bluetooth no está disponible. Usa HTTPS o localhost y Chrome/Edge en Android o PC, o Bluefy en iOS.");return;
       }
       if(conectando || seleccionando){aviso("Ya hay una conexión BLE en curso.");return;}
-      seleccionando=true;
+      seleccionando=true;var motoElegida=vehiculo();
       estado("Conectando...",false);
       navigator.bluetooth.requestDevice({filters:[{services:[UART]},{services:[FFE0]},{namePrefix:"METROPOLITANO"},{namePrefix:"ESP32"}],optionalServices:[UART,FFE0]}).then(function(elegido){
-        desconectar();dispositivo=elegido;reconectar=true;dispositivo.addEventListener("gattserverdisconnected",perdida);
+        if(vehiculo()!==motoElegida)throw new Error("El vehículo cambió durante la selección; vuelve a seleccionar su módulo.");
+        var anterior=motoElegida.bleDeviceId;motoElegida.bleDeviceId=elegido.id;
+        if(!mxGar._saveMotos()){motoElegida.bleDeviceId=anterior;throw new Error("No se pudo guardar la vinculación del módulo.");}
+        desconectar();dispositivo=elegido;vehiculoConectado=motoElegida.mxVehiculoId;reconectar=true;dispositivo.addEventListener("gattserverdisconnected",perdida);
         estado("Conectando...",false);aviso("Conectando al dispositivo seleccionado...");return abrirConexion(++generacion);
       }).catch(function(err){
         console.error("No se pudo seleccionar el dispositivo BLE:",err);
@@ -251,6 +502,26 @@ var mxTelemetriaBLE = (function() {
       }).finally(function(){seleccionando=false;});
     },
     desconectar:desconectar,
+    recuperar:recuperar,
+    cambiarVehiculo:function(){
+      pintarAlias();
+      if(vehiculoConectado && vehiculoConectado!==vehiculo().mxVehiculoId)desconectar();
+      if(typeof _tabAct!=="undefined" && _tabAct==="sala")recuperar();
+    },
+    etiquetar:function(){
+      var m=vehiculo(), nombre=prompt("Etiqueta del módulo de este vehículo:",m.bleAlias||"");
+      if(nombre===null)return;
+      nombre=nombre.trim().slice(0,60);var anterior=m.bleAlias;m.bleAlias=nombre;
+      if(!mxGar._saveMotos()){m.bleAlias=anterior;aviso("No se pudo guardar la etiqueta del módulo.");return;}
+      pintarAlias();mxGar.sincronizarEtiquetaBLE(m);
+    },
+    cambiarPrivacidad:cambiarPrivacidad,
+    pasoIndividual:function(inicio,fin) {
+      var tanda=sesionActiva();
+      if(!tanda || !Number.isFinite(inicio) || !Number.isFinite(fin))return;
+      var item=datosSesion(tanda);
+      agregarIntervalo(item,inicio,fin);
+    },
     cambiarCeldas:function(valor){
       if(["","2","3","4","6"].indexOf(valor)<0)throw new Error("Número de celdas no válido.");
       try {if(valor)localStorage.setItem(claveCeldas(),valor);else localStorage.removeItem(claveCeldas());celdas();}

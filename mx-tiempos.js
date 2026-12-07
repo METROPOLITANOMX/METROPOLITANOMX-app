@@ -271,10 +271,12 @@
       if(t.telemetriaBLE){
         var ble=t.telemetriaBLE;
         function valorBLE(v,unidad){return typeof v==="number"&&Number.isFinite(v)?esc(String(Math.round(v*100)/100))+" "+unidad:"--";}
-        html+='<div class="hist-nota"><b>📡 Telemetría BLE · picos reales</b><div>GPS máxima: '+valorBLE(ble.velocidadMax,"km/h")+
-          ' · Temperatura máxima: '+valorBLE(ble.temperaturaMax,"°C")+' · Voltaje mínimo: '+valorBLE(ble.voltajeMin,"V")+
+        html+='<div class="hist-nota"><b>📡 TELEMETRÍA HARDWARE · resumen de tanda</b><div>GPS máxima: '+valorBLE(ble.velocidadMax,"km/h")+
+          ' · Motor / ESC / LiPo máximo: '+valorBLE(ble.temperaturaMotorMax,"°C")+' / '+valorBLE(ble.temperaturaEscMax,"°C")+' / '+valorBLE(ble.temperaturaLipoMax,"°C")+' · Voltaje mínimo: '+valorBLE(ble.voltajeMin,"V")+
           ' · Inclinación máxima: '+valorBLE(ble.inclinacionMax,"°")+' · Freno delantero: '+valorBLE(ble.frenoDelMax,"%")+
-          ' · Freno trasero: '+valorBLE(ble.frenoTrasMax,"%")+'</div><canvas class="ble-hist-trazado" data-puntos="'+(Array.isArray(ble.trazada)?ble.trazada.length:0)+'" data-dia="'+indice+'" data-id="'+esc(t.id)+'" width="480" height="240" aria-label="Trazada GPS guardada"></canvas></div>';
+          ' · Freno trasero: '+valorBLE(ble.frenoTrasMax,"%")+' · Gas medio: '+valorBLE(ble.muestrasGas?ble.sumaGas/ble.muestrasGas:null,"%")+
+          ' · Frenos medio del. / tras.: '+valorBLE(ble.muestrasFrenoDel?ble.sumaFrenoDel/ble.muestrasFrenoDel:null,"%")+' / '+valorBLE(ble.muestrasGas?ble.sumaFrenoTras/ble.muestrasGas:null,"%")+
+          '</div><canvas class="ble-hist-trazado" data-puntos="'+(Array.isArray(ble.trazada)?ble.trazada.length:0)+'" data-dia="'+indice+'" data-id="'+esc(t.id)+'" width="480" height="240" aria-label="Trazada GPS guardada"></canvas></div>';
       }
       if(Array.isArray(t.notasVoz) && t.notasVoz.length) {
         html+='<div class="hist-nota"><b>🎙️ Notas de voz</b>'+t.notasVoz.map(function(n){
@@ -558,7 +560,7 @@
         Array.prototype.forEach.call(listaHist.querySelectorAll(".ble-hist-trazado"),function(canvas){
           var dia=_s.hist[Number(canvas.dataset.dia)], id=canvas.dataset.id;
           var tanda=dia && (dia.tandas||[]).find(function(t){return t.id===id;});
-          if(tanda && tanda.telemetriaBLE && typeof mxTelemetriaBLE!=="undefined")mxTelemetriaBLE.dibujarTrazada(canvas,tanda.telemetriaBLE.trazada||[]);
+          if(tanda && tanda.telemetriaBLE && typeof mxTelemetriaBLE!=="undefined")mxTelemetriaBLE.dibujarTrazada(canvas,tanda.telemetriaBLE.trazadaCron||tanda.telemetriaBLE.trazada||[]);
         });
       }
       pintarEvolucionDia();

@@ -141,8 +141,10 @@ var mxGar = (function() {
     _s.hist=hist;
   }
   function datosCategoria(m) {
-    return {modelo:String(m.modelo||"").slice(0,60),dorsal:String(m.dorsal||"1").slice(0,20),
+    var datos={modelo:String(m.modelo||"").slice(0,60),dorsal:String(m.dorsal||"1").slice(0,20),
       disc:m.disc||"MX",colores:Array.isArray(m.colores)?m.colores:[],setup:mxFichaPublica(m.setup,m.disc)};
+    if(m.bleAlias)datos.bleAlias=String(m.bleAlias).slice(0,60);
+    return datos;
   }
   function estadoCategorias(texto) {
     var el=document.getElementById("estadoCategoriasP");if(el)el.textContent=texto;
@@ -212,6 +214,7 @@ var mxGar = (function() {
           if(!remoto || remoto.disc!==disc || typeof remoto.modelo!=="string" || !remoto.setup)return;
           var local=_s.motos.find(function(m){return m.mxVehiculoId===id;});
           var datos={modelo:remoto.modelo,dorsal:remoto.dorsal||"1",disc:disc,colores:remoto.colores||[],setup:remoto.setup};
+          if(remoto.bleAlias)datos.bleAlias=String(remoto.bleAlias).slice(0,60);
           var firma=JSON.stringify(datos);
           if(!local){
             local=migrarReglajesLosi(Object.assign({},datos,{mxVehiculoId:id,fotos:["","","",""],vtas:0}));
@@ -220,7 +223,7 @@ var mxGar = (function() {
           } else if(Number(remoto.actualizadoTs)>Number(local.mxSyncCategoriaTs||0)){
             var editando=local===_s.motos[_s.idx] && document.getElementById("sec_garaje") && document.getElementById("sec_garaje").style.display!=="none";
             if(!editando && local.mxSyncCategoriaFirma && JSON.stringify(datosCategoria(local))===local.mxSyncCategoriaFirma){
-              Object.assign(local,datos);migrarReglajesLosi(local);
+              Object.assign(local,datos);if(!datos.bleAlias)delete local.bleAlias;migrarReglajesLosi(local);
               local.mxSyncCategoriaTs=Number(remoto.actualizadoTs)||0;local.mxSyncCategoriaFirma=JSON.stringify(datosCategoria(local));cambios=true;
             } else if(JSON.stringify(datosCategoria(local))===firma){
               local.mxSyncCategoriaTs=Number(remoto.actualizadoTs)||0;local.mxSyncCategoriaFirma=firma;cambios=true;
@@ -681,6 +684,7 @@ var mxGar = (function() {
     _s: _s, _setupTxt: setupTxt, _pintarMuestras: pintarMuestras, _saveMotos: saveMotos, _saveHist: saveHist, claveHistorial:claveHistorial,
     separarHistorialCategorias:separarHistorialCategorias,
     cargarCategoriasNube:cargarCategoriasNube,
+    sincronizarEtiquetaBLE:encolarCategoriaNube,
     sincronizarTandaNube:sincronizarTandaNube,
     colorMoto3D: colorMoto3D, colorHex3D: colorHex3D,
     aplicarColorCapturado3D: function(color) {

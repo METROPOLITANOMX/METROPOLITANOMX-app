@@ -107,6 +107,7 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
         </div>
         <span class="piloto-banner-separador" aria-hidden="true">·</span>
         <div id="motoActivaTopP" class="piloto-moto-activa">🏍️ Moto activa · MX</div>
+        <span id="bleHardwarePiloto" hidden>📡 TELEMETRÍA HARDWARE</span>
         <span class="piloto-banner-separador" aria-hidden="true">·</span>
         <div id="txtCircTop" class="piloto-circuito-activo">METROPOLITANO CIRCUIT</div>
       </div>
@@ -247,11 +248,20 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
     <button class="showroom-go" onclick="vibrar();desbloquearAudioP(false);verTab('sala')">🏁 SALIR A PISTA</button>
   </section>
   <div id="sec_sala" style="display:none">
+    <div id="estadoTelemetriaPublica" role="status"></div>
     <button type="button" onclick="mxTelemetriaBLE.conectar()">📡 TELEMETRÍA BLE · <span class="ble-estado">Desconectado</span></button>
     <div id="bleAvisoP" role="status" aria-live="polite"></div>
+    <div id="blePrivacidadEstado" role="status" aria-live="polite"></div>
     <div id="bleGuardadoP" role="status" aria-live="polite"></div>
     <section id="blePanelP" class="card ble-panel" hidden aria-label="Telemetría Bluetooth real">
-      <b>📡 TELEMETRÍA REAL EN VIVO</b>
+      <b>📡 TELEMETRÍA HARDWARE · <span id="bleAlias">Sin etiqueta</span></b>
+      <button type="button" onclick="mxTelemetriaBLE.etiquetar()">🏷️ ETIQUETAR MÓDULO</button>
+      <label><input id="bleCompartir" type="checkbox" onchange="mxTelemetriaBLE.cambiarPrivacidad('compartir')"> 📡 Compartir telemetría y vueltas de la tanda actual, incluidos datos anteriores</label>
+      <label><input id="blePrivacidad" type="checkbox" checked onchange="mxTelemetriaBLE.cambiarPrivacidad('ubicacion')"> Ocultar ubicación exacta; al activarlo se retira de las vueltas públicas anteriores</label>
+      <div id="blePublicacionEstado" role="status" aria-live="polite"></div>
+      <div>Los datos compartidos son públicos; el sistema actual no verifica la identidad del emisor.</div>
+      <div>Las muestras recibidas desde el búfer pueden ser anteriores; la dirección visual es orientativa.</div>
+      <div id="bleActitud" aria-label="Actitud medida del vehículo"></div>
       <div class="ble-grid">
         <div>Dirección <b id="bleS">--</b><progress id="bleSBar" max="200" value="100"></progress></div>
         <div>Gas / freno trasero <b id="bleG">--</b><progress id="bleGBar" max="200" value="100"></progress></div>
@@ -520,7 +530,7 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
       </section>
     </div>
   </div>
-  <div id="sec_tiempos" style="display:none"><div id="slotTiempos"></div></div>
+  <div id="sec_tiempos" style="display:none"><button type="button" onclick="mxTelemetriaVueltas.listar((mxGar._s.motos[mxGar._s.idx]||{}).disc||'MX',circId)">📊 VUELTAS PÚBLICAS CON TELEMETRÍA</button><div id="slotTiempos"></div></div>
 
   <div id="modalComandosIngenieroP" class="ingeniero-modal comandos-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="tituloComandosIngenieroP" onclick="if(event.target===this)cerrarComandosIngenieroP()" onkeydown="teclasComandosIngenieroP(event)">
     <div class="comandos-dialogo">
@@ -587,7 +597,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   ["mx-core.js?v=202612101400","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612100800",
    "mx-radio.js?v=202612100600","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612101400",
    "mx-garaje.js?v=202612081800","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612081600",
-   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612101400","mx-radio-piloto.js?v=202612100800",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612071900","mx-telemetria-vueltas.js?v=202612071900","mx-piloto.js?v=202612101400","mx-radio-piloto.js?v=202612100800",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612081320"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });

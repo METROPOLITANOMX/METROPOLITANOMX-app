@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612111400-telemetria-ble";
+var CACHE_NAME = "mxp-cache-v202612111600-telemetria-vueltas";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
@@ -26,6 +26,8 @@ var ESSENTIAL_SHELL = [
   "./mx-jefa.js",
   "./mx-radio.js",
   "./mx-radio-piloto.js",
+  "./mx-telemetria-visual.js",
+  "./mx-telemetria-vueltas.js",
   "./mx-atajos.js",
   "./mx-radio-vistas.js",
   "./mx-monitor.js",

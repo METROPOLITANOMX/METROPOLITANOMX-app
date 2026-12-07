@@ -153,6 +153,10 @@ function verSetupRival(pid) {
   var p = (rootCache.pilotos || {})[pid] || {}, g = (rootCache.garaje || {})[pid] || {};
   document.getElementById("mSetTit").textContent = "🏍️ #" + (p.dorsal || g.dorsal || "--") + " " + (p.nombre || "Piloto");
   document.getElementById("mSetBody").innerHTML = "<b>" + (esIngles ? "Bike:" : "Moto:") + "</b> " + esc(g.modelo || "Losi Promoto-MX") + " (" + esc(g.disc || "MX") + ")<br><b>" + (esIngles ? "Best Lap:" : "Mejor Vuelta:") + "</b> <span class='tv-rp'>" + fmt(p.mejorMs) + "</span> (" + (Number(p.vueltas) || 0) + "v)" + mxFichaHtml(g);
+  if(mxTelemetriaPublica.disponible(pid)){
+    var boton=document.createElement("button");boton.type="button";boton.textContent="📡 VER TELEMETRÍA EN VIVO";
+    boton.onclick=function(){mxTelemetriaPublica.abrir(pid);};document.getElementById("mSetBody").appendChild(boton);
+  }
   document.getElementById("modalSetupV").style.display = "flex";
 }
 
@@ -259,7 +263,7 @@ function pintarVivo() {
       var pl = mxPlacaTv(p.dorsal, g), sw = renderSwatches(g);
       var clsT = (p.mejorMs && p.mejorMs === bestAll) ? "tv-vr" : "tv-rp";
       h += '<div class="fila' + (p.eliminado ? ' elim' : '') + '" style="cursor:pointer" onclick="vibrar();verSetupRival(\'' + esc(escJs(p.id)) + '\')">' +
-        '<div>' + (p.activo ? "🟢" : "⚪") + (mj === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + '</b>' + (typeof radioEnBoxesVista==="function" && radioEnBoxesVista(p) ? ' 🛠️ EN BOXES' : '') + (mvpLeader && p.nombre === mvpLeader ? ' <span style="background:#5f3dc4;color:#fff;font-size:9px;padding:1px 5px;border-radius:4px">🏅 MVP</span>' : '') + ' <span style="font-size:11px;color:#0dcaf0">(' + (p.vueltas || 0) + 'v' + (p.sensorOk ? ' ✓' : '') + esc(dif) + ')</span><div style="font-size:10px;color:#888">🏍️ ' + esc(g.modelo || "Losi Promoto-MX") + ' (' + esc(g.disc || "MX") + ') • Toca para setup</div></div>' +
+        '<div>' + (p.activo ? "🟢" : "⚪") + (mj === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + '</b>' + (mxTelemetriaPublica.disponible(p.id)?' <button type="button" onclick="event.stopPropagation();mxTelemetriaPublica.abrir(\''+esc(escJs(p.id))+'\')">📡 TELEMETRÍA</button>':'') + (typeof radioEnBoxesVista==="function" && radioEnBoxesVista(p) ? ' 🛠️ EN BOXES' : '') + (mvpLeader && p.nombre === mvpLeader ? ' <span style="background:#5f3dc4;color:#fff;font-size:9px;padding:1px 5px;border-radius:4px">🏅 MVP</span>' : '') + ' <span style="font-size:11px;color:#0dcaf0">(' + (p.vueltas || 0) + 'v' + (p.sensorOk ? ' ✓' : '') + esc(dif) + ')</span><div style="font-size:10px;color:#888">🏍️ ' + esc(g.modelo || "Losi Promoto-MX") + ' (' + esc(g.disc || "MX") + ') • Toca para setup</div></div>' +
         '<div style="text-align:right"><b class="' + clsT + '" style="font-size:14px">' + fmt(p.mejorMs) + '</b><div style="font-size:10px;color:#aaa">Ult: ' + fmt(p.ultimaMs) + '</div></div></div>';
     });});
     var lpv = document.getElementById("lblPistaVivo");
@@ -334,6 +338,7 @@ function sincronizarCronoVivo() {
   }
 }
 setInterval(actualizarPresenciaVivo,1000);
+mxTelemetriaPublica.iniciar(function(){_lastVivoSig="";pintarVivo();});
 document.addEventListener("visibilitychange",sincronizarCronoVivo);
 window.addEventListener("pagehide",function(){if(_timerCronoVivo)clearInterval(_timerCronoVivo);_timerCronoVivo=0;});
 window.addEventListener("pageshow",function(ev){if(ev.persisted)sincronizarCronoVivo();});

@@ -206,6 +206,7 @@ if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION
         <select id="filSupMun" onchange="cargarMundial()"><option value="MX">🏍️ MX Tierra</option><option value="SM">🏁 SM Asfalto</option><option value="PISTA_1_5">🔥 1/5 PISTA</option><option value="RALLY">🚗 RALLY</option><option value="TT_1_8">🏎️ 1/8 TT</option><option value="TT_1_10">⚡ 1/10 TT</option></select>
         <select id="ordMun" onchange="cargarMundial()"><option value="TEO">🏁 Teorico 200m</option><option value="REG">📊 Regularidad + VR</option></select>
       </div>
+      <button type="button" onclick="mxTelemetriaVueltas.listar(document.getElementById('filSupMun').value,circAct)">📊 VUELTAS PÚBLICAS CON TELEMETRÍA · CIRCUITO ACTIVO</button>
       <div id="listaMundial" class="list-scroll">Cargando...</div>
     </div>
     <div id="subGPad" style="display:none">
@@ -295,7 +296,7 @@ if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION
 
 <script>
 if (demoEntrada === null) {
-  ["mx-core.js?v=202612081330","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-index.js?v=202612081800"].forEach(function(src){
+  ["mx-core.js?v=202612081330","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-telemetria-visual.js?v=202612071900","mx-telemetria-vueltas.js?v=202612071900","mx-index.js?v=202612081800"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
 }

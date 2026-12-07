@@ -1128,3 +1128,12 @@ body.sol #configIngenieroP .box-sub label{color:#152f3a}
   pointer-events: none;
 }
 .pit-board-p[hidden] { display: none; }
+.ble-act-vistas{display:flex;gap:8px;max-width:400px;perspective:500px}
+.ble-act-vistas svg{width:50%;height:100px;background:#10202a;border-radius:8px}
+.ble-act-vistas .ble-roll,.ble-act-vistas .ble-pitch,.ble-act-vistas .ble-heading,.ble-act-vistas .ble-wheel-left,.ble-act-vistas .ble-wheel-right,.ble-act-vistas .ble-max-a,.ble-act-vistas .ble-max-b{transition:transform .15s linear;transform-box:view-box}
+.ble-act-texto{font-size:12px;color:#c9ebdf}
+.ble-vueltas-box{max-width:820px;max-height:90vh;overflow:auto}
+.ble-vueltas-lista{display:flex;flex-wrap:wrap;gap:6px;max-height:180px;overflow:auto}
+.ble-vueltas-box canvas{display:block;width:100%;max-width:480px}
+.ble-vueltas-box progress,.ble-vueltas-box input[type=range]{width:100%}
+.ble-comparacion{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
