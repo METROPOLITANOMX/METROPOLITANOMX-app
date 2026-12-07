@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612101200-ingeniero-paddock";
+var CACHE_NAME = "mxp-cache-v202612111300-multicategoria";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
@@ -35,6 +35,7 @@ var ESSENTIAL_SHELL = [
   "./mx-antena-ocr.js",
   "./mx-piloto.js",
   "./mx-demo.js",
+  "./mx-demo-direccion.js",
   "./mx-baterias.js",
   "./mx-permisos.js",
   "./mx-push.js",

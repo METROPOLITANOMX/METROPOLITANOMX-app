@@ -496,6 +496,7 @@ function aplicarIdioma() {
 
 function abrir(id) {
   if (localStorage.getItem("mxp_inst_role") === "ANTENA" && id !== "menu" && id !== "pPago" && !(registroDesdeDemo && id==="pAuth")) return;
+  document.getElementById("entradaDemo").style.display = id === "menu" ? "block" : "none";
   if (id !== "pGlobal") cerrarRankingEnVivo();
   if (id === "menu" && !accesoLiberado) {
     ["menu", "pAuth", "pRec", "pDir", "pGuia", "pCirc", "pGlobal", "pRep", "pPago"].forEach(function(x) {
@@ -540,6 +541,7 @@ function modoAuth(m) {
   modA = m;
   document.getElementById("tReg").className = "tab" + (m === "REG" ? " act" : "");
   document.getElementById("aPin").style.display = (m === "REG") ? "block" : "none";
+  document.getElementById("registroCategoriaLabel").style.display = m === "REG" && rolSel === "PILOTO" ? "block" : "none";
   var campoCodigoInvitacion = document.getElementById("aCodInv");
   if (campoCodigoInvitacion) campoCodigoInvitacion.style.display = "none";
   document.getElementById("bEntrar").textContent = esIngles ? (m === "LOGIN" ? "SIGN IN" : "CREATE MY ACCOUNT") : (m === "LOGIN" ? "ENTRAR" : "CREAR MI CUENTA");
@@ -586,6 +588,7 @@ function procesarAuth() {
   if (!uid || !clv) { msg.style.color = "#ff4d5e"; msg.textContent = esIngles ? "Enter name & password" : "Rellena nombre y clave"; return; }
   if (modA === "REG") {
     if (!/^\d{4}$/.test(pin)) { msg.style.color = "#ff4d5e"; msg.textContent = esIngles ? "Enter 4-digit PIN" : "Pon un PIN de 4 numeros"; return; }
+    if (rolSel === "PILOTO" && !document.getElementById("registroCategoria").value) { msg.style.color="#ff4d5e";msg.textContent="Selecciona tu categoría inicial.";return; }
   }
   msg.style.color = "#0dcaf0"; msg.textContent = esIngles ? "Connecting..." : "Conectando...";
 
@@ -601,6 +604,7 @@ function procesarAuth() {
       if (modA === "REG") {
         if (u) { msg.style.color = "#ff4d5e"; msg.textContent = registroDesdeDemo ? "Ese nombre ya existe. Usa otro o vuelve al acceso normal." : (esIngles ? "Name exists, SIGN IN" : "Ese nombre ya existe, pulsa ENTRAR"); return; }
         var nw = { nombre: nom, claveHash: clvHash, pinHash: pinHash, rol: rolSel, bloqueado: false, ultAcceso: ts };
+        if(rolSel==="PILOTO")nw.categoriaInicial=document.getElementById("registroCategoria").value;
         var pruebaRegistro=registroDesdeDemo && rolSel==="PILOTO"?prepararPruebaRegistroDemo():Promise.resolve(null);
         return pruebaRegistro.then(function(prueba){
           if(prueba)nw.pruebaHasta=prueba.fin;
@@ -645,6 +649,7 @@ function finalizarAcceso(uid, u) {
   localStorage.setItem("mxp_rec_nom", u.nombre);
   localStorage.setItem("mxp_uid", uid);
   localStorage.setItem("mxp_nom", u.nombre);
+  if(rolSel==="PILOTO" && u.categoriaInicial && !localStorage.getItem("mxp_categoria_"+uid))localStorage.setItem("mxp_categoria_"+uid,u.categoriaInicial);
   if (rolSel === "PILOTO") localStorage.setItem("mxp_sesion_piloto", uid);
   else localStorage.removeItem("mxp_sesion_piloto");
   if (rolSel !== "PILOTO") registrarVisita(rolSel, u.nombre);
@@ -879,7 +884,7 @@ function cerrarRankingEnVivo() {
 }
 function conectarRankingEnVivo() {
   if (_mundialFeed || typeof EventSource === "undefined") return;
-  var feed=new EventSource(FB_ROOT + "/mundial.json");
+  var feed=new EventSource(FB_ROOT + "/rankingMundial.json");
   _mundialFeed=feed;
   ["put","patch"].forEach(function(tipo){feed.addEventListener(tipo,function(){if(_mundialFeed===feed)cargarMundial();});});
   feed.onerror=function(){console.warn("La actualización en vivo del ranking se ha interrumpido; el navegador intentará reconectar.");};
@@ -903,10 +908,13 @@ window.addEventListener("pageshow",function(ev){
 function cargarMundial() {
   var consulta=++_mundialConsulta, fil = document.getElementById("filSupMun").value, ord = document.getElementById("ordMun").value, bx = document.getElementById("listaMundial");
   bx.innerHTML = "<div style='padding:10px;color:#888'>Cargando...</div>";
-  fbJson(FB_ROOT + "/mundial.json?t=" + Date.now()).then(function(m) {
+  Promise.all([
+    fbJson(FB_ROOT + "/rankingMundial/"+encodeURIComponent(fil)+".json?t=" + Date.now()),
+    (fil==="MX" || fil==="SM") ? fbJson(FB_ROOT + "/mundial.json?t=" + Date.now()) : Promise.resolve(null)
+  ]).then(function(datos) {
     if(consulta!==_mundialConsulta)return;
-    if (!m) { bx.innerHTML = "<div style='color:#888;padding:10px'>Sin tiempos mundiales aun.</div>"; return; }
-    var arr = Object.keys(m).map(function(k){ return m[k]; }).filter(function(x){ return x && x.mejorMs && (fil === "TODOS" || ((x.sup || "") + " " + (x.disc || "")).toUpperCase().indexOf(fil) >= 0); });
+    var m=datos[0]||{}, anteriores=datos[1]||{};
+    var arr = Object.keys(m).map(function(k){ return m[k]; }).filter(function(x){ return x && x.mejorMs && x.disc===fil; });
     if (ord === "TEO") arr.sort(function(a, b){ return (a.teorico200Ms || 9e9) - (b.teorico200Ms || 9e9) || ((b.regPct || 0) - (a.regPct || 0)) || (a.mejorMs - b.mejorMs); });
     else arr.sort(function(a, b){ return (b.regPct || 0) - (a.regPct || 0) || (a.mejorMs - b.mejorMs); });
     var mejorMundial = arr.reduce(function(b, x){ return !b || Number(x.mejorMs) < b ? Number(x.mejorMs) : b; }, 0);
@@ -914,6 +922,10 @@ function cargarMundial() {
       var teoTxt = x.teorico200Ms ? (" • 🏁 <b>200m Teo: " + fmt(x.teorico200Ms) + "</b> (" + (x.velKmh || "--") + " km/h)") : "";
       return "<div class='fila-mun'><b>" + (i + 1) + "º " + mxPlacaTv(x.dorsal, { colores:x.colores }) + esc(x.nombre) + "</b> <span style='color:#0dcaf0'>(" + esc(x.circuito || "Global") + ")</span><br><span class='" + (Number(x.mejorMs) === mejorMundial ? "tv-vr" : "tv-rp") + "'>VR: " + fmt(x.mejorMs) + "</span> • Reg: <b>" + (x.regPct || 100) + "%</b> • " + esc(x.disc || "MX") + teoTxt + "<div style='font-size:10px;color:#aaa'>Setup: " + esc(x.setupTxt || "Serie") + "</div></div>";
     }).join("") || "<div style='color:#888;padding:10px'>Sin registros.</div>");
+    var historicos=Object.keys(anteriores).map(function(k){return anteriores[k];}).filter(function(x){return x && x.mejorMs && (x.disc||"MX")===fil;});
+    if(historicos.length)bx.innerHTML+="<h4>Registros anteriores · categoría no verificada</h4><p>Se conservan aparte porque los datos antiguos podían mezclar categorías.</p>"+historicos.map(function(x){
+      return "<div class='fila-mun'><b>"+esc(x.nombre||"Piloto")+"</b> · "+esc(x.circuito||"Global")+" · "+fmt(x.mejorMs)+"</div>";
+    }).join("");
   }).catch(function(err){ if(consulta===_mundialConsulta){console.error("Error cargando ranking:",err);bx.innerHTML = "<div style='color:#ff4d5e;padding:10px'>Error cargando ranking</div>";} });
 }
 

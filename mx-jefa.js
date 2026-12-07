@@ -7,7 +7,7 @@ var mxJefa = (function() {
   }
   function texto(id, valor) { document.getElementById(id).textContent=valor; }
   function pintar() {
-    if(modoDemo){texto("jefaCuotaP","Modo Demo: consultas a la Jefa no disponibles.");return;}
+    if(modoDemo){texto("jefaCuotaP","Modo Demo: respuestas locales de ejemplo, sin Gemini.");return;}
     texto("jefaCuotaP",limite===null || usadas===null ? "📋 Comprobando disponibilidad..." :
       "📋 Disponibles hoy: "+Math.max(0,limite-usadas)+"/"+limite);
   }
@@ -87,17 +87,19 @@ var mxJefa = (function() {
     estado=estado || "jefaEstadoP";
     ocupada=true;
     texto(estado,"Consultando análisis inteligente...");
-    return mxIngeniero.consultarIA(pregunta,{cuotaCompartida:true,contexto:datos,sistema:sistema+(window.mxInstruccionesAccionesGeminiP||""),imagen:imagen,
+    var consulta=modoDemo ? Promise.resolve({respuesta:mxDemo.responderLocal(pregunta,datos.moto && datos.moto.disc)}) :
+      mxIngeniero.consultarIA(pregunta,{cuotaCompartida:true,contexto:datos,sistema:sistema+" "+mxIngeniero.especialidadActiva()+(window.mxInstruccionesAccionesGeminiP||""),imagen:imagen,
       antesDeConsultar:function(){
         if(turno!==version || sesion && sesion.liberada)throw new Error("Consulta cancelada.");
         return reservar();
-      },onFallback:function(m){motivo=m;}}).then(function(ia){
+      },onFallback:function(m){motivo=m;}});
+    return consulta.then(function(ia){
       if(turno!==version)return;
       if(!ia || !ia.respuesta)throw new Error(motivo);
       return Promise.resolve(window.mxEjecutarAccionesGeminiP(String(ia.respuesta).trim(),pregunta,contextoAccion,function(){return turno===version && !(sesion && sesion.liberada);})).then(function(respuesta){
         if(turno!==version)return;
         texto(destino,respuesta);
-        texto(estado,"Respuesta recibida.");
+        texto(estado,modoDemo?"Respuesta local de ejemplo.":"Respuesta recibida.");
         if(vozP && "speechSynthesis" in window) {
           hablando=true;
           var encolada=hablarEnCola(respuesta,3,{inmediato:true,esperarMicro:true,trato:"nunca",repetible:true,
@@ -163,7 +165,6 @@ var mxJefa = (function() {
   }
   function hablar() {
     if(ocupada || escucha){texto("jefaEstadoP","Espera a que termine la consulta actual.");return;}
-    if(modoDemo){texto("jefaEstadoP","La Jefa no está disponible en Modo Demo.");return;}
     conectar();
     if(mxIngeniero.escuchando() || _entrenamientoIngenieroP || _mxCapturasVoz.length || _mxSpeechActive ||
       document.getElementById("ingenieroModal").style.display!=="none" ||

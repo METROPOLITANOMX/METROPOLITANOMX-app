@@ -51,12 +51,15 @@
   html.mx-restricted-install #btnTopDir,html.mx-restricted-install #btnTopAnt{display:none!important}
   html.mx-antenna-only .top-bar,html.mx-antenna-only #btnTopDir,html.mx-antenna-only #banAcceso,html.mx-antenna-only #banHotlap,
   html.mx-antenna-only #btnVivo,html.mx-antenna-only #btnPiloto,html.mx-antenna-only #btnAfi,html.mx-antenna-only #btnGlobal{display:none!important}
+  html.mx-demo-entrada .top-bar{display:none}
 </style>
 <noscript><style>#mxSplash{display:none}</style></noscript>
 <script>
 var demoEntrada = new URLSearchParams(location.search).get("demo");
-if (demoEntrada === "1" || demoEntrada === "rally") location.replace("piloto.html?demo=" + demoEntrada);
-if (demoEntrada !== "1" && demoEntrada !== "rally" && localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElement.classList.add("mx-restricted-install");
+if (["1","mx","sm","rally","1_5pista","1_8tt","1_10tt"].indexOf(demoEntrada) >= 0) location.replace("piloto.html?demo=" + demoEntrada);
+if (demoEntrada === "direccion") location.replace("director.html?demo=direccion");
+if (demoEntrada !== null) document.documentElement.classList.add("mx-demo-entrada");
+if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElement.classList.add("mx-restricted-install");
 </script>
 </head>
 <body>
@@ -80,6 +83,12 @@ if (demoEntrada !== "1" && demoEntrada !== "rally" && localStorage.getItem("mxp_
     <button id="btnReportar" class="btn-mini" style="background:linear-gradient(180deg,#2a191c,#191012);color:#ff8787;border-color:#4a282c" onclick="vibrar();abrir('pRep')">📬 BUZÓN</button>
   </div>
   <img class="portada-logo" src="logo.png" alt="Metropolitano MX">
+  <div id="entradaDemo" class="card" style="display:block;max-width:500px;margin:0 auto 10px">
+    <button type="button" class="b-pil" onclick="location.href='index.html?demo=1'">🎮 PROBAR DEMO INTERACTIVA</button>
+    <button type="button" class="b-pil" onclick="location.href='index.html?demo=direccion'">🏁 DEMO DIRECCIÓN (TORRE DE CONTROL)</button>
+  </div>
+  <div id="demoNoDisponible" style="display:none;max-width:500px;text-align:center" role="status">Esta demo aún no está disponible. No se han enviado datos.</div>
+  <script>if(demoEntrada!==null && ["1","mx","sm","rally","1_5pista","1_8tt","1_10tt","direccion"].indexOf(demoEntrada)<0) document.getElementById("demoNoDisponible").style.display="block";</script>
   <div id="menu" class="box">
     <div class="top-access">
       <button id="btnTopDir" class="btn-mini" onclick="vibrar();abrirDirModal()">🏁 DIRECCION</button>
@@ -124,6 +133,13 @@ if (demoEntrada !== "1" && demoEntrada !== "rally" && localStorage.getItem("mxp_
       <input id="aNom" type="text" autocomplete="username" placeholder="Nombre (ej. Carlos22)">
       <input id="aClv" type="password" autocomplete="current-password" placeholder="Contrasena">
       <input id="aPin" type="text" placeholder="PIN recuperacion (4 numeros)" maxlength="4" inputmode="numeric" style="display:none">
+      <label id="registroCategoriaLabel" for="registroCategoria" style="display:none">Categoría inicial
+        <select id="registroCategoria">
+          <option value="">Selecciona tu categoría</option><option value="MX">🏍️ MX (Motocross)</option>
+          <option value="SM">🏁 SM (Supermoto)</option><option value="PISTA_1_5">🔥 1/5 PISTA (Superbike)</option>
+          <option value="RALLY">🚗 RC RALLY</option><option value="TT_1_8">🏎️ 1/8 TT</option><option value="TT_1_10">⚡ 1/10 TT</option>
+        </select>
+      </label>
       <label class="chk-inline"><input id="chkRecClv" type="checkbox"> <span id="lblRecClv">Recordar usuario y contraseña</span></label>
       <button id="bEntrar" type="submit" class="b-pil btn-shine" style="padding:13px;font-size:17px">ENTRAR</button>
     </form>
@@ -187,7 +203,7 @@ if (demoEntrada !== "1" && demoEntrada !== "rally" && localStorage.getItem("mxp_
     </div>
     <div id="subGMun">
       <div class="grid2">
-        <select id="filSupMun" onchange="cargarMundial()"><option value="TODOS">🌐 Todas</option><option value="MX">🏍️ MX Tierra</option><option value="SM">🏁 SM Asfalto</option><option value="MIXTO">🔀 Mixto</option></select>
+        <select id="filSupMun" onchange="cargarMundial()"><option value="MX">🏍️ MX Tierra</option><option value="SM">🏁 SM Asfalto</option><option value="PISTA_1_5">🔥 1/5 PISTA</option><option value="RALLY">🚗 RALLY</option><option value="TT_1_8">🏎️ 1/8 TT</option><option value="TT_1_10">⚡ 1/10 TT</option></select>
         <select id="ordMun" onchange="cargarMundial()"><option value="TEO">🏁 Teorico 200m</option><option value="REG">📊 Regularidad + VR</option></select>
       </div>
       <div id="listaMundial" class="list-scroll">Cargando...</div>
@@ -268,6 +284,9 @@ if (demoEntrada !== "1" && demoEntrada !== "rally" && localStorage.getItem("mxp_
       • <a href="https://skfb.ly/psBBM" target="_blank" rel="noopener noreferrer">Toyota GR Yaris Rally WRC | www.vecarz.com</a>, por vecarz — CC BY 4.0.<br>
       • <a href="https://sketchfab.com/3d-models/beta-450-rx-a9fab5ad8d3e4552a65560f54923c90e" target="_blank" rel="noopener noreferrer">Beta 450 RX</a>, por Kenny3D89 — CC BY 4.0.<br>
       • <a href="https://sketchfab.com/3d-models/sherco-motocross-36f6ff00c6294bfcb0832bc68f8bade8" target="_blank" rel="noopener noreferrer">Sherco Motocross</a>, por Dakta.Grower.Nzl — CC BY 4.0.
+      <br>• <a href="https://skfb.ly/oxzTL" target="_blank" rel="noopener noreferrer">Ducati Panigale V4</a>, por ROY — CC BY 4.0.
+      <br>• <a href="https://skfb.ly/oIBvS" target="_blank" rel="noopener noreferrer">Kawasaki ninja h2r super bike 3d model</a>, por ARTIST ANKUR SHEORAN — CC BY 4.0.
+      <br>• <a href="https://skfb.ly/pQD6L" target="_blank" rel="noopener noreferrer">2010 Suzuki GSX-R 750</a>, por Res1n — CC BY 4.0.
       <br><br><a href="manual.html" style="color:#0dcaf0;font-weight:bold">📖 ABRIR MANUAL COMPLETO</a>
     </div>
     <button id="btnMapaCirc" style="background:linear-gradient(180deg,#38d9a9,#12b886);color:#000;margin-top:10px;padding:11px;font-size:14px;box-shadow:0 4px 0 #087f5b" onclick="vibrar();verMapaCircuito()">📍 VER UBICACION DEL CIRCUITO</button>
@@ -275,7 +294,7 @@ if (demoEntrada !== "1" && demoEntrada !== "rally" && localStorage.getItem("mxp_
   </div>
 
 <script>
-if (demoEntrada !== "1" && demoEntrada !== "rally") {
+if (demoEntrada === null) {
   ["mx-core.js?v=202612081330","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-index.js?v=202612081800"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });

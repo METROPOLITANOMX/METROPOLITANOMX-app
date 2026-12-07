@@ -1,13 +1,14 @@
 var tipoDemo = new URLSearchParams(location.search).get("demo");
 var modoRally = tipoDemo === "rally";
-var modoDemo = tipoDemo === "1" || modoRally;
+var modoPistaDemo = tipoDemo === "1_5pista";
+var modoDemo = ["1","mx","sm","rally","1_5pista","1_8tt","1_10tt"].indexOf(tipoDemo)>=0;
 var mxDemo = null;
 if (modoDemo) {
   (function() {
   try {
     var politica = document.createElement("meta");
     politica.httpEquiv = "Content-Security-Policy";
-    politica.content = "connect-src 'self' blob: https://metropolitano-mx-circuit-default-rtdb.firebaseio.com; frame-src 'none'; worker-src 'none'; form-action 'none'";
+    politica.content = "connect-src 'self' blob:; frame-src 'none'; worker-src 'none'; form-action 'none'";
     document.head.appendChild(politica);
 
     function almacenamientoDemo() {
@@ -51,13 +52,16 @@ if (modoDemo) {
       return abrirXHRDemo.apply(this,arguments);
     };
     window.open=function(){alert("La conexión externa no está disponible en modo demo.");return null;};
-    mxDemo={registrarVisita:function(){
-      var ts=Date.now(), id="v_"+ts+"_"+Math.random().toString(36).slice(2,12);
-      var visita={ts:ts,fecha:new Date(ts).toLocaleString("es-ES"),rol:"DEMO",tipo:"demo",
-        circ:"METROPOLITANO",nom:"PILOTO INVITADO"};
-      return fetchOriginalDemo("https://metropolitano-mx-circuit-default-rtdb.firebaseio.com/mx_pro/visitas/"+id+".json",{
-        method:"PUT",keepalive:true,body:JSON.stringify(visita)
-      }).then(function(res){if(!res.ok)throw new Error("Firebase HTTP "+res.status);});
+    mxDemo={responderLocal:function(pregunta,disc){
+      var texto=String(pregunta||"").toLowerCase();
+      if(/clima|lluvia|tiempo meteorol/.test(texto))return "La demo no consulta el clima real. Revisa el parte antes de elegir neumáticos.";
+      if(/tiempo|vuelta|ritmo/.test(texto))return "En esta demostración la mejor vuelta de ejemplo es 30,7 segundos. Busca constancia antes de cambiar el reglaje.";
+      if(/bater|lipo/.test(texto))return "Comprueba la batería y la temperatura en boxes. En la demo no se mide la carga.";
+      if(disc==="RALLY")return "En el coche de ejemplo revisa diferenciales, suspensión y neumáticos. Cambia una variable cada vez y compara el comportamiento.";
+      if(disc==="PISTA_1_5")return "En la Superbike de ejemplo revisa la dirección y las barras laterales. Ajusta una variable cada vez y comprueba la estabilidad en recta.";
+      if(disc==="TT_1_8" || disc==="TT_1_10")return "Para el buggy, revisa diferenciales, suspensión y neumáticos según la superficie. Cambia una variable y compara el comportamiento.";
+      if(disc==="SM")return "En asfalto, prueba cambios pequeños en las barras y la suspensión. Busca agarre estable en frenada y al abrir gas.";
+      return "En tierra, prueba cambios pequeños en suspensión y neumáticos. Busca tracción y una recepción estable en los saltos.";
     },preparar:function(){
       var uid="demo99", ahora=Date.now(), fecha=new Date(ahora).toLocaleDateString("es-ES");
       var ficha={};
@@ -70,11 +74,29 @@ if (modoDemo) {
       var a={version:2,terr:"Tierra media",horq:"200 cSt",amort:"575 cSt",des:"20T / 50T",neum:"Serie",gyro:"50%",ficha:ficha};
       var b={version:2,terr:"Tierra media",horq:"250 cSt",amort:"575 cSt",des:"20T / 50T",neum:"Serie",gyro:"55%",ficha:fichaB};
       var moto={modelo:"Losi Promoto-MX",dorsal:"99",disc:"MX",colores:[],fotos:["","","",""],vtas:8,setup:a};
+      if(tipoDemo==="sm") {
+        ficha.terreno="Asfalto Liso";
+        ficha.modo="On-Road / Street (2 parpadeos)";
+        fichaB=Object.assign({},ficha,{notas:"Ejemplo de ajuste para comparar."});
+        b={version:2,ficha:fichaB};
+        moto={modelo:"Losi Promoto-SM",dorsal:"99",disc:"SM",colores:[],fotos:["","","",""],vtas:8,setup:a};
+      }
+      if(modoPistaDemo) {
+        a={version:2,ficha:{terreno:"Asfalto",chasis:"RG Evolution"}};
+        b={version:2,ficha:{terreno:"Asfalto",chasis:"RG Evolution",notas:"Ejemplo de ajuste para comparar."}};
+        moto={modelo:"RG Evolution",dorsal:"99",disc:"PISTA_1_5",colores:[],fotos:["","","",""],vtas:8,setup:a};
+      }
       if(modoRally) {
         a={version:2,ficha:{terreno:"Tierra",diferencialDel:"5000 cSt",diferencialCentral:"7000 cSt",diferencialTras:"3000 cSt",amortiguadorDel:"350 cSt",amortiguadorTras:"300 cSt",camberDel:"-1°",camberTras:"-2°",toeDel:"0°",toeTras:"2°",alturaSuelo:"25 mm",neumaticos:"Tierra"}};
         b={version:2,ficha:{terreno:"Asfalto",diferencialDel:"7000 cSt",diferencialCentral:"10000 cSt",diferencialTras:"5000 cSt",amortiguadorDel:"450 cSt",amortiguadorTras:"400 cSt",camberDel:"-2°",camberTras:"-1.5°",toeDel:"0°",toeTras:"1°",alturaSuelo:"15 mm",neumaticos:"Asfalto"}};
         moto={modelo:"Rally RC",dorsal:"07",disc:"RALLY",colores:[],fotos:["","","",""],vtas:8,setup:a};
         mxDemo.setups={tierra:a,asfalto:b};
+      }
+      if(tipoDemo==="1_8tt" || tipoDemo==="1_10tt") {
+        var disc=tipoDemo==="1_8tt"?"TT_1_8":"TT_1_10", chasis=disc==="TT_1_8"?"Mugen MBX8/MBX8R":"Team Associated B6/B7 (2WD)";
+        a={version:2,ficha:{chasis:chasis,propulsion:"ELECTRICO",terreno:"Tierra compacta"}};
+        b={version:2,ficha:{chasis:chasis,propulsion:"ELECTRICO",terreno:"Tierra compacta",notas:"Ejemplo de ajuste para comparar."}};
+        moto={modelo:chasis,dorsal:"99",disc:disc,colores:[],fotos:["","","",""],vtas:8,setup:a};
       }
       var vueltas=[32500,31800,30900,31500,30700,31100,32900,31300];
       mxDemo.vueltas=vueltas.slice();

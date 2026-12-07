@@ -11,9 +11,9 @@
 <script>
 var tipoDemo = new URLSearchParams(location.search).get("demo");
 var modoRally = tipoDemo === "rally";
-var modoDemo = tipoDemo === "1" || modoRally;
+var modoDemo = ["1","mx","sm","rally","1_5pista","1_8tt","1_10tt"].indexOf(tipoDemo)>=0;
 var mxAccesoPilotoPermitido = modoDemo;
-if (!modoDemo) {
+if (!modoDemo && tipoDemo === null) {
   try {
     var uidAccesoPiloto = localStorage.getItem("mxp_uid");
     mxAccesoPilotoPermitido = !!uidAccesoPiloto &&
@@ -24,9 +24,9 @@ if (!modoDemo) {
   }
 }
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
-else window.location.replace("index.html");
+else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612081800">
+<link rel="stylesheet" href="mx.css?v=202612101400">
 <script src="mx-demo.js?v=202612081340"></script>
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js" onerror="if(typeof errorVisor3DP==='function')errorVisor3DP(new Error('No se pudo cargar model-viewer.'))"></script>
 <style>
@@ -34,6 +34,7 @@ else window.location.replace("index.html");
 </style>
 </head>
 <body class="piloto-hud showroom-activo">
+<style>#cardLipoP[hidden],#cardNitroP[hidden],#parqueBateriasP[hidden],#btnResetLipoP[hidden]{display:none!important}</style>
   <button id="btnAtrasModalP" type="button" onclick="vibrar();volverPiloto()" hidden>← ATRÁS</button>
   <div id="modalSetupP" class="modal" onclick="if(event.target===this)this.style.display='none'">
     <div class="modal-box setup-modal">
@@ -179,12 +180,22 @@ else window.location.replace("index.html");
   <div id="modalFichaModelo3DP" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloFichaModelo3DP" onclick="if(event.target===this)cerrarFichaModelo3DP()">
     <div class="modal-box">
       <h3 id="tituloFichaModelo3DP"></h3>
-      <p id="textoFichaModelo3DP"></p>
+      <p id="textoFichaModelo3DP" style="white-space:pre-line"></p>
       <p id="creditoFichaModelo3DP"></p>
       <button type="button" onclick="cerrarFichaModelo3DP()">Cerrar</button>
     </div>
   </div>
   <section id="sec_showroom" class="card showroom" style="display:none">
+    <div id="selectorCategoriaDemo" hidden>
+      <label id="categoriaLabel" for="categoriaDemo">+ Añadir / cambiar categoría</label>
+      <select id="categoriaDemo" onchange="mxGar.cambiarCategoria(this.value)">
+        <option value="MX">🏍️ MX</option><option value="SM">🏁 SM</option>
+        <option value="PISTA_1_5">🔥 1/5 PISTA</option><option value="RALLY">🚗 RALLY</option>
+        <option value="TT_1_8">🏎️ 1/8 TT</option><option value="TT_1_10">⚡ 1/10 TT</option>
+      </select>
+      <div id="estadoCategoriasP" role="status" aria-live="polite"></div>
+      <div id="avisoPrivacidadCategoriasP" hidden>Los reglajes y tandas sincronizados pueden ser leídos o modificados por terceros con las reglas actuales. No guardes información privada en ellos.</div>
+    </div>
     <div class="showroom-kicker">MXPRO · TU HANGAR</div>
     <div id="showroomHud"></div>
     <details id="configIngenieroP" class="box-sub" ontoggle="if(this.open)cargarConfigIngenieroP()">
@@ -271,12 +282,18 @@ else window.location.replace("index.html");
       <div id="estadoModoOfflineP" role="status" aria-live="polite" style="font-size:14px;color:#ffc107"></div>
     </div>
 
-    <div class="card pista-lipo" aria-label="Uso de batería LiPo">
+    <div id="cardLipoP" class="card pista-lipo" aria-label="Uso de batería LiPo">
       <div class="pista-lipo-info"><span id="nombreLipoP">🔋 LiPo</span><b id="lblLipoP">00:00 / 12:00 · 0 vueltas</b></div>
       <div class="lipo-wrap"><div id="barLipoP" class="lipo-fill"></div></div>
       <label for="selLipoP">Pack montado</label><select id="selLipoP" onchange="cambiarBateriaP(this.value)"></select>
       <button type="button" onclick="vibrar();verFotoFinish()">📸 Foto-Finish</button>
       <div id="estadoLipoP" role="status" aria-live="polite"></div>
+    </div>
+    <div id="cardNitroP" class="card" hidden>
+      <b>⛽ DEPÓSITO NITRO</b>
+      <div id="estadoNitroP" role="status" aria-live="polite"></div>
+      <button type="button" onclick="registrarRepostajeNitroP()">⛽ REGISTRAR REPOSTAJE</button>
+      <p>Tiempo de uso estimado a partir de los pasos registrados; no mide combustible. Configura los minutos por depósito en la hoja de reglajes.</p>
     </div>
     <div class="card" id="misionLimpiaP" role="status" aria-live="polite">🎯 Misión técnica del día: 5 vueltas seguidas sin caídas notificadas.</div>
     <div class="card" id="pulsoIndividualP">Pulso individual: esperando datos de vueltas.</div>
@@ -400,7 +417,7 @@ else window.location.replace("index.html");
   </div>
 
   <div id="sec_garaje" style="display:none"><button type="button" onclick="abrirConfigIngenieroP()">🎙️ Configurar Ingeniero</button>
-    <details class="card"><summary>🔋 Mis Baterías LiPo</summary>
+    <details id="parqueBateriasP" class="card"><summary>🔋 Mis Baterías LiPo</summary>
       <div id="listaBateriasP" aria-live="polite"></div>
       <label for="nombreBateriaP">Nombre del pack</label><input id="nombreBateriaP" maxlength="40" placeholder="LiPo #2">
       <label for="mahBateriaP">Capacidad (mAh)</label><input id="mahBateriaP" type="number" min="1" max="100000" step="1" placeholder="5000">
@@ -537,10 +554,10 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
     document.write('<script src="vendor/firebase/firebase-app-compat.js"><\/script>');
     document.write('<script src="vendor/firebase/firebase-database-compat.js"><\/script>');
   }
-  ["mx-core.js?v=202612101000","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612100800",
-   "mx-radio.js?v=202612100600","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612100500",
+  ["mx-core.js?v=202612101400","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612100800",
+   "mx-radio.js?v=202612100600","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612101400",
    "mx-garaje.js?v=202612081800","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612081600",
-   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612101000","mx-radio-piloto.js?v=202612100800",
+   "mx-baterias.js?v=202612080600","mx-piloto.js?v=202612101400","mx-radio-piloto.js?v=202612100800",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612081320"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });

@@ -23,7 +23,15 @@ var mxModelos = (function() {
     {nombre:"Beta 450 RX",archivos:["beta-450-rx.glb"],autor:"Kenny3D89",enlace:"https://sketchfab.com/3d-models/beta-450-rx-a9fab5ad8d3e4552a65560f54923c90e",licencia:by,
       ficha:"Modelo Beta 450 RX de motocross. Consulta la ficha del fabricante para las especificaciones del año concreto."},
     {nombre:"Sherco Motocross",archivos:["sherco.glb"],autor:"Dakta.Grower.Nzl",enlace:"https://sketchfab.com/3d-models/sherco-motocross-36f6ff00c6294bfcb0832bc68f8bade8",licencia:by,
-      ficha:"Representación de una Sherco de motocross. El modelo 3D no identifica una ficha técnica o año verificables."}
+      ficha:"Representación de una Sherco de motocross. El modelo 3D no identifica una ficha técnica o año verificables."},
+    {nombre:"Ducati Panigale V4",disciplina:"PISTA_1_5",archivos:["ducati_panigale_v4.glb"],autor:"ROY",enlace:"https://skfb.ly/oxzTL",licencia:by,
+      ficha:"La Panigale V4 es una superbike de carretera con motor de cuatro cilindros en V y chasis compacto. Su configuración y cifras varían según la versión y el año.\n\nLa familia Panigale V4 también ha dado lugar a versiones de competición utilizadas por Ducati en Superbike. La moto de carreras y la de calle no comparten necesariamente las mismas especificaciones.\n\nSu carenado incorpora soluciones aerodinámicas que han evolucionado entre generaciones. Este modelo 3D representa una moto real, no las características mecánicas de un chasis RC."},
+    {nombre:"Kawasaki Ninja H2R",disciplina:"PISTA_1_5",archivos:["kawasaki_ninja_h2r____super_bike_3d_model.glb"],autor:"ARTIST ANKUR SHEORAN",enlace:"https://skfb.ly/oIBvS",licencia:by,
+      ficha:"La Ninja H2R es una motocicleta de circuito con motor de cuatro cilindros sobrealimentado. La H2R y la H2 homologada para carretera son versiones distintas.\n\nSu estructura tubular y sus componentes están diseñados para soportar las exigencias de una moto de altas prestaciones. Consulta las especificaciones del fabricante para el año concreto.\n\nLos alerones de su carenado son una de sus señas visuales. La representación 3D no define la aerodinámica ni los reglajes del vehículo RC."},
+    {nombre:"Suzuki GSX-R 750",disciplina:"PISTA_1_5",archivos:["2010_suzuki_gsx-r_750.glb"],autor:"Res1n",enlace:"https://skfb.ly/pQD6L",licencia:by,
+      ficha:"La GSX-R750 es una deportiva de cuatro cilindros en línea de la familia GSX-R. La representación corresponde a un modelo identificado como 2010; sus datos pueden variar según el mercado.\n\nLa saga GSX-R nació en los años ochenta y mantiene una estrecha relación con la competición de motocicletas. No debe atribuirse un resultado concreto a esta unidad 3D sin documentación adicional.\n\nLa posición de conducción y el carenado buscan reducir la resistencia aerodinámica. El modelo representa una moto a escala real y no determina los componentes de una Superbike RC 1/5."},
+    {nombre:"Buggy 1/8",disciplina:"TT_1_8",archivos:["buggy-1-8.glb"]},
+    {nombre:"Buggy 1/10",disciplina:"TT_1_10",archivos:["buggy-1-10.glb"]}
   ];
   var disponibles=[], terminada=false, fallo=false, pendiente=null;
   function ruta(nombre){return "models/"+nombre;}
@@ -32,8 +40,14 @@ var mxModelos = (function() {
     return null;
   }
   function porDefecto(moto) {
-    if(typeof modoRally!=="undefined" && modoRally)return "models/rally-car.glb";
-    if(String(moto && moto.disc || "").toUpperCase()==="SM") {
+    var disc=String(moto && moto.disc || "MX").toUpperCase();
+    if(disc==="RALLY")return "models/rally-car.glb";
+    if(disc==="TT_1_8" || disc==="TT_1_10") {
+      var rutaBuggy=disc==="TT_1_8"?"models/buggy-1-8.glb":"models/buggy-1-10.glb";
+      return disponibles.some(function(x){return x.url===rutaBuggy;})?rutaBuggy:"";
+    }
+    if(disc==="PISTA_1_5")return "models/ducati_panigale_v4.glb";
+    if(disc==="SM") {
       return disponibles.some(function(x){return x.url==="models/atark-varg.glb";}) || !terminada ?
         "models/atark-varg.glb" : disponibles.some(function(x){return x.url==="models/stark-varg-sm.glb";}) ?
           "models/stark-varg-sm.glb" : "models/atark-varg.glb";
@@ -41,8 +55,11 @@ var mxModelos = (function() {
     return "models/promoto-mx.glb";
   }
   function seleccion(moto) {
-    if(typeof modoRally!=="undefined" && modoRally)return porDefecto(moto);
-    return moto && buscar(moto.modelo3d) ? moto.modelo3d : porDefecto(moto);
+    var disc=String(moto && moto.disc || "MX").toUpperCase();
+    if(disc==="RALLY")return porDefecto(moto);
+    var modelo=moto && buscar(moto.modelo3d);
+    var compatible=modelo && (modelo.disciplina ? modelo.disciplina===disc : disc==="MX" || disc==="SM") && modelo.nombreCorto!=="Toyota GR Yaris Rally";
+    return compatible ? moto.modelo3d : porDefecto(moto);
   }
   function cargar() {
     if(pendiente)return pendiente;

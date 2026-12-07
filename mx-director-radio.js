@@ -1,11 +1,11 @@
-var _radioAuth = mxCrearAuthAdmin(), _radioAutenticado = false, _radioGuardando = false, _radioAccediendo = false, _radioError = "";
+var _radioAuth = mxCrearAuthAdmin(), _radioAutenticado = typeof mxDemoDireccionSolicitada!=="undefined" && mxDemoDireccionSolicitada, _radioGuardando = false, _radioAccediendo = false, _radioError = "";
 
 function pintarControlRadioDir() {
   var control = rootCache.radioControl || {}, boton = document.getElementById("btnRadioPilotos");
   var estado = document.getElementById("estadoRadioDir");
   if (!boton || !estado) return;
   var configurado = typeof control.permitir === "boolean";
-  boton.disabled = !_radioAutenticado || _radioGuardando || _radioAccediendo;
+  boton.disabled = _radioGuardando || _radioAccediendo;
   boton.textContent = "🎙️ RADIO PILOTOS: " + (configurado ? (control.permitir ? "ON" : "OFF") : "SIN CONFIGURAR");
   boton.setAttribute("aria-pressed", String(configurado && control.permitir));
   if (_radioError) estado.textContent = _radioError;
@@ -34,10 +34,17 @@ function entrarRadioDir() {
   });
 }
 function tokenRadioDir() {
+  if(typeof mxDemoDireccionSolicitada!=="undefined" && mxDemoDireccionSolicitada)return Promise.resolve("");
   return _radioAutenticado ? _radioAuth.token() : Promise.resolve("");
 }
 function cambiarRadioDir() {
-  if (!_radioAutenticado || _radioGuardando) return;
+  if (!_radioAutenticado) {
+    abrirPanelDireccion("sala");
+    document.getElementById("configRadioDireccion").open = true;
+    document.getElementById("estadoRadioDir").textContent = "Inicia sesión con la cuenta Firebase administradora para cambiar la radio.";
+    return;
+  }
+  if (_radioGuardando) return;
   _radioGuardando = true; _radioError = ""; pintarControlRadioDir();
   var ruta = FB + "/radioControl.json";
   return tokenRadioDir().then(function(token) {

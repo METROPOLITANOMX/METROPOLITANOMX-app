@@ -44,11 +44,13 @@ body.rec-vr{animation:flashVR 1.2s ease 2}
   border:2px solid #00e676
 }
 .flag-green span{background:#00e676;padding:2px 10px;border-radius:5px}
-body.flag-am::after,body.flag-ve::after{
+body.flag-am::after,body.flag-ve::after,body.flag-ro::after{
   content:"";position:fixed;inset:0 0 calc(env(safe-area-inset-bottom, 0px) + 32px);pointer-events:none;z-index:9995;box-sizing:border-box
 }
 body.flag-am::after{border:6px solid #ffc107}
 body.flag-ve::after{border:6px solid #00e676}
+body.flag-ro::after{border:6px solid #f03e3e}
+.flag-red{display:none;max-width:940px;margin:0 auto 8px;padding:7px 10px;border-radius:9px;background:#a51120;color:#fff;text-align:center;font-weight:bold}
 
 .top{
   display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;

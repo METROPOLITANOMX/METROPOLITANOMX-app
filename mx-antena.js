@@ -611,6 +611,7 @@ function enviarPasosPendientesAnt() {
     });
 }
 function participantesDorsalAnt() {
+  if (!esRadarIndependienteAnt() && cfg.estado === "WARMUP") return _pilotosAnt;
   return !esRadarIndependienteAnt() && salaCache.monitor && salaCache.monitor.participantes ? salaCache.monitor.participantes : _pilotosAnt;
 }
 function pilotoPorDorsalAnt(dorsal, inscritos) {
@@ -713,7 +714,8 @@ function emitirPaso(pid, sinFf, frame, lectura) {
     colorQuality: Number(lectura.colorQuality) || 0
   } : {};
   var datosPaso = Object.assign({ ts: tsPaso, antId: antId, antNom: antNom, modo: frame && frame.modoPaso || cfg.modoDet, pilotoUid: pid || "", pasos: pasos }, colorData);
-  if (salaCache.monitor && salaCache.monitor.id) datosPaso.sesionMonitor = String(salaCache.monitor.id);
+  if (cfg.estado === "WARMUP" && salaCache.warmupMonitor) datosPaso.sesionWarmup = String(salaCache.warmupMonitor.id);
+  else if (salaCache.monitor && salaCache.monitor.id) datosPaso.sesionMonitor = String(salaCache.monitor.id);
   if (_esAmistosaAnt && salaCache.heatId) datosPaso.sesionAmistosa = String(salaCache.heatId);
   var idPaso = "paso_" + antId + "_" + tsPaso + "_" + Math.random().toString(36).slice(2, 10);
   var cambios = {}; cambios[antId] = datosPaso; cambios[idPaso] = datosPaso;
@@ -961,7 +963,7 @@ function procesarCapturaColor(dProc, frame, soloPrueba, frames) {
 
 function obtenerFirmasPiloto(gObj, pid) {
   var g = gObj[pid]; if (!g) return [];
-  var md = cfg.modoDet;
+  var md = cfg.estado === "WARMUP" ? "HIBRIDO" : cfg.modoDet;
   var recopilar = function(firmas) {
     var validas = function(lista) {
       return Array.isArray(lista) ? lista.filter(function(it){ return it && Array.isArray(it.colores) && it.colores.length >= Math.max(1, Math.min(3, Number(cfg.nColores) || 1)); }).map(function(it){ return it.colores; }) : [];
@@ -1244,7 +1246,10 @@ function procFrame() {
       return;
     }
     if (cfg.estado === "WARMUP") {
-      emitirPaso("", true, frameFoto);
+      var lecturaWarmup = evaluarRoiColor(dFull, framesColor);
+      if (lecturaWarmup.pid && lecturaWarmup.candidatos === 1)
+        emitirPaso(lecturaWarmup.pid, true, frameFoto, lecturaWarmup);
+      else mostrarAvisoAnt("Paso detectado sin identificación: revisa los colores del piloto.");
       procesarCapturaColor(dFull, frameColor, false, framesColor);
       return;
     }
@@ -1268,7 +1273,7 @@ function procFrame() {
     } else {
       var res = evaluarRoiColor(dFull, framesColor);
       mostrarAvisoAnt("🔬 " + res.info);
-      if (res.pid) {
+      if (res.pid && (_esSoloPilotoAnt || res.candidatos === 1)) {
         if ((ah - (ultMsPorPiloto[res.pid] || 0)) >= 200) {
           ultMsPorPiloto[res.pid] = ah;
           document.getElementById("lblEstado").textContent = "✅ MOTO: " + res.pid + (res.colNom ? (" (" + res.colNom + ")") : "");
@@ -1406,6 +1411,7 @@ function procesarSala(s) {
     if (Math.abs(ahoraSrv() - Number(s.megafonia.ts || 0)) < 12000 && s.megafonia.texto) {
       mostrarAvisoAnt("📢 " + s.megafonia.texto);
       if (s.megafonia.beep) mxBeep(940, 110);
+      if (s.megafonia.tipo === "TEST_PITIDO") vibrar([100, 50, 100]);
       hablarAnt(s.megafonia.texto, !!(s.megafonia.urgente || s.megafonia.texto.indexOf("SALIDA") >= 0 || s.megafonia.texto.indexOf("Velocidad") >= 0), s.megafonia.tipo === "VUELTA" || /holeshot/i.test(s.megafonia.texto) ? 2 : 1);
     }
     if (s.monitor && s.monitor.participantes) Object.keys(s.monitor.participantes).forEach(function(id) {

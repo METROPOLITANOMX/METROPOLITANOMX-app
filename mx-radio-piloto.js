@@ -39,6 +39,7 @@ window.mxEjecutarAccionesGeminiP = function(respuesta, pregunta, contexto, vigen
         });
       }
       if(accion==="LIPO") {
+        if(typeof esNitroP==="function" && esNitroP())return "El vehículo es Nitro; no se ha cambiado ninguna batería.";
         var frase=String(pregunta||"").trim();
         var nombres=[window.mxNombreIngenieroGeminiP(),nombreIngenieroP].concat(cargarAliasIngenieroP());
         nombres.some(function(nombre){
@@ -99,10 +100,25 @@ var _radioMicroP = mxRadio.crearMicrofono({
 window.mxRadioPausarVoz = function(pausa,inmediato){ return _radioMicroP.voz(pausa,inmediato); };
 window.mxRadioTallerCambio = function(pausa){ return _radioMicroP.taller(pausa); };
 window.mxRadioMicroActivo = function(){ return _radioMicroP.escuchando(); };
+function propulsionNitroRadioP() {
+  var moto=mxGar._s.motos[mxGar._s.idx]||{}, disc=String(moto.disc||"").toUpperCase();
+  if(disc!=="TT_1_8" && disc!=="TT_1_10")return false;
+  var selector=document.getElementById("setup_propulsion");
+  return (selector && selector.value || moto.setup && moto.setup.ficha && moto.setup.ficha.propulsion)==="NITRO";
+}
+window.mxRadioActualizarPropulsion=function(){
+  if(propulsionNitroRadioP())_radioMicroP.apagar("Nitro: escucha continua desactivada. Usa el micrófono manual en boxes.");
+};
 if (_mxSpeechActive) _radioMicroP.voz(true);
 window.addEventListener("pagehide", function(){ _radioFeedP.cerrar(); });
 
-function toggleMicroRadioP() { mxIngeniero.cancelarCharla(); desbloquearAudioP(false); _radioMicroP.alternar(); }
+function toggleMicroRadioP() {
+  if(propulsionNitroRadioP()){
+    _radioMicroP.apagar("Nitro: escucha continua desactivada. Usa el micrófono manual en boxes.");
+    return;
+  }
+  mxIngeniero.cancelarCharla(); desbloquearAudioP(false); _radioMicroP.alternar();
+}
 function radioContextoP() {
   if (_soloIndividual) return { solo:true, id:_soloIndividual.sessionId, piloto:_soloIndividual, sala:{} };
   var amistosa = usarSalaAmistosa(), sala = amistosa ? (amistosaCache.sala || {}) : (rootCache.sala || {});
@@ -160,7 +176,10 @@ function radioObjetivoTextoP(texto, lap) {
 }
 function radioClasificacionP(ctx) {
   if (ctx.solo) return {lista:[], indice:-1};
-  var lista = ordenarPilotos(ctx.pilotos,ctx.sala), indice = lista.findIndex(function(p){ return p.id === uid; });
+  var garaje=ctx.solo?{}:(typeof usarSalaAmistosa==="function" && usarSalaAmistosa()?(amistosaCache.garaje||{}):(rootCache.garaje||{}));
+  var todos=ordenarPilotos(ctx.pilotos,ctx.sala), propio=todos.find(function(p){return p.id===uid;});
+  var categoria=mxCategoriaParticipante(propio || (mxGar._s.motos[mxGar._s.idx]||{}),garaje[uid]);
+  var lista=todos.filter(function(p){return mxCategoriaParticipante(p,garaje[p.id])===categoria;}), indice = lista.findIndex(function(p){ return p.id === uid; });
   return {lista:lista,indice:indice};
 }
 function radioDiferenciaP(a,b) {
@@ -223,6 +242,7 @@ function confirmarIncidenteRadioP(ctx, incidente) {
   radioResponderP(mensaje);
 }
 function pedirConfirmacionSalidaLipoVozP() {
+  if(typeof esNitroP==="function" && esNitroP()){radioResponderP(iniciarSalidaIndividual(),1);return;}
   actualizarLipoP();
   if(_lipoP.ms<1000){radioResponderP(iniciarSalidaIndividual(),1);return;}
   _salidaVozLipoPendienteP=true;
@@ -415,6 +435,9 @@ function radioComandoP(c) {
   if(c.tipo==="guardar_nota_voz") { radioResponderP(guardarNotaVozP(c.texto),1); return; }
   if(c.tipo==="leer_notas") { radioResponderP(leerNotasVozP(),undefined,undefined,"siempre",lecturaNotasPermitidaP()?lecturaNotasPermitidaP:null); return; }
   if(c.tipo==="prueba_radio") { radioResponderP("Te recibo alto y claro. Micrófono y audio operativos.",1); return; }
+  if(typeof esNitroP==="function" && esNitroP() && (c.tipo==="bateria" || c.tipo==="reiniciar_bateria" || c.tipo==="cambiar_pack" || (c.tipo==="boxes" && c.bateria))){
+    radioResponderP("El vehículo es Nitro. Usa el botón de repostaje para registrar combustible.",1);return;
+  }
   if(c.tipo==="salida_solo") { pedirConfirmacionSalidaLipoVozP(); return; }
   if(c.tipo==="reiniciar_bateria") { if(typeof confirmarReinicioLipoP==="function")confirmarReinicioLipoP();else reiniciarLipoP(); return; }
   if(c.tipo==="cambiar_pack") {
@@ -434,9 +457,9 @@ function radioComandoP(c) {
   }
   if(c.tipo==="boxes") {
     marcarBoxesLipoP(ctx);
-    if(ctx.solo || !ctx.piloto) { radioResponderP("En boxes, contador de batería pausado."); return; }
+    if(ctx.solo || !ctx.piloto) { radioResponderP(typeof esNitroP==="function" && esNitroP()?"Marcado en boxes.":"En boxes, contador de batería pausado."); return; }
     if(!rootCache.radioControl || rootCache.radioControl.permitir!==true) {
-      radioResponderP("Contador de batería pausado; no se notificó a la sala porque la radio está bloqueada.");
+      radioResponderP(typeof esNitroP==="function" && esNitroP()?"Marcado en boxes; la radio de sala está bloqueada.":"Contador de batería pausado; no se notificó a la sala porque la radio está bloqueada.");
       return;
     }
   }
@@ -455,6 +478,8 @@ function radioComandoP(c) {
     radioResponderP("Tu mejor vuelta es "+fmtVoz(mejor)+". El "+Math.round(optimas*100/laps.length)+" por ciento de tus vueltas está en ritmo óptimo.",undefined,undefined,"siempre");return;
   }
   if(c.tipo==="sintoma"){
+    var discSintoma=String((mxGar._s.motos[mxGar._s.idx]||{}).disc||"MX").toUpperCase();
+    if(discSintoma!=="MX" && discSintoma!=="SM")return mxIngeniero.procesarRadio(c.texto,vozP);
     if(!mxIngeniero.esConsultaMecanica(c.texto))return mxIngeniero.procesarRadio(c.texto,vozP);
     try { radioResponderP(mxIngeniero.diagnosticarSetupPorSintoma(c.texto),undefined,undefined,"siempre"); }
     catch(err){radioResponderP(err.message,1);}

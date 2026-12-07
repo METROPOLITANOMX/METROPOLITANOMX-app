@@ -31,16 +31,17 @@ var _panelDireccion = "", _feedFotoDir = null, _fotoDirectaDir = null, _consulta
 var _galeriaFotoDir = [];
 var _panelesDireccion = {
   pilotos:"panelDirPilotos", sala:"panelDirSala", formato:"panelDirFormato", capturas:"panelDirCapturas",
-  foto:"panelDirFoto", holeshot:"panelDirHoleshot",
+  foto:"panelDirFoto", radar:"panelDirRadar",
   clasificacion:"panelDirClasificacion", antenas:"panelDirAntenas"
 };
 
 function prepararSubtabsDireccion() {
   var pilotos=document.getElementById("panelDirPilotos"), formato=document.getElementById("panelDirFormato");
-  var sala=document.getElementById("panelDirSala"), holeshot=document.getElementById("panelDirHoleshot");
+  var sala=document.getElementById("panelDirSala"), radar=document.getElementById("panelDirRadar");
   var capturas=document.getElementById("panelDirCapturas"), clasificacion=document.getElementById("panelDirClasificacion");
   var antenas=document.getElementById("panelDirAntenas"), carrera=document.getElementById("acc_carrera");
   document.getElementById("relojFijoDireccion").appendChild(document.getElementById("relojMangaDir"));
+  document.body.appendChild(document.getElementById("confirmarFinMangaDir"));
   document.getElementById("relojFijoDireccion").appendChild(document.getElementById("lblWarmupCronoDir"));
   document.getElementById("relojFijoDireccion").appendChild(document.getElementById("lblEstadoGlobDir"));
   clasificacion.appendChild(document.getElementById("btnReintentarMangaDir"));
@@ -51,6 +52,7 @@ function prepararSubtabsDireccion() {
   document.getElementById("banderasFijasDireccion").appendChild(document.getElementById("banderasRapidasDir"));
   var lista=document.getElementById("pilotosRegistradosDir"); lista.open=true; pilotos.appendChild(lista);
   sala.appendChild(document.getElementById("configRadioDireccion"));
+  ["btnDirPiloto","btnSolDir","estadoDirPiloto","accesoCuentaPilotoDir"].forEach(function(id){sala.appendChild(document.getElementById(id));});
   document.getElementById("extrasDireccion").appendChild(document.getElementById("megafoniaRapidaDir"));
   ["tabsDirPiloto","secDir_pista","secDir_garaje","secDir_tiempos"].forEach(function(id){document.getElementById("herramientasDirPiloto").appendChild(document.getElementById(id));});
   var formatoCard=document.createElement("div"); formatoCard.className="card";
@@ -58,7 +60,7 @@ function prepararSubtabsDireccion() {
   sala.appendChild(document.getElementById("acc_man").parentNode);
   var revision=document.createElement("div"); revision.className="card";
   ["monitorHoleshot","holeshotManual"].forEach(function(id){revision.appendChild(document.getElementById(id));});
-  holeshot.appendChild(revision);
+  clasificacion.appendChild(revision);
   capturas.appendChild(document.getElementById("acc_wu").parentNode);
   clasificacion.appendChild(carrera.parentNode);
   clasificacion.insertBefore(document.getElementById("pasosPendientesDir"), carrera.parentNode);
@@ -66,7 +68,7 @@ function prepararSubtabsDireccion() {
   document.getElementById("arw_acc_carrera").textContent="▼";
   antenas.insertBefore(document.getElementById("labCamaras"), document.getElementById("resumenAntenasDir"));
   antenas.appendChild(document.getElementById("acc_chk").parentNode);
-  antenas.appendChild(document.getElementById("radarPuestoEstadoDir").parentNode);
+  radar.appendChild(document.getElementById("radarPuestoEstadoDir").parentNode);
   prepararZonaPistaDir();
   pintarControlRadioDir();
 }
@@ -347,10 +349,11 @@ function obtenerChecklistManga() {
   var salaChecklist = Object.assign({}, s, { monitor: null });
   var pils = ordenarPilotos(rootCache.pilotos, salaChecklist, true), activos = pils.filter(function(p){ return p.activo; });
   var gar = rootCache.garaje || {}, md = s.modoDet || "TODO";
-  var firmaValida = activos.some(function(p) {
-    return mxTieneFirmaParaModo(gar[p.id], md, s.nColores);
+  var modoIdentificacion = md === "TODO" || md === "RADAR" ? "HIBRIDO" : md;
+  var sinFirma = activos.filter(function(p) {
+    return !mxTieneFirmaParaModo(gar[p.id], modoIdentificacion, s.nColores);
   });
-  var colorOk = md === "TODO" || md === "RADAR" || firmaValida;
+  var colorOk = activos.length > 0 && !sinFirma.length;
   var perfil = (s.perfilLuz && s.perfilLuz.nombre) || "Normal (predeterminado)";
   var estadoMeta = !metaReciente ? "desconectada" : !metaEnVivo ? "sin fotogramas actuales" : "transmitiendo";
   var requisitos = [
@@ -358,7 +361,7 @@ function obtenerChecklistManga() {
     { ok: metaCalibrada, txt: "2. Meta: pista vacía calibrada" },
     { ok: true, txt: "3. Perfil de luz: " + esc(perfil) },
     { ok: activos.length > 0, txt: "4. Parrilla: " + activos.length + " piloto(s) activo(s)" },
-    { ok: colorOk, txt: "5. Firmas de color: " + (colorOk && (md === "TODO" || md === "RADAR") ? "no necesarias (" + esc(md) + ")" : (firmaValida ? "preparadas (" + esc(md) + ")" : "falta una firma para " + esc(md))) }
+    { ok: colorOk, txt: "5. Firmas de color: " + (colorOk ? "preparadas (" + esc(modoIdentificacion) + ")" : "faltan para " + sinFirma.map(function(p){return esc(p.nombre);}).join(", ")) }
   ];
   var mangaIniciada = s.estado === "EN_CURSO" || s.estado === "SALIDA_30" || s.estado === "VALLA_MX";
   return {
@@ -380,6 +383,8 @@ function pintarChecklist(antsAct, pils, s) {
 
 function pintarControlCarreraDir() {
   pintarMonitorDir();
+  vigilarAutoMangaDir();
+  vigilarEsperaCierreDir();
 }
 
 function pintarDirUI() {
@@ -676,6 +681,10 @@ function sincronizarCronosDireccion() {
 }
 
 prepararSubtabsDireccion();
-if (_directorBloqueadoRol) location.replace("index.html");
+if (typeof mxDemoDireccionSolicitada!=="undefined" && mxDemoDireccionSolicitada) {
+  document.getElementById("avisoSimulacionDir").hidden=false;
+  iniciarDirector();
+}
+else if (_directorBloqueadoRol) location.replace("index.html");
 else if (!esDirOk) document.getElementById("modalAuthDir").style.display = "flex";
 else comprobarBloqueoUnicoYArrancar();

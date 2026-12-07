@@ -239,7 +239,8 @@ var MX_FICHA_GRUPOS = [
   ]}
 ];
 var MX_FICHA_LEGACY = [["direccion","Dual Rate dirección (%)"],["expo","Expo dirección"],["bieleta","Posición en bieleta"],["dibujoDel","Dibujo delantero"],["compuestoDel","Compuesto delantero"],["dibujoTras","Dibujo trasero"],["compuestoTras","Compuesto trasero"]];
-if (typeof modoRally !== "undefined" && modoRally) MX_FICHA_GRUPOS = [
+var MX_FICHA_PROMOTO = MX_FICHA_GRUPOS;
+var MX_FICHA_RALLY = [
   {titulo:"Tramo",campos:[
     {key:"disc",id:"gDisc",label:"Modalidad",opciones:[["RALLY","Rally RC"]]},
     {key:"terreno",label:"Superficie",opciones:["Tierra","Asfalto"]}
@@ -260,6 +261,105 @@ if (typeof modoRally !== "undefined" && modoRally) MX_FICHA_GRUPOS = [
     {key:"neumaticos",label:"Neumáticos Tierra / Asfalto",opciones:["Tierra","Asfalto"]}
   ]}
 ];
+var MX_FICHA_PISTA = [
+  {titulo:"Modalidad y condiciones",campos:[
+    {key:"disc",id:"gDisc",label:"Modalidad",opciones:[["PISTA_1_5","1/5 PISTA"]]},
+    {key:"chasis",label:"Chasis RC",opciones:["RG Evolution","Jabber","ZH Racing","Fijon FJ913","Nuova Faor","Otro"]},
+    {key:"terreno",label:"Superficie",opciones:["Asfalto"]},
+    {key:"clima",label:"Temperatura / clima"}
+  ]},
+  {titulo:"Dirección y geometría",campos:[
+    {key:"damper",label:"Amortiguador de dirección · aceite / muelle / hidráulico"},
+    {key:"rake",label:"Avance / ángulo de horquilla (°)"},
+    {key:"offset",label:"Offset de tijas (mm)"},
+    {key:"alturaSuelo",label:"Altura al suelo (mm)"},
+    {key:"droop",label:"Recorrido negativo / droop (mm)"},
+    {key:"crashBars",label:"Crash Bars · altura / ángulo (mm)"},
+    {key:"flexChasis",label:"Flexión / tirantes de chasis"}
+  ]},
+  {titulo:"Suspensiones y frenos",campos:[
+    {key:"aceiteDel",label:"Horquilla delantera · aceite"},
+    {key:"muelleDel",label:"Horquilla delantera · muelle"},
+    {key:"aceiteTras",label:"Amortiguador trasero · aceite"},
+    {key:"muelleTras",label:"Amortiguador trasero · muelle"},
+    {key:"bieletaTras",label:"Posición de bieleta trasera"},
+    {key:"frenoDel",label:"Freno delantero · cable / hidráulico y reparto"},
+    {key:"pesosLlanta",label:"Contrapesos de llanta (g)"}
+  ]},
+  {titulo:"Neumáticos y transmisión",campos:[
+    {key:"neumaticoDel",label:"Neumático delantero · compuesto GRP S1/S2/S3/X o PMT"},
+    {key:"insertoDel",label:"Inserto delantero"},
+    {key:"neumaticoTras",label:"Neumático trasero · compuesto GRP S1/S2/S3/X o PMT"},
+    {key:"insertoTras",label:"Inserto trasero"},
+    {key:"pinon",label:"Piñón"},
+    {key:"coronaIntermedia",label:"Corona intermedia"},
+    {key:"corona",label:"Corona trasera"}
+  ]},
+  {titulo:"Motor, ESC y batería",campos:[
+    {key:"motor",label:"Motor KV / T"},
+    {key:"escFrenoMotor",label:"ESC · freno motor"},
+    {key:"escPunch",label:"ESC · punch"},
+    {key:"escTiming",label:"ESC · timing"},
+    {key:"bateria",label:"LiPo 2S"},
+    {key:"notas",label:"Notas técnicas y sensaciones",tipo:"textarea",max:600}
+  ]}
+];
+function mxFichaGrupos(disc) {
+  disc=String(disc||"MX").toUpperCase();
+  if(disc==="RALLY")return MX_FICHA_RALLY;
+  if(disc==="PISTA_1_5")return MX_FICHA_PISTA;
+  if(disc==="TT_1_8" || disc==="TT_1_10")return mxFichaGruposTT(disc);
+  return MX_FICHA_PROMOTO;
+}
+function mxFichaGruposTT(disc) {
+  var octavo=disc==="TT_1_8";
+  return [
+    {titulo:"Categoría y vehículo",campos:[
+      {key:"disc",id:"gDisc",label:"Categoría",opciones:[[disc,octavo?"1/8 TT":"1/10 TT"]]},
+      {key:"chasis",label:"Chasis",opciones:octavo?["Mugen MBX8/MBX8R","Kyosho Inferno MP10","Team Associated RC8B4","Sworkz S35-4","TLR 8IGHT-X","HB Racing D8","Otro"]:["Team Associated B6/B7 (2WD)","Team Associated B74 (4WD)","TLR 22 / 22X-4","Xray XB2 / XB4","Schumacher Cougar / CAT","Yokomo SO / MO","Otro"]},
+      {key:"propulsion",label:"Propulsión",opciones:[["ELECTRICO","⚡ Eléctrico"],["NITRO","⛽ Nitro"]],defecto:"ELECTRICO"},
+      {key:"terreno",label:"Superficie",opciones:["Tierra suelta","Tierra compacta","Astro","Moqueta"]},
+      {key:"clima",label:"Temperatura / clima"}
+    ]},
+    {titulo:"Diferenciales y transmisión",campos:[
+      {key:"diferencialDel",label:"Diferencial delantero · silicona cSt / bolas"},
+      {key:"diferencialCentral",label:"Diferencial central · silicona cSt / slipper"},
+      {key:"diferencialTras",label:"Diferencial trasero · silicona cSt / bolas"},
+      {key:"pinon",label:"Piñón"}, {key:"corona",label:"Corona"}
+    ]},
+    {titulo:"Suspensiones",campos:[
+      {key:"aceiteDel",label:"Amortiguadores delanteros · aceite cSt"},
+      {key:"pistonDel",label:"Pistón delantero"}, {key:"muelleDel",label:"Muelle delantero"},
+      {key:"aceiteTras",label:"Amortiguadores traseros · aceite cSt"},
+      {key:"pistonTras",label:"Pistón trasero"}, {key:"muelleTras",label:"Muelle trasero"},
+      {key:"alturaSuelo",label:"Altura al suelo (mm)"}, {key:"droop",label:"Droop (mm)"},
+      {key:"estabilizadoraDel",label:"Estabilizadora delantera (mm)"},
+      {key:"estabilizadoraTras",label:"Estabilizadora trasera (mm)"}
+    ]},
+    {titulo:"Geometría y agarre",campos:[
+      {key:"camberDel",label:"Camber delantero (°)"}, {key:"camberTras",label:"Camber trasero (°)"},
+      {key:"toeDel",label:"Toe delantero (°)"}, {key:"toeTras",label:"Toe trasero (°)"},
+      {key:"caster",label:"Caster (°)"}, {key:"antiSquat",label:"Anti-squat"},
+      {key:"kickUp",label:"Kick-up"}, {key:"aleron",label:"Posición de alerón"},
+      {key:"neumaticos",label:"Neumáticos / compuesto"}
+    ]},
+    {titulo:"Propulsión eléctrica",propulsion:"ELECTRICO",campos:[
+      {key:"bateria",label:octavo?"LiPo 4S / 6S":"LiPo 2S Shorty"},
+      {key:"motor",label:"Motor KV / T"}, {key:"escFrenoMotor",label:"ESC · freno motor"},
+      {key:"escPunch",label:"ESC · punch"}, {key:"escTurbo",label:"ESC · turbo / boost"}
+    ]},
+    {titulo:"Propulsión Nitro",propulsion:"NITRO",campos:[
+      {key:"motorGlow",label:octavo?"Motor Glow .21":"Motor Glow .12"},
+      {key:"bujia",label:"Bujía",opciones:["3","4","5","6"]},
+      {key:"venturi",label:"Venturi (mm)"}, {key:"embrague",label:"Embrague / muelles"},
+      {key:"depositoMin",label:"Repostajes · minutos por depósito"}
+    ]},
+    {titulo:"Notas",campos:[{key:"notas",label:"Notas técnicas y sensaciones",tipo:"textarea",max:600}]}
+  ];
+}
+function mxFichaSeleccionar(disc) { MX_FICHA_GRUPOS=mxFichaGrupos(disc); }
+if (typeof modoRally !== "undefined" && modoRally) mxFichaSeleccionar("RALLY");
+if (typeof modoPistaDemo !== "undefined" && modoPistaDemo) mxFichaSeleccionar("PISTA_1_5");
 function migrarReglajesLosi(moto) {
   if (!moto || typeof moto !== "object" || Array.isArray(moto)) throw new Error("Moto inválida para migrar reglajes");
   var sinFicha = !moto.setup || !moto.setup.ficha;
@@ -267,7 +367,7 @@ function migrarReglajesLosi(moto) {
   var st = moto.setup;
   if (sinFicha && moto.setupTxt && !st.resumenAnterior) st.resumenAnterior = moto.setupTxt;
   if (!st.ficha || typeof st.ficha !== "object" || Array.isArray(st.ficha)) st.ficha = st.ficha == null ? {} : { valorAnterior:st.ficha };
-  MX_FICHA_GRUPOS.forEach(function(g){ g.campos.forEach(function(c){
+  mxFichaGrupos(moto.disc).forEach(function(g){ g.campos.forEach(function(c){
     if (c.key !== "disc" && !Object.prototype.hasOwnProperty.call(st.ficha, c.key)) st.ficha[c.key] = c.defecto !== undefined ? c.defecto : (c.tipo === "textarea" || c.tipo === "numero" || c.opciones ? "" : "Sin especificar");
   }); });
   if (!Number.isInteger(st.version) || st.version < 2) st.version = 2;
@@ -282,7 +382,7 @@ function mxFichaValor(moto, campo) {
 }
 function mxFichaFormulario() {
   return MX_FICHA_GRUPOS.map(function(grupo) {
-    return '<details class="setup-group"><summary>' + esc(grupo.titulo) + '</summary><div class="setup-fields">' + grupo.campos.map(function(c) {
+    return '<details class="setup-group"'+(grupo.propulsion?' data-propulsion="'+esc(grupo.propulsion)+'"':'')+'><summary>' + esc(grupo.titulo) + '</summary><div class="setup-fields">' + grupo.campos.map(function(c) {
       var id = c.id || "setup_" + c.key, control;
       if (c.opciones) {
         control = '<select id="' + id + '">' + (c.key === "disc" ? "" : '<option value="' + (c.defecto === "Sin especificar" ? "Sin especificar" : "") + '">Sin especificar</option>') + c.opciones.map(function(o) {
@@ -341,12 +441,12 @@ function mxFichaLeer() {
   }
   return datos;
 }
-function mxFichaPublica(setup) {
-  setup = migrarReglajesLosi({ setup:setup }).setup;
+function mxFichaPublica(setup, disc) {
+  setup = migrarReglajesLosi({ setup:setup, disc:disc }).setup;
   var res = { version:2 }, ficha = {};
   if (typeof setup.resumenAnterior === "string") res.resumenAnterior = setup.resumenAnterior;
   MX_SETUP_ANTERIOR.forEach(function(c) { if (typeof setup[c[0]] === "string" && setup[c[0]]) res[c[0]] = setup[c[0]]; });
-  MX_FICHA_GRUPOS.forEach(function(grupo) { grupo.campos.forEach(function(c) {
+  mxFichaGrupos(disc).forEach(function(grupo) { grupo.campos.forEach(function(c) {
     if (c.key === "disc") return;
     var v = setup.ficha && setup.ficha[c.key];
     if ((typeof v === "string" || typeof v === "number") && String(v)) ficha[c.key] = String(v).slice(0, c.max || 120);
@@ -357,7 +457,9 @@ function mxFichaPublica(setup) {
 }
 function mxFichaBloques(moto, incluirSinEspecificar) {
   migrarReglajesLosi(moto);
-  var grupos = MX_FICHA_GRUPOS.map(function(grupo) {
+  var grupos = mxFichaGrupos(moto.disc).filter(function(grupo){
+    return !grupo.propulsion || grupo.propulsion === ((moto.setup && moto.setup.ficha && moto.setup.ficha.propulsion) || "ELECTRICO");
+  }).map(function(grupo) {
     return { titulo:grupo.titulo, campos:grupo.campos.filter(function(c) {
       return incluirSinEspecificar || !/^estadoNeumatico(Del|Tras)$/.test(c.key) || (mxFichaValor(moto,c) && mxFichaValor(moto,c) !== "Sin especificar");
     }).map(function(c) {
@@ -1127,7 +1229,7 @@ function mxRecuperarPasosAntesDeCerrar(base, id, getRoot, procesar) {
     root.sala = datos.sala;
     root.pilotos = datos.pilotos || {};
     root.eventos = datos.eventos || {};
-    mxEventosOrdenados(root.eventos).forEach(procesar);
+    return Promise.all(mxEventosOrdenados(root.eventos).map(procesar));
   });
 }
 
@@ -1196,28 +1298,35 @@ function ordenarPilotos(pAll, salaObj, exigirUbicacion) {
   else pils.sort(function(a, b){ return ((a.eliminado ? 1 : 0) - (b.eliminado ? 1 : 0)) || ((b.vueltas || 0) - (a.vueltas || 0)) || ((a.mejorMs || 9e9) - (b.mejorMs || 9e9)); });
   return pils;
 }
-function calcularCampeonato(campObj) {
+function mxCategoriaParticipante(p, garaje) {
+  var disc=String(p && p.moto_snapshot && p.moto_snapshot.disc || p && p.disc || garaje && garaje.disc || "").toUpperCase();
+  return ["MX","SM","PISTA_1_5","RALLY","TT_1_8","TT_1_10"].indexOf(disc)>=0 ? disc : "SIN_CLASIFICAR";
+}
+function calcularCampeonato(campObj, categoria) {
   var mp = {}, mKeys = Object.keys(campObj || {}).sort().filter(function(k) {
-    return campObj[k] && !campObj[k].provisional && Array.isArray(campObj[k].res);
+    return campObj[k] && !campObj[k].provisional && Array.isArray(campObj[k].res) &&
+      (!categoria || campObj[k].res.some(function(r){return mxCategoriaParticipante(r)===categoria;}));
   });
   mKeys.forEach(function(mk) {
     var m = campObj[mk];
     if (!m || !Array.isArray(m.res)) return;
     m.res.forEach(function(r) {
-      if (!mp[r.id]) mp[r.id] = { id:r.id, nombre: r.nombre, dorsal: r.dorsal || "1", pts: 0, mangas: 0, mejorMs: 0 };
-      mp[r.id].pts += Number(r.puntos || 0);
-      mp[r.id].mangas++;
-      if (r.mejorMs && (!mp[r.id].mejorMs || r.mejorMs < mp[r.id].mejorMs)) mp[r.id].mejorMs = r.mejorMs;
+      var disc=mxCategoriaParticipante(r), clave=disc+"|"+r.id;
+      if(categoria && disc!==categoria)return;
+      if (!mp[clave]) mp[clave] = { id:r.id, disc:disc, nombre: r.nombre, dorsal: r.dorsal || "1", pts: 0, mangas: 0, mejorMs: 0 };
+      mp[clave].pts += Number(r.puntos || 0);
+      mp[clave].mangas++;
+      if (r.mejorMs && (!mp[clave].mejorMs || r.mejorMs < mp[clave].mejorMs)) mp[clave].mejorMs = r.mejorMs;
     });
   });
   return {
     nMangas: mKeys.length,
-    tabla: Object.keys(mp).map(function(k){ return mp[k]; }).sort(function(a, b){ return (b.pts - a.pts) || ((a.mejorMs || 9e9) - (b.mejorMs || 9e9)); })
+    tabla: Object.keys(mp).map(function(k){ return mp[k]; }).sort(function(a, b){ return a.disc.localeCompare(b.disc) || (b.pts - a.pts) || ((a.mejorMs || 9e9) - (b.mejorMs || 9e9)); })
   };
 }
 
-function descargarPodioPngCore(cnvId, circNom, circId, campObj) {
-  var cInfo = calcularCampeonato(campObj);
+function descargarPodioPngCore(cnvId, circNom, circId, campObj, categoria) {
+  var cInfo = calcularCampeonato(campObj, categoria);
   if (!cInfo.tabla.length) { alert("Aun no hay mangas guardadas en el campeonato."); return; }
   var cv = document.getElementById(cnvId), cx = cv.getContext("2d");
   cx.fillStyle = "#0b0b0b"; cx.fillRect(0, 0, 720, 720);
@@ -1302,12 +1411,13 @@ function mxCabeceraTv(circuito, titulo) {
   return '<div class="tv-header"><img src="logo.png" alt=""><div><small>' + esc(circuito || "METROPOLITANO MX") + '</small><strong>' + esc(titulo) + '</strong></div></div>';
 }
 
-function mostrarPodiosManga(root, circuito, destino) {
+function mostrarPodiosManga(root, circuito, destino, categoria) {
   var sala = root && root.sala || {}, m = sala.monitor, box = document.getElementById(destino);
   if (!box) return;
   if (!m || m.estado !== "FINALIZADO" || m.descartado) { box.textContent = "Finaliza primero una manga para generar su clasificación."; return; }
   if (mxMonitor.pendientes(m).length) { box.textContent = "Resuelve primero los pasos pendientes antes de generar la imagen."; return; }
   var pilotos = mxMonitor.lista(root.pilotos || {}, sala);
+  if(categoria)pilotos=pilotos.filter(function(p){return mxCategoriaParticipante(p)===categoria;});
   if (!pilotos.length) { box.textContent = "No hay pilotos en esta sesión."; return; }
   box.textContent = "Preparando imágenes...";
   function cargarImagen(src) {
@@ -1391,15 +1501,20 @@ var RULETA_RETOS = [
 function aplicarBanderaUI(s, banId) {
   s = s || {};
   var col = s.bandera || "VERDE", ts = Number(s.banderaTs || 0), ah = ahoraSrv();
-  var isAm = (col === "AMARILLA");
+  var isAm = (col === "AMARILLA"), isRo = (col === "ROJA");
   var isVe = (col === "VERDE" && ts > 0 && (ah - ts) >= -2000 && (ah - ts) < 8000);
   if (document.body) {
     document.body.classList.toggle("flag-am", isAm);
     document.body.classList.toggle("flag-ve", isVe);
+    document.body.classList.toggle("flag-ro", isRo);
   }
   var el = banId ? document.getElementById(banId) : null;
   if (el) {
-    if (isAm) {
+    if (isRo) {
+      el.className = "flag-red";
+      el.innerHTML = "<span>🚩 BANDERA ROJA — DETÉN LA MOTO Y VUELVE A BOXES</span>";
+      el.style.display = "block";
+    } else if (isAm) {
       el.className = "flag-yellow";
       var zona = String(s.zonaBandera || "pista").slice(0, 80).toLocaleUpperCase("es");
       var reportado = String(s.reportadoPor || "").slice(0, 80);

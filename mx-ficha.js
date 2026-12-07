@@ -114,12 +114,13 @@ function mxGenerarFichaCanvas(moto, opciones) {
   var fotos=mxFotosFicha(moto), fuentes=[fotos.principal || "logo.png"].concat(fotos.restantes);
   return Promise.all([mxImagenFicha("logo.png")].concat(fuentes.map(mxImagenFicha))).then(function(imagenes) {
     var p=mxPosterNuevo(), paginas=[p], f=moto.setup.ficha, color=mxColorTv(moto);
-    mxPosterCabecera(p,imagenes[0],"FICHA SETUP · LOSI PROMOTO",opciones.nombre || moto.piloto,moto,moto.disc || "MX");
+    mxPosterCabecera(p,imagenes[0],moto.disc==="PISTA_1_5"?"FICHA SETUP · 1/5 PISTA":moto.disc==="RALLY"?"FICHA SETUP · RALLY":"FICHA SETUP · LOSI PROMOTO",opciones.nombre || moto.piloto,moto,moto.disc || "MX");
     var top=p.getY(), escenaTop=top;
     p.panel(40,top,1000,400); p.imagen(imagenes[1],50,top+10,980,380);
     (Array.isArray(moto.colores) ? moto.colores.slice(0,6) : []).forEach(function(c,i){ p.ops.push(function(){ var cx=p.ctx; cx.fillStyle=mxColorTv({colores:[c]}).fondo; cx.beginPath(); cx.arc(1000,escenaTop+45+i*42,15,0,Math.PI*2); cx.fill(); }); });
     p.setY(top+415);
     if(imagenes.length>2){ top=p.getY(); imagenes.slice(2).forEach(function(img,i){ p.panel(40+i*250,top,230,130); p.imagen(img,45+i*250,top+5,220,120); }); p.setY(top+145); }
+    if(moto.disc!=="PISTA_1_5" && moto.disc!=="RALLY") {
     top=p.getY(); p.panel(40,top,1000,260);
     var dialesTop=top;
     p.texto("TELEMETRÍA ELECTRÓNICA",60,top+42,32,"#00e5ff",true);
@@ -132,6 +133,7 @@ function mxGenerarFichaCanvas(moto, opciones) {
     var nivel=/[1-5]/.exec(String(f.escPunch || "")); p.texto("PUNCH",835,top+100,28,"#d4ff00",true);
     p.ops.push(function(){ var cx=p.ctx; for(var i=0;i<5;i++){cx.fillStyle=nivel && i<Number(nivel[0]) ? "#00e676" : "#29414b";cx.fillRect(810+i*36,dialesTop+125,28,30);} });
     p.setY(top+278);
+    }
     var hoja;
     function nuevaHoja() {
       hoja=mxPosterNuevo();paginas.push(hoja);

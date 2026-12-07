@@ -269,7 +269,7 @@ var mxPush = (function() {
       if (!uid || datos.pilotoId !== uid || typeof activa !== "function")
         throw new Error("Piloto o sesión de Hotlap inválidos.");
       ruta();
-      if ((datos.disciplina !== "MX" && datos.disciplina !== "SM") ||
+      if (["MX","SM","PISTA_1_5","RALLY","TT_1_8","TT_1_10"].indexOf(datos.disciplina)<0 ||
           !Number.isSafeInteger(datos.tiempoMs) || datos.tiempoMs <= 0 ||
           !Number.isSafeInteger(datos.timestamp) || datos.timestamp <= 0)
         throw new Error("Datos de Hotlap inválidos.");

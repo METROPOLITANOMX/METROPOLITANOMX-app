@@ -126,7 +126,7 @@
     var inicio=t.hora_inicio&&Number(t.hora_inicio.timestamp)||Number(t.inicio)||0;
     return {tanda:t,stats:stats,inicio:inicio,label:t.hora_inicio&&t.hora_inicio.hhmm|| (inicio?new Date(inicio).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}):"Hora no registrada")};
   }
-  function instalarTandaLocal(meta, valores) {
+  function instalarTandaLocal(meta, valores, desdeNube) {
     meta=meta||{};
     var inicio=Number(meta.inicio)||ahoraSrv(), fecha=new Date(inicio).toLocaleDateString("es-ES"), id=String(meta.id||"");
     if(!id)return null;
@@ -166,8 +166,9 @@
     if(iguales&&!metadataCambiada&&!_histPendienteGuardado)return t;
     ordenarHistorialPorFecha();
     _histPendienteGuardado=true;
-    localStorage.setItem("mxp_hist_"+_s.cfg.uid,JSON.stringify(_s.hist));
+    localStorage.setItem(mxGar.claveHistorial(),JSON.stringify(_s.hist));
     _histPendienteGuardado=false;
+    if(!desdeNube && typeof mxGar.sincronizarTandaNube==="function")mxGar.sincronizarTandaNube(meta,valores);
     if(_s.cfg.onStatsChange)_s.cfg.onStatsChange();
     return t;
   }
@@ -388,7 +389,8 @@
       }
       dia.vtas.push(lap);
       ordenarHistorialPorFecha();
-      localStorage.setItem("mxp_hist_" + _s.cfg.uid, JSON.stringify(_s.hist));
+      localStorage.setItem(mxGar.claveHistorial(), JSON.stringify(_s.hist));
+      if(idTanda && ultimaTanda)mxGar.sincronizarTandaNube(ultimaTanda,marcarIncidentesHistorial(dia.vtas.slice(ultimaTanda.desde,ultimaTanda.hasta),ultimaTanda));
       _s.motos[_s.idx].vtas = (_s.motos[_s.idx].vtas || 0) + 1;
       localStorage.setItem("mxp_gar_" + _s.cfg.uid, JSON.stringify(_s.motos));
       this.actualizarRango();
@@ -405,13 +407,23 @@
           velKmh: Number((((cm.metros || 200) / (mej / 1000)) * 3.6).toFixed(1)),
           regPct: regM, setupTxt: mxGar._setupTxt(mAct), ts: ahoraSrv()
         };
-      mxTransaccionFirebase(FB_ROOT + "/mundial/" + _s.cfg.uid + "_" + _s.cfg.circId + ".json", function(actual) {
+      mxTransaccionFirebase(FB_ROOT + "/rankingMundial/" + encodeURIComponent(mAct.disc || "MX") + "/" + _s.cfg.uid + "_" + _s.cfg.circId + ".json", function(actual) {
         if (actual && Number(actual.mejorMs) > 0 && Number(actual.mejorMs) <= Number(registroMundial.mejorMs)) return;
         return registroMundial;
       }).catch(function(err){ console.error("No se pudo actualizar el récord mundial:", err); });
     },
-    sincronizarTandaLocal: function(meta, valores) {
-      return instalarTandaLocal(meta,valores);
+    sincronizarTandaLocal: function(meta, valores, desdeNube) {
+      return instalarTandaLocal(meta,valores,desdeNube);
+    },
+    sincronizarHistorialNube: function() {
+      _s.hist.forEach(function(d){
+        (Array.isArray(d.tandas)?d.tandas:[]).forEach(function(t){
+          if(!t || !t.id || !t.moto || t.moto.disc!==(_s.motos[_s.idx]||{}).disc)return;
+          var desde=Number(t.desde),hasta=Number(t.hasta);
+          if(!Number.isInteger(desde) || !Number.isInteger(hasta) || desde<0 || hasta<desde || hasta>(d.vtas||[]).length)return;
+          mxGar.sincronizarTandaNube(t,marcarIncidentesHistorial(d.vtas.slice(desde,hasta),t),t.moto.disc);
+        });
+      });
     },
     unirTandasCoincidentes: function() {
       var salida=document.getElementById("resultadoTandasCoincidentes"),boton=document.getElementById("btnUnirTandasCoincidentes");
@@ -442,7 +454,7 @@
       if(!Array.isArray(t.notasVoz))t.notasVoz=[];
       if(t.notasVoz.some(function(n){return n.id===nota.id;}))return;
       t.notasVoz.push({id:nota.id,texto:nota.texto,fecha:nota.fecha,hora:nota.hora,vuelta:nota.vuelta});
-      try { localStorage.setItem("mxp_hist_"+_s.cfg.uid,JSON.stringify(_s.hist)); }
+      try { localStorage.setItem(mxGar.claveHistorial(),JSON.stringify(_s.hist)); }
       catch(err) { t.notasVoz.pop(); throw err; }
     },
     finalizarTandaLocal: function(id, fin) {
@@ -455,11 +467,22 @@
           }
         });
       });
-      if(actualizado)localStorage.setItem("mxp_hist_"+_s.cfg.uid,JSON.stringify(_s.hist));
+      if(actualizado)localStorage.setItem(mxGar.claveHistorial(),JSON.stringify(_s.hist));
       return actualizado;
     },
     pintarTiempos: function() {
       var stM = document.getElementById("stMejor"); if (!stM) return;
+      var archivo=document.getElementById("historialSinClasificarP"), listaArchivo=document.getElementById("listaSinClasificarP");
+      if(archivo && listaArchivo && !_s.cfg.demo){
+        try {
+          var sinClasificar=JSON.parse(localStorage.getItem(mxGar.claveHistorial("SIN_CLASIFICAR"))||"[]");
+          if(!Array.isArray(sinClasificar))throw new Error("El archivo anterior no es válido.");
+          archivo.hidden=!sinClasificar.length;
+          listaArchivo.innerHTML=sinClasificar.map(function(d){
+            return "<div><b>"+esc(d.fecha||"Fecha no registrada")+"</b> · "+(Array.isArray(d.vtas)?d.vtas.map(function(v){return esc(fmt(Number(v&&typeof v==="object"?v.ms:v)));}).join(" · "):"Sin vueltas")+"</div>";
+          }).join("");
+        } catch(err){archivo.hidden=false;listaArchivo.textContent="No se pudo leer el historial anterior: "+err.message;console.error(err);}
+      }
       var monitorActual=(_s.cfg.getRoot().sala||{}).monitor;
       if(monitorActual&&monitorActual.estado!=="ACTIVO"&&monitorActual.fin)this.finalizarTandaLocal("monitor:"+monitorActual.id,monitorActual.fin);
       var infoR = this.actualizarRango(), todas = [];
@@ -471,14 +494,16 @@
       document.getElementById("stVtas").textContent = infoR.tot;
       document.getElementById("stRango").textContent = infoR.rng;
 
-      var root = _s.cfg.getRoot(), cInfo = calcularCampeonato(root.campeonato || {});
+      var root = _s.cfg.getRoot(), categoriaActual=mxCategoriaParticipante(_s.motos[_s.idx]), cInfo = calcularCampeonato(root.campeonato || {},categoriaActual);
       document.getElementById("boxCampDia").innerHTML = cInfo.tabla.length
         ? (mxCabeceraTv(_s.cfg.circNom, "CAMPEONATO DEL DÍA") + "<div style='font-size:10px;color:#0dcaf0;margin-bottom:4px'>Mangas puntuadas: <b>" + cInfo.nMangas + "</b></div>" +
           cInfo.tabla.map(function(x, i){ return "<div class='fila'><span><b>" + (i + 1) + "º " + mxPlacaTv(x.dorsal, (root.garaje || {})[x.id]) + " " + esc(x.nombre) + "</b> (" + x.mangas + "m)</span><b style='color:#ffc107'>" + x.pts + " pts</b></div>"; }).join("") +
           Object.keys(root.campeonato || {}).sort().reverse().map(function(id) {
             var manga = root.campeonato[id];
             if (!manga || !Array.isArray(manga.res)) return "";
-            return "<details><summary>Manga " + esc(new Date(Number(manga.ts) || 0).toLocaleString("es-ES")) + (manga.provisional ? " · pendiente de revisión, no puntúa" : "") + "</summary>" + manga.res.map(function(r) {
+            var resultados=manga.res.filter(function(r){return mxCategoriaParticipante(r)===categoriaActual;});
+            if(!resultados.length)return "";
+            return "<details><summary>Manga " + esc(new Date(Number(manga.ts) || 0).toLocaleString("es-ES")) + (manga.provisional ? " · pendiente de revisión, no puntúa" : "") + "</summary>" + resultados.map(function(r) {
               return "<div class='fila'><span>#" + esc(r.dorsal || "--") + " " + esc(r.nombre) + "</span><span>" + Number(r.puntos || 0) + " pts" + (Number(r.puntosHoleshot) ? " (⚡ +1 Holeshot)" : "") + "</span></div>";
             }).join("") + "</details>";
           }).join(""))
@@ -600,17 +625,21 @@
         (detallesPropios ? "<br>Tu moto: " + detallesPropios : "") + (detallesRival ? "<br>Piezas rival: " + detallesRival : "") + "</span></div>";
     },
     podioPng: function() {
-      descargarPodioPngCore("cnvPng", _s.cfg.circNom, _s.cfg.circId, (_s.cfg.getRoot().campeonato || {}));
+      descargarPodioPngCore("cnvPng", _s.cfg.circNom, _s.cfg.circId, (_s.cfg.getRoot().campeonato || {}),mxCategoriaParticipante(_s.motos[_s.idx]));
     },
     podioManga: function() {
-      mostrarPodiosManga(_s.cfg.getRoot(), _s.cfg.circNom, "podioMangaTiempos");
+      mostrarPodiosManga(_s.cfg.getRoot(), _s.cfg.circNom, "podioMangaTiempos",mxCategoriaParticipante(_s.motos[_s.idx]));
     },
     abrirBackup: function(modo) {
       document.getElementById("modalBackup").style.display = "flex";
       document.getElementById("msgBackup").textContent = "";
       var ta = document.getElementById("txtBackupJson");
       if (modo === "EXPORT") {
-        ta.value = JSON.stringify({ v: 1, uid: _s.cfg.uid, nombre: _s.cfg.getNom(), fecha: new Date().toISOString(), motosGar: _s.motos, histDias: _s.hist });
+        var categorias={};
+        if(!_s.cfg.demo)["MX","SM","PISTA_1_5","RALLY","TT_1_8","TT_1_10","SIN_CLASIFICAR"].forEach(function(disc){
+          var texto=localStorage.getItem(mxGar.claveHistorial(disc));if(texto)categorias[disc]=JSON.parse(texto);
+        });
+        ta.value = JSON.stringify({ v: 2, uid: _s.cfg.uid, nombre: _s.cfg.getNom(), fecha: new Date().toISOString(), motosGar: _s.motos, histDias: _s.hist, histCategorias:categorias });
         document.getElementById("subBackup").textContent = "Copia este texto o descarga el archivo .JSON:";
       } else { ta.value = ""; document.getElementById("subBackup").textContent = "Pega aqui el texto JSON de tu backup y pulsa RESTAURAR:"; }
     },
@@ -627,14 +656,47 @@
     restaurarBackup: function() {
       var txt = document.getElementById("txtBackupJson").value.trim(), msg = document.getElementById("msgBackup");
       if (!txt) { msg.style.color = "#ff4d5e"; msg.textContent = "Pega el JSON primero"; return; }
+      if(_s.cfg.puedeCambiarCategoria && !_s.cfg.puedeCambiarCategoria()){msg.style.color="#ff4d5e";msg.textContent="Detén la sesión antes de restaurar una copia.";return;}
       try {
         var obj = JSON.parse(txt);
         if (!Array.isArray(obj.motosGar) && !Array.isArray(obj.histDias)) throw new Error("Formato invalido");
-        if (Array.isArray(obj.motosGar) && obj.motosGar.length) { _s.motos = obj.motosGar.map(migrarReglajesLosi); _s.idx = 0; localStorage.setItem("mxp_gar_" + _s.cfg.uid, JSON.stringify(_s.motos)); this.subirNube(); }
-        if (Array.isArray(obj.histDias)) { _s.hist = obj.histDias; localStorage.setItem("mxp_hist_" + _s.cfg.uid, JSON.stringify(_s.hist)); }
+        var categorias=obj.histCategorias && typeof obj.histCategorias==="object" ? obj.histCategorias : mxGar.separarHistorialCategorias(obj.histDias||[]);
+        Object.keys(categorias).forEach(function(disc){
+          if(["MX","SM","PISTA_1_5","RALLY","TT_1_8","TT_1_10","SIN_CLASIFICAR"].indexOf(disc)<0 || !Array.isArray(categorias[disc]))throw new Error("Historial de categoría no válido: "+disc);
+        });
+        if(!confirm("La copia sustituirá el garaje y los historiales incluidos en este dispositivo. ¿Continuar?"))return;
+        var motosPrevias=_s.motos, idxPrevio=_s.idx, histPrevio=_s.hist, claves={};
+        function guardarClave(clave,valor){
+          if(!Object.prototype.hasOwnProperty.call(claves,clave))claves[clave]=localStorage.getItem(clave);
+          localStorage.setItem(clave,valor);
+        }
+        try {
+          if (Array.isArray(obj.motosGar) && obj.motosGar.length) {
+            _s.motos=obj.motosGar.map(migrarReglajesLosi);_s.idx=0;
+            _s.motos.forEach(function(m){if(!m.mxVehiculoId)m.mxVehiculoId="v_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,12);});
+            guardarClave("mxp_gar_"+_s.cfg.uid,JSON.stringify(_s.motos));
+          }
+          if(_s.cfg.demo){if(Array.isArray(obj.histDias)){_s.hist=obj.histDias;guardarClave(mxGar.claveHistorial(),JSON.stringify(_s.hist));}}
+          else {
+            Object.keys(categorias).forEach(function(disc){guardarClave(mxGar.claveHistorial(disc),JSON.stringify(categorias[disc]));});
+            _s.hist=JSON.parse(localStorage.getItem(mxGar.claveHistorial())||"[]");
+            guardarClave("mxp_categoria_"+_s.cfg.uid,(_s.motos[_s.idx]||{}).disc||"MX");
+          }
+        } catch(errorAlGuardar) {
+          _s.motos=motosPrevias;_s.idx=idxPrevio;_s.hist=histPrevio;
+          Object.keys(claves).forEach(function(clave){
+            try {if(claves[clave]===null)localStorage.removeItem(clave);else localStorage.setItem(clave,claves[clave]);}
+            catch(errorRestauracion){console.error("No se pudo restaurar la clave local "+clave,errorRestauracion);}
+          });
+          throw errorAlGuardar;
+        }
+        if(typeof modoRally!=="undefined")modoRally=(_s.motos[_s.idx]||{}).disc==="RALLY";
+        if(typeof modoPistaDemo!=="undefined")modoPistaDemo=(_s.motos[_s.idx]||{}).disc==="PISTA_1_5";
+        this.subirNube();
+        if(!_s.cfg.demo)this.cargarCategoriasNube();
         this.pintarGaraje(); this.pintarTiempos();
-        msg.style.color = "#20c997"; msg.textContent = "✅ ¡Backup restaurado!";
-      } catch (e) { msg.style.color = "#ff4d5e"; msg.textContent = "JSON no valido: " + e.message; }
+        msg.style.color = "#20c997"; msg.textContent = "✅ Copia restaurada en este dispositivo; revisa el estado de sincronización.";
+      } catch (e) { console.error("No se pudo restaurar la copia:",e);msg.style.color = "#ff4d5e"; msg.textContent = "No se pudo restaurar la copia: " + e.message; }
     }
   });
 })();

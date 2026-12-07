@@ -26,13 +26,13 @@ function pintarResultadosAmistosos() {
   });
   box.style.display = keys.length ? "block" : "none";
   list.innerHTML = keys.slice(0, 10).map(function(k) {
-    var m = _resultadosAmHoy[k] || {}, rows = (m.res || []).slice(0, 5);
+    var m = _resultadosAmHoy[k] || {}, rows = (m.res || []).filter(function(r){return !r.posicion || Number(r.posicion)<=5;});
     return '<div class="fila" style="display:block"><div style="display:flex;justify-content:space-between;align-items:center">' +
       '<b style="color:#fff">' + esc(m.circuito || circNom) + ' · Sala ' + esc(m.sala || "") + '</b>' +
       '<span style="font-size:9px;color:#0dcaf0;border:1px solid #0dcaf0;border-radius:8px;padding:2px 6px">' + (esIngles ? "FRIENDLY" : "AMISTOSA") + '</span></div>' +
       '<div style="font-size:10px;color:#aaa;margin:3px 0">' + esc(m.modo || "NORMAL") + ' · ' + (Number(m.duracionMin) ? esc(m.duracionMin) + " min" : "libre") +
       ' · ' + (m.final ? new Date(Number(m.final)).toLocaleTimeString(esIngles ? "en-US" : "es-ES", { hour: "2-digit", minute: "2-digit" }) : "") + '</div>' +
-      rows.map(function(r, i) { return '<div style="font-size:11px;color:#ddd">' + (i + 1) + 'º #' + esc(r.dorsal || "--") + ' ' + esc(r.nombre || "Piloto") +
+      rows.map(function(r, i) { return '<div style="font-size:11px;color:#ddd">' + esc(mxCategoriaParticipante(r)) + ' · ' + (Number(r.posicion)||i+1) + 'º #' + esc(r.dorsal || "--") + ' ' + esc(r.nombre || "Piloto") +
         ' · ' + (Number(r.vueltas) || 0) + 'v · VR ' + fmt(Number(r.mejorMs) || 0) + '</div>'; }).join("") +
       '</div>';
   }).join("");
@@ -244,8 +244,11 @@ function pintarVivo() {
   var vSig = mj + "|" + pils.map(function(p){ return p.id + ":" + p.nombre + ":" + p.dorsal + ":" + p.vueltas + ":" + p.ultimaMs + ":" + p.mejorMs + ":" + p.activo + ":" + p.eliminado + ":" + (typeof radioEnBoxesVista==="function" && radioEnBoxesVista(p)) + ":" + mxFirmaTv(gObj[p.id]); }).join("|") + "|" + mvpLeader + "|" + (hs && hs.id || "");
   if (vSig !== _lastVivoSig) {
     _lastVivoSig = vSig;
-    var p1 = pils[0] || null, actCnt = 0, h = "", bestAll = pils.length ? Math.min.apply(null, pils.map(function(x){ return x.mejorMs || 9e9; })) : 9e9;
-    pils.forEach(function(p, ix) {
+    var actCnt = 0, h = "", gruposVivo={};
+    pils.forEach(function(p){var disc=mxCategoriaParticipante(p,gObj[p.id]);(gruposVivo[disc] || (gruposVivo[disc]=[])).push(p);});
+    Object.keys(gruposVivo).sort().forEach(function(disc){gruposVivo[disc].forEach(function(p, ix) {
+      var p1=gruposVivo[disc][0], bestAll=Math.min.apply(null,gruposVivo[disc].map(function(x){return x.mejorMs || 9e9;}));
+      if(ix===0)h+='<div style="color:#0dcaf0;font-weight:bold">'+esc(disc)+'</div>';
       if (p.activo) actCnt++;
       var g = gObj[p.id] || {}, dif = "";
       if (mj !== "ENTRENAMIENTO" && ix > 0 && p1) {
@@ -258,7 +261,7 @@ function pintarVivo() {
       h += '<div class="fila' + (p.eliminado ? ' elim' : '') + '" style="cursor:pointer" onclick="vibrar();verSetupRival(\'' + esc(escJs(p.id)) + '\')">' +
         '<div>' + (p.activo ? "🟢" : "⚪") + (mj === "ENTRENAMIENTO" ? ' ' : ' <b>' + (ix + 1) + 'º</b> ') + pl + sw + '<b>' + esc(p.nombre) + (hs && hs.id === p.id ? ' ⚡ HS' : '') + '</b>' + (typeof radioEnBoxesVista==="function" && radioEnBoxesVista(p) ? ' 🛠️ EN BOXES' : '') + (mvpLeader && p.nombre === mvpLeader ? ' <span style="background:#5f3dc4;color:#fff;font-size:9px;padding:1px 5px;border-radius:4px">🏅 MVP</span>' : '') + ' <span style="font-size:11px;color:#0dcaf0">(' + (p.vueltas || 0) + 'v' + (p.sensorOk ? ' ✓' : '') + esc(dif) + ')</span><div style="font-size:10px;color:#888">🏍️ ' + esc(g.modelo || "Losi Promoto-MX") + ' (' + esc(g.disc || "MX") + ') • Toca para setup</div></div>' +
         '<div style="text-align:right"><b class="' + clsT + '" style="font-size:14px">' + fmt(p.mejorMs) + '</b><div style="font-size:10px;color:#aaa">Ult: ' + fmt(p.ultimaMs) + '</div></div></div>';
-    });
+    });});
     var lpv = document.getElementById("lblPistaVivo");
     lpv.style.color = actCnt > 0 ? "#20c997" : "#888";
     lpv.textContent = actCnt > 0 ? ("🟢 " + actCnt + (esIngles ? " RIDER(S) ON TRACK" : " PILOTO(S) EN PISTA")) : (esIngles ? "⚪ TRACK EMPTY" : "⚪ PISTA VACIA (0 PILOTOS)");
@@ -266,7 +269,7 @@ function pintarVivo() {
   }
 
   var cInfo = calcularCampeonato(cObj), bc = document.getElementById("boxCampVivo");
-  if (cInfo.tabla.length) { bc.style.display = "block"; document.getElementById("listaCampV").innerHTML = cInfo.tabla.map(function(x, i){ return '<div class="fila"><span><b>' + (i + 1) + 'º #' + esc(x.dorsal) + ' ' + esc(x.nombre) + '</b></span><b style="color:#ffc107">' + x.pts + ' pts</b></div>'; }).join(""); }
+  if (cInfo.tabla.length) { bc.style.display = "block"; var discCamp="",posCamp=0; document.getElementById("listaCampV").innerHTML = cInfo.tabla.map(function(x){ var cab="";if(x.disc!==discCamp){discCamp=x.disc;posCamp=0;cab='<div style="color:#0dcaf0;font-weight:bold">'+esc(discCamp)+'</div>';}posCamp++;return cab+'<div class="fila"><span><b>' + posCamp + 'º #' + esc(x.dorsal) + ' ' + esc(x.nombre) + '</b></span><b style="color:#ffc107">' + x.pts + ' pts</b></div>'; }).join(""); }
   else bc.style.display = "none";
 
   var mr = document.getElementById("muroReac");
