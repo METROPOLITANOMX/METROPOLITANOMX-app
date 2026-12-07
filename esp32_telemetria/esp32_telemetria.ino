@@ -4,16 +4,15 @@
  *
  * GPS: TX -> GPIO6, RX -> GPIO7. CC3D telemetry: TX -> GPIO20,
  * RX -> GPIO21. All signals must be 3.3 V and share ground.
+ * Set the CC3D MainPort or FlexiPort to Telemetry and disconnect its USB
+ * data cable: on these firmware versions USB takes priority over UART.
  * GPIO2 and GPIO8 are boot strapping pins: external circuitry must not
  * force an incompatible level during reset. The onboard LED is active-low
  * on the usual ESP32-C3 SuperMini.
  *
- * Configure the CC3D port for UAVTalk telemetry and periodic, unacknowledged
- * AttitudeState, AccelState and GyroState updates. Some firmware/configurations
- * require a GCS handshake or use different object IDs: this passive receiver
- * does not implement that handshake. Add the corresponding IDs and layouts
- * below when using a different firmware. CC3D yaw is not necessarily a
- * magnetic heading. Temperature and voltage hardware is not specified.
+ * UAVObject IDs and layouts below are for OpenPilot 15.02.02 and LibrePilot
+ * 16.09. Other firmware may use different IDs. Attitude yaw is not necessarily
+ * magnetic north. Temperature and voltage hardware is not specified.
  */
 #include <Arduino.h>
 #include <NimBLEDevice.h>
@@ -36,6 +35,7 @@ static const uint8_t PWM_PINS[] = {2, 3, 4};
 static const uint32_t SAMPLE_MS = 250;
 static const float MISSING = -999.0f;
 static const uint32_t SENSOR_TIMEOUT_MS = 3000;
+static const uint32_t GPS_TIMEOUT_MS = 6000;
 
 struct Pulse {
   volatile uint32_t start;
@@ -78,7 +78,8 @@ int pwmValue(size_t channel) {
 struct Sample {
   uint64_t ts;
   int s, g, fb;
-  float roll, pitch, yaw, gx, gy, spd, lat, lon, hdg;
+  float roll, pitch, yaw, gx, gy, spd, hdg;
+  double lat, lon;
   bool buffered;
 };
 void enqueue(const Sample &sample);
@@ -93,8 +94,7 @@ void enqueue(const Sample &sample) {
   if (queueCount == 80) {
     queueHead = (queueHead + 1) % 80;
     --queueCount;
-    Monitor.printf("BLE buffer full, discarded oldest sample (%lu total)\n",
-                  (unsigned long)++droppedSamples);
+    ++droppedSamples;
   }
   queueSamples[(queueHead + queueCount) % 80] = sample;
   ++queueCount;
@@ -104,8 +104,7 @@ void restoreFront(Sample sample) {
   sample.buffered = true;
   if (queueCount == 80) {
     --queueCount;
-    Monitor.printf("BLE buffer full, discarded newest sample (%lu total)\n",
-                  (unsigned long)++droppedSamples);
+    ++droppedSamples;
   }
   queueHead = (queueHead + 79) % 80;
   queueSamples[queueHead] = sample;
@@ -132,10 +131,13 @@ class TxCallbacks : public NimBLECharacteristicCallbacks {
 static ServerCallbacks serverCallbacks;
 static TxCallbacks txCallbacks;
 
-// All listed UAVObjects are single-instance and contain little-endian floats.
-static const uint32_t ATTITUDE_IDS[] = {0xD7E0D964, 0x7421C7BA};
-static const uint32_t ACCEL_IDS[] = {0xAD3C0E06};
-static const uint32_t GYRO_IDS[] = {0x8C2D810A};
+// IDs generated from the official 15.02.02 and 16.09 UAVObject definitions.
+static const uint32_t ATTITUDE_ID = 0xD7E0D964;
+static const uint32_t ACCEL_ID = 0xAD3C0E06;
+static const uint32_t GYRO_OP_ID = 0x8C2D810A;
+static const uint32_t GYRO_LP_ID = 0x1A163914;
+static const uint32_t FLIGHT_STATS_ID = 0x6737BB5A;
+static const uint32_t GCS_STATS_ID = 0xCAD1DC0A;
 static float attitudeRoll = MISSING, attitudePitch = MISSING, attitudeHeading = MISSING;
 static float accelX = MISSING, accelY = MISSING, gyroZ = MISSING;
 static uint32_t attitudeAt = 0, accelAt = 0, gyroAt = 0, lastValidFrame = 0;
@@ -143,6 +145,17 @@ static bool haveAttitude = false, haveAccel = false, haveGyro = false, haveFrame
 static uint8_t frame[266];
 static size_t frameCount = 0, frameLength = 0;
 static uint32_t baudStarted = 0, baudRate = 57600;
+static uint32_t lastFrameByteAt = 0, lastHandshakeAt = 0, lastRequestAt = 0;
+static uint8_t flightStatus = 255, gcsStatus = 1;
+static uint32_t ccBytes = 0, ccFrames = 0, ccBadCrc = 0, ccBadHeader = 0;
+static uint32_t ccAttitude = 0, ccAccel = 0, ccGyro = 0, ccUnknown = 0;
+static uint32_t lastUnknownId = 0;
+static size_t lastUnknownSize = 0;
+static uint32_t gpsOverflows = 0, lastDiagnosticAt = 0, lastDroppedReported = 0;
+static uint8_t ccPreview[16], gpsPreview[16];
+static size_t ccPreviewCount = 0, gpsPreviewCount = 0;
+static char gpsSentence[7] = "";
+static uint8_t gpsSentencePos = 0;
 
 uint8_t crc8(const uint8_t *bytes, size_t length) {
   uint8_t crc = 0;
@@ -166,36 +179,88 @@ float readFloat(const uint8_t *p) {
   return isfinite(value) ? value : MISSING;
 }
 
-bool matchesId(uint32_t id, const uint32_t *ids, size_t count) {
-  for (size_t i = 0; i < count; ++i) if (ids[i] == id) return true;
-  return false;
+bool sendUav(uint8_t type, uint32_t id, const uint8_t *payload, size_t payloadLength) {
+  uint8_t packet[48] = {};
+  size_t length = 10 + payloadLength;
+  if (length + 1 > sizeof(packet) || Serial1.availableForWrite() < (int)(length + 1)) {
+    return false;
+  }
+  packet[0] = 0x3c;
+  packet[1] = type;
+  packet[2] = (uint8_t)length;
+  packet[3] = (uint8_t)(length >> 8);
+  for (int i = 0; i < 4; ++i) packet[4 + i] = (uint8_t)(id >> (8 * i));
+  if (payloadLength) memcpy(packet + 10, payload, payloadLength);
+  packet[length] = crc8(packet, length);
+  return Serial1.write(packet, length + 1) == length + 1;
+}
+
+void sendHandshake() {
+  // Nine 32-bit statistics followed by the status byte, in wire order.
+  uint8_t payload[37] = {};
+  payload[36] = gcsStatus;
+  if (!sendUav(0x20, GCS_STATS_ID, payload, sizeof(payload))) {
+    Monitor.println("CC3D: no se pudo enviar handshake por UART");
+  }
+}
+
+void requestObject(uint32_t id) {
+  if (!sendUav(0x21, id, nullptr, 0)) {
+    Monitor.printf("CC3D: no se pudo solicitar objeto %08lX\n", (unsigned long)id);
+  }
 }
 
 void processFrame(uint32_t now) {
   uint8_t type = frame[1];
   if ((type & 0x7f) != 0x20 && (type & 0x7f) != 0x22) return;
   uint32_t id = readU32(frame + 4);
-  size_t offset = 8 + ((type & 0x80) ? 2 : 0);
+  // OpenPilot 15.02 and LibrePilot 16.09 send an instance ID even for
+  // single-instance objects; timestamp, if present, follows that ID.
+  size_t offset = 10 + ((type & 0x80) ? 2 : 0);
   if (frameLength < offset) return;
   size_t payload = frameLength - offset;
-  if (matchesId(id, ATTITUDE_IDS, sizeof(ATTITUDE_IDS) / sizeof(ATTITUDE_IDS[0])) && payload == 28) {
+  if (frame[8] || frame[9]) {
+    ++ccUnknown;
+    lastUnknownId = id;
+    lastUnknownSize = payload;
+    return;
+  }
+  bool known = false;
+  if (id == FLIGHT_STATS_ID && payload == 37 && frame[offset + 36] <= 3) {
+    flightStatus = frame[offset + 36];
+    gcsStatus = (flightStatus == 2 || flightStatus == 3) ? 3 : 1;
+    known = true;
+  } else if (id == ATTITUDE_ID && payload == 28) {
     attitudeRoll = readFloat(frame + offset + 16);
     attitudePitch = readFloat(frame + offset + 20);
     attitudeHeading = readFloat(frame + offset + 24);
     if (attitudeHeading != MISSING && attitudeHeading < 0) attitudeHeading += 360;
     attitudeAt = now;
     haveAttitude = true;
-  } else if (matchesId(id, ACCEL_IDS, sizeof(ACCEL_IDS) / sizeof(ACCEL_IDS[0])) && payload == 12) {
+    ++ccAttitude;
+    known = true;
+  } else if (id == ACCEL_ID && payload == 12) {
     accelX = readFloat(frame + offset);
     accelY = readFloat(frame + offset + 4);
     if (accelX != MISSING) accelX /= 9.80665f;
     if (accelY != MISSING) accelY /= 9.80665f;
     accelAt = now;
     haveAccel = true;
-  } else if (matchesId(id, GYRO_IDS, sizeof(GYRO_IDS) / sizeof(GYRO_IDS[0])) && (payload == 12 || payload == 16)) {
+    ++ccAccel;
+    known = true;
+  } else if ((id == GYRO_OP_ID && payload == 12) || (id == GYRO_LP_ID && payload == 16)) {
     gyroZ = readFloat(frame + offset + 8);
     gyroAt = now;
     haveGyro = true;
+    ++ccGyro;
+    known = true;
+  }
+  if (!known) {
+    ++ccUnknown;
+    lastUnknownId = id;
+    lastUnknownSize = payload;
+  } else if ((type & 0x7f) == 0x22 && !sendUav(0x23, id, nullptr, 0)) {
+    Monitor.printf("CC3D: no se pudo confirmar objeto %08lX\n", (unsigned long)id);
   }
 }
 
@@ -207,12 +272,14 @@ void receiveUavByte(uint8_t byte, uint32_t now) {
   }
   frame[frameCount++] = byte;
   if (frameCount == 2 && (byte & 0x78) != 0x20) {
+    ++ccBadHeader;
     frameCount = 0;
     return;
   }
   if (frameCount == 4) {
     frameLength = frame[2] | ((size_t)frame[3] << 8);
-    if (frameLength < 8 || frameLength >= sizeof(frame)) {
+    if (frameLength < 10 || frameLength >= sizeof(frame)) {
+      ++ccBadHeader;
       frameCount = 0;
       return;
     }
@@ -221,24 +288,139 @@ void receiveUavByte(uint8_t byte, uint32_t now) {
     if (crc8(frame, frameLength) == frame[frameLength]) {
       lastValidFrame = now;
       haveFrame = true;
+      ++ccFrames;
       processFrame(now);
+    } else {
+      ++ccBadCrc;
     }
     frameCount = 0;
   }
 }
 
 void serviceCc3d(uint32_t now) {
-  while (Serial1.available()) receiveUavByte((uint8_t)Serial1.read(), now);
-  if ((!haveFrame && (uint32_t)(now - baudStarted) > 5000) ||
-      (haveFrame && (uint32_t)(now - lastValidFrame) > 6000)) {
+  if (frameCount && (uint32_t)(now - lastFrameByteAt) > 250) {
+    ++ccBadHeader;
+    frameCount = 0;
+  }
+  while (Serial1.available()) {
+    uint8_t byte = (uint8_t)Serial1.read();
+    ++ccBytes;
+    if (ccPreviewCount < sizeof(ccPreview)) ccPreview[ccPreviewCount++] = byte;
+    receiveUavByte(byte, now);
+    lastFrameByteAt = now;
+  }
+  if ((!haveFrame && (uint32_t)(now - baudStarted) > 10000) ||
+      (haveFrame && (uint32_t)(now - lastValidFrame) > 10000)) {
     baudRate = baudRate == 57600 ? 115200 : 57600;
     Serial1.end();
     Serial1.begin(baudRate, SERIAL_8N1, 20, 21);
     baudStarted = now;
     haveFrame = false;
     frameCount = 0;
-    Monitor.printf("CC3D: searching at %lu baud\n", (unsigned long)baudRate);
+    flightStatus = 255;
+    gcsStatus = 1;
+    Monitor.printf("CC3D: sin tramas validas; probando %lu baudios\n", (unsigned long)baudRate);
   }
+  if ((uint32_t)(now - lastHandshakeAt) >= 1000) {
+    lastHandshakeAt = now;
+    sendHandshake();
+  }
+  if (haveFrame && gcsStatus == 3 && (uint32_t)(now - lastRequestAt) >= 2000) {
+    lastRequestAt = now;
+    if (!haveAttitude || (uint32_t)(now - attitudeAt) > SENSOR_TIMEOUT_MS) requestObject(ATTITUDE_ID);
+    if (!haveAccel || (uint32_t)(now - accelAt) > SENSOR_TIMEOUT_MS) requestObject(ACCEL_ID);
+    if (!haveGyro || (uint32_t)(now - gyroAt) > SENSOR_TIMEOUT_MS) {
+      requestObject(GYRO_OP_ID);
+      requestObject(GYRO_LP_ID);
+    }
+  }
+}
+
+void serviceGps() {
+  while (gpsSerial.available()) {
+    uint8_t byte = (uint8_t)gpsSerial.read();
+    if (gpsPreviewCount < sizeof(gpsPreview)) gpsPreview[gpsPreviewCount++] = byte;
+    if (byte == '$') {
+      gpsSentencePos = 1;
+      gpsSentence[0] = '$';
+      gpsSentence[1] = '\0';
+    } else if (gpsSentencePos > 0 && gpsSentencePos < sizeof(gpsSentence) - 1) {
+      if (byte >= 'A' && byte <= 'Z') {
+        gpsSentence[gpsSentencePos++] = (char)byte;
+        gpsSentence[gpsSentencePos] = '\0';
+      } else {
+        gpsSentencePos = 0;
+      }
+    }
+    gps.encode((char)byte);
+  }
+  if (gpsSerial.overflow()) ++gpsOverflows;
+}
+
+void printPreview(const uint8_t *bytes, size_t count) {
+  if (!count) {
+    Monitor.print("--");
+    return;
+  }
+  for (size_t i = 0; i < count; ++i) Monitor.printf("%02X%s", bytes[i], i + 1 == count ? "" : " ");
+}
+
+void printDiagnostics(uint32_t now) {
+  if ((uint32_t)(now - lastDiagnosticAt) < 5000) return;
+  lastDiagnosticAt = now;
+  Monitor.printf("CC3D GPIO20 RX / GPIO21 TX: baud=%lu bytes=%lu tramas=%lu CRC_error=%lu cabecera_error=%lu estado=%d\n",
+    (unsigned long)baudRate, (unsigned long)ccBytes, (unsigned long)ccFrames,
+    (unsigned long)ccBadCrc, (unsigned long)ccBadHeader, flightStatus == 255 ? -1 : flightStatus);
+  Monitor.print("CC3D RX hex (muestra): ");
+  printPreview(ccPreview, ccPreviewCount);
+  Monitor.printf(" | actitud=%lu acelerometro=%lu giroscopio=%lu otros=%lu ultimo=%08lX/%u bytes\n",
+    (unsigned long)ccAttitude, (unsigned long)ccAccel, (unsigned long)ccGyro,
+    (unsigned long)ccUnknown, (unsigned long)lastUnknownId, (unsigned)lastUnknownSize);
+  if (!ccPreviewCount) {
+    Monitor.println("CC3D: sin bytes recientes; revisar alimentacion, TX->20, GND, puerto Telemetry y USB de CC3D desconectado.");
+  } else if (!haveFrame) {
+    Monitor.println("CC3D: llegan bytes pero no tramas UAVTalk validas; revisar baud, protocolo y cableado.");
+  } else if (flightStatus == 255) {
+    Monitor.println("CC3D: hay tramas pero no FlightTelemetryStats compatible; revisar version/IDs.");
+  } else if (flightStatus != 3) {
+    Monitor.println("CC3D: handshake sin completar; comprobar GPIO21->RX CC3D y puerto bidireccional.");
+  }
+  if (haveAttitude && (uint32_t)(now - attitudeAt) <= SENSOR_TIMEOUT_MS) {
+    Monitor.printf("CC3D actual: roll=%.2f pitch=%.2f\n", attitudeRoll, attitudePitch);
+  } else {
+    Monitor.println("CC3D: sin actitud reciente; comprobar objeto AttitudeState y version del firmware.");
+  }
+  if (haveAccel && (uint32_t)(now - accelAt) <= SENSOR_TIMEOUT_MS)
+    Monitor.printf("CC3D actual: gx=%.3f gy=%.3f G\n", accelX, accelY);
+
+  Monitor.printf("GPS GPIO6 RX / GPIO7 TX: 9600 baud bytes=%lu checksum_ok=%lu checksum_error=%lu fix=%lu overflow=%lu tipo=%s\n",
+    (unsigned long)gps.charsProcessed(), (unsigned long)gps.passedChecksum(),
+    (unsigned long)gps.failedChecksum(), (unsigned long)gps.sentencesWithFix(),
+    (unsigned long)gpsOverflows, gpsSentence[0] ? gpsSentence : "--");
+  Monitor.print("GPS RX hex (muestra): ");
+  printPreview(gpsPreview, gpsPreviewCount);
+  Monitor.printf(" | posicion=%s velocidad=%s\n",
+    gps.location.isValid() && gps.location.age() <= GPS_TIMEOUT_MS ? "actual" : "sin fix reciente",
+    gps.speed.isValid() && gps.speed.age() <= GPS_TIMEOUT_MS ? "actual" : "sin RMC reciente");
+  if (!gpsPreviewCount) {
+    Monitor.println("GPS: sin bytes recientes; revisar alimentacion, TX->GPIO6 y GND.");
+  } else if (!gps.passedChecksum()) {
+    Monitor.println("GPS: sin NMEA valido; revisar baud 9600, formato NMEA y nivel 3.3V.");
+  } else if (!gps.location.isValid() || gps.location.age() > GPS_TIMEOUT_MS) {
+    Monitor.println("GPS: NMEA recibido, sin posicion reciente; comprobar fix y antena al aire libre.");
+  } else if (!gps.speed.isValid() || gps.speed.age() > GPS_TIMEOUT_MS) {
+    Monitor.println("GPS: posicion recibida, falta velocidad; habilitar mensajes RMC en el GPS.");
+  }
+  if (gps.location.isValid() && gps.location.age() <= GPS_TIMEOUT_MS)
+    Monitor.printf("GPS actual: lat=%.6f lon=%.6f\n", gps.location.lat(), gps.location.lng());
+  if (gps.speed.isValid() && gps.speed.age() <= GPS_TIMEOUT_MS)
+    Monitor.printf("GPS actual: velocidad=%.2f km/h\n", gps.speed.kmph());
+  if (droppedSamples != lastDroppedReported) {
+    Monitor.printf("BLE: muestras descartadas por buffer lleno=%lu\n", (unsigned long)droppedSamples);
+    lastDroppedReported = droppedSamples;
+  }
+  ccPreviewCount = 0;
+  gpsPreviewCount = 0;
 }
 
 Sample captureSample(uint32_t now, bool buffered) {
@@ -256,8 +438,8 @@ Sample captureSample(uint32_t now, bool buffered) {
   sample.gx = accelValid ? accelX : MISSING;
   sample.gy = accelValid ? accelY : MISSING;
   sample.yaw = gyroValid ? gyroZ : MISSING;
-  sample.spd = gps.speed.isValid() && gps.speed.age() <= SENSOR_TIMEOUT_MS ? gps.speed.kmph() : MISSING;
-  bool gpsValid = gps.location.isValid() && gps.location.age() <= SENSOR_TIMEOUT_MS;
+  sample.spd = gps.speed.isValid() && gps.speed.age() <= GPS_TIMEOUT_MS ? gps.speed.kmph() : MISSING;
+  bool gpsValid = gps.location.isValid() && gps.location.age() <= GPS_TIMEOUT_MS;
   sample.lat = gpsValid ? gps.location.lat() : MISSING;
   sample.lon = gpsValid ? gps.location.lng() : MISSING;
   sample.buffered = buffered;
@@ -355,16 +537,19 @@ void setup() {
     attachInterruptArg(PWM_PINS[i], pulseEdge, &pulses[i], CHANGE);
   }
   gpsSerial.begin(9600, SWSERIAL_8N1, 6, 7, false, 256);
+  if (!gpsSerial || !gpsSerial.isListening()) Monitor.println("GPS: error al iniciar SoftwareSerial en GPIO6/7");
+  if (Serial1.setRxBufferSize(2048) < 2048) Monitor.println("CC3D: no se pudo ampliar buffer UART");
   Serial1.begin(baudRate, SERIAL_8N1, 20, 21);
+  if (!Serial1) Monitor.println("CC3D: error al iniciar Serial1 en GPIO20/21");
   baudStarted = millis();
   lastSampleAt = millis();
   Monitor.println("METROPOLITANO-BLE ready");
+  Monitor.println("Diagnostico cada 5 segundos; Monitor Serie USB a 115200 baud.");
 }
 
 void loop() {
   uint32_t now = millis();
-  while (gpsSerial.available()) gps.encode((char)gpsSerial.read());
-  if (gpsSerial.overflow()) Monitor.println("GPS software UART overflow");
+  serviceGps();
   serviceCc3d(now);
   if ((uint32_t)(now - lastSampleAt) >= SAMPLE_MS) {
     lastSampleAt = now;
@@ -385,5 +570,6 @@ void loop() {
     digitalWrite(LED_PIN, led ? LOW : HIGH);
   }
   serviceBle(now);
+  printDiagnostics(now);
   delay(1);
 }
