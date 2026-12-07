@@ -26,18 +26,11 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612101400">
+<link rel="stylesheet" href="mx.css?v=202612110100">
 <script src="mx-demo.js?v=202612081340"></script>
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js" onerror="if(typeof errorVisor3DP==='function')errorVisor3DP(new Error('No se pudo cargar model-viewer.'))"></script>
 <style>
   #vivoReloj,#vivoPos,#relBol,#lblDeltaVivo,#lblUltimaVivo,#lblMejorVivo{font-variant-numeric:tabular-nums}
-  .ble-panel{background:#071019;color:#fff;border:2px solid #20c997;padding:10px;margin:8px 0}
-  .ble-panel[hidden]{display:none}
-  .ble-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:7px}
-  .ble-grid div{background:#172332;padding:6px;border-radius:5px}
-  .ble-grid b{color:#8df5d0}
-  .ble-panel progress{width:100%;height:12px}
-  .ble-panel canvas{display:block;width:100%;max-width:480px;background:#111b26}
 </style>
 </head>
 <body class="piloto-hud showroom-activo">
@@ -249,34 +242,44 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
   </section>
   <div id="sec_sala" style="display:none">
     <div id="estadoTelemetriaPublica" role="status"></div>
-    <button type="button" onclick="mxTelemetriaBLE.conectar()">📡 TELEMETRÍA BLE · <span class="ble-estado">Desconectado</span></button>
-    <div id="bleAvisoP" role="status" aria-live="polite"></div>
-    <div id="blePrivacidadEstado" role="status" aria-live="polite"></div>
-    <div id="bleGuardadoP" role="status" aria-live="polite"></div>
-    <section id="blePanelP" class="card ble-panel" hidden aria-label="Telemetría Bluetooth real">
-      <b>📡 TELEMETRÍA HARDWARE · <span id="bleAlias">Sin etiqueta</span></b>
-      <button type="button" onclick="mxTelemetriaBLE.etiquetar()">🏷️ ETIQUETAR MÓDULO</button>
-      <label><input id="bleCompartir" type="checkbox" onchange="mxTelemetriaBLE.cambiarPrivacidad('compartir')"> 📡 Compartir telemetría y vueltas de la tanda actual, incluidos datos anteriores</label>
-      <label><input id="blePrivacidad" type="checkbox" checked onchange="mxTelemetriaBLE.cambiarPrivacidad('ubicacion')"> Ocultar ubicación exacta; al activarlo se retira de las vueltas públicas anteriores</label>
-      <div id="blePublicacionEstado" role="status" aria-live="polite"></div>
-      <div>Los datos compartidos son públicos; el sistema actual no verifica la identidad del emisor.</div>
-      <div>Las muestras recibidas desde el búfer pueden ser anteriores; la dirección visual es orientativa.</div>
-      <div id="bleActitud" aria-label="Actitud medida del vehículo"></div>
-      <div class="ble-grid">
-        <div>Dirección <b id="bleS">--</b><progress id="bleSBar" max="200" value="100"></progress></div>
-        <div>Gas / freno trasero <b id="bleG">--</b><progress id="bleGBar" max="200" value="100"></progress></div>
-        <div>Freno delantero <b id="bleFB">--</b><progress id="bleFBBar" max="100" value="0"></progress></div>
-        <div>GPS <b id="bleSPD">--</b> km/h</div><div>Inclinación <b id="bleROLL">--</b> °</div>
-        <div>G longitudinal / lateral <b id="bleGForce">-- / --</b></div>
-        <div>Motor / ESC / LiPo <b id="bleTemps">-- / -- / --</b> °C</div>
-        <div>Voltaje <b id="bleV">--</b> V</div><div>Giro / rumbo <b id="bleYaw">-- / --</b> °/s · °</div>
-        <div>GPS latitud / longitud <b id="bleGPS">-- / --</b></div>
+    <section class="ble-hud" aria-label="Telemetría Bluetooth">
+      <div class="ble-cabecera">
+        <button type="button" class="ble-conectar" onclick="mxTelemetriaBLE.conectar()">📡 BLE · <span class="ble-estado">Desconectado</span></button>
+        <button type="button" class="ble-etiqueta" onclick="mxTelemetriaBLE.etiquetar()" title="Etiquetar módulo"><span id="bleAlias">Sin etiqueta</span> ✎</button>
+        <button type="button" onclick="mxTelemetriaBLE.calibrar()">⚖️ Calibrar 0°</button>
+        <button type="button" class="ble-reset" onclick="mxTelemetriaBLE.reiniciarTara()" title="Reiniciar tara" aria-label="Reiniciar tara">↺</button>
+        <button type="button" class="ble-ajustes-boton" aria-label="Ajustes de telemetría" aria-expanded="false" aria-controls="bleAjustes" onclick="mxTelemetriaBLE.alternarAjustes(this)">⚙️</button>
       </div>
-      <label for="bleCeldas">Celdas LiPo para alerta de voltaje</label>
-      <select id="bleCeldas" onchange="mxTelemetriaBLE.cambiarCeldas(this.value)"><option value="">Automático según reglajes</option><option value="2">2S</option><option value="3">3S</option><option value="4">4S</option><option value="6">6S</option></select>
-      <div id="bleCeldasEstado"></div>
-      <canvas id="bleTrazada" width="480" height="240" aria-label="Trazada GPS de la tanda"></canvas>
-      <button type="button" onclick="mxTelemetriaBLE.desconectar()">DESCONECTAR TELEMETRÍA</button>
+      <div id="bleAjustes" class="ble-ajustes-cajon" hidden>
+            <label><input id="bleCompartir" type="checkbox" onchange="mxTelemetriaBLE.cambiarPrivacidad('compartir')"> 📡 Compartir telemetría y vueltas de la tanda actual, incluidos datos anteriores</label>
+            <label><input id="blePrivacidad" type="checkbox" checked onchange="mxTelemetriaBLE.cambiarPrivacidad('ubicacion')"> Ocultar ubicación exacta; al activarlo se retira de las vueltas públicas anteriores</label>
+            <div id="blePublicacionEstado" role="status" aria-live="polite"></div>
+            <div id="blePrivacidadEstado" role="status" aria-live="polite"></div>
+            <small>Los datos compartidos son públicos y no se verifica la identidad del emisor. El búfer puede contener muestras anteriores; la dirección visual es orientativa.</small>
+            <label for="bleCeldas">Celdas LiPo para alerta de voltaje</label>
+            <select id="bleCeldas" onchange="mxTelemetriaBLE.cambiarCeldas(this.value)"><option value="">Automático según reglajes</option><option value="2">2S</option><option value="3">3S</option><option value="4">4S</option><option value="6">6S</option></select>
+            <div id="bleCeldasEstado"></div>
+            <button type="button" onclick="mxTelemetriaBLE.desconectar()">Desconectar telemetría</button>
+      </div>
+      <div id="bleAvisoP" class="ble-aviso" role="status" aria-live="polite"></div>
+      <div id="bleTaraEstado" class="ble-aviso" role="status" aria-live="polite"></div>
+      <div id="bleGuardadoP" class="ble-aviso" role="status" aria-live="polite"></div>
+      <div id="blePanelP" class="ble-panel" hidden>
+        <div id="bleActitud" aria-label="Actitud medida del vehículo"></div>
+        <div class="ble-mandos">
+          <div><span>Manillar <b id="bleS">--</b></span><progress id="bleSBar" max="200" value="100"></progress></div>
+          <div class="ble-gas"><span>Gas <b id="bleGas">--</b></span><progress id="bleGasBar" max="100" value="0"></progress></div>
+          <div class="ble-freno-tras"><span>Freno trasero <b id="bleFrenoTras">--</b></span><progress id="bleFrenoTrasBar" max="100" value="0"></progress></div>
+          <div class="ble-freno-del"><span>Freno delantero <b id="bleFB">--</b></span><progress id="bleFBBar" max="100" value="0"></progress></div>
+        </div>
+        <div class="ble-grid">
+          <div><small>VELOCIDAD GPS</small><b id="bleSPD">--</b><span>km/h</span></div>
+          <div><small>G · LONG / LAT</small><b id="bleGForce">-- / --</b><span>G</span></div>
+          <div><small>TEMP · M / ESC / LIPO</small><b id="bleTemps">-- / -- / --</b><span>°C</span></div>
+          <div><small>VOLTAJE</small><b id="bleV">--</b><span>V</span></div>
+        </div>
+        <details class="ble-trazada"><summary>📍 Trazada GPS</summary><canvas id="bleTrazada" width="480" height="240" aria-label="Trazada GPS de la tanda"></canvas></details>
+      </div>
     </section>
     <div id="pitBoardP" class="pit-board-p" role="status" aria-live="polite" hidden></div>
     <div id="vueltasDemoP" class="card" hidden></div>
@@ -597,7 +600,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   ["mx-core.js?v=202612101400","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612100800",
    "mx-radio.js?v=202612100600","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612101400",
    "mx-garaje.js?v=202612081800","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612081600",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612071900","mx-telemetria-vueltas.js?v=202612071900","mx-piloto.js?v=202612101400","mx-radio-piloto.js?v=202612100800",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612110100","mx-telemetria-vueltas.js?v=202612110100","mx-piloto.js?v=202612101400","mx-radio-piloto.js?v=202612110100",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612081320"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });

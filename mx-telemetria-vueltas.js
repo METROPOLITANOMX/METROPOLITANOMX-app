@@ -20,7 +20,8 @@ var mxTelemetriaVueltas = (function() {
       [m[9],m[10],m[11]].forEach(function(t){if(typeof t==="number")temperatura=temperatura===null?t:Math.max(temperatura,t);});
       if(typeof m[2]==="number"){gas+=Math.max(0,m[2]);freno+=Math.max(0,-m[2]);nGas++;}
       if(typeof m[3]==="number"){del+=m[3];nDel++;}
-      return [Math.floor(m[0]-intervalo.inicio),m[1],m[2],m[3],m[4],m[5],m[6],m[7],m[8]];
+      return [Math.floor(m[0]-intervalo.inicio),m[1],m[2],m[3],m[4],m[5],m[6],m[7],m[8],
+        typeof m[13]==="number"?m[13]:null,typeof m[14]==="number"?m[14]:null];
     });
     return {inicio:intervalo.inicio,fin:intervalo.fin,ms:intervalo.fin-intervalo.inicio,
       velocidadMax:velocidad,inclinacionMax:inclinacion,temperaturaMax:temperatura,
@@ -29,7 +30,7 @@ var mxTelemetriaVueltas = (function() {
   function publicar(uid,disc,circ,id,nombre,vuelta,compartirGps) {
     var urls=rutas(uid,disc,circ,id,vuelta.fin), gps={};
     var publico=Object.assign({},vuelta,{piloto:String(nombre||"Piloto").slice(0,40),uid:uid,disc:disc,circuito:circ,sesion:id,
-      campos:["tsRelativo","spd","g","fb","s","roll","pitch"]});
+      campos:["tsRelativo","spd","g","fb","s","roll","pitch","gx","gy"]});
     var originales=vuelta.muestras, cantidad=Math.min(120,originales.length), codificador=new TextEncoder();
     do {
       gps={};
@@ -37,7 +38,8 @@ var mxTelemetriaVueltas = (function() {
         var m=originales[cantidad===1?0:Math.round(i*(originales.length-1)/(cantidad-1))];
         if(compartirGps && typeof m[7]==="number" && typeof m[8]==="number")
           gps[i]=[Math.round(m[7]*100000)/100000,Math.round(m[8]*100000)/100000];
-        return m.slice(0,7).map(function(v,j){return typeof v==="number"&&j>0?Math.round(v*100)/100:v;});
+        return m.slice(0,7).concat([m[9]===undefined?null:m[9],m[10]===undefined?null:m[10]])
+          .map(function(v,j){return typeof v==="number"&&j>0?Math.round(v*100)/100:v;});
       });
       var indice=Object.assign({},publico);delete indice.muestras;delete indice.campos;
       if(codificador.encode(JSON.stringify(publico)).length+codificador.encode(JSON.stringify(gps)).length+codificador.encode(JSON.stringify(indice)).length<5000)break;
@@ -115,7 +117,7 @@ var mxTelemetriaVueltas = (function() {
       var v=r[0], gps=r[1]||{};
       v.muestras=Object.keys(v.muestras).map(function(k){
         var m=v.muestras[k],p=gps[k]||[];
-        return [Number(m[0]),m[1],m[2],m[3],m[4],m[5],m[6],p[0],p[1]];
+        return [Number(m[0]),m[1],m[2],m[3],m[4],m[5],m[6],p[0],p[1],m[7],m[8]];
       }).filter(function(m){return Number.isFinite(m[0]);}).sort(function(a,b){return a[0]-b[0];});
       if(!v.muestras.length)throw new Error("La vuelta no contiene muestras válidas.");
       return v;
@@ -150,7 +152,7 @@ var mxTelemetriaVueltas = (function() {
     var m=v.muestras[n],visual=box.querySelector(".ble-replay-actitud");
     box.querySelector(".ble-replay-tiempo").textContent="Tiempo: "+texto(m[0]/1000,"s")+" · Velocidad: "+texto(m[1],"km/h")+" · Dirección: "+texto(m[4],"%");
     [["g",m[2],100],["fb",m[3],0]].forEach(function(p){var el=box.querySelector('[data-replay="'+p[0]+'"]');el.hidden=typeof p[1]!=="number";if(!el.hidden)el.value=p[1]+p[2];});
-    mxTelemetriaVisual.dibujar(visual,{s:m[4],g:m[2],fb:m[3],roll:m[5],pitch:m[6]},v.disc,v.inclinacionMax);
+    mxTelemetriaVisual.dibujar(visual,{s:m[4],g:m[2],fb:m[3],roll:m[5],pitch:m[6],gx:m[9],gy:m[10]},v.disc,v.inclinacionMax);
     trazada(m);
   }
   function dibujarCurvas(canvas,v,velocidadMax) {

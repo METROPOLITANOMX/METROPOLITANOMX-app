@@ -6,7 +6,8 @@ var mxTelemetriaBLE = (function() {
   var FFE0="0000ffe0-0000-1000-8000-00805f9b34fb", FFE1="0000ffe1-0000-1000-8000-00805f9b34fb";
   var dispositivo=null, caracteristica=null, reconectar=false, timerReconexion=null, conectando=false, seleccionando=false, generacion=0;
   var decoder=new TextDecoder(), buffer="", sesiones={}, timerGuardado=null, ultimaAlerta={motor:0,voltaje:0}, ultimoTrazo=0, ultimaSesionTrazo="";
-  var vehiculoConectado="", ultimaMuestra=null, ultimaMuestraTs=0, ultimaMedicion=null;
+  var vehiculoConectado="", ultimaMuestra=null, ultimaCruda=null, ultimaMuestraTs=0, ultimaMedicion=null, maximaEnVivo=null;
+  var claveTaraLeida="", historialTara=[], timerTara=null, ultimoVehiculoHUD="";
   var publicar=false, ocultarUbicacion=true, publicacionCola=Promise.resolve(), revisionPublicacion=0, remotoPosible=false, retiradaPendiente=false;
   var relojesBLE={}, esperaBLE=[], ultimaTandaBLE="", publicadasBLE={}, publicadasSesionesBLE={};
   var rangos={t1:[-55,300],t2:[-55,300],t3:[-55,300],v:[0,100],s:[-100,100],g:[-100,100],fb:[0,100],
@@ -94,6 +95,62 @@ var mxTelemetriaBLE = (function() {
     return typeof v==="number" && Number.isFinite(v) && v!==-1 && v!==-999 && v>=rango[0] && v<=rango[1]?v:null;
   }
   function form(v) {return v===null?"--":String(Math.round(v*100)/100);}
+  function claveTara() {
+    var id=vehiculo().mxVehiculoId;
+    if(!id || !uid)throw new Error("Selecciona un vehículo guardado para calibrar.");
+    return "mxp_ble_tara_"+encodeURIComponent(uid)+"_"+encodeURIComponent(id);
+  }
+  function leerTaras() {
+    var clave=claveTara();
+    if(clave!==claveTaraLeida) {
+      var guardado=localStorage.getItem(clave), datos=guardado?JSON.parse(guardado):[];
+      if(!Array.isArray(datos) || datos.some(function(t){
+        return !t || !Number.isFinite(t.desde) || ["roll","pitch","gx","gy"].some(function(k){return t[k]!==null && !Number.isFinite(t[k]);});
+      }))throw new Error("La calibración guardada no es válida.");
+      historialTara=datos.slice().sort(function(a,b){return a.desde-b.desde;});
+      claveTaraLeida=clave;
+    }
+    return historialTara;
+  }
+  function aplicarTara(cruda,ts) {
+    var muestra=Object.assign({},cruda), tara=null;
+    leerTaras().forEach(function(t){if(t.desde<=ts)tara=t;});
+    if(tara)["roll","pitch","gx","gy"].forEach(function(k){
+      if(muestra[k]!==null && tara[k]!==null)muestra[k]-=tara[k];
+    });
+    return muestra;
+  }
+  function avisoTara(texto) {
+    var el=document.getElementById("bleTaraEstado");
+    el.textContent=texto;
+    if(timerTara)clearTimeout(timerTara);
+    timerTara=setTimeout(function(){el.textContent="";timerTara=null;},4000);
+  }
+  function guardarTara(reiniciar) {
+    try {
+      var clave=claveTara(), taras=leerTaras().slice(), actual=ultimaCruda;
+      if(!reiniciar && (!dispositivo || !dispositivo.gatt.connected || !caracteristica || vehiculoConectado!==vehiculo().mxVehiculoId || !actual || Date.now()-ultimaMuestraTs>5000))
+        throw new Error("Conecta el módulo de este vehículo y espera una muestra reciente.");
+      var campos=["roll","pitch","gx","gy"], valores={};
+      campos.forEach(function(k){valores[k]=!reiniciar && actual[k]!==null?actual[k]:null;});
+      if(!reiniciar && campos.every(function(k){return valores[k]===null;}))throw new Error("No hay sensores de actitud o fuerzas G disponibles para calibrar.");
+      var ahora=ahoraSrv();
+      if(!Number.isFinite(ahora))throw new Error("No se pudo determinar la hora de calibración.");
+      valores.desde=ahora;taras.push(valores);
+      localStorage.setItem(clave,JSON.stringify(taras));
+      historialTara=taras;claveTaraLeida=clave;maximaEnVivo=null;
+      if(actual && vehiculoConectado===vehiculo().mxVehiculoId){
+        ultimaMuestra=aplicarTara(actual,ahora);
+        if(ultimaMuestra.roll!==null)maximaEnVivo=Math.abs(ultimaMuestra.roll);
+        pintar(ultimaMuestra,ultimaMedicion);
+      }
+      var faltan=campos.filter(function(k){return valores[k]===null;});
+      avisoTara(reiniciar?"↺ Tara reiniciada":faltan.length?"✅ Calibración parcial; sin sensor: "+faltan.join(", "):"✅ Calibrado a 0°");
+    } catch(err) {
+      console.error("No se pudo guardar la calibración BLE:",err);
+      avisoTara("No se pudo calibrar: "+err.message);
+    }
+  }
   function claveCeldas() {
     var moto=mxGar._s.motos[mxGar._s.idx]||{};
     return "mxp_ble_celdas_"+uid+"_"+String(moto.mxVehiculoId||moto.disc||"vehiculo");
@@ -293,7 +350,7 @@ var mxTelemetriaBLE = (function() {
       if(!item.muestrasVistas)item.muestrasVistas=new Set(datos.muestrasCron.map(function(m){return m[12];}));
       if(item.muestrasVistas.has(identificador))return datos;
       item.muestrasVistas.add(identificador);
-      datos.muestrasCron.push([ts,muestra.spd,muestra.g,muestra.fb,muestra.s,muestra.roll,muestra.pitch,muestra.lat,muestra.lon,muestra.t1,muestra.t2,muestra.t3,identificador]);
+      datos.muestrasCron.push([ts,muestra.spd,muestra.g,muestra.fb,muestra.s,muestra.roll,muestra.pitch,muestra.lat,muestra.lon,muestra.t1,muestra.t2,muestra.t3,identificador,muestra.gx,muestra.gy]);
     }
     maximo(datos,"velocidadMax",muestra.spd);
     [muestra.t1,muestra.t2,muestra.t3].forEach(function(t){maximo(datos,"temperaturaMax",t);});
@@ -315,18 +372,20 @@ var mxTelemetriaBLE = (function() {
   function pintar(m,datos) {
     function texto(id,valor){document.getElementById(id).textContent=valor;}
     texto("bleS",m.s===null?"--":m.s===0?"Centro 0 %":(m.s<0?"Izq ":"Der ")+form(Math.abs(m.s))+" %");
-    texto("bleG",m.g===null?"--":(m.g<0?"Freno ":"Gas ")+form(Math.abs(m.g))+" %");
+    texto("bleGas",m.g===null?"--":form(Math.max(0,m.g))+" %");
+    texto("bleFrenoTras",m.g===null?"--":form(Math.max(0,-m.g))+" %");
     texto("bleFB",m.fb===null?"--":form(m.fb)+" %");
-    [["bleSBar",m.s,100],["bleGBar",m.g,100],["bleFBBar",m.fb,0]].forEach(function(x){
+    [["bleSBar",m.s,100],["bleGasBar",m.g===null?null:Math.max(0,m.g),0],["bleFrenoTrasBar",m.g===null?null:Math.max(0,-m.g),0],["bleFBBar",m.fb,0]].forEach(function(x){
       var bar=document.getElementById(x[0]);bar.hidden=x[1]===null;if(x[1]!==null)bar.value=x[1]+x[2];
     });
-    texto("bleSPD",form(m.spd));texto("bleROLL",form(m.roll));
+    texto("bleSPD",form(m.spd));
     texto("bleGForce",form(m.gx)+" / "+form(m.gy));texto("bleTemps",form(m.t1)+" / "+form(m.t2)+" / "+form(m.t3));
-    texto("bleV",form(m.v));texto("bleYaw",form(m.yaw)+" / "+form(m.hdg));texto("bleGPS",(m.lat===null?"--":m.lat.toFixed(6))+" / "+(m.lon===null?"--":m.lon.toFixed(6)));
-    if(typeof mxTelemetriaVisual!=="undefined")mxTelemetriaVisual.dibujar(document.getElementById("bleActitud"),m,vehiculo().disc,datos&&datos.inclinacionMax);
+    texto("bleV",form(m.v));
+    if(typeof mxTelemetriaVisual!=="undefined")mxTelemetriaVisual.dibujar(document.getElementById("bleActitud"),m,vehiculo().disc,maximaEnVivo);
     var sesion=sesionActiva(), id=sesion?sesion.id:"";
-    if(id!==ultimaSesionTrazo || Date.now()-ultimoTrazo>=1000){
-      dibujarTrazada(document.getElementById("bleTrazada"),datos && (datos.trazadaCron||datos.trazada) || []);
+    var canvas=document.getElementById("bleTrazada");
+    if(canvas.parentElement.open && (id!==ultimaSesionTrazo || Date.now()-ultimoTrazo>=1000)){
+      dibujarTrazada(canvas,datos && (datos.trazadaCron||datos.trazada) || []);
       ultimaSesionTrazo=id;ultimoTrazo=Date.now();
     }
   }
@@ -341,8 +400,11 @@ var mxTelemetriaBLE = (function() {
   }
   function procesarObjeto(obj,tanda) {
     if(!obj || typeof obj!=="object" || Array.isArray(obj))throw new Error("El paquete BLE no es un objeto JSON.");
-    var muestra={};Object.keys(rangos).forEach(function(k){muestra[k]=limpiarDato(obj[k],rangos[k]);});
-    if(obj.ts===undefined && obj.buf===undefined && obj.boot===undefined)return {muestra:muestra,datos:registrar(muestra,tanda,null,""),retrasada:false};
+    var cruda={};Object.keys(rangos).forEach(function(k){cruda[k]=limpiarDato(obj[k],rangos[k]);});
+    if(obj.ts===undefined && obj.buf===undefined && obj.boot===undefined){
+      var directa=aplicarTara(cruda,ahoraSrv());
+      return {muestra:directa,cruda:cruda,datos:registrar(directa,tanda,null,""),retrasada:false};
+    }
     if(!Number.isSafeInteger(obj.ts)||obj.ts<0 || !Number.isSafeInteger(obj.boot)||obj.boot<0 || (obj.buf!==0 && obj.buf!==1))
       throw new Error("El paquete BLE requiere ts y boot enteros no negativos y buf igual a 0 o 1.");
     var clave=String(dispositivo && dispositivo.id||"")+"|"+String(obj.boot), reloj=relojesBLE[clave];
@@ -360,9 +422,10 @@ var mxTelemetriaBLE = (function() {
     }
     var tiempo=obj.ts+reloj.offset;
     if(!Number.isFinite(tiempo) || tiempo>ahoraSrv()+5000)throw new Error("La marca de tiempo BLE está fuera del rango sincronizado.");
-    var datos=registrar(muestra,tanda,tiempo,clave+":"+obj.ts+":"+JSON.stringify(muestra));
+    var muestra=aplicarTara(cruda,tiempo);
+    var datos=registrar(muestra,tanda,tiempo,clave+":"+obj.ts+":"+JSON.stringify(cruda));
     if(!datos && obj.buf===1)aviso("Una muestra del búfer no coincide con una tanda conocida y no se ha asignado.");
-    return {muestra:muestra,datos:datos,retrasada:obj.buf===1};
+    return {muestra:muestra,cruda:cruda,datos:datos,retrasada:obj.buf===1};
   }
   function procesarLinea(linea,tanda) {
     return procesarObjeto(JSON.parse(linea),tanda);
@@ -384,7 +447,9 @@ var mxTelemetriaBLE = (function() {
         if(completa){var paquete=buffer;buffer="";var procesadaFinal=procesarLinea(paquete,tanda);if(procesadaFinal && !procesadaFinal.retrasada)ultima=procesadaFinal;}
       }
       if(buffer.length>65536){buffer="";decoder=new TextDecoder();throw new Error("Paquete BLE incompleto demasiado largo.");}
-      if(ultima){ultimaMuestra=ultima.muestra;ultimaMedicion=ultima.datos;ultimaMuestraTs=Date.now();estado("🟢 En Vivo",true);pintarAlias();pintar(ultima.muestra,ultima.datos);alertar(ultima.muestra);}
+      if(ultima){ultimaMuestra=ultima.muestra;ultimaCruda=ultima.cruda;ultimaMedicion=ultima.datos;ultimaMuestraTs=Date.now();
+        if(ultima.muestra.roll!==null)maximaEnVivo=maximaEnVivo===null?Math.abs(ultima.muestra.roll):Math.max(maximaEnVivo,Math.abs(ultima.muestra.roll));
+        estado("🟢 EN VIVO",true);pintarAlias();pintar(ultima.muestra,ultima.datos);alertar(ultima.muestra);}
     } catch(err){console.error("No se pudo procesar la telemetría BLE:",err);aviso("Error de telemetría: "+err.message);}
   }
   function servicioNotificaciones(server) {
@@ -417,7 +482,7 @@ var mxTelemetriaBLE = (function() {
   }
   function perdida() {
     if(caracteristica)caracteristica.removeEventListener("characteristicvaluechanged",recibir);
-    caracteristica=null;buffer="";decoder=new TextDecoder();ultimaMuestra=null;retirarPublicacion();guardarPendientes();
+    caracteristica=null;buffer="";decoder=new TextDecoder();ultimaMuestra=null;ultimaCruda=null;retirarPublicacion();guardarPendientes();
     var vacia={};Object.keys(rangos).forEach(function(k){vacia[k]=null;});ultimoTrazo=0;pintar(vacia,null);
     if(reconectar){aviso("Conexión BLE perdida; se intentará recuperar el mismo dispositivo.");programarReconexion();}
     else estado("Desconectado",false);
@@ -435,7 +500,7 @@ var mxTelemetriaBLE = (function() {
       return c.startNotifications();
     }).then(function(){
       if(turno!==generacion){if(actual.gatt.connected)actual.gatt.disconnect();return;}
-      estado("🟢 Conectado · esperando datos",true);aviso("Conectado a "+(dispositivo.name||"dispositivo BLE")+". Los datos sin hora se atribuyen a la sesión activa al recibirlos.");
+      estado("🟢 Conectado",true);aviso("Conectado · esperando datos.");
       celdas();
     }).catch(function(err){
       if(turno!==generacion)return;
@@ -450,7 +515,7 @@ var mxTelemetriaBLE = (function() {
   }
   function desconectar() {
     reconectar=false;generacion++;if(timerReconexion)clearTimeout(timerReconexion);timerReconexion=null;
-    retirarPublicacion();ultimaMuestra=null;vehiculoConectado="";
+    retirarPublicacion();ultimaMuestra=null;ultimaCruda=null;maximaEnVivo=null;vehiculoConectado="";
     if(dispositivo) {
       dispositivo.removeEventListener("gattserverdisconnected",perdida);
       if(dispositivo.gatt.connected)dispositivo.gatt.disconnect();
@@ -478,6 +543,7 @@ var mxTelemetriaBLE = (function() {
   publicar=document.getElementById("bleCompartir").checked;ocultarUbicacion=document.getElementById("blePrivacidad").checked;
   if(ocultarUbicacion && localStorage.getItem("mxp_ble_retirar_gps_"+uid)==="1" && !(typeof modoDemo!=="undefined" && modoDemo))retirarGpsPublico();
   window.addEventListener("online",function(){if(ocultarUbicacion && localStorage.getItem("mxp_ble_retirar_gps_"+uid)==="1" && !(typeof modoDemo!=="undefined" && modoDemo))retirarGpsPublico();});
+  ultimoVehiculoHUD=vehiculo().mxVehiculoId||"";
   pintarAlias();setInterval(emitir,1500);
   window.addEventListener("pagehide",function(){guardarPendientes();retirarPublicacion();});
   return {
@@ -503,7 +569,16 @@ var mxTelemetriaBLE = (function() {
     },
     desconectar:desconectar,
     recuperar:recuperar,
+    calibrar:function(){guardarTara(false);},
+    reiniciarTara:function(){guardarTara(true);},
+    alternarAjustes:function(boton){
+      var cajon=document.getElementById("bleAjustes");
+      cajon.hidden=!cajon.hidden;boton.setAttribute("aria-expanded",String(!cajon.hidden));
+      if(!cajon.hidden)celdas();
+    },
     cambiarVehiculo:function(){
+      var id=vehiculo().mxVehiculoId||"";
+      if(id!==ultimoVehiculoHUD){maximaEnVivo=null;claveTaraLeida="";ultimoVehiculoHUD=id;}
       pintarAlias();
       if(vehiculoConectado && vehiculoConectado!==vehiculo().mxVehiculoId)desconectar();
       if(typeof _tabAct!=="undefined" && _tabAct==="sala")recuperar();
