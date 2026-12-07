@@ -31,6 +31,13 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js" onerror="if(typeof errorVisor3DP==='function')errorVisor3DP(new Error('No se pudo cargar model-viewer.'))"></script>
 <style>
   #vivoReloj,#vivoPos,#relBol,#lblDeltaVivo,#lblUltimaVivo,#lblMejorVivo{font-variant-numeric:tabular-nums}
+  .ble-panel{background:#071019;color:#fff;border:2px solid #20c997;padding:10px;margin:8px 0}
+  .ble-panel[hidden]{display:none}
+  .ble-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:7px}
+  .ble-grid div{background:#172332;padding:6px;border-radius:5px}
+  .ble-grid b{color:#8df5d0}
+  .ble-panel progress{width:100%;height:12px}
+  .ble-panel canvas{display:block;width:100%;max-width:480px;background:#111b26}
 </style>
 </head>
 <body class="piloto-hud showroom-activo">
@@ -240,6 +247,27 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
     <button class="showroom-go" onclick="vibrar();desbloquearAudioP(false);verTab('sala')">🏁 SALIR A PISTA</button>
   </section>
   <div id="sec_sala" style="display:none">
+    <button type="button" onclick="mxTelemetriaBLE.conectar()">📡 TELEMETRÍA BLE · <span class="ble-estado">Desconectado</span></button>
+    <div id="bleAvisoP" role="status" aria-live="polite"></div>
+    <div id="bleGuardadoP" role="status" aria-live="polite"></div>
+    <section id="blePanelP" class="card ble-panel" hidden aria-label="Telemetría Bluetooth real">
+      <b>📡 TELEMETRÍA REAL EN VIVO</b>
+      <div class="ble-grid">
+        <div>Dirección <b id="bleS">--</b><progress id="bleSBar" max="200" value="100"></progress></div>
+        <div>Gas / freno trasero <b id="bleG">--</b><progress id="bleGBar" max="200" value="100"></progress></div>
+        <div>Freno delantero <b id="bleFB">--</b><progress id="bleFBBar" max="100" value="0"></progress></div>
+        <div>GPS <b id="bleSPD">--</b> km/h</div><div>Inclinación <b id="bleROLL">--</b> °</div>
+        <div>G longitudinal / lateral <b id="bleGForce">-- / --</b></div>
+        <div>Motor / ESC / LiPo <b id="bleTemps">-- / -- / --</b> °C</div>
+        <div>Voltaje <b id="bleV">--</b> V</div><div>Giro / rumbo <b id="bleYaw">-- / --</b> °/s · °</div>
+        <div>GPS latitud / longitud <b id="bleGPS">-- / --</b></div>
+      </div>
+      <label for="bleCeldas">Celdas LiPo para alerta de voltaje</label>
+      <select id="bleCeldas" onchange="mxTelemetriaBLE.cambiarCeldas(this.value)"><option value="">Automático según reglajes</option><option value="2">2S</option><option value="3">3S</option><option value="4">4S</option><option value="6">6S</option></select>
+      <div id="bleCeldasEstado"></div>
+      <canvas id="bleTrazada" width="480" height="240" aria-label="Trazada GPS de la tanda"></canvas>
+      <button type="button" onclick="mxTelemetriaBLE.desconectar()">DESCONECTAR TELEMETRÍA</button>
+    </section>
     <div id="pitBoardP" class="pit-board-p" role="status" aria-live="polite" hidden></div>
     <div id="vueltasDemoP" class="card" hidden></div>
     <button id="btnUnlockAudioP" onclick="vibrar();desbloquearAudioP(true)" class="btn-shine" style="width:100%;max-width:560px;margin:0 auto 8px;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;display:block;padding:12px;font-size:14px;box-shadow:0 4px 0 #8a5600">🔊 TOCA AQUI PARA ACTIVAR AUDIO Y VOZ EN PISTA</button>
@@ -416,7 +444,9 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
 
   </div>
 
-  <div id="sec_garaje" style="display:none"><button type="button" onclick="abrirConfigIngenieroP()">🎙️ Configurar Ingeniero</button>
+  <div id="sec_garaje" style="display:none"><button type="button" onclick="mxTelemetriaBLE.conectar()">📡 TELEMETRÍA BLE · <span class="ble-estado">Desconectado</span></button><button type="button" onclick="abrirConfigIngenieroP()">🎙️ Configurar Ingeniero</button>
+    <div id="bleAvisoGar" role="status" aria-live="polite"></div>
+    <div id="bleGuardadoGar" role="status" aria-live="polite"></div>
     <details id="parqueBateriasP" class="card"><summary>🔋 Mis Baterías LiPo</summary>
       <div id="listaBateriasP" aria-live="polite"></div>
       <label for="nombreBateriaP">Nombre del pack</label><input id="nombreBateriaP" maxlength="40" placeholder="LiPo #2">

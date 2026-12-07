@@ -8,7 +8,7 @@
     tandas.forEach(function(t) {
       if (!t || typeof t !== "object") return;
       var desde = Number(t && t.desde), hasta = Number(t && t.hasta);
-      if (!Number.isInteger(desde) || !Number.isInteger(hasta) || desde < cursor || hasta < desde || hasta > vueltas.length || (hasta === desde && !t.fin && !(t.notasVoz && t.notasVoz.length))) return;
+      if (!Number.isInteger(desde) || !Number.isInteger(hasta) || desde < cursor || hasta < desde || hasta > vueltas.length || (hasta === desde && !t.fin && !t.telemetriaBLE && !(t.notasVoz && t.notasVoz.length))) return;
       if (desde > cursor) grupos.push({ desde:cursor, hasta:desde });
       grupos.push(Object.assign({},t,{ desde:desde, hasta:hasta }));
       cursor = hasta;
@@ -268,6 +268,14 @@
           if(horaFin&&duracion>=0)titulo+=" · "+formatearMinutosSegundos(duracion);
       }
       html += '<details class="hist-tanda" data-hist="tanda-' + indice + '-' + n + '"><summary>' + titulo + ' · ' + tiempos.length + ' vueltas · Mejor ' + fmt(best) + '</summary>';
+      if(t.telemetriaBLE){
+        var ble=t.telemetriaBLE;
+        function valorBLE(v,unidad){return typeof v==="number"&&Number.isFinite(v)?esc(String(Math.round(v*100)/100))+" "+unidad:"--";}
+        html+='<div class="hist-nota"><b>📡 Telemetría BLE · picos reales</b><div>GPS máxima: '+valorBLE(ble.velocidadMax,"km/h")+
+          ' · Temperatura máxima: '+valorBLE(ble.temperaturaMax,"°C")+' · Voltaje mínimo: '+valorBLE(ble.voltajeMin,"V")+
+          ' · Inclinación máxima: '+valorBLE(ble.inclinacionMax,"°")+' · Freno delantero: '+valorBLE(ble.frenoDelMax,"%")+
+          ' · Freno trasero: '+valorBLE(ble.frenoTrasMax,"%")+'</div><canvas class="ble-hist-trazado" data-puntos="'+(Array.isArray(ble.trazada)?ble.trazada.length:0)+'" data-dia="'+indice+'" data-id="'+esc(t.id)+'" width="480" height="240" aria-label="Trazada GPS guardada"></canvas></div>';
+      }
       if(Array.isArray(t.notasVoz) && t.notasVoz.length) {
         html+='<div class="hist-nota"><b>🎙️ Notas de voz</b>'+t.notasVoz.map(function(n){
           return '<div>🎙️ '+esc(n.hora||"")+(Number.isInteger(n.vuelta)?' · V'+n.vuelta:'')+' · '+esc(n.texto||"")+'</div>';
@@ -415,6 +423,27 @@
     sincronizarTandaLocal: function(meta, valores, desdeNube) {
       return instalarTandaLocal(meta,valores,desdeNube);
     },
+    guardarTelemetriaTanda: function(meta, telemetria, categoria) {
+      if(!meta || !meta.id || !meta.inicio || !telemetria)throw new Error("Falta la tanda activa para guardar la telemetría.");
+      var activa=String((_s.motos[_s.idx]||{}).disc||"MX"), clave=mxGar.claveHistorial(categoria||activa);
+      var hist=categoria && categoria!==activa ? JSON.parse(localStorage.getItem(clave)||"[]") : _s.hist;
+      if(!Array.isArray(hist))throw new Error("El historial de la categoría no es válido.");
+      var t=null;
+      hist.forEach(function(d){(d.tandas||[]).forEach(function(x){if(x.id===meta.id && x.circId===_s.cfg.circId)t=x;});});
+      if(!t && hist===_s.hist)t=instalarTandaLocal(meta,[],true);
+      if(!t){
+        var fecha=new Date(Number(meta.inicio)).toLocaleDateString("es-ES"), dia=hist.find(function(d){return d.fecha===fecha;});
+        if(!dia){dia={fecha:fecha,vtas:[],tandas:[]};hist.push(dia);}
+        if(!Array.isArray(dia.vtas) || !Array.isArray(dia.tandas))throw new Error("El día del historial no es válido.");
+        t={id:meta.id,circId:_s.cfg.circId,circuito:meta.circuito||_s.cfg.circNom,inicio:Number(meta.inicio),hora_inicio:marcaHora(meta.inicio),
+          desde:dia.vtas.length,hasta:dia.vtas.length,moto:meta.moto||null,setup_snapshot:meta.setup_snapshot||null};
+        dia.tandas.push(t);
+      }
+      var anterior=t.telemetriaBLE;
+      t.telemetriaBLE=JSON.parse(JSON.stringify(telemetria));
+      try {localStorage.setItem(clave,JSON.stringify(hist));}
+      catch(err){t.telemetriaBLE=anterior;throw err;}
+    },
     sincronizarHistorialNube: function() {
       _s.hist.forEach(function(d){
         (Array.isArray(d.tandas)?d.tandas:[]).forEach(function(t){
@@ -526,6 +555,11 @@
         var abiertos = Array.prototype.map.call(listaHist.querySelectorAll("details[open]"), function(el){ return el.getAttribute("data-hist"); });
         listaHist.innerHTML = htmlHist; listaHist._mxHistRender = htmlHist;
         Array.prototype.forEach.call(listaHist.querySelectorAll("details[data-hist]"), function(el){ if (abiertos.indexOf(el.getAttribute("data-hist")) >= 0) el.open = true; });
+        Array.prototype.forEach.call(listaHist.querySelectorAll(".ble-hist-trazado"),function(canvas){
+          var dia=_s.hist[Number(canvas.dataset.dia)], id=canvas.dataset.id;
+          var tanda=dia && (dia.tandas||[]).find(function(t){return t.id===id;});
+          if(tanda && tanda.telemetriaBLE && typeof mxTelemetriaBLE!=="undefined")mxTelemetriaBLE.dibujarTrazada(canvas,tanda.telemetriaBLE.trazada||[]);
+        });
       }
       pintarEvolucionDia();
       var actual=estadoTandaActual(), informe=document.getElementById("informeIngenieroActual");
