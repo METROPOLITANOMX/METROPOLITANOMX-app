@@ -1312,12 +1312,13 @@ function claveColaOfflineP() { return "mxp_offline_outbox_" + encodeURIComponent
   function leerColaOfflineP() {
     try {
       var valor=JSON.parse(localStorage.getItem(claveColaOfflineP())||"[]");
-      if(!Array.isArray(valor))throw new Error("La cola offline no es una lista");
-      return valor.filter(function(x){return x&&x.sessionId&&x.resultado;});
+      if(!Array.isArray(valor) || valor.some(function(x){return !x || !x.sessionId || !x.resultado;}))
+        throw new Error("La cola offline contiene datos no válidos");
+      return valor;
     } catch(err) {
       console.error("No se pudo leer la cola offline:",err);
       document.getElementById("estadoModoOfflineP").textContent="No se pudo leer la cola offline; exporta los respaldos antes de continuar.";
-      return [];
+      return null;
     }
   }
   function guardarColaOfflineP(cola) {
@@ -1330,7 +1331,9 @@ function claveColaOfflineP() { return "mxp_offline_outbox_" + encodeURIComponent
   }
   function ponerEnColaOfflineP(s, finalizada) {
     if(!s||!s.sessionId)return false;
-    var cola=leerColaOfflineP(), resultado=datosResultadoIndividual(s), existente=cola.findIndex(function(x){return x.sessionId===s.sessionId;});
+    var cola=leerColaOfflineP();
+    if(!cola)return false;
+    var resultado=datosResultadoIndividual(s), existente=cola.findIndex(function(x){return x.sessionId===s.sessionId;});
     var item={sessionId:s.sessionId,finalizada:!!finalizada,resultado:resultado,actualizada:Date.now()};
     if(existente>=0)cola[existente]=item;else cola.push(item);
     var guardada=guardarColaOfflineP(cola);actualizarModoOfflineUIP();return guardada;
@@ -1338,7 +1341,9 @@ function claveColaOfflineP() { return "mxp_offline_outbox_" + encodeURIComponent
   function sincronizarColaOfflineP() {
     if(!conexionDisponiblePiloto())return Promise.resolve(false);
     if(_colaOfflineSyncPromiseP)return _colaOfflineSyncPromiseP;
-    var cola=leerColaOfflineP(), completadas=cola.filter(function(x){return x.finalizada&&!x.procesada;});
+    var cola=leerColaOfflineP();
+    if(!cola)return Promise.resolve(false);
+    var completadas=cola.filter(function(x){return x.finalizada&&!x.procesada;});
     var cadena=Promise.resolve();
     completadas.forEach(function(item){
       cadena=cadena.then(function(){
@@ -1349,11 +1354,15 @@ function claveColaOfflineP() { return "mxp_offline_outbox_" + encodeURIComponent
             error.status=r.status;
             throw error;
           }
-          var actual=leerColaOfflineP().filter(function(x){return !versionesIgualesColaOfflineP(x,item);});
+          var actual=leerColaOfflineP();
+          if(!actual)throw new Error("No se pudo leer la cola offline para confirmar la sincronización");
+          actual=actual.filter(function(x){return !versionesIgualesColaOfflineP(x,item);});
           if(!guardarColaOfflineP(actual))throw new Error("No se pudo confirmar la sincronización en el almacenamiento local");
         }).catch(function(err){
           if(err.status!==401&&err.status!==403)throw err;
-          var actual=leerColaOfflineP().map(function(x){
+          var actual=leerColaOfflineP();
+          if(!actual)throw new Error("No se pudo leer la cola offline para registrar el error de permisos");
+          actual=actual.map(function(x){
             return versionesIgualesColaOfflineP(x,item)?Object.assign({},x,{procesada:true,errorSincronizacion:"HTTP "+err.status,procesadaTs:Date.now()}):x;
           });
           if(!guardarColaOfflineP(actual))throw new Error("HTTP "+err.status+" y no se pudo marcar la tanda como procesada en el almacenamiento local");
@@ -1361,7 +1370,9 @@ function claveColaOfflineP() { return "mxp_offline_outbox_" + encodeURIComponent
       });
     });
     _colaOfflineSyncPromiseP=cadena.then(function(){
-      var guardadas=leerColaOfflineP(),pendientes=guardadas.filter(function(x){return !x.procesada;}).length;
+      var guardadas=leerColaOfflineP();
+      if(!guardadas)throw new Error("No se pudo leer la cola offline");
+      var pendientes=guardadas.filter(function(x){return !x.procesada;}).length;
       var requierenRevision=guardadas.filter(function(x){return x.procesada&&x.errorSincronizacion;}).length;
       document.getElementById("estadoModoOfflineP").textContent=pendientes?"Hay "+pendientes+" tanda(s) pendientes de sincronización.":
         (requierenRevision?requierenRevision+" tanda(s) marcadas y conservadas localmente tras HTTP 401/403; no se reintentará automáticamente.":"Tandas offline sincronizadas.");
@@ -1384,7 +1395,9 @@ function claveColaOfflineP() { return "mxp_offline_outbox_" + encodeURIComponent
     var boton=document.getElementById("btnModoOfflineP"), estado=document.getElementById("estadoModoOfflineP");
     if(boton){boton.textContent=_modoOfflineP?"🟠 MODO OFFLINE: ACTIVADO":"☁️ MODO OFFLINE: DESACTIVADO";boton.style.background=_modoOfflineP?"#e67700":"#25303b";}
     if(estado) {
-      var cola=leerColaOfflineP(),cantidad=cola.filter(function(x){return !x.procesada;}).length;
+      var cola=leerColaOfflineP();
+      if(!cola)return;
+      var cantidad=cola.filter(function(x){return !x.procesada;}).length;
       var revision=cola.filter(function(x){return x.procesada&&x.errorSincronizacion;}).length;
       estado.textContent=(_modoOfflineP?"Las vueltas se guardan en este móvil y se sincronizan al recuperar conexión.":"Las tandas nuevas usan sincronización normal.")+
         (cantidad?" · "+cantidad+" tanda(s) en cola local.":"")+

@@ -59,13 +59,13 @@ function cargarColores() {
     console, Math, Number, Object, Array, Promise, JSON, AbortController, setTimeout, clearTimeout,
     PW:192, PH:108, fondoFull:new Uint8ClampedArray(192*108*4),
     _limitesPistaAnt:{x:0,y:0,w:192,h:108}, _zonaPistaAnt:{top:0,bottom:100,left:0,right:100},
-    _esSoloPilotoAnt:false, salaCache:{}, _pilotosAnt:{ana:{}},
+    _esSoloPilotoAnt:false, salaCache:{}, _pilotosAnt:{ana:{}}, esRadarIndependienteAnt:()=>false,
     cfg:{ nColores:1, roi:{x:0,y:0,w:50,h:100}, orientacion:"V", pxDiff:45, perfilLuz:{lGain:1}, calibracionVivo:true },
     _wuBusy:false, _ultWuTs:0, _ultTxtAnt:"", _ultTxtTs:0,
     _ctxWu:{ drawImage(){} }, _cnvWu:{ toDataURL:() => "imagen" }, _cnv:{},
     antId:"ant_1", antNom:"META", FB_WU:"/capturas",
     document:{ getElementById:id => elementos[id] ||= { style:{}, textContent:"" } },
-    ahoraSrv:() => 100000, enviarTelemetria(){}, mostrarAvisoAnt(){}, hablarAnt(){}, mxBeep(){},
+    ahoraSrv:() => 100000, enviarTelemetria(){}, mostrarAvisoAnt(){}, hablarAnt(){}, mxBeep(){},mxFotoFirebase:()=> "imagen",
     reportarErrorRedAnt:(_, err) => { throw err; },
     fetch:(url, opts) => { solicitudes.push({ url, body:JSON.parse(opts.body) }); return Promise.resolve({ ok:true }); }
   };

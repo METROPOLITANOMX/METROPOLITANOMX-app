@@ -308,6 +308,7 @@ test("campeonato exige finalización y reutiliza la clave de la misma manga", as
   const ctx={
     rootCache:{sala:{modoJuego:"NORMAL",monitor},pilotos:{}},FB:"/circuito",
     mxMonitor:{pendientes:()=>[]},alert:t=>avisos.push(t),ordenarPilotos:()=>[{id:"ana",nombre:"Ana",vueltas:1}],
+    mxCategoriaParticipante:p=>p.disc||"SIN_CLASIFICAR",
     ahoraSrv:()=>1000+rutas.length,fbJson:async url=>rutas.push(url),hablarYAntenas(){},console
   };
   vm.createContext(ctx);
@@ -377,7 +378,7 @@ test("una revisión antigua no sobrescribe la clasificación más reciente", asy
 test("las mangas provisionales no suman puntos ni cuentan en el campeonato", () => {
   const core=fs.readFileSync(path.join(__dirname,"..","mx-core.js"),"utf8");
   const ctx={};vm.createContext(ctx);
-  vm.runInContext(core.slice(core.indexOf("function calcularCampeonato("),core.indexOf("function descargarPodioPngCore(")),ctx);
+  vm.runInContext(core.slice(core.indexOf("function mxCategoriaParticipante("),core.indexOf("function descargarPodioPngCore(")),ctx);
   const resultado=ctx.calcularCampeonato({
     pendiente:{provisional:true,res:[{id:"ana",puntos:25}]},
     revisada:{provisional:false,res:[{id:"bea",puntos:22}]}
@@ -707,6 +708,7 @@ test("guardar manga añade un punto al ganador y bloquea un Holeshot pendiente",
   const context = {
     rootCache:{ sala:{ modoJuego:"NORMAL", monitor:{ estado:"FINALIZADO", holeshot:{ id:"bea" } } }, pilotos:{} },
     ordenarPilotos:() => [{ id:"ana", nombre:"Ana", dorsal:"1" }, { id:"bea", nombre:"Bea", dorsal:"7" }],
+    mxCategoriaParticipante:p=>p.disc||"SIN_CLASIFICAR",
     FB:"/circuito", ahoraSrv:() => 1000, JSON, alert:msg => avisos.push(msg), hablarYAntenas(){}, mxMonitor:{ pendientes:m => Object.keys((m && m.pasosPendientes) || {}) },
     fbJson:(url, opciones) => { escritos.push(JSON.parse(opciones.body)); return Promise.resolve(); }
   };

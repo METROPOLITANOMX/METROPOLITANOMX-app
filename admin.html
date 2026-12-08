@@ -44,6 +44,7 @@
       <div style="display:flex;gap:6px;align-items:center">
         <a href="dossier_administrador.html" style="color:#20c997;font-size:14px;font-weight:bold">📘 DOSSIER</a>
         <a href="dossier_pruebas.html" style="color:#ffc107;font-size:14px;font-weight:bold">📋 PRUEBAS</a>
+        <button type="button" onclick="cerrarSesionAdmin()" style="width:auto;background:#25303b;color:#fff;padding:7px 10px;font-size:14px">CERRAR SESIÓN</button>
         <button onclick="location.href='index.html'" style="width:auto;background:#2b2b2b;color:#ccc;padding:7px 10px;font-size:14px">VOLVER A LA APP</button>
       </div>
     </div>
@@ -227,7 +228,7 @@
         <label style="display:block;margin-top:8px;font-size:14px;color:#bbb">Máximo compartido diario de la Jefa y análisis
           <input id="jefaLimiteDiarioAdmin" type="number" min="0" max="500" step="1" value="15" style="margin-top:4px">
         </label>
-        <button onclick="guardarConfiguracionGeminiAdmin()" style="margin-top:7px;background:#7950f2;color:#fff">💾 GUARDAR CONFIGURACIÓN IA</button>
+        <button id="btnGuardarConfiguracionGeminiAdmin" onclick="guardarConfiguracionGeminiAdmin()" style="margin-top:7px;background:#7950f2;color:#fff">💾 GUARDAR CONFIGURACIÓN IA</button>
         <div id="estadoConfiguracionGeminiAdmin" class="admin-msg">Cargando configuración IA...</div>
         <div style="font-size:14px;color:#777">La clave se entrega a los clientes para consultas Gemini; limita su uso y restringe la clave en Google Cloud.</div>
       </div>
@@ -270,9 +271,9 @@
   </main>
 
 <script src="mx-core.js?v=202612121200"></script>
-<script src="mx-auth.js?v=202611301300"></script>
+<script src="mx-auth.js?v=202612121400"></script>
 <script src="mx-monitor.js?v=202612121200"></script>
 <script src="mx-director-admin.js?v=202612081300"></script>
-<script src="mx-admin.js?v=202612121200"></script>
+<script src="mx-admin.js?v=202612121400"></script>
 </body>
 </html>

@@ -6,10 +6,17 @@ const path = require("node:path");
 const vm = require("node:vm");
 const leer = nombre => fs.readFileSync(path.join(__dirname, "..", nombre), "utf8");
 
+function cargarTiempos(ctx) {
+  if (!ctx.mxGar.claveHistorial) ctx.mxGar.claveHistorial=()=>"mxp_hist_ana";
+  if (!ctx.mxGar.sincronizarTandaNube) ctx.mxGar.sincronizarTandaNube=()=>{};
+  vm.createContext(ctx);
+  vm.runInContext(leer("mx-tiempos.js"),ctx);
+}
+
 test("un fallo del visor conserva la foto y no bloquea la inicialización", () => {
   const errores=[],estado={hidden:true}, wrapper={addEventListener(){}}, panoramica={};
   const nodos={"taller-escena-wrapper":wrapper,"taller-escena-canvas":panoramica,estadoVisor3DP:estado};
-  const ctx={document:{getElementById:id=>nodos[id],addEventListener(){},createElement(){throw Error("visor no disponible");}},window:{addEventListener(){}},
+  const ctx={mxMostrarModelos3D:true,document:{getElementById:id=>nodos[id],addEventListener(){},createElement(){throw Error("visor no disponible");}},window:{addEventListener(){}},
     console:{error:(...args)=>errores.push(args)},mxHangarHtml:()=>"<img alt='foto'>",mxFotoHangar:()=>"foto"};
   const codigo=leer("mx-piloto.js");
   vm.createContext(ctx);
@@ -23,7 +30,7 @@ test("un fallo del visor conserva la foto y no bloquea la inicialización", () =
 
 test("cambiar el color guardado no altera los materiales ni la textura del modelo", () => {
   const codigo=leer("mx-piloto.js"), moto={disc:"MX",color3d:"#ff0000"}, llamadas=[];
-  const ctx={document:{getElementById:()=>({}),addEventListener(){}},window:{addEventListener(){}},console:{error:(mensaje,err)=>{throw err||Error(mensaje);}},modoRally:false,mxModelos:{seleccion:()=>"modelo"},
+  const ctx={mxMostrarModelos3D:true,document:{getElementById:()=>({}),addEventListener(){}},window:{addEventListener(){}},console:{error:(mensaje,err)=>{throw err||Error(mensaje);}},modoRally:false,mxModelos:{seleccion:()=>"modelo"},
     mxGar:{_s:{motos:[moto],idx:0},colorMoto3D:m=>m.color3d}};
   vm.createContext(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("var _visor3DP = null;"),codigo.indexOf("function pintarShowroom()")),ctx);
@@ -47,7 +54,7 @@ test("alternar vista guarda la preferencia y requiere un recorte lateral", () =>
   const escena={classList:{toggle(k,v){if(v)clases.add(k);else clases.delete(k);}},querySelector:()=>img};
   const boton={setAttribute(k,v){this[k]=v;}},estado={};
   const moto={fotoShowroomSlot:2,fotosRecortadas:["data:image/png;base64,abcd","","data:image/png;base64,dcba"]};
-  const ctx={uid:"ana",mxGar:{_s:{motos:[moto],idx:0}},mxFotoDataValida:v=>typeof v==="string"&&v.startsWith("data:image/"),
+  const ctx={uid:"ana",mxMostrarModelos3D:true,mxModelos:{seleccion:()=>"modelo"},mxGar:{_s:{motos:[moto],idx:0}},mxFotoDataValida:v=>typeof v==="string"&&v.startsWith("data:image/"),
     mxFotoHangar:()=>"",localStorage:{setItem:(k,v)=>{guardado[k]=v;}},
     document:{addEventListener(){},getElementById:id=>id==="btn-toggle-vista-moto"?boton:id==="estadoVistaMotoP"?estado:null},window:{addEventListener(){}}};
   vm.createContext(ctx);
@@ -355,13 +362,15 @@ test("IA se carga al solicitarla, conserva el original y descarta resultados obs
 });
 
 test("Paddock recibe una copia reducida sin alterar la foto de alta calidad", async () => {
-  let salida, limite;
-  class Imagen {constructor(){this.naturalWidth=4000;this.naturalHeight=3000;}set src(v){this.onload();}}
-  const ctx={Image:Imagen,Promise,Math,Error,document:{createElement:()=>salida={getContext:()=>({drawImage(){}})}}};
-  vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
-  ctx.mxOptimizarFoto=(cv,w,h,max)=>{assert.equal(cv,salida);assert.equal(w,427);assert.equal(h,320);limite=max;return "data:image/webp;base64,YQ==";};
-  assert.equal(await ctx.mxFotoPaddock("original"),"data:image/webp;base64,YQ==");
-  assert.equal(salida.width,427);assert.equal(salida.height,320);assert.equal(limite,220000);
+  let salida, original;
+  class Imagen {constructor(){this.naturalWidth=4000;this.naturalHeight=3000;}set src(v){original=v;this.onload();}}
+  const ctx={Image:Imagen,Promise,Math,Error,document:{createElement:()=>salida={getContext:()=>({fillRect(){},drawImage(){}}),toDataURL:()=>"data:image/jpeg;base64,YQ=="}}};
+  vm.createContext(ctx);
+  const core=leer("mx-core.js");
+  vm.runInContext(core.slice(core.indexOf("function mxFotoFirebase("),core.indexOf("function mxRegistrarVisita(")),ctx);
+  vm.runInContext(leer("mx-garaje.js"),ctx);
+  assert.equal(await ctx.mxFotoPaddock("original"),"data:image/jpeg;base64,YQ==");
+  assert.equal(original,"original");assert.equal(salida.width,400);assert.equal(salida.height,300);
 });
 
 test("el showroom prioriza el último recorte sin modificar fotos originales", () => {
@@ -417,13 +426,13 @@ test("el historial muestra las vueltas antiguas sin inventar distancia y calcula
   assert.match(htmlNotas,/Sin vueltas válidas/);
 });
 test("ranking mundial muestra vuelta y tiempo teórico con milésimas",async()=>{
-  const codigo=leer("mx-index.js"),core=leer("mx-core.js"),elementos={filSupMun:{value:"TODOS"},ordMun:{value:"TEO"},listaMundial:{}};
+  const codigo=leer("mx-index.js"),core=leer("mx-core.js"),elementos={filSupMun:{value:"MX"},ordMun:{value:"TEO"},listaMundial:{}};
   const ctx={Number,Math,String,Date,Object,console,_mundialConsulta:0,FB_ROOT:"/firebase",esIngles:false,
     document:{getElementById:id=>elementos[id]},mxCabeceraTv:()=>"",mxPlacaTv:()=>"",esc:String,
-    fbJson:()=>Promise.resolve({a:{nombre:"Ana",mejorMs:29480,teorico200Ms:74320}})};
+    mxFirebaseCache:{leer:url=>Promise.resolve(url.includes("rankingMundial")?{a:{nombre:"Ana",disc:"MX",mejorMs:29480,teorico200Ms:74320}}:null)}};
   vm.createContext(ctx);
   vm.runInContext(core.slice(core.indexOf("function formatearMinutosSegundos("),core.indexOf("function hashTxt(")),ctx);
-  vm.runInContext(codigo.slice(codigo.indexOf("function cargarMundial()"),codigo.indexOf("function darLikePaddock(")),ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function cargarMundial("),codigo.indexOf("function darLikePaddock(")),ctx);
   ctx.cargarMundial();await new Promise(r=>setImmediate(r));
   assert.match(elementos.listaMundial.innerHTML,/VR: 00:29\.480/);
   assert.match(elementos.listaMundial.innerHTML,/200m Teo: 01:14\.320/);
@@ -498,7 +507,7 @@ test("las nuevas vueltas mantienen el formato anterior y guardan el rango y dist
     mxTransaccionFirebase:()=>Promise.resolve(true),
     fetch:()=>Promise.resolve({ok:true})
   };
-  vm.createContext(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);
+  cargarTiempos(ctx);
   ctx.mxGar.procesarMiVuelta(11000,11000,[],"delta","bol");
   ctx.mxGar.procesarMiVuelta(10000,10000,[],"delta","bol");
   root.sala.monitor={id:"b",inicio:inicio+1000,modo:"NORMAL"};
@@ -513,7 +522,7 @@ test("sincroniza timestamps y setup congelado sin duplicar ni perder vueltas loc
   const hist=[],stored=[];
   const ctx={console,Date,Number,Array,Object,String,Math,JSON,localStorage:{setItem:(k,v)=>stored.push(JSON.parse(v))},
     ahoraSrv:()=>Date.now(),esc:String,fmt:String,FB_ROOT:"/firebase",mxGar:{_s:{hist,cfg:{uid:"ana",circId:"c1",circNom:"Circuito"},motos:[],idx:0}}};
-  vm.createContext(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);
+  cargarTiempos(ctx);
   const inicio=Date.now(),setup={ficha:{ganancia:"45"}},meta={id:"amistosa:r:h",inicio,circuito:"Circuito",setup_snapshot:setup,moto:{modelo:"Losi",dorsal:"7"}};
   ctx.mxGar.sincronizarTandaLocal(meta,[10000,11000]);
   setup.ficha.ganancia="90";
@@ -526,11 +535,26 @@ test("sincroniza timestamps y setup congelado sin duplicar ni perder vueltas loc
   assert.equal(stored.length,3);
 });
 
+test("una tanda de otra categoría se actualiza sin modificar el historial activo", () => {
+  const hist=[{fecha:"01/01/2026",vtas:[9000],tandas:[]}],almacen={};
+  const ctx={console,Date,Number,Array,Object,String,Math,JSON,
+    localStorage:{getItem:k=>almacen[k]||null,setItem:(k,v)=>{almacen[k]=v;}},
+    ahoraSrv:()=>Date.now(),esc:String,fmt:String,FB_ROOT:"/firebase",
+    mxGar:{claveHistorial:disc=>"hist_"+(disc||"SM"),_s:{hist,cfg:{uid:"ana",circId:"c1",circNom:"Circuito"},motos:[{disc:"SM"}],idx:0}}};
+  cargarTiempos(ctx);
+  const meta={id:"monitor:mx",inicio:Date.now(),moto:{disc:"MX"}};
+  ctx.mxGar.sincronizarTandaLocal(meta,[11000,12000]);
+  ctx.mxGar.sincronizarTandaLocal(meta,[11000,12000,13000]);
+  assert.deepEqual(hist,[{fecha:"01/01/2026",vtas:[9000],tandas:[]}]);
+  assert.deepEqual(JSON.parse(almacen.hist_MX)[0].vtas,[11000,12000,13000]);
+  assert.equal(almacen.hist_SM,undefined);
+});
+
 test("reintenta guardar el historial tras un fallo de almacenamiento", () => {
   let falla=true,guardados=0;
   const ctx={console,Date,Number,Array,Object,String,Math,JSON,localStorage:{setItem(){if(falla)throw Error("almacenamiento lleno");guardados++;}},
     ahoraSrv:()=>1000,esc:String,fmt:String,FB_ROOT:"/firebase",mxGar:{_s:{hist:[],cfg:{uid:"ana",circId:"c1",circNom:"Circuito"},motos:[],idx:0}}};
-  vm.createContext(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);
+  cargarTiempos(ctx);
   const meta={id:"individual:1",inicio:1000,fin:2000};
   assert.throws(()=>ctx.mxGar.sincronizarTandaLocal(meta,[]),/almacenamiento lleno/);
   falla=false;ctx.mxGar.sincronizarTandaLocal(meta,[]);
@@ -539,7 +563,7 @@ test("reintenta guardar el historial tras un fallo de almacenamiento", () => {
 test("al cerrar una tanda congela la comparativa y conserva su hora de parada",()=>{
   const hist=[],ctx={console,Date,Number,Array,Object,String,Math,JSON,localStorage:{setItem(){}},
     ahoraSrv:()=>Date.now(),esc:String,fmt:String,FB_ROOT:"/firebase",mxGar:{_s:{hist,cfg:{uid:"ana",circId:"c1",circNom:"Circuito"},motos:[],idx:0}}};
-  vm.createContext(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);
+  cargarTiempos(ctx);
   const inicio=Date.now(),meta={id:"monitor:x",inicio,comparativa:{resumen:"comparación al cerrar"}};
   ctx.mxGar.sincronizarTandaLocal(meta,[10000]);meta.fin=inicio+30000;ctx.mxGar.sincronizarTandaLocal(meta,[10000]);
   meta.comparativa.resumen="comparación posterior";ctx.mxGar.sincronizarTandaLocal(meta,[10000]);
@@ -552,7 +576,7 @@ test("el historial conserva las vueltas con incidentes y guarda sus marcas por s
   const hist=[],stored=[];
   const ctx={console,Date,Number,Array,Object,String,Math,JSON,localStorage:{setItem:(k,v)=>stored.push(JSON.parse(v))},
     ahoraSrv:()=>Date.now(),esc:String,fmt:String,FB_ROOT:"/firebase",mxGar:{_s:{hist,cfg:{uid:"ana",circId:"c1",circNom:"Circuito"},motos:[],idx:0}}};
-  vm.createContext(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);
+  cargarTiempos(ctx);
   const meta={id:"monitor:m",inicio:Date.now()};
   ctx.mxGar.sincronizarTandaLocal(meta,[{ms:10000,incidente:"caida"},{ms:11000},{ms:12000,manual:true}]);
   assert.deepEqual(Array.from(hist[0].vtas),[10000,11000,12000]);
@@ -564,7 +588,7 @@ test("las notas se asocian a la tanda sin alterar vueltas y no se duplican al si
   const hist=[],almacen={};
   const ctx={console,Date,Number,Array,Object,String,Math,JSON,localStorage:{setItem:(k,v)=>almacen[k]=v},
     ahoraSrv:()=>Date.now(),esc:String,fmt:String,FB_ROOT:"/firebase",mxGar:{_s:{hist,cfg:{uid:"ana",circId:"c1",circNom:"Circuito"},motos:[],idx:0}}};
-  vm.createContext(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);
+  cargarTiempos(ctx);
   const meta={id:"monitor:x",inicio:Date.now()},nota={id:"n1",texto:"Revisar freno",hora:"12:30",fecha:"30/11/2026",vuelta:2};
   ctx.mxGar.agregarNotaTanda(meta,nota);ctx.mxGar.agregarNotaTanda(meta,nota);
   ctx.mxGar.sincronizarTandaLocal(meta,[10000,11000]);
@@ -575,7 +599,7 @@ test("las notas se asocian a la tanda sin alterar vueltas y no se duplican al si
 test("una tanda vacía con notas no se desplaza al añadir vueltas a otra tanda posterior",()=>{
   const hist=[],ctx={console,Date,Number,Array,Object,String,Math,JSON,localStorage:{setItem(){}},
     ahoraSrv:()=>Date.now(),esc:String,fmt:String,FB_ROOT:"/firebase",mxGar:{_s:{hist,cfg:{uid:"ana",circId:"c1",circNom:"Circuito"},motos:[],idx:0}}};
-  vm.createContext(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);
+  cargarTiempos(ctx);
   const inicio=Date.now(),primera={id:"primera",inicio},segunda={id:"segunda",inicio:inicio+1000};
   ctx.mxGar.agregarNotaTanda(primera,{id:"n1",texto:"Primera"});
   ctx.mxGar.agregarNotaTanda(segunda,{id:"n2",texto:"Segunda"});
@@ -676,7 +700,7 @@ test("las caídas de mantenimiento son idempotentes y quedan asociadas a la moto
 });
 test("la pizarra prioriza la revisión LiPo sin afirmar que mide la carga",()=>{
   const codigo=leer("mx-piloto.js"),board={hidden:true,textContent:""};
-  const ctx={document:{getElementById:()=>board},_lipoP:{ms:0},setTimeout:()=>1,clearTimeout(){}};
+  const ctx={document:{getElementById:()=>board},_lipoP:{ms:0},esNitroP:()=>false,setTimeout:()=>1,clearTimeout(){}};
   vm.createContext(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("var _pitBoardTimerP="),codigo.indexOf("function esRecordTandaP(")),ctx);
   ctx.mostrarPitBoardP(true,3);assert.match(board.textContent,/RÉCORD/);
@@ -688,7 +712,7 @@ test("la pizarra prioriza la revisión LiPo sin afirmar que mide la carga",()=>{
 test("LiPo cuenta solo pista visible, pausa en boxes y persiste el reset",()=>{
   const codigo=leer("mx-piloto.js"), almacen={},dichos=[],elementos={estadoLipoP:{},barLipoP:{style:{}},lblLipoP:{}};
   let ahora=0,rodando=true,falla=false;
-  const piloto={vueltas:0,tsUltimoPaso:0},ctx={console,Number,Math,JSON,uid:"ana",miNom:"Ana",vozP:true,document:{visibilityState:"visible",getElementById:id=>elementos[id]},
+  const piloto={vueltas:0,tsUltimoPaso:0},ctx={console,Number,Math,JSON,uid:"ana",miNom:"Ana",vozP:true,_bateriasListasP:false,mxGar:{_s:{motos:[{disc:"MX"}],idx:0}},document:{visibilityState:"visible",getElementById:id=>elementos[id]},
     performance:{now:()=>ahora},localStorage:{getItem:k=>almacen[k]||null,setItem:(k,v)=>{if(falla)throw Error("sin espacio");almacen[k]=v;}},
     _soloIndividual:null,_tabAct:"showroom",_lipoActivoP:false,_lipoMarcaP:0,_lipoUltimaSesionP:"",_lipoUltimasVueltasP:0,_lipoUltimoGuardadoP:0,_lipoBoxesP:null,_lipoUltimoPasoP:"",_lipoFinVentanaP:0,_pilotoCerrandoP:false,
     _lipoP:{ms:0,vueltas:0,avisada:false},avisoLipoP:false,radioContextoP:()=>({id:"tanda",piloto,sala:{tsInicio:1}}),ingenieroEnPistaP:()=>rodando,ahoraSrv:()=>ahora,
@@ -714,7 +738,7 @@ test("LiPo cuenta solo pista visible, pausa en boxes y persiste el reset",()=>{
 test("LiPo de Modo Solo empieza al dar salida y se detiene al cerrar la tanda",()=>{
   const codigo=leer("mx-piloto.js"),elementos={estadoLipoP:{},barLipoP:{style:{}},lblLipoP:{}};
   let ahora=0,rodando=true;
-  const solo={fase:"valla",hora_inicio:0,ultimoPaso:0},piloto={vueltas:0},ctx={console,Number,Math,JSON,uid:"ana",miNom:"Ana",vozP:false,
+  const solo={fase:"valla",hora_inicio:0,ultimoPaso:0},piloto={vueltas:0},ctx={console,Number,Math,JSON,uid:"ana",miNom:"Ana",vozP:false,_bateriasListasP:false,mxGar:{_s:{motos:[{disc:"MX"}],idx:0}},
     document:{visibilityState:"visible",getElementById:id=>elementos[id]},performance:{now:()=>ahora},
     localStorage:{getItem:()=>null,setItem(){}},_soloIndividual:solo,_tabAct:"sala",_lipoActivoP:false,_lipoMarcaP:0,_lipoUltimoPasoP:"",_lipoFinVentanaP:0,
     _lipoUltimaSesionP:"",_lipoUltimasVueltasP:0,_lipoUltimoGuardadoP:0,_lipoBoxesP:null,_pilotoCerrandoP:false,
@@ -730,7 +754,7 @@ test("LiPo de Modo Solo empieza al dar salida y se detiene al cerrar la tanda",(
 });
 test("LiPo deja de sumar exactamente al cumplir dos minutos desde el último paso",()=>{
   const codigo=leer("mx-piloto.js"),elementos={estadoLipoP:{},barLipoP:{style:{}},lblLipoP:{}};
-  let ahora=5000;const piloto={vueltas:0,tsUltimoPaso:ahora},ctx={console,Number,Math,JSON,uid:"ana",miNom:"Ana",vozP:false,
+  let ahora=5000;const piloto={vueltas:0,tsUltimoPaso:ahora},ctx={console,Number,Math,JSON,uid:"ana",miNom:"Ana",vozP:false,_bateriasListasP:false,mxGar:{_s:{motos:[{disc:"MX"}],idx:0}},
     document:{visibilityState:"visible",getElementById:id=>elementos[id]},performance:{now:()=>ahora},
     localStorage:{getItem:()=>null,setItem(){}},_soloIndividual:null,_tabAct:"sala",_lipoActivoP:false,_lipoMarcaP:0,
     _lipoUltimoPasoP:"",_lipoFinVentanaP:0,_lipoUltimaSesionP:"",_lipoUltimasVueltasP:0,_lipoUltimoGuardadoP:0,

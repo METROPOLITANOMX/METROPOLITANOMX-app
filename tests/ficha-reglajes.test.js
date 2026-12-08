@@ -203,16 +203,16 @@ test("el showroom refleja los reglajes guardados de la moto seleccionada",()=>{
   assert.match(nodos.showroomSetup.innerHTML,/70 %/);assert.doesNotMatch(nodos.showroomSetup.innerHTML,/MX33/);
 });
 
-test("clonar copia solo el setup y disciplina sin alterar fotos, colores o identidad", () => {
+test("clonar copia el setup de la misma categoría sin alterar fotos, colores o identidad", () => {
   const {ctx,elementos,almacen}=entorno();
   const destino=ctx.mxGar._s.motos[0];
-  const origen={modelo:"Otra",dorsal:"99",disc:"SM",setup:{ficha:{ganancia:"78",notas:"ajuste original"}}};
+  const origen={modelo:"Otra",dorsal:"99",disc:destino.disc,setup:{ficha:{ganancia:"78",notas:"ajuste original"}}};
   destino.fotos=["foto propia"]; destino.colores=[{hex:"#f00"}];
   ctx.mxGar._s.motos.push(origen);
   elementos.selClonarSetup={value:"1"};
   ctx.mxGar.clonarSetup();
   const copia=JSON.parse(almacen.mxp_gar_ana)[0];
-  assert.equal(copia.disc,"SM"); assert.equal(copia.dorsal,"7");
+  assert.equal(copia.disc,destino.disc); assert.equal(copia.dorsal,"7");
   assert.equal(copia.setup.ficha.ganancia,"78");
   assert.deepEqual(copia.fotos,["foto propia"]); assert.equal(copia.colores[0].hex,"#f00");
   destino.setup.ficha.notas="cambiado";

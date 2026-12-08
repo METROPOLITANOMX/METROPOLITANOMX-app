@@ -21,14 +21,14 @@
     if(!Number.isFinite(valor)||valor<=0)return null;
     return {hhmm:new Date(valor).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}),timestamp:valor};
   }
-  function ordenarHistorialPorFecha() {
+  function ordenarHistorialPorFecha(historial) {
     function clave(d) {
       var inicios=(d.tandas||[]).map(function(t){return Number(t&&t.inicio)||0;}).filter(function(n){return n>0;});
       if(inicios.length)return Math.min.apply(null,inicios);
       var m=String(d.fecha||"").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
       return m?new Date(Number(m[3]),Number(m[2])-1,Number(m[1])).getTime():0;
     }
-    _s.hist.sort(function(a,b){return clave(a)-clave(b);});
+    (historial || _s.hist).sort(function(a,b){return clave(a)-clave(b);});
   }
   function lapsValidas(valores) {
     return (Array.isArray(valores)?valores:[]).map(function(v){return v&&typeof v==="object"?(v.manual||v.invalidada?NaN:Number(v.ms)):Number(v);}).filter(function(n){return Number.isFinite(n)&&n>0;});
@@ -130,8 +130,11 @@
     meta=meta||{};
     var inicio=Number(meta.inicio)||ahoraSrv(), fecha=new Date(inicio).toLocaleDateString("es-ES"), id=String(meta.id||"");
     if(!id)return null;
-    var dia=_s.hist.filter(function(d){return d.fecha===fecha;})[0];
-    if(!dia){dia={fecha:fecha,vtas:[],tandas:[]};_s.hist.push(dia);}
+    var claveActiva=mxGar.claveHistorial(), clave=mxGar.claveHistorial(meta.moto && meta.moto.disc);
+    var historial=clave===claveActiva ? _s.hist : JSON.parse(localStorage.getItem(clave)||"[]");
+    if(!Array.isArray(historial))throw new Error("El historial de la categoría no es válido.");
+    var dia=historial.filter(function(d){return d.fecha===fecha;})[0];
+    if(!dia){dia={fecha:fecha,vtas:[],tandas:[]};historial.push(dia);}
     if(!Array.isArray(dia.vtas))dia.vtas=[];
     if(!Array.isArray(dia.tandas))dia.tandas=[];
     var t=dia.tandas.filter(function(x){return x&&x.id===id&&x.circId===_s.cfg.circId;})[0];
@@ -162,14 +165,14 @@
       });
     }
     t.vueltasRegistradas=Array.isArray(valores)?valores.length:laps.length;
-    var metadataCambiada=antesInicio!==inicio||antesFin!==(Number(meta.fin)||0)||antesSetup!==JSON.stringify(t.setup_snapshot||null)||antesMoto!==JSON.stringify(t.moto||null)||antesMetros!==(Number(t.metros)||0)||antesIncidentes!==JSON.stringify(t.incidentes||[])||antesMarcas!==JSON.stringify(t.marcasVuelta||[])||antesComparativa!==JSON.stringify(t.comparativa||null);
+    var metadataCambiada=antesInicio!==inicio||antesFin!==(Number(t.fin)||0)||antesSetup!==JSON.stringify(t.setup_snapshot||null)||antesMoto!==JSON.stringify(t.moto||null)||antesMetros!==(Number(t.metros)||0)||antesIncidentes!==JSON.stringify(t.incidentes||[])||antesMarcas!==JSON.stringify(t.marcasVuelta||[])||antesComparativa!==JSON.stringify(t.comparativa||null);
     if(iguales&&!metadataCambiada&&!_histPendienteGuardado)return t;
-    ordenarHistorialPorFecha();
+    ordenarHistorialPorFecha(historial);
     _histPendienteGuardado=true;
-    localStorage.setItem(mxGar.claveHistorial(),JSON.stringify(_s.hist));
+    localStorage.setItem(clave,JSON.stringify(historial));
     _histPendienteGuardado=false;
     if(!desdeNube && typeof mxGar.sincronizarTandaNube==="function")mxGar.sincronizarTandaNube(meta,valores);
-    if(_s.cfg.onStatsChange)_s.cfg.onStatsChange();
+    if(historial===_s.hist && _s.cfg.onStatsChange)_s.cfg.onStatsChange();
     return t;
   }
   function diferenciasSetup(a,b) {

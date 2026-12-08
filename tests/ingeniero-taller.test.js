@@ -11,11 +11,13 @@ function entorno(procesarNotaVoz, opciones={}) {
   let actual=moto, garaje=true, seguro=true, pista=false, rec;
   const document={visibilityState:"visible",getElementById:id=>elementos[id]||null,addEventListener:(k,f)=>listeners[k]=f};
   class SR {constructor(){rec=this;} start(){this.iniciado=true;} stop(){this.onend();} abort(){this.abortado=true;if(this.onend)this.onend();} }
-  const ctx={console:opciones.console||console,document,window:{speechSynthesis:{},SpeechRecognition:SR,addEventListener:(k,f)=>ventana[k]=f},
+  const ctx={console:opciones.console||console,document,window:{speechSynthesis:{},SpeechRecognition:SR,addEventListener:(k,f)=>ventana[k]=f,
+      mxContextoAccionGeminiP:()=>({id:"sesion",solo:false,paso:0}),mxNombreIngenieroGeminiP:()=>"Jarvis",
+      mxEjecutarAccionesGeminiP:respuesta=>Promise.resolve(respuesta)},
     setTimeout:opciones.setTimeout||((fn,ms)=>{if(ms===400)setImmediate(fn);return 1;}),clearTimeout:opciones.clearTimeout||(()=>{}),desbloquearAudioCore(){},mxCancelarIngeniero(){},_mxSpeechActive:null,_mxUltimaVozFin:0,
     setInterval:opciones.setInterval||setInterval,clearInterval:opciones.clearInterval||clearInterval,EventSource:opciones.EventSource,
     hablarEnCola:(t,p,o)=>voces.push({t,p,o}),mxRadio:{aceptarTranscripcion:()=>true},Number,Object,Array,String,Math,RegExp,Error,
-    FB_ROOT:opciones.fbRoot||"/mx_pro",navigator:opciones.navigator||{onLine:true},
+    FB_ROOT:opciones.fbRoot||"/mx_pro",navigator:opciones.navigator||{onLine:true},mxJefa:{reservar:()=>Promise.resolve(),ocupandoMicro:()=>false},
     fetch:opciones.fetch && ((url,opt)=>url.includes("/v1beta/models?") ?
       (opciones.modelosFetch ? opciones.modelosFetch(url,opt) : Promise.resolve({ok:true,json:async()=>({models:[
         {name:"models/gemini-2.5-flash",supportedGenerationMethods:["generateContent"]}
@@ -39,7 +41,7 @@ function entorno(procesarNotaVoz, opciones={}) {
     contextoPista:opciones.contextoPista,contextoEquipo:opciones.contextoEquipo,coordenadas:opciones.coordenadas,estadoRadio:opciones.estadoRadio,alResponder:opciones.alResponder,
     estiloVozPersonalizado:opciones.estiloVozPersonalizado});
   return {ctx,el:elementos,voces,listeners,get rec(){return rec;},setMoto:m=>actual=m,setGaraje:v=>garaje=v,setSeguro:v=>seguro=v,setPista:v=>pista=v,
-    texto(t){elementos.ingenieroTexto.value=t;ctx.mxIngeniero.consultarTexto();}};
+    accion(t){return ctx.mxIngeniero.procesarAccion(t,true);}};
 }
 test("el Ingeniero no abre conexiones ni consulta la cuota eliminada",async()=>{
   const peticiones=[];
@@ -65,10 +67,10 @@ test("las notas del taller se confirman y la lectura en boxes se cancela si camb
   let permitido=true;
   const e=entorno(texto=>texto==="apunta freno" ? {texto:"Nota guardada.",lectura:false} :
     {texto:"Notas de hoy: revisar freno.",lectura:true,valido:()=>permitido});
-  e.setPista(true);e.texto("apunta freno");
+  e.setPista(true);e.accion("apunta freno");
   assert.equal(e.el.ingenieroRespuesta.textContent,"Nota guardada.");
   assert.equal(e.voces[0].o.trato,"auto");
-  e.texto("lee mis notas");
+  e.accion("lee mis notas");
   assert.equal(e.voces[1].o.trato,"siempre");assert.equal(e.voces[1].o.valido(),true);
   permitido=false;assert.equal(e.voces[1].o.valido(),false);
 });
@@ -118,59 +120,59 @@ test("consultas y comandos reconocen las frases y números, con errores explíci
 test("aplicar modifica solo la hoja activa, sin guardar ni pisar otros campos",()=>{
   const e=entorno(),i=e.ctx.mxIngeniero;
   e.el.setup_notas.value="No borrar";
-  e.texto("Sube MS6X al 60%");
+  e.accion("Sube MS6X al 60%");
   assert.equal(e.el.gGyro.value,"60");assert.equal(e.el.gGyro_slider.value,"60");
   assert.equal(e.el.setup_notas.value,"No borrar");assert.match(e.el.gEstadoSetup.textContent,/sin guardar/);
   assert.match(e.el.ingenieroRespuesta.textContent,/Hecho Ana/);
-  e.texto("Pon los Geomax MX33");assert.match(e.el.setup_neumaticoDel.value,/MX33/);
+  e.accion("Pon los Geomax MX33");assert.match(e.el.setup_neumaticoDel.value,/MX33/);
   e.el.ingenieroTerreno.value="arena";e.el.ingenieroPerfil.value="saltos";i.aplicarVisual();
   assert.match(e.el.setup_neumaticoTras.value,/MX14/);assert.equal(e.el.setup_precargaTras.value,"9 mm");
   assert.match(e.el.ingenieroVista.textContent,/Piñón:.*Punch:.*MS6X:.*Barras:/);
   assert.equal(e.el.setup_notas.value,"No borrar");
-  e.setGaraje(false);e.texto("pon piñón 21");assert.match(e.el.ingenieroRespuesta.textContent,/Abre el Garaje/);
+  e.setGaraje(false);e.accion("pon piñón 21");assert.match(e.el.ingenieroRespuesta.textContent,/Abre el Garaje/);
   assert.equal(e.el.setup_pinon.value,"");
 });
 test("mantenimiento por voz exige Garaje y tanda parada",()=>{
   const e=entorno(),revisiones=[];
   e.ctx.mxGar={revisarMantenimiento:(c)=>revisiones.push(c)};
-  e.texto("cadena nueva");assert.deepEqual(revisiones,["cadena"]);
+  e.accion("cadena nueva");assert.deepEqual(revisiones,["cadena"]);
   assert.match(e.el.ingenieroRespuesta.textContent,/contador de mantenimiento reiniciado/);
-  e.setPista(true);e.texto("freno revisado");
+  e.setPista(true);e.accion("freno revisado");
   assert.deepEqual(revisiones,["cadena"]);assert.match(e.el.ingenieroRespuesta.textContent,/Detén la tanda/);
-  e.setPista(false);e.setGaraje(false);e.texto("mantenimiento completo");
+  e.setPista(false);e.setGaraje(false);e.accion("mantenimiento completo");
   assert.deepEqual(revisiones,["cadena"]);
 });
 test("una recomendación consultada fuera del garaje puede aplicarse a la misma moto",()=>{
-  const e=entorno();e.setGaraje(false);e.texto("neumáticos para arena");
+  const e=entorno();e.setGaraje(false);e.accion("neumáticos para arena");
   assert.match(e.el.ingenieroRespuesta.textContent,/MX14/);
   e.setGaraje(true);e.ctx.mxIngeniero.previsualizar();
-  e.texto("aplica la recomendación");assert.match(e.el.setup_neumaticoTras.value,/MX14/);
+  e.accion("aplica la recomendación");assert.match(e.el.setup_neumaticoTras.value,/MX14/);
   assert.equal(e.el.gGyro.value,"");
 });
 test("recomendaciones respetan disciplina y valores actuales de la ficha",()=>{
   const e=entorno();
   e.el.setup_terreno.value="Tierra Media / Compacta";
   e.el.setup_aceiteTras.value="650 cSt";e.el.setup_precargaTras.value="8 mm";e.el.gGyro.value="50";
-  e.texto("quiero más tracción atrás");
+  e.accion("quiero más tracción atrás");
   assert.match(e.el.ingenieroRespuesta.textContent,/MX Tierra/);
   assert.match(e.el.ingenieroRespuesta.textContent,/650 cSt/);
   assert.match(e.el.ingenieroRespuesta.textContent,/MX53/);
   assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Hot Lap|Supermoto/);
-  e.texto("aplica la recomendación");
+  e.accion("aplica la recomendación");
   assert.equal(e.el.setup_aceiteTras.value,"575 cSt (Serie - 45wt TLR)");
   assert.equal(e.el.setup_precargaTras.value,"7 mm");
   assert.equal(e.el.gGyro.value,"55");
   e.el.gDisc.value="SM";e.el.setup_terreno.value="Asfalto Liso";e.el.setup_aceiteDel.value="400 cSt";
-  e.texto("más agarre delante y frenada fuerte");
+  e.accion("más agarre delante y frenada fuerte");
   assert.match(e.el.ingenieroRespuesta.textContent,/Supermoto Asfalto/);
   assert.match(e.el.ingenieroRespuesta.textContent,/400 cSt/);
   assert.match(e.el.ingenieroRespuesta.textContent,/Street Fighter/);
   assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Hot Lap/);
   assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Geomax|MX33|MX53|MX14/);
-  e.texto("aplica la recomendación");
+  e.accion("aplica la recomendación");
   assert.equal(e.el.setup_aceiteDel.value,"500 cSt");
   assert.equal(e.el.setup_freno.value,"70");
-  e.texto("pon MX33");assert.match(e.el.ingenieroRespuesta.textContent,/no se pueden aplicar/i);
+  e.accion("pon MX33");assert.match(e.el.ingenieroRespuesta.textContent,/no se pueden aplicar/i);
 });
 test("elige exactamente un neumático para cada consulta, incluido asfalto muy frío",()=>{
   const e=entorno();
@@ -182,21 +184,21 @@ test("elige exactamente un neumático para cada consulta, incluido asfalto muy f
     ["SM","neumáticos para karting","Street Fighter"],
     ["SM","neumáticos para asfalto muy frío","Hot Lap"]
   ]){
-    e.el.gDisc.value=disc;e.el.setup_terreno.value="";e.texto(pregunta);
+    e.el.gDisc.value=disc;e.el.setup_terreno.value="";e.accion(pregunta);
     const texto=e.el.ingenieroRespuesta.textContent;
     assert.match(texto,new RegExp(modelo),pregunta);
     for(const otro of ["MX33","MX53","Positron","MX14","Street Fighter","Hot Lap"])
       if(otro!==modelo)assert.doesNotMatch(texto,new RegExp(otro),pregunta);
   }
-  e.el.gDisc.value="MX";e.texto("neumáticos para tierra");
+  e.el.gDisc.value="MX";e.accion("neumáticos para tierra");
   assert.match(e.el.ingenieroRespuesta.textContent,/Indica cómo está la tierra/);
-  e.setPista(true);e.texto("neumáticos para arena");
+  e.setPista(true);e.accion("neumáticos para arena");
   assert.match(e.el.ingenieroRespuesta.textContent,/MX14/);
   assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/MX33|MX53/);
 });
 test("la voz del taller convierte símbolos y mantiene el texto técnico en pantalla",()=>{
   const e=entorno();e.el.setup_aceiteTras.value="650 cSt";e.el.setup_precargaTras.value="8 mm";e.el.gGyro.value="50";
-  e.texto("más tracción atrás");
+  e.accion("más tracción atrás");
   const voz=e.voces[0];
   assert.equal(voz.o.natural,true);assert.match(voz.t,/seiscientos cincuenta/);
   assert.match(voz.t,/ocho milímetros/);assert.match(voz.t,/eme ese seis equis/);
@@ -204,17 +206,17 @@ test("la voz del taller convierte símbolos y mantiene el texto técnico en pant
   assert.doesNotMatch(voz.t,/cSt|\bmm\b|%|\bESC\b|\//);
   assert.match(e.el.ingenieroRespuesta.textContent,/650 cSt/);
   e.el.gDisc.value="SM";e.el.setup_aceiteDel.value="200 cSt";e.el.setup_barras.value="+2 mm";
-  e.texto("frenada en asfalto");
+  e.accion("frenada en asfalto");
   assert.match(e.voces[1].t,/doscientos/);assert.match(e.voces[1].t,/dos milímetros/);
   assert.match(e.el.ingenieroRespuesta.textContent,/%/);
   assert.doesNotMatch(e.voces[1].t,/cSt|\bmm\b|%|\bESC\b|\//);
 });
 test("la recomendación caduca si cambia la ficha y rechaza disciplina o terreno incompatibles",()=>{
   const e=entorno();e.el.gDisc.value="SM";e.el.setup_terreno.value="Asfalto Liso";
-  e.texto("más tracción atrás");e.el.gGyro.value="60";
-  e.texto("aplica la recomendación");assert.match(e.el.ingenieroRespuesta.textContent,/ficha ha cambiado/i);
-  e.texto("neumáticos para arena");assert.match(e.el.ingenieroRespuesta.textContent,/no coincide/i);
-  e.el.gDisc.value="MIXTO";e.texto("más tracción");assert.match(e.el.ingenieroRespuesta.textContent,/Selecciona MX Tierra o Supermoto/);
+  e.accion("más tracción atrás");e.el.gGyro.value="60";
+  e.accion("aplica la recomendación");assert.match(e.el.ingenieroRespuesta.textContent,/ficha ha cambiado/i);
+  e.accion("neumáticos para arena");assert.match(e.el.ingenieroRespuesta.textContent,/no coincide/i);
+  e.el.gDisc.value="MIXTO";e.accion("más tracción");assert.match(e.el.ingenieroRespuesta.textContent,/Selecciona MX Tierra o Supermoto/);
 });
 test("en taller explica el motivo de cada ajuste y en pista responde de forma breve",()=>{
   const e=entorno();e.el.setup_aceiteTras.value="650 cSt";e.el.setup_aceiteDel.value="300 cSt";
@@ -227,11 +229,11 @@ test("en taller explica el motivo de cada ajuste y en pista responde de forma br
     ["SM","frenada fuerte en asfalto",/Por qué:.*frenar.*horquilla.*barras.*Lean Bars.*frenos/]
   ];
   for(const [disc,pregunta,explicacion] of casos) {
-    e.el.gDisc.value=disc;e.setPista(false);e.texto(pregunta);
+    e.el.gDisc.value=disc;e.setPista(false);e.accion(pregunta);
     const larga=e.el.ingenieroRespuesta.textContent;
     assert.match(larga,disc==="MX"?/MX Tierra/:/Supermoto Asfalto/);
     assert.match(larga,/Ficha actual:/);assert.match(larga,explicacion);
-    e.setPista(true);e.texto(pregunta);
+    e.setPista(true);e.accion(pregunta);
     const corta=e.el.ingenieroRespuesta.textContent;
     assert.ok(corta.length<160 && corta.length<larga.length/2, pregunta);
     assert.doesNotMatch(corta,/Por qué:/);assert.match(corta,/Ana/);
@@ -239,12 +241,12 @@ test("en taller explica el motivo de cada ajuste y en pista responde de forma br
 });
 test("aplica estos cambios usa la última consulta y no modifica ajustes ajenos",()=>{
   const e=entorno();e.el.setup_barras.value="+1 mm";e.el.gGyro.value="50";
-  e.texto("se va recta al girar");e.texto("aplica estos cambios");
+  e.accion("se va recta al girar");e.accion("aplica estos cambios");
   assert.match(e.el.ingenieroRespuesta.textContent,/actualizado/i);
   assert.equal(e.el.setup_barras.value,"+3 mm");assert.equal(e.el.setup_pinon.value,"");
 });
 test("una explicación extensa pendiente no comienza si el piloto vuelve a pista",()=>{
-  const e=entorno();e.texto("más tracción atrás");
+  const e=entorno();e.accion("más tracción atrás");
   assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.valido(),true);
   e.setPista(true);assert.equal(e.voces[0].o.valido(),false);
   assert.match(e.el.ingenieroRespuesta.textContent,/Voz omitida por seguridad en pista/);
@@ -383,10 +385,10 @@ test("la carga tardía y una voz ausente conservan las preferencias y los borrad
 });
 test("las respuestas del ingeniero respetan el estilo elegido sin cambiar las opciones heredadas",()=>{
   const personalizado=entorno(null,{estiloVozPersonalizado:()=>true});
-  personalizado.texto("me recibes");
+  personalizado.accion("me recibes");
   assert.ok(personalizado.voces.length);assert.equal(personalizado.voces[0].o.pitch,undefined);assert.equal(personalizado.voces[0].o.rate,undefined);
   const anterior=entorno(null,{estiloVozPersonalizado:()=>false});
-  anterior.texto("me recibes");
+  anterior.accion("me recibes");
   assert.equal(anterior.voces[0].o.pitch,0.86);assert.equal(anterior.voces[0].o.rate,1.02);
 });
 test("el cierre cuenta solo vueltas válidas y las caídas respetan la personalidad elegida",()=>{
@@ -429,16 +431,28 @@ test("el tono usa marcas reales y conserva los avisos de seguridad",()=>{
   ctx.evaluarIngeniero("c",[30000,31000,32000,33000],3000,true,()=>3000,false);
   assert.match(voces[2].t,/Ritmo cayendo/);
 });
-test("micrófono rechaza cambios si se cambia de moto y ofrece alternativa ante error",()=>{
-  const e=entorno();e.ctx.mxIngeniero.abrir(true);assert.equal(e.rec.iniciado,true);assert.equal(e.rec.lang,"es-ES");
+test("micrófono envía la consulta sin cambiar la ficha y ofrece alternativa ante error",async()=>{
+  const preguntas=[];
+  const fetch=async(url,opt)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent")){preguntas.push(JSON.parse(opt.body).contents[0].parts[0].text);return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Revisa el piñón."}'}]}}]})};}
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch});e.ctx.mxIngeniero.abrir(true);
+  await new Promise(setImmediate);assert.equal(e.rec.iniciado,true);assert.equal(e.rec.lang,"es-ES");
   e.setMoto({id:2});const resultado=[{transcript:"pon piñón 21"}];resultado.isFinal=true;e.rec.onresult({results:[resultado]});
-  assert.match(e.el.ingenieroRespuesta.textContent,/selecciona la moto/);assert.equal(e.el.setup_pinon.value,"");
-  e.ctx.mxIngeniero.escuchar();e.rec.onerror({error:"not-allowed"});e.rec.onend();
+  await new Promise(setImmediate);
+  assert.match(preguntas[0],/pon piñón 21/);assert.match(e.el.ingenieroRespuesta.textContent,/Revisa el piñón/);assert.equal(e.el.setup_pinon.value,"");
+  e.ctx.mxIngeniero.escuchar();await new Promise(setImmediate);e.rec.onerror({error:"not-allowed"});e.rec.onend();
   assert.match(e.el.ingenieroRespuesta.textContent,/permisos o escribe/);
-  e.ctx.window.SpeechRecognition=undefined;e.ctx.mxIngeniero.escuchar();assert.match(e.el.ingenieroRespuesta.textContent,/Escribe/);
+  e.ctx.window.SpeechRecognition=undefined;e.ctx.mxIngeniero.escuchar();await new Promise(setImmediate);assert.match(e.el.ingenieroRespuesta.textContent,/Escribe/);
+  e.el.ingenieroTexto.value="pon piñón 22";e.ctx.mxIngeniero.consultarTexto();await new Promise(setImmediate);
+  assert.match(preguntas[1],/pon piñón 22/);assert.equal(e.el.setup_pinon.value,"");
 });
-test("un aviso de pista interrumpe el micrófono y descarta resultados tardíos",()=>{
-  const e=entorno();e.ctx.mxIngeniero.abrir(true);const rec=e.rec;
+test("un aviso de pista interrumpe el micrófono y descarta resultados tardíos",async()=>{
+  const e=entorno();e.ctx.mxIngeniero.abrir(true);await new Promise(setImmediate);const rec=e.rec;
   e.ctx.mxIngeniero.interrumpirEscucha();assert.equal(rec.abortado,true);
   rec.onresult({results:[[{transcript:"pon piñón 21"}]]});rec.onend();
   assert.equal(e.el.setup_pinon.value,"");assert.match(e.el.ingenieroRespuesta.textContent,/aviso de pista/);
@@ -446,33 +460,33 @@ test("un aviso de pista interrumpe el micrófono y descarta resultados tardíos"
 test("un síntoma nuevo genera diagnóstico propio, valores numéricos y se puede aplicar",()=>{
   const e=entorno();
   e.el.setup_aceiteDel.value="200 cSt (Serie - 20wt)";e.el.setup_freno.value="60";
-  e.texto("la moto rebota al frenar");
+  e.accion("la moto rebota al frenar");
   const t=e.el.ingenieroRespuesta.textContent;
   assert.match(t,/Diagnóstico:.*frenar/);assert.match(t,/aceite de horquilla: de 200 cSt \(Serie - 20wt\) a 250 cSt/);
   assert.match(t,/Ficha relevante:/);assert.doesNotMatch(t,/Ficha actual:/);
-  e.texto("aplica la recomendación");
+  e.accion("aplica la recomendación");
   assert.equal(e.el.setup_aceiteDel.value,"250 cSt");assert.equal(e.el.setup_freno.value,"50");
-  e.setPista(true);e.texto("se calienta mucho");
+  e.setPista(true);e.accion("se calienta mucho");
   assert.ok(e.el.ingenieroRespuesta.textContent.length<160);
 });
 test("una frase sin síntoma conocido pide datos en vez de repetir la ficha",()=>{
-  const e=entorno();e.texto("la moto tiene un problema raro");
+  const e=entorno();e.accion("la moto tiene un problema raro");
   assert.match(e.el.ingenieroRespuesta.textContent,/delante o detrás/);
   assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Ficha actual/);
 });
 test("consulta abierta revisa coherencia separando neumáticos MX y SM",()=>{
   const e=entorno();
   e.el.gDisc.value="SM";e.el.setup_terreno.value="Asfalto Liso";e.el.setup_neumaticoDel.value="Losi Dunlop Geomax MX53";e.el.setup_aceiteDel.value="200 cSt (Serie - 20wt)";
-  e.texto("analiza mi setup");
+  e.accion("analiza mi setup");
   let t=e.el.ingenieroRespuesta.textContent;
   assert.match(t,/Revisión general/);assert.match(t,/tacos MX/);assert.match(t,/Street Fighter/);assert.doesNotMatch(t,/MX33|MX14|Hot Lap/);
-  e.texto("aplica la recomendación");
+  e.accion("aplica la recomendación");
   assert.match(e.el.setup_neumaticoDel.value,/Street Fighter/);assert.equal(e.el.setup_aceiteDel.value,"350 cSt");
   e.el.gDisc.value="MX";e.el.setup_terreno.value="Tierra Media / Compacta";e.el.setup_neumaticoDel.value="Pro-Line Supermoto Street Fighter";e.el.setup_aceiteDel.value="";
-  e.texto("analiza mi setup");
+  e.accion("analiza mi setup");
   t=e.el.ingenieroRespuesta.textContent;
   assert.match(t,/neumáticos de asfalto/);assert.match(t,/MX53/);assert.doesNotMatch(t,/Hot Lap|Slick/);
-  e.texto("aplica la recomendación");assert.match(e.el.setup_neumaticoDel.value,/MX53/);
+  e.accion("aplica la recomendación");assert.match(e.el.setup_neumaticoDel.value,/MX53/);
 });
 test("consultarIA usa el contexto ampliado y respeta la cuota diaria",async()=>{
   const llamadas=[],storage={_data:{},getItem(k){return this._data[k]||null;},setItem(k,v){this._data[k]=String(v);}};
@@ -489,7 +503,7 @@ test("consultarIA usa el contexto ampliado y respeta la cuota diaria",async()=>{
     telemetria:()=>({vueltas:[30000],ultimaVueltaMs:30000,mejorVueltaMs:30000})});
   await new Promise(resolve=>setImmediate(resolve));
   e.el.setup_precargaTras.value="12 mm";
-  e.texto("batería cargada");
+  e.accion("batería cargada");
   assert.equal(llamadas.filter(x=>x.url.includes("generateContent")).length,0);
   const respuesta=await e.ctx.mxIngeniero.consultarIA("neumáticos para arena",{contextoExtendido:true});
   const gemini=llamadas.find(x=>x.url.includes("generateContent"));
@@ -821,9 +835,9 @@ test("los comandos y diagnósticos mecánicos se resuelven localmente sin conexi
   };
   const e=entorno(null,{fetch,navigator:{onLine:false}});
   await new Promise(resolve=>setImmediate(resolve));
-  e.texto("batería cargada");
+  e.accion("batería cargada");
   assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Consultando al Ingeniero/);
-  e.texto("la moto rebota al frenar");
+  e.accion("la moto rebota al frenar");
   assert.match(e.el.ingenieroRespuesta.textContent,/Diagnóstico:/);
   assert.match(e.el.ingenieroRespuesta.textContent,/📊 Local/);
   assert.equal(llamadas.filter(url=>url.includes("generateContent")).length,0);
@@ -878,7 +892,7 @@ test("el diagnóstico añade desgaste de mantenimiento y telemetría de la tanda
   const e=entorno(),moto={id:1,disc:"MX",setup:{},mantenimiento:{total:140,componentes:{}}};
   e.ctx.mxIngeniero.init({nombre:()=>"Ana",moto:()=>moto,enGaraje:()=>true,enPista:()=>false,vozSegura:()=>true,
     telemetria:()=>({vueltas:[30000,30200,31500,32500]})});
-  e.texto("se calienta el variador");
+  e.accion("se calienta el variador");
   const t=e.el.ingenieroRespuesta.textContent;
   assert.match(t,/Desgaste:.*cadena y piñón o corona al 7 %/);
   assert.match(t,/Telemetría de esta tanda: 4 vueltas/);assert.match(t,/ritmo cae/);
@@ -886,39 +900,39 @@ test("el diagnóstico añade desgaste de mantenimiento y telemetría de la tanda
 test("MX33 con precarga trasera: no quitar precarga y proponer valores aplicables",()=>{
   const e=entorno();
   e.el.setup_aceiteTras.value="450 cSt";
-  e.texto("si monto el MX33 qué hago con la precarga trasera");
+  e.accion("si monto el MX33 qué hago con la precarga trasera");
   let t=e.el.ingenieroRespuesta.textContent;
   assert.match(t,/taco blando/);assert.match(t,/NO quites precarga/);assert.match(t,/precarga trasera: de 7 mm a 8mm/);
-  e.texto("aplica la recomendación");assert.equal(e.el.setup_precargaTras.value,"8mm");
-  e.texto("MX33 y bajo precarga y aceite");
+  e.accion("aplica la recomendación");assert.equal(e.el.setup_precargaTras.value,"8mm");
+  e.accion("MX33 y bajo precarga y aceite");
   t=e.el.ingenieroRespuesta.textContent;
   assert.match(t,/hundiría aún más/);assert.match(t,/aceite del amortiguador: de 450 cSt a 500 cSt/);
   e.el.setup_terreno.value="Tierra Blanda / Suelta";
-  e.texto("MX33 en circuito muy roto, qué precarga");
+  e.accion("MX33 en circuito muy roto, qué precarga");
   assert.match(e.el.ingenieroRespuesta.textContent,/sí puedes quitar 1 mm/);
 });
 test("otros neumáticos aplican su física y la disciplina equivocada no propone cambios",()=>{
   const e=entorno();
-  e.el.setup_terreno.value="Tierra Dura";e.texto("monto el MX53");
+  e.el.setup_terreno.value="Tierra Dura";e.accion("monto el MX53");
   assert.match(e.el.ingenieroRespuesta.textContent,/bajar la precarga/);
-  e.texto("aplica la recomendación");assert.equal(e.el.setup_precargaTras.value,"6mm");
-  e.texto("con el MX14 qué hago");assert.match(e.el.ingenieroRespuesta.textContent,/arena y barro.*Punch/);
-  e.el.gDisc.value="SM";e.texto("monto el MX33");
+  e.accion("aplica la recomendación");assert.equal(e.el.setup_precargaTras.value,"6mm");
+  e.accion("con el MX14 qué hago");assert.match(e.el.ingenieroRespuesta.textContent,/arena y barro.*Punch/);
+  e.el.gDisc.value="SM";e.accion("monto el MX33");
   assert.match(e.el.ingenieroRespuesta.textContent,/no se montan en asfalto/);
-  e.texto("aplica la recomendación");assert.match(e.el.ingenieroRespuesta.textContent,/no propone cambios/);
-  e.texto("monto el slick");assert.match(e.el.ingenieroRespuesta.textContent,/Lean Bars/);
-  e.texto("aplica la recomendación");assert.equal(e.el.setup_alturaLean.value,"Alta (Máxima inclinación)");
+  e.accion("aplica la recomendación");assert.match(e.el.ingenieroRespuesta.textContent,/no propone cambios/);
+  e.accion("monto el slick");assert.match(e.el.ingenieroRespuesta.textContent,/Lean Bars/);
+  e.accion("aplica la recomendación");assert.equal(e.el.setup_alturaLean.value,"Alta (Máxima inclinación)");
 });
 test("pieza más síntoma prioriza la interacción y revierte cambios que empeoran",()=>{
   const e=entorno();
   e.el.setup_aceiteDel.value="300 cSt";
-  e.texto("subí aceite y ahora no gira");
+  e.accion("subí aceite y ahora no gira");
   let t=e.el.ingenieroRespuesta.textContent;
   assert.match(t,/va en contra/);assert.match(t,/aceite de horquilla: de 300 cSt a 250 cSt/);
-  e.texto("aplica la recomendación");assert.equal(e.el.setup_aceiteDel.value,"250 cSt");
-  e.el.setup_terreno.value="Tierra Dura";e.texto("con el MX33 me derrapa");
+  e.accion("aplica la recomendación");assert.equal(e.el.setup_aceiteDel.value,"250 cSt");
+  e.el.setup_terreno.value="Tierra Dura";e.accion("con el MX33 me derrapa");
   assert.match(e.el.ingenieroRespuesta.textContent,/MX53/);
-  e.el.setup_muelleTras.value="Medio (Serie)";e.texto("quiero subir el muelle trasero");
+  e.el.setup_muelleTras.value="Medio (Serie)";e.accion("quiero subir el muelle trasero");
   t=e.el.ingenieroRespuesta.textContent;assert.match(t,/Endurecer la trasera/);assert.match(t,/Ficha relevante/);
 });
 test("humanizarTextoParaVoz expande abreviaturas y elige voces naturales",()=>{
@@ -934,6 +948,6 @@ test("humanizarTextoParaVoz expande abreviaturas y elige voces naturales",()=>{
   assert.equal(i.elegirVoz([v("Microsoft Helena")]),null);
 });
 test("las consultas permanecen en pantalla si la voz no es segura en pista",()=>{
-  const e=entorno();e.setSeguro(false);e.texto("tierra blanda");
+  const e=entorno();e.setSeguro(false);e.accion("tierra blanda");
   assert.match(e.el.ingenieroRespuesta.textContent,/MX33/);assert.match(e.el.ingenieroRespuesta.textContent,/cerca de meta/);assert.equal(e.voces.length,0);
 });

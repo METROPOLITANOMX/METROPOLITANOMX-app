@@ -343,8 +343,13 @@ var mxRadio = (function() {
     return "salida:" + String(sala.tsInicio || "espera");
   }
   function crearFeed(url, cambio, error) {
-    var fuente = null, actual = "", datos = {}, vistos = {};
+    var fuente = null, actual = "", datos = {}, vistos = {}, observando = false;
+    function visibilidad() {
+      if (document.visibilityState === "visible") conectar(actual);
+      else if (fuente) { fuente.close(); fuente = null; }
+    }
     function conectar(id) {
+      if (!observando) { document.addEventListener("visibilitychange", visibilidad); observando = true; }
       if (id === actual && fuente) return;
       if (fuente) fuente.close();
       fuente=null;
@@ -367,10 +372,6 @@ var mxRadio = (function() {
               if (clave.indexOf("/") !== -1) throw new Error("Actualización parcial de radio inesperada");
               if (m.data === null) delete datos[clave]; else datos[clave] = m.data;
             }
-            document.addEventListener("visibilitychange",function(){
-              if(document.visibilityState==="visible")conectar(actual);
-              else if(fuente){fuente.close();fuente=null;}
-            });
             var nuevos = [];
             Object.keys(datos).forEach(function(k) {
               if (!vistos[k] && datos[k]) { vistos[k] = true; nuevos.push(datos[k]); }
@@ -384,7 +385,10 @@ var mxRadio = (function() {
         abierto.onerror = function() { if (fuente === abierto) error(new Error("Conexión de radio interrumpida; comprueba la red y las reglas publicadas.")); };
       } catch (e) { error(e); }
     }
-    return { conectar:conectar, cerrar:function(){ if (fuente) fuente.close(); fuente = null; actual = ""; } };
+    return { conectar:conectar, cerrar:function(){
+      if (fuente) fuente.close(); fuente = null; actual = "";
+      if (observando) { document.removeEventListener("visibilitychange", visibilidad); observando = false; }
+    } };
   }
   function enBoxes(eventos, id, paso, salaId) {
     return Object.keys(eventos || {}).some(function(k) {

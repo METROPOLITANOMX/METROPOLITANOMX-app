@@ -40,7 +40,7 @@ test("publicación automática de vuelta no sustituye un récord mundial mejor",
     FB_ROOT:"/raiz", ahoraSrv:() => Date.now(), fmt:String, fmtVoz:String,
     document:{getElementById:() => ({})}, localStorage:{setItem(){}},
     mxBeep(){}, flashRecord(){},
-    mxGar:{_setupTxt:() => "", actualizarRango(){}, _s:{hist, motos:[moto], idx:0, cfg:{
+    mxGar:{_setupTxt:() => "", actualizarRango(){}, claveHistorial:()=>"hist",sincronizarTandaNube(){}, _s:{hist, motos:[moto], idx:0, cfg:{
       uid:"ana", circId:"pista", circNom:"Pista", getNom:() => "Ana", getRoot:() => ({sala}),
       getCircMeta:() => ({metros:200, factor:1})
     }}}

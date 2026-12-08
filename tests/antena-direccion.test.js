@@ -276,12 +276,12 @@ test("el movimiento en la franja de meta dentro de la zona dispara sin esperar a
   const elementos={}, video={videoWidth:640,videoHeight:360};
   class Reloj extends Date { static now(){return ahora;} }
   const ctx={
-    Date:Reloj, Math, Number, Uint8ClampedArray, window:{}, camOk:true, antId:"ant_1", PW:192, PH:108,
+    Date:Reloj, Math, Number, Uint8ClampedArray, window:{},setTimeout:()=>1,clearTimeout(){}, camOk:true, antId:"ant_1", PW:192, PH:108,
     document:{getElementById:id=>id==="vid"?video:(elementos[id] ||= {style:{},textContent:""})},
     _fpsCnt:0,_fpsTs:ahora,_fpsVal:0,_resTxt:"",calibradaOk:true,est:"LIBRE",calHasta:0,
     _zonaPistaAnt:{top:20,bottom:80,left:20,right:80},_limitesPistaAnt:{x:39,y:22,w:114,h:64},
     _cnv:{},_ctx:{drawImage(){}},_ctxProc:{drawImage(){},getImageData(){return {data:datos};}},
-    fondoFull:new Uint8ClampedArray(datos.length), _esSoloPilotoAnt:false,
+    fondoFull:new Uint8ClampedArray(datos.length), _esSoloPilotoAnt:false,_watchdogCruce:null,_cruceOcupado:false,
     cfg:{estado:"EN_CURSO",modoDet:"TODO",orientacion:"V",roi:{posX:50},sensPct:0.07,pxDiff:45,retardoMs:25,autoCurva:true},
     _colorSampleTs:0,_prevColorContact:false,_trigPendTs:0,_picoCruceAnt:null,framesHit:0,ultMs:0,
     _golpeFrames:0,_golpeDesde:0,_soloEscenaRef:null,_soloQuietDesde:0,_soloQuietFrames:0,_fondoQuietoDesde:0,
@@ -291,6 +291,8 @@ test("el movimiento en la franja de meta dentro de la zona dispara sin esperar a
   };
   vm.createContext(ctx);
   const codigo=leer("mx-antena.js");
+  vm.runInContext(extraer(codigo,"function esRadarIndependienteAnt()","var _fondoQuietoDesde"),ctx);
+  vm.runInContext(extraer(codigo,"function compensarExposicionAnt(","var _pasosPendientesAnt"),ctx);
   vm.runInContext(extraer(codigo,"function procFrame()","function iniciarBucleVision"),ctx);
   for(let y=0;y<20;y++)for(let x=85;x<105;x++){const k=(y*192+x)*4;datos[k]=255;}
   ctx.procFrame();assert.equal(pasos,0);

@@ -14,7 +14,7 @@ function entorno(fetch,navigator) {
     textoActaIA:{textContent:""}
   };
   const ctx={FB_ROOT:"https://firebase.test/mx_pro",FB:"https://firebase.test/mx_pro/circuitos/test",
-    circNom:"Pista Norte",ahoraSrv:()=>1000,fmt:ms=>"00:"+String(ms),
+    circNom:"Pista Norte",ahoraSrv:()=>1000,fmt:ms=>"00:"+String(ms),mxCategoriaParticipante:p=>p.disc||"SIN_CLASIFICAR",
     rootCache:{sala:{bandera:"AMARILLA",monitor:{id:"m1",estado:"FINALIZADO",modo:"NORMAL",fin:900,
       participantes:{a:{nombre:"Ana",dorsal:"7",vueltas:5,vueltasClasificacion:5,mejorMs:20000,tiempos:[{ms:20000}]},
         b:{nombre:"Luis",dorsal:"9",vueltas:4,vueltasClasificacion:4,mejorMs:22000,tiempos:[{ms:22000}]}}}},

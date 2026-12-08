@@ -12,7 +12,7 @@ test("Solo conserva el disparo por movimiento y permite orientar la línea",()=>
     cfg:{modoDet:"TODO",orientacion:"V",garajes:{},nColores:1,prioridadColor:"WARMUP"},
     _trigPendTs:100,framesHit:3,_prevColorContact:true,ultMsPorPiloto:{ana:1},
     _soloEscenaRef:{},_soloQuietDesde:1,_soloQuietFrames:2,calibradaOk:true,est:"LIBRE",
-    reiniciarFotogramas(){},pintarOverlaysVisor(){},pintarControlesSoloAntena(){}
+    reiniciarFotogramas(){},pintarOverlaysVisor(){},pintarControlesSoloAntena(){},liberarCruceAnt(){}
   };
   vm.createContext(ctx);
   const inicio=codigo.indexOf("function limpiarEstadoDeteccionSoloAntena");

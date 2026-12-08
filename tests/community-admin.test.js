@@ -84,6 +84,38 @@ test("la configuración guarda los límites independientes del Ingeniero y la Je
   assert.match(fs.readFileSync(path.join(root,"admin.html"),"utf8"),/jefaLimiteDiarioAdmin/);
 });
 
+test("Admin renueva un token caducado y distingue un rechazo de reglas",async()=>{
+  const {context:c}=crearContexto("mx-admin.js"), rutas=[], renovaciones=[];
+  c.renovarTokenAdmin=async rechazado=>{renovaciones.push(rechazado);return rechazado?"nuevo":"antiguo";};
+  c.fetch=async url=>{
+    rutas.push(url);
+    if(rutas.length===1)return {ok:false,status:401,json:async()=>({error:"Auth token is expired"})};
+    return {ok:true,json:async()=>({guardado:true})};
+  };
+  assert.equal((await c.fbAdminJson("https://firebase.test/config.json")).guardado,true);
+  assert.equal(renovaciones.length,2);
+  assert.equal(renovaciones[1],"antiguo");
+  assert.match(rutas[1],/auth=nuevo/);
+  c.fetch=async()=>({ok:false,status:401,json:async()=>({error:"Permission denied"})});
+  await assert.rejects(c.fbAdminJson("https://firebase.test/config.json"),/reglas publicadas/);
+  assert.equal(renovaciones.length,3);
+});
+
+test("Admin informa qué partes de la configuración IA se han guardado",async()=>{
+  const {context:c,elementos}=crearContexto("mx-admin.js");
+  c.document.getElementById("geminiApiKeyAdmin").value="clave-prueba";
+  c.document.getElementById("geminiLimiteDiarioAdmin").value="50";
+  c.document.getElementById("jefaLimiteDiarioAdmin").value="15";
+  c.fbAdminJson=async url=>{
+    if(url.includes("jefaLimiteDiario"))throw new Error("HTTP 401: reglas publicadas");
+    return null;
+  };
+  await c.guardarConfiguracionGeminiAdmin();
+  assert.match(elementos.estadoConfiguracionGeminiAdmin.textContent,/Guardado parcial \(2 de 3\)/);
+  assert.match(elementos.estadoConfiguracionGeminiAdmin.textContent,/límite compartido.*401/);
+  assert.doesNotMatch(elementos.estadoConfiguracionGeminiAdmin.textContent,/clave-prueba/);
+});
+
 test("borrar ranking usa la ruta real y el token administrador; informa de los errores",async()=>{
   const {context:c,elementos}=crearContexto("mx-admin.js"), llamadas=[], avisos=[];
   c.renovarTokenAdmin=async()=>"token";
@@ -95,7 +127,7 @@ test("borrar ranking usa la ruta real y el token administrador; informa de los e
   assert.equal(llamadas[0].opt.method,"DELETE");
   assert.match(elementos.msgAdminDatos.textContent,/borrado correctamente/);
   assert.equal(elementos.btnBorrarMundial.disabled,false);
-  c.fetch=async()=>({ok:false,status:403});
+  c.fetch=async()=>({ok:false,status:403,json:async()=>({error:"Permission denied"})});
   await c.borrarMundialDir();
   assert.match(elementos.msgAdminDatos.textContent,/No se pudo borrar.*403/);
   assert.match(avisos[avisos.length-1],/403/);
@@ -130,7 +162,7 @@ test("limpieza administrativa no borra una manga activa y agrupa la limpieza en 
   c.borrarTiemposDiaDir();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(operaciones.length,0);
-  assert.match(elementos.msgAdminDatos.textContent,/pasos pendientes/);
+  assert.match(elementos.msgAdminDatos.textContent,/proces.*automáticamente los pasos antiguos/);
   sala={monitor:{estado:"FINALIZADO"}};
   c.borrarTiemposDiaDir();
   await new Promise(resolve=>setImmediate(resolve));
@@ -156,21 +188,21 @@ test("Admin resta la vuelta en el monitor y proyecta la clasificación",async()=
   assert.deepEqual(llamadas[0],["https://firebase.test/mx_pro/circuitos/METROPOLITANO","m","ana","menos"]);
   assert.deepEqual(llamadas[1],["proyectar","ana"]);
 });
-test("la tabla abierta del ranking vuelve a cargar al recibir cambios y cierra su conexión",async()=>{
-  const {context:c,elementos}=crearContexto("mx-index.js"), feeds=[];
-  class Fuente {
-    constructor(url){this.url=url;this.listeners={};feeds.push(this);}
-    addEventListener(tipo,fn){this.listeners[tipo]=fn;}
-    close(){this.cerrada=true;}
-  }
-  c.EventSource=Fuente;c.fbJson=async()=>null;
+test("el ranking fuerza la actualización manual y descarta respuestas al salir",async()=>{
+  const {context:c,elementos}=crearContexto("mx-index.js"), lecturas=[];
+  elementos.filSupMun=c.document.getElementById("filSupMun");elementos.filSupMun.value="MX";
+  elementos.ordMun=c.document.getElementById("ordMun");elementos.ordMun.value="TEO";
+  c.mxCabeceraTv=()=>"";c.mxFirebaseCache={leer:(url,forzar)=>{lecturas.push({url,forzar});return Promise.resolve(null);}};
   c.verSubGlobal("MUN");await new Promise(r=>setImmediate(r));
-  assert.match(elementos.listaMundial.innerHTML,/Sin tiempos/);
-  elementos.listaMundial.innerHTML="datos antiguos";
-  feeds[0].listeners.put();await new Promise(r=>setImmediate(r));
-  assert.match(elementos.listaMundial.innerHTML,/Sin tiempos/);
-  c.cargarPaddock=()=>{};c.verSubGlobal("PAD");
-  assert.equal(feeds[0].cerrada,true);
+  assert.match(elementos.listaMundial.innerHTML,/Sin registros/);
+  c.cargarMundial(true);await new Promise(r=>setImmediate(r));
+  assert.equal(lecturas.length,4);assert.ok(lecturas.slice(2).every(x=>x.forzar));
+  let terminar;
+  c.mxFirebaseCache.leer=()=>new Promise(resolve=>{terminar=resolve;});
+  elementos.filSupMun.value="RALLY";c.cargarMundial();
+  c.cargarPaddock=()=>{};c.verSubGlobal("PAD");terminar(null);
+  await new Promise(r=>setImmediate(r));
+  assert.match(elementos.listaMundial.innerHTML,/Cargando/);
 });
 
 test("recalcula aportes activos, conserva precios y reintenta cambios simultáneos", async () => {

@@ -94,30 +94,24 @@ test("el nombre del ingeniero y el comando pueden reconocerse por separado",asyn
   await Promise.resolve();assert.equal(comandos[0].tipo,"bateria");micro.apagar();
 });
 
-test("las consultas abiertas usan el Ingeniero y no desplazan órdenes locales",async()=>{
-  let rec,config; const comandos=[];
+test("el micrófono envía el texto al Ingeniero y se pausa durante la consulta",async()=>{
+  let rec,config; const consultas=[],pausas=[];
   class SR {constructor(){rec=this;} start(){} abort(){}}
-  const c={window:{SpeechRecognition:SR,addEventListener(){}},document:{visibilityState:"visible",addEventListener(){}},
-    console,Promise,setTimeout,clearTimeout,setInterval,clearInterval,Date,FB_ROOT:"/mx",circId:"x",nombreIngenieroP:"Jarvis",
+  const c={window:{SpeechRecognition:SR,addEventListener(){}},document:{visibilityState:"visible",addEventListener(){},getElementById:()=>({setAttribute(){}})},
+    console,Promise,TextDecoder,setTimeout,clearTimeout,setInterval:()=>1,clearInterval,Date,FB_ROOT:"/mx",circId:"x",uid:"ana",nombreIngenieroP:"Jarvis",vozP:true,
+    localStorage:{getItem:()=>null},mxGar:{_s:{motos:[{}],idx:0}},
+    mxIngeniero:{procesarRadio:(texto,voz)=>{consultas.push({texto,voz});}},
     cargarAliasIngenieroP:()=>[],_salidaVozLipoPendienteP:false,radioComandoP(){}};
   vm.createContext(c);vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),c);
   const crear=c.mxRadio.crearMicrofono;
-  c.mxRadio.crearFeed=()=>({});c.mxRadio.crearMicrofono=cfg=>{config=cfg;return {};};
+  c.mxRadio.crearFeed=()=>({});c.mxRadio.crearMicrofono=cfg=>{config=cfg;return {taller:pausa=>pausas.push(pausa)};};
   const piloto=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8");
   vm.runInContext(piloto.slice(0,piloto.indexOf("window.mxRadioPausarVoz")),c);
-  config.procesar=x=>comandos.push(x);config.estado=()=>{};
   const micro=crear(config);micro.alternar();
-  function decir(i,t){const results=Array(i).fill(null);results.push({0:{transcript:t},isFinal:true});rec.onresult({resultIndex:i,results});}
-  decir(0,"Jefe");decir(1,"Jefa, analiza mis vueltas");
-  decir(2,"¿Qué estrategia sigo?");
-  decir(3,"¿Cómo voy de batería?");
-  decir(4,"Jarvis caída");
-  decir(5,"¿Puedes parar la manga?");
-  decir(6,"caída");
-  decir(7,"batería");
-  await Promise.resolve();
-  assert.deepEqual(comandos.map(x=>x.tipo),["consulta","consulta","consulta","bateria","incidente","finalizar_tanda","incidente","bateria"]);
-  assert.match(comandos[2].texto,/estrategia sigo/);
+  rec.onresult({resultIndex:0,results:[{0:{transcript:"¿Qué estrategia sigo?"},isFinal:true}]});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(consultas,[{texto:"¿Qué estrategia sigo?",voz:true}]);
+  assert.deepEqual(pausas,[true,false]);
   micro.apagar();
 });
 
@@ -298,7 +292,9 @@ test("el canal sincroniza por sesión, no repite eventos y cierra la sala anteri
     close(){this.cerrada=true;}
     emitir(tipo,path,data){this.listeners[tipo]({type:tipo,data:JSON.stringify({path,data})});}
   }
-  const contexto={EventSource:Fuente,encodeURIComponent,JSON,Object,Math,Number,Error};
+  const escuchas=new Set();
+  const doc={visibilityState:"visible",addEventListener:(tipo,fn)=>escuchas.add(fn),removeEventListener:(tipo,fn)=>escuchas.delete(fn)};
+  const contexto={EventSource:Fuente,encodeURIComponent,JSON,Object,Math,Number,Error,document:doc};
   vm.createContext(contexto);
   vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),contexto);
   const feed=contexto.mxRadio.crearFeed("/radio",(_,nuevos)=>recibidos.push(...nuevos.map(x=>x.texto)),e=>errores.push(e));
@@ -307,13 +303,20 @@ test("el canal sincroniza por sesión, no repite eventos y cierra la sala anteri
   fuentes[0].emitir("put","/",{a:{ts:10,texto:"primero"}});
   fuentes[0].emitir("put","/",{a:{ts:10,texto:"primero"},b:{ts:11,texto:"segundo"}});
   assert.deepEqual(recibidos,["primero","segundo"]);
+  assert.equal(escuchas.size,1);
   feed.conectar("monitor:otra");
   assert.equal(fuentes[0].cerrada,true);
   fuentes[0].emitir("put","/c",{ts:12,texto:"obsoleto"});
   fuentes[1].emitir("put","/d",{ts:13,texto:"actual"});
   assert.deepEqual(recibidos,["primero","segundo","actual"]);
   assert.equal(errores.length,0);
-  feed.cerrar();assert.equal(fuentes[1].cerrada,true);
+  feed.cerrar();assert.equal(fuentes[1].cerrada,true);assert.equal(escuchas.size,0);
+  feed.conectar("monitor:nueva");assert.equal(escuchas.size,1);
+  doc.visibilityState="hidden";escuchas.forEach(fn=>fn());
+  assert.equal(fuentes[2].cerrada,true);
+  doc.visibilityState="visible";escuchas.forEach(fn=>fn());
+  assert.equal(fuentes.length,4);
+  feed.cerrar();assert.equal(escuchas.size,0);
 });
 test("boxes solo dura hasta el siguiente paso y los incidentes no cambian los tiempos",()=>{
   const eventos={a:{tipo:"boxes",uid:"ana",sala:"1234",ts:120}};
@@ -335,7 +338,9 @@ function entornoPiloto(){
     emitir(path,data){this.listeners.put({type:"put",data:JSON.stringify({path,data})});}
   }
   const contexto={
-    console:{error(){}},Promise,JSON,Number,Array,Object,Math,Date,Error,EventSource:Fuente,encodeURIComponent,
+    console:{error(){}},Promise,JSON,Number,Array,Object,Math,Date,Error,EventSource:Fuente,TextDecoder,encodeURIComponent,
+    setInterval:()=>1,clearInterval,mxGar:{_s:{motos:[{}],idx:0,hist:[]}},
+    mxCategoriaParticipante:p=>p && p.disc || "SIN_CLASIFICAR",
     setTimeout(fn,ms){const timer=setTimeout(fn,ms);timer.unref();return timer;},clearTimeout,
     document:{visibilityState:"visible",addEventListener(){},getElementById(id){return elementos[id]||(elementos[id]={textContent:"",style:{},setAttribute(){}});}},
     window:{addEventListener(){}},localStorage:{getItem(){return null;},setItem(){}},

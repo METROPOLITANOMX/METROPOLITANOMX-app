@@ -37,3 +37,18 @@ test("rechaza otras cuentas y no restaura una sesión cancelada",async()=>{
   await assert.rejects(y.auth.entrar("a","b"),/no está autorizada/);
   await assert.rejects(y.auth.token(),/no iniciada/);
 });
+test("una renovación forzada comparte la petición y no renueva dos veces un token antiguo",async()=>{
+  let renovaciones=0, resolver;
+  const x=crear(async url=>{
+    if(url.includes("signInWithPassword"))return {ok:true,json:async()=>({localId:"admin",idToken:"primero",refreshToken:"r",expiresIn:"3600"})};
+    renovaciones++;
+    return new Promise(resolve=>{resolver=resolve;});
+  });
+  await x.auth.entrar("a","b");
+  const a=x.auth.token("primero"), b=x.auth.token("primero");
+  assert.equal(renovaciones,1);
+  resolver({ok:true,json:async()=>({user_id:"admin",id_token:"segundo",refresh_token:"r",expires_in:"3600"})});
+  assert.equal(await a,"segundo");assert.equal(await b,"segundo");
+  assert.equal(await x.auth.token("primero"),"segundo");
+  assert.equal(renovaciones,1);
+});

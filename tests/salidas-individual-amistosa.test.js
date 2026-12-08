@@ -274,7 +274,7 @@ test("warmup y salida amistosa actualizan sala y pilotos conjuntamente", async (
       amistosaCache:{sala,pilotos:{ana:piloto},antenas:{},garaje:{}}, uid:"ana",
       asegurarOrganizadorAmistoso:()=>true,evaluarChecklistSalidaP:()=>({metaLista:true,completo:true}),pedirConfirmacionLipoSalidaP:()=>false,
       ahoraSrv:()=>1000,mxExigirReloj:()=>true,mxAvisarSalidaTardia(){},claveDiaAmistosa:()=>"dia",rutaSalaAmistosa:()=>"/room",
-      mxMonitor:{maximoVuelta:()=>60000},rootCache:{sala:{}},motoActivaSnapshot:()=>({setup:{}}),
+      mxMonitor:{maximoVuelta:()=>60000,crear:()=>({})},rootCache:{sala:{}},motoActivaSnapshot:()=>({setup:{}}),
       escribirSalaAmistosa:async (url,metodo,datos)=>{escritos.push({url,metodo,datos});if(fallo)throw new Error("offline");},
       mostrarErrorSalaAmistosa:err=>errores.push(err.message),mxHablar(){},vozP:true,renderSalaAmistosa(){},pintarSalaUI(){},alert(){},
       Math, JSON
@@ -331,7 +331,7 @@ test("parada legacy no muestra éxito ni cambia la sala si falla Firebase", asyn
   assert.equal(voces.includes("Manga detenida"),true);
 });
 
-test("un piloto sin señal sigue contando para decidir si un paso oficial es ambiguo", async () => {
+test("los pasos oficiales anónimos se descartan aunque haya pilotos en la sala", async () => {
   let llamada;
   const sala={estado:"EN_CURSO",modoDet:"TODO",monitor:{id:"m",estado:"ACTIVO",inicio:1000}};
   const ctx={
@@ -345,12 +345,10 @@ test("un piloto sin señal sigue contando para decidir si un paso oficial es amb
   vm.runInContext(codigo.slice(codigo.indexOf("function manejarEventoAntena("),codigo.indexOf("function pintarAntStatusP(")),ctx);
   ctx.manejarEventoAntena({antId:"ant_1",ts:10000});
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(llamada[3],"");
-  assert.equal(llamada[6],true);
-  llamada=undefined;
+  assert.equal(llamada,undefined);
   ctx.manejarEventoAntena({antId:"ant_2",ts:2000});
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(llamada[2].ts,2000);
+  assert.equal(llamada,undefined);
 });
 
 test("piloto envía a revisión los pasos identificados de la manga cerrada", async () => {
@@ -408,7 +406,7 @@ test("antena conserva pasos sin sobrescribirlos y los recupera tras recargar", a
   function iniciarAntena(){
     const ctx={FB:"/amistosa",localStorage:storage,_esSoloPilotoAnt:false,_esAmistosaAnt:true,salaCache:{heatId:"h1"},antId:"ant_1",antNom:"META",
       pasos:0,_ultPasoLocalTs:0,cfg:{modoDet:"GAR"},console,JSON,Math,Promise,encodeURIComponent,
-      reiniciarFotogramas(){},mxBeep(){},vibrar(){},enviarTelemetria(){},
+      reiniciarFotogramas(){},mxBeep(){},vibrar(){},enviarTelemetria(){},esRadarIndependienteAnt:()=>false,
       document:{getElementById:()=>({})},setTimeout(){},
       reportarErrorRedAnt:(m,e)=>errores.push(m),
       comprobarRespuestaAnt:r=>{if(!r.ok)throw new Error("HTTP 503");},
@@ -503,6 +501,25 @@ test("la cola offline conserva cada tanda hasta que Firebase confirma la subida"
   assert.equal(JSON.parse(datos[ctx.claveColaOfflineP()]).length,0);
   await ctx.sincronizarColaOfflineP();
   assert.equal(peticiones.length,1);
+});
+
+test("una cola offline ilegible se conserva y no se reemplaza al guardar o sincronizar",async()=>{
+  for(const contenido of ["{invalido",'[{"sessionId":"incompleta"}]']) {
+    const datos={},estado={textContent:""},peticiones=[];
+    const ctx={console:{error(){}},Promise,Date,JSON,Number,Array,String,encodeURIComponent,uid:"ana",circId:"c",FB:"/circuito",
+      window:{addEventListener(){}},localStorage:{getItem:k=>datos[k]||null,setItem:(k,v)=>{datos[k]=v;}},
+      document:{getElementById:()=>estado},actualizarModoOfflineUIP(){},
+      datosResultadoIndividual:s=>({sessionId:s.sessionId}),conexionDisponiblePiloto:()=>true,
+      fetch:async(url,opt)=>{peticiones.push({url,opt});return {ok:true};}};
+    vm.createContext(ctx);
+    vm.runInContext(codigo.slice(codigo.indexOf("function claveColaOfflineP()"),codigo.indexOf("function publicarEstadoSoloP(activo)")),ctx);
+    datos[ctx.claveColaOfflineP()]=contenido;
+    assert.equal(ctx.ponerEnColaOfflineP({sessionId:"nueva"},true),false);
+    assert.equal(await ctx.sincronizarColaOfflineP(),false);
+    assert.equal(datos[ctx.claveColaOfflineP()],contenido);
+    assert.equal(peticiones.length,0);
+    assert.match(estado.textContent,/No se pudo leer la cola offline/);
+  }
 });
 
 test("HTTP 401/403 marca la tanda offline como procesada y detiene nuevos reintentos",async()=>{

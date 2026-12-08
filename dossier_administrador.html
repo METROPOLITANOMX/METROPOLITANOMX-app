@@ -451,7 +451,7 @@
         <tr><td>Dirección figura ocupada</td><td>Puede seguir viva una sesión anterior con heartbeat reciente.</td><td>Confirma que el director anterior cerró la pantalla; espera a que caduque o toma relevo con autorización. No abras otra sesión en paralelo.</td></tr>
         <tr><td>No se une a la sala amistosa</td><td>Revisa código de cuatro cifras, circuito, estado ACTIVE y ubicación dentro de 3 km si ambos móviles ofrecen GPS.</td><td>Si no hay ubicación, confirma el código manualmente. El participante debe unirse como piloto antes de ofrecer su móvil como antena.</td></tr>
         <tr><td>La app parece antigua</td><td>Comprueba conexión y Service Worker desde Admin.</td><td>Recarga con Internet. Si sigue desactualizada, usa Borrar Caché local y vuelve a cargar; eso no elimina datos de carrera en Firebase.</td></tr>
-        <tr><td>Error 401 o permiso denegado</td><td>Es un rechazo del servicio de datos, no un fallo de cámara.</td><td>Detén cambios administrativos y solicita revisión de configuración/reglas de Firebase al responsable técnico.</td></tr>
+        <tr><td>Error 401 o permiso denegado</td><td>Firebase ha rechazado la sesión o las reglas de escritura publicadas. Una configuración de IA puede guardarse parcialmente.</td><td>Revisa qué campos informa Admin, cierra sesión y vuelve a entrar. Si persiste, comprueba la cuenta administradora y publica las reglas correctas de Firebase; no cambies permisos a ciegas.</td></tr>
       </tbody>
     </table>
   </section>

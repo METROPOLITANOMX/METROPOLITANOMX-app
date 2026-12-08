@@ -134,7 +134,7 @@ test("reintenta guardar una anulación fallida sin anular otra vuelta",()=>{
 
 test("MS6X modifica solo la ficha del Garaje, en pasos de cinco",()=>{
   const e=preparar(), cambios=[]; const {ctx}=e;
-  ctx.mxIngeniero={fichaActual:()=>({ganancia:"45"}),procesarRadio:t=>cambios.push(t)};
+  ctx.mxIngeniero={fichaActual:()=>({ganancia:"45"}),procesarAccion:t=>cambios.push(t)};
   ctx.vozP=true;
   ctx.mxAtajosP.ejecutar("ms_mas"); assert.deepEqual(cambios,["pon ms6x a 50"]);
   ctx._tabAct="sala"; ctx.mxAtajosP.ejecutar("ms_menos");

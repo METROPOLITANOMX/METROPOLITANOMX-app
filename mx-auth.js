@@ -26,10 +26,10 @@ function mxCrearAuthAdmin() {
       guardar(auth.idToken, auth.refreshToken, auth.expiresIn);
     });
   }
-  function token() {
+  function token(rechazado) {
     if (!refreshToken || !FB_API_KEY) return Promise.reject(new Error("Sesión administrativa no iniciada."));
-    if (idToken && expira > Date.now() + 60000) return Promise.resolve(idToken);
     if (renovacion) return renovacion;
+    if (idToken && idToken !== rechazado && expira > Date.now() + 60000) return Promise.resolve(idToken);
     var usado = refreshToken, intento = revision;
     renovacion = fetch("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(FB_API_KEY), {
       method:"POST", headers:{ "Content-Type":"application/x-www-form-urlencoded" },

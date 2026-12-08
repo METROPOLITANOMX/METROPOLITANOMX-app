@@ -29,6 +29,7 @@ function entrarAdmin() {
   if (!email || !clave) { msg.style.color = "#ff4d5e"; msg.textContent = "Introduce correo y contraseña de Firebase Authentication."; return; }
   msg.style.color = "#0dcaf0"; msg.textContent = "Verificando...";
   adminAuth.entrar(email, clave).then(function() {
+    document.getElementById("inpAdminClave").value = "";
     document.getElementById("modalAdminAuth").style.display = "none";
     document.getElementById("adminApp").style.display = "block";
     cargarRaizAdmin();
@@ -48,13 +49,37 @@ function entrarAdmin() {
   });
 }
 
-function renovarTokenAdmin() {
-  return adminAuth.token();
+function cerrarSesionAdmin() {
+  adminAuth.salir();
+  document.getElementById("inpAdminClave").value = "";
+  document.getElementById("msgAdminAuth").textContent = "Sesión cerrada. Vuelve a iniciar sesión.";
+  document.getElementById("adminApp").style.display = "none";
+  document.getElementById("modalAdminAuth").style.display = "flex";
+}
+
+function renovarTokenAdmin(rechazado) {
+  return adminAuth.token(rechazado);
 }
 function fbAdminJson(url, opt) {
-  return renovarTokenAdmin().then(function(token) {
-    return fbJson(url + (url.indexOf("?") >= 0 ? "&" : "?") + "auth=" + encodeURIComponent(token), opt);
-  });
+  function consultar(token, reintento) {
+    return fetch(url + (url.indexOf("?") >= 0 ? "&" : "?") + "auth=" + encodeURIComponent(token), opt).then(function(res) {
+      return res.json().catch(function() {
+        if (res.ok) throw new Error("Respuesta de Firebase no válida.");
+        return null;
+      }).then(function(datos) {
+        if (res.ok) return datos;
+        var detalle = String(datos && datos.error || "");
+        if (!reintento && res.status === 401 && /auth token.*(?:expired|invalid)|(?:expired|invalid).*auth token/i.test(detalle)) {
+          return renovarTokenAdmin(token).then(function(nuevo) { return consultar(nuevo, true); });
+        }
+        var err = new Error("HTTP " + res.status + ((res.status === 401 || res.status === 403) ?
+          ": Firebase rechazó el acceso. Comprueba la sesión y las reglas publicadas." : ""));
+        err.status = res.status;
+        throw err;
+      });
+    });
+  }
+  return renovarTokenAdmin().then(function(token) { return consultar(token, false); });
 }
 function actualizarCodigoCondicionalAdmin(clave, modificar, intentos) {
   var ruta = FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + ".json";
@@ -659,7 +684,9 @@ function alternarVisibilidadClaveGeminiAdmin(boton) {
   var mostrar=campo.type==="password";
   campo.type=mostrar?"text":"password";boton.textContent=mostrar?"OCULTAR":"VER";
 }
+var _guardandoConfiguracionGeminiAdmin = false;
 function guardarConfiguracionGeminiAdmin() {
+  if (_guardandoConfiguracionGeminiAdmin) return;
   var clave=document.getElementById("geminiApiKeyAdmin").value.trim();
   var valor=document.getElementById("geminiLimiteDiarioAdmin").value;
   var limite=Number(valor), msg=document.getElementById("estadoConfiguracionGeminiAdmin");
@@ -674,16 +701,30 @@ function guardarConfiguracionGeminiAdmin() {
     msg.style.color="#ff6b6b";msg.textContent="El límite compartido debe ser un entero entre 0 y 500.";return;
   }
   msg.style.color="#0dcaf0";msg.textContent="Guardando configuración IA...";
-  Promise.all([
-    fbAdminJson(FB_ROOT+"/configuracionGlobal/geminiApiKey.json",{method:"PUT",body:JSON.stringify(clave)}),
-    fbAdminJson(FB_ROOT+"/configuracionGlobal/geminiLimiteDiario.json",{method:"PUT",body:JSON.stringify(limite)}),
-    fbAdminJson(FB_ROOT+"/configuracionGlobal/jefaLimiteDiario.json",{method:"PUT",body:JSON.stringify(limiteJefa)})
-  ])
-    .then(function(){
-      msg.style.color="#20c997";msg.textContent="Configuración IA guardada.";
-    }).catch(function(err){
-      msg.style.color="#ff6b6b";msg.textContent="No se pudo guardar la configuración IA: "+(err.message||"error");
-    });
+  _guardandoConfiguracionGeminiAdmin = true;
+  document.getElementById("btnGuardarConfiguracionGeminiAdmin").disabled = true;
+  var campos = [
+    {nombre:"clave Gemini", ruta:"geminiApiKey", valor:clave},
+    {nombre:"límite por piloto", ruta:"geminiLimiteDiario", valor:limite},
+    {nombre:"límite compartido", ruta:"jefaLimiteDiario", valor:limiteJefa}
+  ];
+  return Promise.all(campos.map(function(campo) {
+    return fbAdminJson(FB_ROOT+"/configuracionGlobal/"+campo.ruta+".json",
+      {method:"PUT",body:JSON.stringify(campo.valor)}).then(function() {
+        return {nombre:campo.nombre};
+      }, function(err) {
+        return {nombre:campo.nombre, error:err};
+      });
+  })).then(function(resultados) {
+    var fallos=resultados.filter(function(r){return r.error;}), guardados=resultados.length-fallos.length;
+    if (!fallos.length) { msg.style.color="#20c997";msg.textContent="Configuración IA guardada.";return; }
+    msg.style.color="#ff6b6b";
+    msg.textContent=(guardados ? "Guardado parcial ("+guardados+" de 3). " : "No se guardó la configuración IA. ") +
+      fallos.map(function(r){return r.nombre+": "+(r.error.message||"error");}).join(" · ");
+  }).finally(function() {
+    _guardandoConfiguracionGeminiAdmin = false;
+    document.getElementById("btnGuardarConfiguracionGeminiAdmin").disabled = false;
+  });
 }
 var estadoPushAdmin = null;
 function pintarEstadoPushAdmin() {
