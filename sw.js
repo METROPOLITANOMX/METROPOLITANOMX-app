@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612110300-ble-departamento";
+var CACHE_NAME = "mxp-cache-v202612110400-ble-trazado";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
@@ -28,6 +28,7 @@ var ESSENTIAL_SHELL = [
   "./mx-radio-piloto.js",
   "./mx-telemetria-visual.js",
   "./mx-telemetria-vueltas.js",
+  "./mx-telemetria-trazado.js",
   "./mx-atajos.js",
   "./mx-radio-vistas.js",
   "./mx-monitor.js",

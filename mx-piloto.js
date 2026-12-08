@@ -3330,6 +3330,7 @@ function prepararSalidaIndividual(lipoConfirmada) {
     ultimoPaso: 0, pasoRecibido: 0, ultimoAviso: -1, iframe: iframe, timer: null,
     maxLapMs: modoSolo==="LIBRE" ? 0 : mxMonitor.maximoVuelta(rootCache.sala || {}), vueltaInvalidada: false, modoSolo:modoSolo,
     modoOffline:_modoOfflineP||!conexionDisponiblePiloto(), lipoConfirmada:!!lipoConfirmada,
+    metaGps:modoSolo==="LIBRE" && typeof mxTrazadoGps!=="undefined" && mxTrazadoGps.usarMeta(),
     monitorIdInicio:(rootCache.sala&&rootCache.sala.monitor&&rootCache.sala.monitor.id)||""
   };
   document.getElementById("btnPrepararIndividual").disabled = true;
@@ -3339,7 +3340,7 @@ function prepararSalidaIndividual(lipoConfirmada) {
   _soloHeartbeatP=setInterval(function(){if(_soloIndividual)publicarEstadoSoloP(true);},5000);
   document.getElementById("cardSalaOficial").style.display = "block";
   document.getElementById("cardClasificacionOficial").style.display = "block";
-  document.getElementById("lblModoSala").textContent = "MODO: SALIDA INDIVIDUAL";
+  document.getElementById("lblModoSala").textContent = _soloIndividual.metaGps ? "MODO: ENTRENAMIENTO INDIVIDUAL · META GPS APROXIMADA" : "MODO: SALIDA INDIVIDUAL";
   document.getElementById("vivoPos").textContent = "SOLO";
   document.getElementById("lblPistaStatus").textContent = "SALIDA INDIVIDUAL";
   pintarVueltasSoloP();
@@ -3607,6 +3608,7 @@ window.addEventListener("message", function(ev) {
   }
   if (typeof d.paso === "number" && d.paso > s.pasoRecibido) {
     s.pasoRecibido = d.paso;
+    if(s.metaGps)return;
     var recepcion = performance.now(), ahora = recepcion;
     if (Number.isFinite(d.monoTs) && Number.isFinite(performance.timeOrigin)) {
       var captura = d.monoTs - performance.timeOrigin;
@@ -3801,6 +3803,28 @@ function registrarVuelta(pUid, evTs, esManual, identificable) {
 function minimoManualP(sala) {
   var valor=Number(sala && sala.minLapSec);
   return (Number.isFinite(valor) && valor>0 ? valor : 4)*1000;
+}
+function registrarPasoGpsIndividual() {
+  var s=_soloIndividual, ahora=performance.now();
+  if(!s || !s.metaGps || s.modoSolo!=="LIBRE" || s.fase!=="en_curso" || s.pausado ||
+     !s.calibrada || !camaraIndividualLista(s,ahora) || document.visibilityState!=="visible")return false;
+  if(s.ultimoPaso && ahora-s.ultimoPaso<10000)return false;
+  if(!s.ultimoPaso){
+    s.inicio=ahora;s.hora_inicio=ahoraSrv();s.ultimoPaso=ahora;s.baseManual=true;
+    guardarResultadoIndividual(s);
+    document.getElementById("estadoIndividual").textContent="Primer paso GPS aproximado: cronómetro iniciado.";
+    mxHablar("Primer paso GPS aproximado, cronómetro iniciado",vozP);
+    return true;
+  }
+  if(s.vueltaInvalidada || (s.maxLapMs && ahora-s.ultimoPaso>s.maxLapMs)){
+    s.vueltaInvalidada=false;s.ultimoPaso=ahora;s.baseManual=true;
+    document.getElementById("estadoIndividual").textContent="Paso GPS aproximado: vuelta anterior anulada.";
+    return true;
+  }
+  var vueltas=s.vueltas;
+  sumarVueltaManual();
+  if(s.vueltas>vueltas)document.getElementById("estadoIndividual").textContent="Vuelta GPS aproximada registrada.";
+  return s.vueltas>vueltas;
 }
 function sumarVueltaManual() {
   desbloquearAudioP(false);

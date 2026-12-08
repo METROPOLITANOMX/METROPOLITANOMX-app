@@ -217,6 +217,36 @@
       "circuitos": {
         "$circId": {
           ".read": true,
+          "trazadoGps": {
+            ".write": "newData.exists()",
+            ".validate": "newData.hasChildren(['version', 'metrosCuerda', 'puntos', 'meta', 'actualizado', 'autor']) && newData.child('version').val() === 1 && newData.child('metrosCuerda').isNumber() && newData.child('metrosCuerda').val() > 0 && newData.child('metrosCuerda').val() < 100000 && newData.child('actualizado').isNumber() && newData.child('autor').isString() && newData.child('autor').val().length <= 128",
+            "puntos": {
+              ".validate": "newData.hasChildren(['0', '1', '2'])",
+              "$punto": {
+                ".validate": "$punto.matches(/^(0|[1-9][0-9]{0,2})$/) && newData.hasChildren(['lat', 'lon']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lon').isNumber() && newData.child('lon').val() >= -180 && newData.child('lon').val() <= 180 && (!newData.child('pitch').exists() || newData.child('pitch').isNumber()) && (!newData.child('roll').exists() || newData.child('roll').isNumber()) && (!newData.child('gx').exists() || newData.child('gx').isNumber()) && (!newData.child('gy').exists() || newData.child('gy').isNumber())",
+                "lat": { ".validate": true },
+                "lon": { ".validate": true },
+                "pitch": { ".validate": true },
+                "roll": { ".validate": true },
+                "gx": { ".validate": true },
+                "gy": { ".validate": true },
+                "$other": { ".validate": false }
+              }
+            },
+            "meta": {
+              ".validate": "newData.hasChildren(['lat', 'lon', 'radio', 'enfriamiento']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lon').isNumber() && newData.child('lon').val() >= -180 && newData.child('lon').val() <= 180 && newData.child('radio').val() === 8 && newData.child('enfriamiento').val() === 10000",
+              "lat": { ".validate": true },
+              "lon": { ".validate": true },
+              "radio": { ".validate": true },
+              "enfriamiento": { ".validate": true },
+              "$other": { ".validate": false }
+            },
+            "version": { ".validate": true },
+            "metrosCuerda": { ".validate": true },
+            "actualizado": { ".validate": true },
+            "autor": { ".validate": true },
+            "$other": { ".validate": false }
+          },
           "radioControl": {
             ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
             ".validate": "newData.hasChild('permitir') && newData.child('permitir').isBoolean()"

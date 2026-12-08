@@ -1210,3 +1210,11 @@ body.piloto-hud .tabs #tBle .ble-acceso-estado{font-size:8px;white-space:nowrap}
 .ble-estudio-layout canvas{display:block;width:100%;height:auto;background:#101e29;touch-action:none}
 #bleEstudioCursor{width:100%}#bleEstudioLectura{font-size:13px;color:#e3f5ef}
 @media(max-width:600px){.ble-estudio-selectores{grid-template-columns:1fr}.ble-estudio-layout{grid-template-columns:1fr}}
+.ble-aprender{margin-top:10px;padding:8px;border:1px solid #31515d;border-radius:8px;background:#10212a;color:#e5f8f2}
+.ble-aprender h3{margin:0 0 7px}.ble-aprender p{font-size:12px;color:#bed3d1}
+.ble-trazado-controles{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.ble-trazado-controles button{width:auto;padding:7px;background:#294653;color:#fff;font-size:12px}
+.ble-trazado-controles button[aria-pressed=true]{background:#08775e}
+.ble-trazado-controles button[hidden]{display:none}
+.ble-aprender canvas{display:block;width:100%;height:auto;background:#0b1821;touch-action:none;border-radius:6px}
+#bleTrazadoEstado{font-size:12px;color:#ffc96b}#bleTrazadoMetros{font-weight:bold}

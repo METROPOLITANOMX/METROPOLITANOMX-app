@@ -456,12 +456,12 @@ var mxTelemetriaBLE = (function() {
       while((pos=buffer.indexOf("\n"))>=0){
         var linea=buffer.slice(0,pos).trim();buffer=buffer.slice(pos+1);
         if(!linea)continue;
-        try {var procesada=procesarLinea(linea,tanda);if(procesada && !procesada.retrasada)ultima=procesada;}catch(err){console.error("No se pudo procesar una línea BLE:",err);aviso("No se pudo procesar una línea BLE: "+err.message);}
+        try {var procesada=procesarLinea(linea,tanda);if(procesada && !procesada.retrasada){ultima=procesada;mxTrazadoGps.muestra(procesada.muestra);}}catch(err){console.error("No se pudo procesar una línea BLE:",err);aviso("No se pudo procesar una línea BLE: "+err.message);}
       }
       if(buffer.trim()) {
         var completa=false;
         try {JSON.parse(buffer);completa=true;}catch(err){if(!(err instanceof SyntaxError))throw err;}
-        if(completa){var paquete=buffer;buffer="";var procesadaFinal=procesarLinea(paquete,tanda);if(procesadaFinal && !procesadaFinal.retrasada)ultima=procesadaFinal;}
+        if(completa){var paquete=buffer;buffer="";var procesadaFinal=procesarLinea(paquete,tanda);if(procesadaFinal && !procesadaFinal.retrasada){ultima=procesadaFinal;mxTrazadoGps.muestra(procesadaFinal.muestra);}}
       }
       if(buffer.length>65536){buffer="";decoder=new TextDecoder();throw new Error("Paquete BLE incompleto demasiado largo.");}
       if(ultima){ultimaMuestra=ultima.muestra;ultimaCruda=ultima.cruda;ultimaMedicion=ultima.datos;ultimaMuestraTs=Date.now();
@@ -498,6 +498,7 @@ var mxTelemetriaBLE = (function() {
     timerReconexion=setTimeout(function(){timerReconexion=null;abrirConexion(generacion);},1500);
   }
   function perdida() {
+    mxTrazadoGps.perdida();
     if(caracteristica)caracteristica.removeEventListener("characteristicvaluechanged",recibir);
     caracteristica=null;buffer="";decoder=new TextDecoder();ultimaMuestra=null;ultimaCruda=null;retirarPublicacion();guardarPendientes();
     var vacia={sats:null};Object.keys(rangos).forEach(function(k){vacia[k]=null;});ultimoTrazo=0;pintar(vacia,null);
@@ -531,6 +532,7 @@ var mxTelemetriaBLE = (function() {
     });
   }
   function desconectar() {
+    mxTrazadoGps.perdida();
     reconectar=false;generacion++;if(timerReconexion)clearTimeout(timerReconexion);timerReconexion=null;
     retirarPublicacion();ultimaMuestra=null;ultimaCruda=null;maximaEnVivo=null;vehiculoConectado="";
     if(dispositivo) {
@@ -568,6 +570,7 @@ var mxTelemetriaBLE = (function() {
   return {
     abrir:function(){
       document.getElementById("departamentoTelemetria").style.display="flex";
+      mxTrazadoGps.abrir();
       this.vista("vivo");
     },
     cerrar:function(){document.getElementById("departamentoTelemetria").style.display="none";},
