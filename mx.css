@@ -1078,6 +1078,8 @@ body.piloto-hud .piloto-identidad-card,body.piloto-hud:not(.sol) .piloto-identid
 body.sol .setup-tools label{color:#152f3a}
 .ingeniero-toggle { display:block; width:100%; max-width:560px; min-height:48px; margin:0 auto 10px; padding:12px; background:#0b453d; color:#d5fff3; border:1px solid #20c997; font-size:17px; font-weight:700; }
 .ingeniero-toggle[aria-pressed="false"] { background:#252b30; border-color:#65717a; color:#e4e9ec; }
+#btnMicroPistaP[aria-pressed="true"] { background:#0b453d; border:1px solid #20c997; color:#d5fff3; }
+#btnMicroPistaP[aria-pressed="false"] { background:#252b30; border:1px solid #65717a; color:#e4e9ec; }
 .ingeniero-informe { margin:10px 0; padding:12px; border:1px solid #167c79; border-radius:8px; background:#0f1923; color:#e4f9f8; line-height:1.5; }
 .ingeniero-informe b { color:#00e5ff; }
 .ingeniero-informe p { margin:8px 0 0; }

@@ -909,6 +909,13 @@ var _radioFeedP = mxRadio.crearFeed(FB_ROOT + "/radio/" + encodeURIComponent(cir
   console.error("Radio del piloto:", err);
   document.getElementById("estadoMicroRadioP").textContent = "Radio sin sincronizar: " + err.message;
 });
+function pintarBotonesMicroP(activo,escuchando) {
+  var texto="🎙️ MICRO INGENIERO: "+(!activo?"OFF":escuchando?"ESCUCHANDO":"ON · PAUSADO");
+  ["btnMicroRadioP","btnMicroPistaP"].forEach(function(id){
+    var b=document.getElementById(id);
+    if(b){b.textContent=texto;b.setAttribute("aria-pressed",String(activo));}
+  });
+}
 var _radioMicroP = mxRadio.crearMicrofono({
   cierreRapido:true,
   reinicioPersistente:true,
@@ -918,12 +925,11 @@ var _radioMicroP = mxRadio.crearMicrofono({
     }).finally(function(){return _radioMicroP.taller(false);});
   },
   estado:function(texto, activo) {
-    var b = document.getElementById("btnMicroRadioP");
-    b.textContent = "🎤 Micrófono Boxes: " + (activo ? "ON" : "OFF");
-    b.setAttribute("aria-pressed", String(activo));
     document.getElementById("estadoMicroRadioP").textContent = texto;
-  }
+  },
+  estadoEscucha:pintarBotonesMicroP
 });
+pintarBotonesMicroP(false,false);
 window.mxRadioPausarVoz = function(pausa,inmediato){ return _radioMicroP.voz(pausa,inmediato); };
 window.mxRadioTallerCambio = function(pausa){ return _radioMicroP.taller(pausa); };
 window.mxRadioMicroActivo = function(){ return _radioMicroP.escuchando(); };

@@ -116,7 +116,8 @@ var mxRadio = (function() {
   }
   function crearMicrofono(cfg) {
     var activo = false, pausadoVoz = false, pausadoTaller = false, rec = null, timer = null, timerParcial = null, watchdog = null, escuchandoActivo = false, sinEscuchaDesde = 0, disponibleDesde = 0, esperando = [], nombrePendiente = "", nombreHasta = 0, escuchaConfirmada = false, cierresRapidos = 0;
-    function estado(texto) { cfg.estado(texto, activo); }
+    function notificarEscucha() { if (cfg.estadoEscucha) cfg.estadoEscucha(activo, escuchandoActivo); }
+    function estado(texto) { cfg.estado(texto, activo); notificarEscucha(); }
     function cancelarParcial() { if (timerParcial) { clearTimeout(timerParcial); timerParcial = null; } }
     function detenerReconocimiento() {
       cancelarParcial();
@@ -124,7 +125,8 @@ var mxRadio = (function() {
       if (!rec || rec.invalidado) return;
       rec.invalidado = true;
       escuchandoActivo = false; sinEscuchaDesde = Date.now();
-      try { rec.abort(); } catch (e) { rec.invalidado = false; console.warn("No se pudo detener el micrófono:", e); return false; }
+      try { rec.abort(); } catch (e) { rec.invalidado = false; console.warn("No se pudo detener el micrófono:", e); notificarEscucha(); return false; }
+      notificarEscucha();
     }
     function cancelarTimer() { if (timer) { clearTimeout(timer); timer = null; } }
     function vozEnCurso() {
@@ -157,16 +159,16 @@ var mxRadio = (function() {
       actual.interimResults = !!cfg.cierreRapido; actual.maxAlternatives = 1;
       actual.invalidado = false; actual.audioLiberado = false;
       actual.onstart = function() {
-        if (rec === actual && !actual.invalidado) { escuchandoActivo = true; sinEscuchaDesde = 0; }
+        if (rec === actual && !actual.invalidado) { escuchandoActivo = true; sinEscuchaDesde = 0; notificarEscucha(); }
         if (rec === actual && activo && !actual.invalidado && !escuchaConfirmada) {
           escuchaConfirmada = true;
           estado("Micrófono activo; esperando comandos.");
         }
       };
-      actual.onaudiostart = function(){ actual.audioLiberado = false; if (rec === actual && !actual.invalidado) { escuchandoActivo = true; sinEscuchaDesde = 0; } };
+      actual.onaudiostart = function(){ actual.audioLiberado = false; if (rec === actual && !actual.invalidado) { escuchandoActivo = true; sinEscuchaDesde = 0; notificarEscucha(); } };
       actual.onaudioend = function() {
         actual.audioLiberado = true;
-        if (rec === actual) { escuchandoActivo = false; sinEscuchaDesde = Date.now(); }
+        if (rec === actual) { escuchandoActivo = false; sinEscuchaDesde = Date.now(); notificarEscucha(); }
         if (rec === actual && actual.invalidado)
           esperando.splice(0).forEach(function(resolver){ resolver(); });
       };
@@ -242,7 +244,7 @@ var mxRadio = (function() {
       actual.onend = function() {
         if (rec !== actual) return;
         cancelarParcial();
-        rec = null; escuchandoActivo = false; sinEscuchaDesde = 0;
+        rec = null; escuchandoActivo = false; sinEscuchaDesde = 0; notificarEscucha();
         esperando.splice(0).forEach(function(resolver){ resolver(); });
         if (activo) {
           if (cfg.reinicioPersistente && !actual.invalidado && (cierreSilencioso || !huboResultado)) {

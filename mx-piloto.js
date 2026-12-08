@@ -984,12 +984,6 @@ function prepararConfigIngenieroP() {
     barra.appendChild(b);
   });
   barra.appendChild(document.getElementById("btnUnlockAudioP"));
-  function pintarMicroCompacto() {
-    var texto="🎤 Micrófono: "+(micro.getAttribute("aria-pressed")==="true"?"ON":"OFF");
-    if(micro.textContent!==texto)micro.textContent=texto;
-  }
-  new MutationObserver(pintarMicroCompacto).observe(micro,{attributes:true,attributeFilter:["aria-pressed"],childList:true});
-  pintarMicroCompacto();
 }
 function abrirPanelIngenieroP(panel) {
   var paneles={ingeniero:["btnPanelIngenieroP","panelConversacionIngenieroP"],
@@ -4702,7 +4696,7 @@ if(modoDemo) {
     document.getElementById("guiaIncidenteP").textContent="💥 «salida de pista» o «vuelco» · anota un incidente en la vuelta.";
     document.getElementById("guiaSetupRallyP").textContent="Para el setup del coche describe subviraje, sobreviraje, saltos o pérdida de tracción.";
   }
-  document.querySelectorAll('#cardSalaOficial .grid3 button:not([onclick*="abrirBolsillo"]):not(#btnResetLipoP):not(#btnTelemetriaP),#selModoSolo,#btnModoOfflineP').forEach(function(el){el.disabled=true;el.title="No disponible en la demostración.";});
+  document.querySelectorAll('#cardSalaOficial .grid3 button:not([onclick*="abrirBolsillo"]):not(#btnResetLipoP):not(#btnTelemetriaP):not(#btnMicroPistaP),#selModoSolo,#btnModoOfflineP').forEach(function(el){el.disabled=true;el.title="No disponible en la demostración.";});
   if(modoRally){document.getElementById("btnCaidaManualP").disabled=false;document.getElementById("btnCaidaManualP").title="Anota un incidente de ejemplo en memoria.";}
   document.addEventListener("click",function(ev){
     var enlace=ev.target.closest && ev.target.closest("a[href]");

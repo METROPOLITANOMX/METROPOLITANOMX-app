@@ -26,7 +26,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612110600">
+<link rel="stylesheet" href="mx.css?v=202612110700">
 <script src="mx-demo.js?v=202612081340"></script>
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js" onerror="if(typeof errorVisor3DP==='function')errorVisor3DP(new Error('No se pudo cargar model-viewer.'))"></script>
 <style>
@@ -371,6 +371,7 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
         <button id="btnModoOfflineP" type="button" onclick="vibrar();alternarModoOfflineP()" style="background:#25303b;color:#fff;padding:10px">☁️ MODO OFFLINE: DESACTIVADO</button>
         <button id="btnResetLipoP" type="button" onclick="vibrar();confirmarReinicioLipoP()" style="background:#263b32;color:#bce6c8;padding:10px">🔋 RESET LIPO</button>
         <button id="btnTelemetriaP" type="button" onclick="vibrar();mxTelemetriaBLE.abrir()" style="background:#123d37;color:#d7ffec;padding:10px">📡 TELEMETRÍA <span class="ble-acceso-estado" hidden>🟢</span></button>
+        <button id="btnMicroPistaP" type="button" aria-pressed="false" onclick="document.getElementById('btnMicroRadioP').click()" style="padding:10px">🎙️ MICRO INGENIERO: OFF</button>
       </div>
       <div id="bleIncidenteEstado" role="status" aria-live="polite" hidden></div>
       <div id="estadoModoOfflineP" role="status" aria-live="polite" style="font-size:14px;color:#ffc107"></div>
@@ -651,9 +652,9 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
     document.write('<script src="vendor/firebase/firebase-database-compat.js"><\/script>');
   }
   ["mx-core.js?v=202612101400","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612110500",
-   "mx-radio.js?v=202612100600","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612101400",
+   "mx-radio.js?v=202612110700","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612101400",
    "mx-garaje.js?v=202612081800","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612110600",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612110100","mx-telemetria-vueltas.js?v=202612110500","mx-piloto.js?v=202612110600","mx-telemetria-trazado.js?v=202612110500","mx-radio-piloto.js?v=202612110600",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612110100","mx-telemetria-vueltas.js?v=202612110500","mx-piloto.js?v=202612110700","mx-telemetria-trazado.js?v=202612110500","mx-radio-piloto.js?v=202612110700",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612081320"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
