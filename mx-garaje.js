@@ -569,7 +569,7 @@ var mxGar = (function() {
       var imagen = mxFotoDataValida(foto) ? '<img src="' + esc(foto) + '" alt="Foto de ' + esc(moto.modelo || "la moto") + '">' : '<div class="garaje-carrusel-sin-foto">Sin foto de la moto</div>';
       return '<article class="garaje-ficha-moto' + (i === _s.idx ? ' activa' : '') + '" data-moto-indice="' + i + '" role="group" aria-label="Ficha de ' + esc(moto.modelo || "moto") + '" onclick="mxGar.seleccionarMotoCarrusel(' + i + ')">' +
         '<button type="button" class="garaje-ficha-titulo" aria-pressed="' + (i === _s.idx) + '" onclick="event.stopPropagation();mxGar.seleccionarMotoCarrusel(' + i + ')">' + esc(moto.modelo || "Moto") + ' · #' + esc(moto.dorsal || "--") + '</button>' +
-        (i === _s.idx ? '<div id="selectorModelo3DGar" class="selector-modelo3d"></div>' : '') +
+        (i === _s.idx && _s.cfg.mostrarModelos3D !== false ? '<div id="selectorModelo3DGar" class="selector-modelo3d"></div>' : '') +
         '<div class="garaje-ficha-imagen">' + imagen + '</div>' +
         (i === _s.idx ? '<div class="garaje-ficha-acciones-foto"><button type="button" onclick="event.stopPropagation();mxGar.alternarFotoCarrusel(-1)"' + (slots.length < 2 ? ' disabled' : '') + '>‹ Foto anterior</button><button type="button" onclick="event.stopPropagation();mxGar.alternarFotoCarrusel(1)"' + (slots.length < 2 ? ' disabled' : '') + '>Foto siguiente ›</button></div>' +
           '<div class="garaje-valoracion"></div><div class="garaje-ficha-detalle"></div>' : '') + '</article>';
@@ -591,6 +591,7 @@ var mxGar = (function() {
     return lista;
   }
   function pintarSelectorModelo3D() {
+    if (_s.cfg.mostrarModelos3D === false) return;
     var garaje=document.getElementById("selectorModelo3DGar"), taller=document.getElementById("selectorModelo3DTaller"), moto=_s.motos[_s.idx];
     if((!garaje && !taller) || !moto || typeof mxModelos==="undefined")return;
     var rally=typeof modoRally!=="undefined" && modoRally, seleccion=moto.modelo3d || "";

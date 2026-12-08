@@ -2047,6 +2047,14 @@ function actualizarVisor3DP(moto) {
   try {
   var wrapper=document.getElementById("taller-escena-wrapper"), destino=document.getElementById("taller-escena-canvas");
   if (!wrapper || !destino) throw new Error("No se encontró la escena panorámica del taller.");
+  if (!mxMostrarModelos3D) {
+    if (!wrapper._mxFondoTaller) {
+      wrapper._mxFondoTaller=true;
+      observarTallerP(wrapper);
+    }
+    ubicarVisor3DP();
+    return;
+  }
   if (!_visor3DP) {
     destino.innerHTML = mxHangarHtml(moto, mxFotoHangar(moto));
     iniciarGestosTaller3DP(wrapper,destino);
@@ -4607,7 +4615,7 @@ mxGar.init({
     var sala=usarSalaAmistosa()?(amistosaCache.sala||{}):(rootCache.sala||{}), monitor=sala.monitor||{};
     return !_soloIndividual && monitor.estado!=="ACTIVO" && ["WARMUP","SALIDA_30","VALLA_MX","EN_CURSO"].indexOf(sala.estado)<0;
   },
-  ingeniero:true, galeriaUnificada:true,
+  ingeniero:true, galeriaUnificada:true, mostrarModelos3D:mxMostrarModelos3D,
   onGarageChange: function(){pintarShowroom();actualizarPropulsionP();if(typeof mxTelemetriaBLE!=="undefined")mxTelemetriaBLE.cambiarVehiculo();},
   onSetupPreview: actualizarVistaSetup3DP,
   onStatsChange: actualizarCabeceraPilotoP,

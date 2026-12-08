@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612110800-supercross-hud";
+var CACHE_NAME = "mxp-cache-v202612120100-fondo-app";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
@@ -13,8 +13,7 @@ var ESSENTIAL_SHELL = [
   "./piloto.html",
   "./vivo.html",
   "./mx.css",
-  "./garaje-hud-fondo.png",
-  "./models/promoto-mx.glb",
+  "./fondo-app.jpg",
   "./mx-core.js",
   "./vendor/firebase/firebase-app-compat.js",
   "./vendor/firebase/firebase-database-compat.js",
@@ -55,8 +54,6 @@ var ESSENTIAL_SHELL = [
   "./mx-admin.js"
 ];
 var OPTIONAL_SHELL = [
-  "./models/rally-car.glb",
-  MODEL_VIEWER_CDN,
   "./manifest.json",
   "./manifest_director.json",
   "./logo.png",

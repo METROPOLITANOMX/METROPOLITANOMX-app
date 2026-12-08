@@ -4,16 +4,8 @@ html{min-height:100%;background-color:#090a0c;color-scheme:dark;font-size:18px;-
 body{
   margin:0;
   background-color:#090a0c;
-  background-image:
-    radial-gradient(circle at 50% 0%,rgba(255,193,7,0.08),transparent 55%),
-    linear-gradient(27deg,#15171c 5px,transparent 5px),
-    linear-gradient(207deg,#15171c 5px,transparent 5px),
-    linear-gradient(27deg,#1e2128 5px,transparent 5px),
-    linear-gradient(207deg,#1e2128 5px,transparent 5px),
-    linear-gradient(90deg,#111317 10px,transparent 10px),
-    linear-gradient(#111317 25%,#0b0c0f 25%,#0b0c0f 50%,transparent 50%,transparent 75%,#181a20 75%,#181a20);
-  background-size:100% 100%,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px,20px 20px;
-  background-position:0 0,0 5px,10px 0,0 10px,10px 5px,0 0,0 0;
+  background-image:linear-gradient(rgba(9,10,12,.45),rgba(9,10,12,.45)),url("fondo-app.jpg");
+  background-size:cover;background-position:center;background-repeat:no-repeat;background-attachment:fixed;
   color:#fff;font-family:'Chakra Petch',Arial,sans-serif;font-size:1rem;line-height:1.45;padding:10px 10px calc(10px + env(safe-area-inset-bottom, 0px));min-height:100vh;min-height:100dvh;text-align:center;
   font-variant-numeric:tabular-nums;transition:background-color 0.2s ease
 }
@@ -625,17 +617,17 @@ body.sol .showroom-info{color:#243b49}body.sol .showroom-kicker{color:#087f8c}bo
 body.piloto-hud,body.piloto-hud.sol{
   display:flex;flex-direction:column;height:100vh;height:100dvh;min-height:0;overflow-y:auto;
   padding:8px 8px env(safe-area-inset-bottom, 0px);
-  background:#090a0c url("garaje-hud-fondo.png") center center/cover no-repeat fixed;color:#fff
+  background:#090a0c url("fondo-app.jpg") center center/cover no-repeat fixed;color:#fff
 }
 @media (orientation:portrait){
   body.piloto-hud,body.piloto-hud.sol{
-    background:#090a0c url("garaje-hud-fondo.png") center 45%/cover no-repeat fixed;
+    background:#090a0c url("fondo-app.jpg") center center/cover no-repeat fixed;
   }
   body.piloto-hud .garaje-ficha-imagen{height:clamp(286px,75.4vw,494px)}
 }
 @media (orientation:landscape){
   body.piloto-hud,body.piloto-hud.sol{
-    background:#090a0c url("garaje-hud-fondo.png") center center/cover no-repeat fixed;
+    background:#090a0c url("fondo-app.jpg") center center/cover no-repeat fixed;
   }
   body.piloto-hud .garaje-ficha-imagen{height:clamp(286px,75.4vw,494px)}
 }
@@ -679,6 +671,11 @@ body.piloto-hud .taller-panoramica{
   height:auto;aspect-ratio:1365 / 768;margin:auto;
   background:#090a0c url("garaje-hud-fondo.png") center / cover no-repeat
 }
+body.piloto-hud.sin-modelos-3d .taller-panoramica{
+  width:100%;height:100%;aspect-ratio:auto;background:#090a0c url("fondo-app.jpg") center / cover no-repeat
+}
+body.piloto-hud.sin-modelos-3d #selectorModelo3DTaller,
+body.piloto-hud.sin-modelos-3d .taller-controles{display:none!important}
 body.piloto-hud .taller-panoramica .mx-hangar{width:100%;height:100%;margin:0;border:0;border-radius:0;background:transparent;overflow:visible}
 body.piloto-hud .taller-panoramica .mx-hangar::before,body.piloto-hud .taller-panoramica .mx-hangar-platform{display:none}
 body.piloto-hud .taller-panoramica .mx-hangar-bike,
