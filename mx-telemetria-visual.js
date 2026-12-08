@@ -5,10 +5,57 @@ var mxTelemetriaVisual = (function() {
   function coche(disc) {
     return ["RALLY","TT_1_8","TT_1_10","TT_1_10_TOURING","TT_1_10_CRAWLER","TT_1_8_GT","TT_1_10_DRIFT","1_10TOURING","1_10CRAWLER","1_8GT","1_10DRIFT"].indexOf(String(disc||"").toUpperCase())>=0;
   }
+  function dibujarPanoramico(destino,m,esCoche,maxRoll) {
+    var plantilla=esCoche?"night-coche":"night-moto";
+    if(destino.dataset.plantilla!==plantilla){
+      destino.dataset.plantilla=plantilla;
+      var trasera=esCoche?
+        '<svg viewBox="0 0 220 160" aria-label="Coche visto desde atrás"><path d="M25 111 33 72 56 58 72 33 148 33 166 58 187 72 195 111 185 128 35 128Z" fill="#222c35" stroke="#d6e2e8" stroke-width="3"/><path d="M67 61 78 39 143 39 155 61Z" fill="#0c2532" stroke="#00d4ff" stroke-width="2"/><path d="M37 76 H183 L188 105 H32Z" fill="#ff7b00"/><path d="M38 85 H69 M151 85 H182" stroke="#ffb703" stroke-width="6"/><path d="M85 113 H135" stroke="#f4f8fa" stroke-width="3"/><rect class="ble-night-wheel" x="22" y="106" width="23" height="38" rx="6" fill="#080a0d" stroke="#73818b" stroke-width="3"/><rect class="ble-night-wheel" x="175" y="106" width="23" height="38" rx="6" fill="#080a0d" stroke="#73818b" stroke-width="3"/></svg>':
+        '<svg viewBox="0 0 220 160" aria-label="Moto y piloto vistos desde atrás"><path d="M84 67 57 77 42 71 M136 67 163 77 178 71" fill="none" stroke="#d9e3e7" stroke-width="9" stroke-linecap="round"/><path d="M78 80 67 108 80 117 98 99 M142 80 153 108 140 117 122 99" fill="#242c35" stroke="#b9c9d0" stroke-width="3"/><path d="M89 51 Q110 43 131 51 L143 72 133 105 87 105 77 72Z" fill="#ff7b00" stroke="#f2f5f6" stroke-width="3"/><path d="M98 55 H122 L128 86 H92Z" fill="#15242c"/><path d="M99 35 Q110 20 121 35 L124 48 Q110 56 96 48Z" fill="#e7eef0" stroke="#ffb703" stroke-width="3"/><path d="M101 40 H119" stroke="#00d4ff" stroke-width="4"/><path d="M94 105 H126 L121 127 H99Z" fill="#d3dadd"/><rect x="101" y="113" width="18" height="39" rx="8" fill="#090b0e" stroke="#87959e" stroke-width="3"/><path d="M105 118 V147 M115 118 V147" stroke="#46525b" stroke-width="2"/></svg>';
+      var lateral=esCoche?
+        '<svg viewBox="0 0 220 160" aria-label="Coche visto de perfil"><path d="M18 105 30 88 60 81 78 59 135 57 158 80 194 87 204 103 199 119 H22Z" fill="#ff7b00" stroke="#e8eef0" stroke-width="3"/><path d="M70 80 83 63 132 62 148 80Z" fill="#112a39" stroke="#00d4ff" stroke-width="2"/><path d="M104 62 V80 M38 92 H181" stroke="#ffb703" stroke-width="3"/><circle cx="55" cy="117" r="19" fill="#0a0c10" stroke="#a9b5b9" stroke-width="3"/><circle cx="55" cy="117" r="8" fill="#46535c"/><circle cx="166" cy="117" r="19" fill="#0a0c10" stroke="#a9b5b9" stroke-width="3"/><circle cx="166" cy="117" r="8" fill="#46535c"/></svg>':
+        '<svg viewBox="0 0 220 160" aria-label="Moto y piloto vistos de perfil"><circle cx="49" cy="119" r="28" fill="#0a0c10" stroke="#b3c1c6" stroke-width="4"/><circle cx="171" cy="119" r="28" fill="#0a0c10" stroke="#b3c1c6" stroke-width="4"/><circle cx="49" cy="119" r="7" fill="#ffb703"/><circle cx="171" cy="119" r="7" fill="#ffb703"/><path d="M49 119 83 82 116 118 49 119 M116 118 145 77 171 119 M83 82 145 77" fill="none" stroke="#d6e1e4" stroke-width="5"/><path d="M76 78 119 75 136 89 108 95 81 90Z" fill="#ff7b00" stroke="#ffb703" stroke-width="2"/><path d="M130 94 157 55 171 119 M151 55 H168" fill="none" stroke="#dce8e9" stroke-width="5" stroke-linecap="round"/><path d="M102 74 93 55 110 42 128 50 135 68 152 58" fill="none" stroke="#f2f5f6" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M104 76 120 93 111 110 97 108" fill="none" stroke="#ff7b00" stroke-width="9" stroke-linecap="round"/><path d="M96 37 Q103 20 119 27 L124 38 114 47 99 46Z" fill="#e7edf0" stroke="#ffb703" stroke-width="3"/><path d="M109 34 121 35" stroke="#00d4ff" stroke-width="4"/><path d="M148 76 183 75 190 82 159 84" fill="#ff7b00" stroke="#f5f7f8" stroke-width="2"/></svg>';
+      function visor(tipo,titulo,escala,silueta) {
+        return '<section class="ble-night-view ble-night-'+tipo+'" aria-label="'+titulo+'"><div class="ble-night-view-title">'+titulo+'</div>'+
+          '<svg class="ble-night-arc" viewBox="0 0 240 160" aria-hidden="true"><path d="M30 76 A104 104 0 0 1 210 76" fill="none" stroke="#ff7b00" stroke-width="3"/><path d="M40 82 A92 92 0 0 1 200 82" fill="none" stroke="#ffb703" stroke-opacity=".55" stroke-width="1"/><path d="M30 76 l9 5 M68 38 l5 8 M120 24 v10 M172 38 l-5 8 M210 76 l-9 5" stroke="#ffb703" stroke-width="3"/><g fill="#ffc15b" font-size="10" font-weight="bold" text-anchor="middle"><text x="17" y="83">−'+escala+'°</text><text x="59" y="33">−'+(escala/2)+'°</text><text x="120" y="19">0°</text><text x="181" y="33">+'+(escala/2)+'°</text><text x="223" y="83">+'+escala+'°</text></g>'+(tipo==="roll"?'<path class="ble-night-max-a" d="M120 23 l-4 -6 h8z" fill="#ffb703"/><path class="ble-night-max-b" d="M120 23 l-4 -6 h8z" fill="#ffb703"/>':'')+'</svg>'+
+          '<div class="ble-night-horizon"></div><div class="ble-night-vehicle">'+silueta+(tipo==="roll"?'<span class="ble-night-transfer" aria-label="Transferencia de fuerzas G" hidden></span>':'')+'</div><div class="ble-night-readout"></div>'+
+          (tipo==="roll"?'<div class="ble-night-max">MÁXIMA <b>--</b></div>':'<div class="ble-night-yaw"></div>')+'</section>';
+      }
+      destino.innerHTML=visor("roll","INCLINACIÓN · VISTA TRASERA",60,trasera)+visor("pitch","CABECEO · VISTA LATERAL",45,lateral);
+      ["roll","pitch"].forEach(function(tipo){
+        var contenedor=destino.querySelector(".ble-night-"+tipo+" .ble-night-vehicle"), imagen=document.createElement("img");
+        var base=esCoche?"coche":"moto", intentos=["assets/telemetria-"+base+"-"+(tipo==="roll"?"trasera":"lateral")+".png"];
+        if(tipo==="roll")intentos.push("assets/telemetria-"+base+".png");
+        imagen.alt=esCoche?"Coche RC":"Moto RC";imagen.hidden=true;
+        imagen.onload=function(){imagen.hidden=false;var svg=contenedor.querySelector("svg");if(svg)svg.setAttribute("hidden","");};
+        imagen.onerror=function(){intentos.shift();if(intentos.length)imagen.src=intentos[0];else imagen.remove();};
+        contenedor.appendChild(imagen);imagen.src=intentos[0];
+      });
+    }
+    function lectura(v,eje,negativo,positivo){
+      if(!Number.isFinite(v))return eje+": --";
+      return eje+": "+(Math.round(v*100)/100)+"°"+(v===0?"":v<0?" ("+negativo+")":" ("+positivo+")");
+    }
+    destino.querySelector(".ble-night-roll .ble-night-readout").textContent=lectura(m.roll,"ROLL","I","D");
+    destino.querySelector(".ble-night-pitch .ble-night-readout").textContent=lectura(m.pitch,"PITCH","B","S");
+    destino.querySelector(".ble-night-max b").textContent=valor(maxRoll,"°");
+    destino.querySelectorAll(".ble-night-max-a,.ble-night-max-b").forEach(function(marcador,i){
+      marcador.style.display=Number.isFinite(maxRoll)?"":"none";
+      if(Number.isFinite(maxRoll))marcador.setAttribute("transform","rotate("+((i?1:-1)*Math.min(60,Math.abs(maxRoll)))+" 120 128)");
+    });
+    destino.querySelector(".ble-night-roll .ble-night-vehicle").style.transform="rotate("+(Number.isFinite(m.roll)?m.roll:0)+"deg)";
+    destino.querySelector(".ble-night-pitch .ble-night-vehicle").style.transform="rotate("+(Number.isFinite(m.pitch)?-m.pitch:0)+"deg)";
+    destino.querySelectorAll(".ble-night-wheel").forEach(function(rueda){rueda.style.transform="rotate("+(Number.isFinite(m.s)?m.s*0.25:0)+"deg)";});
+    var transferencia=destino.querySelector(".ble-night-transfer");
+    transferencia.hidden=!esCoche || !Number.isFinite(m.gx) || !Number.isFinite(m.gy);
+    if(!transferencia.hidden)transferencia.style.transform="translate("+Math.max(-20,Math.min(20,-m.gy*10))+"px,"+Math.max(-20,Math.min(20,m.gx*10))+"px)";
+    destino.querySelector(".ble-night-yaw").textContent=esCoche?"GIRO "+valor(m.yaw,"°/s")+" · RUMBO "+valor(m.hdg,"°"):"";
+  }
   function dibujar(destino,m,disc,maxRoll) {
     if(!destino)return;
     m=m||{};
     var esCoche=coche(disc), plantilla=esCoche?"coche":"moto";
+    if(destino.id==="bleActitud"){dibujarPanoramico(destino,m,esCoche,maxRoll);return;}
     if(destino.dataset.plantilla!==plantilla){
       destino.dataset.plantilla=plantilla;
       var silueta=esCoche ?

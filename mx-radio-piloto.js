@@ -519,6 +519,10 @@ var mxTelemetriaBLE = (function() {
     [["bleSBar",m.s,100],["bleGasBar",m.g===null?null:Math.max(0,m.g),0],["bleFrenoTrasBar",m.g===null?null:Math.max(0,-m.g),0],["bleFBBar",m.fb,0]].forEach(function(x){
       var bar=document.getElementById(x[0]);bar.hidden=x[1]===null;if(x[1]!==null)bar.value=x[1]+x[2];
     });
+    var direccion=document.getElementById("bleSFill");
+    direccion.hidden=m.s===null;
+    document.getElementById("bleSBar").setAttribute("aria-valuetext",document.getElementById("bleS").textContent);
+    if(m.s!==null){direccion.style.left=(m.s<0?50+m.s/2:50)+"%";direccion.style.width=(Math.abs(m.s)/2)+"%";}
     texto("bleSPD",m.spd===null?"--":m.spd.toFixed(1));
     var gps=document.getElementById("bleGPS");
     var estadoGPS=m.sats===null?"sin-senal":m.lat===null || m.lon===null?"buscando":"fijado";
