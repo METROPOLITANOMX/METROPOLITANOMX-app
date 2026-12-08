@@ -1184,3 +1184,29 @@ body.sol #configIngenieroP .box-sub label{color:#152f3a}
 .ble-vueltas-box canvas{display:block;width:100%;max-width:480px}
 .ble-vueltas-box progress,.ble-vueltas-box input[type=range]{width:100%}
 .ble-comparacion{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.ble-departamento{max-width:1100px;max-height:92vh;overflow:auto;background:#09151d!important;color:#edf8f7!important}
+.ble-depto-cabecera{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ble-depto-cabecera h2{margin:0;font-size:19px}.ble-depto-cabecera button{width:auto}
+.ble-depto-tabs{display:flex;gap:6px;margin-top:8px}.ble-depto-tabs button{flex:1;background:#203944;color:#d5e8e7}
+.ble-depto-tabs button[aria-pressed=true]{background:#08775e;color:#fff}
+#bleVistaVivo[hidden],#bleVistaEstudio[hidden],.ble-mini[hidden],.ble-acceso-estado[hidden]{display:none}
+.ble-pista-acceso{display:block;width:100%;margin:4px 0;background:#123d37;color:#d7ffec}
+.ble-acceso-estado{color:#7dffc4;font-size:11px}
+body.piloto-hud .tabs #tBle{font-size:11px;letter-spacing:0}
+body.piloto-hud .tabs #tBle .ble-acceso-estado{font-size:8px;white-space:nowrap}
+.ble-mandos{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ble-mandos .ble-barra{position:relative;padding:0;height:22px;border-radius:4px;background:#1a3038;overflow:hidden}
+.ble-mandos .ble-barra progress{position:absolute;inset:0;width:100%;height:22px;margin:0}
+.ble-mandos .ble-barra b{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:14px;line-height:22px;text-shadow:0 1px 3px #000,0 0 3px #000}
+.ble-mini{margin:6px 0;padding:7px;background:#06151a;border:1px solid #33745f;border-radius:7px;color:#eafff8;font-size:11px}
+.ble-mini-valores,.ble-mini-barras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.ble-mini-barras{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:5px}
+.ble-mini-barras span{display:block}.ble-mini-barras progress{display:block;width:100%;height:14px;accent-color:#32dd8d}.ble-mini-barras div:last-child progress{accent-color:#ff5964}
+.ble-mini-barras progress[hidden]{display:none}
+.ble-estudio-selectores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:8px;align-items:end;margin-top:10px}
+.ble-estudio-selectores label{min-width:0}.ble-estudio-selectores select{display:block;width:100%}
+.ble-estudio-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(200px,1fr);gap:10px}
+.ble-estudio-graficas{display:grid;gap:8px}.ble-estudio-layout label{display:block;font-size:12px}
+.ble-estudio-layout canvas{display:block;width:100%;height:auto;background:#101e29;touch-action:none}
+#bleEstudioCursor{width:100%}#bleEstudioLectura{font-size:13px;color:#e3f5ef}
+@media(max-width:600px){.ble-estudio-selectores{grid-template-columns:1fr}.ble-estudio-layout{grid-template-columns:1fr}}

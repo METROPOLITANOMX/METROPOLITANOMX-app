@@ -88,7 +88,9 @@ var mxTelemetriaBLE = (function() {
   }
   function estado(texto,activo) {
     document.querySelectorAll(".ble-estado").forEach(function(el){el.textContent=texto;});
+    document.querySelectorAll(".ble-acceso-estado").forEach(function(el){el.hidden=!activo;});
     document.getElementById("blePanelP").hidden=!activo;
+    document.getElementById("bleMiniHUD").hidden=!activo;
     var badge=document.getElementById("bleHardwarePiloto");if(badge)badge.hidden=!activo;
   }
   function limpiarDato(v,rango) {
@@ -385,6 +387,16 @@ var mxTelemetriaBLE = (function() {
     gps.textContent=estadoGPS==="sin-senal"?"🛰️ Sin señal GPS":estadoGPS==="buscando"?"🛰️ Buscando ("+m.sats+" sats)":"🛰️ GPS OK · "+m.sats+" sats";
     texto("bleGForce",form(m.gx)+" / "+form(m.gy));texto("bleTemps",form(m.t1)+" / "+form(m.t2)+" / "+form(m.t3));
     texto("bleV",form(m.v));
+    texto("bleMiniSPD",m.spd===null?"--":m.spd.toFixed(1));
+    texto("bleMiniRoll",form(m.roll));texto("bleMiniMax",form(maximaEnVivo));
+    texto("bleMiniSats",m.sats==null?"--":String(m.sats));
+    var gas=m.g===null?null:Math.max(0,m.g), tras=m.g===null?null:Math.max(0,-m.g);
+    texto("bleMiniGas",gas===null?"--":form(gas)+" %");
+    texto("bleMiniFreno",(tras===null?"--":form(tras)+" %")+" / "+(m.fb===null?"--":form(m.fb)+" %"));
+    var freno=tras===null?m.fb:m.fb===null?tras:Math.max(tras,m.fb);
+    [["bleMiniGasBar",gas],["bleMiniFrenoBar",freno]].forEach(function(x){
+      var el=document.getElementById(x[0]);el.hidden=x[1]===null;if(x[1]!==null)el.value=x[1];
+    });
     if(typeof mxTelemetriaVisual!=="undefined")mxTelemetriaVisual.dibujar(document.getElementById("bleActitud"),m,vehiculo().disc,maximaEnVivo);
     var sesion=sesionActiva(), id=sesion?sesion.id:"";
     var canvas=document.getElementById("bleTrazada");
@@ -488,7 +500,7 @@ var mxTelemetriaBLE = (function() {
   function perdida() {
     if(caracteristica)caracteristica.removeEventListener("characteristicvaluechanged",recibir);
     caracteristica=null;buffer="";decoder=new TextDecoder();ultimaMuestra=null;ultimaCruda=null;retirarPublicacion();guardarPendientes();
-    var vacia={};Object.keys(rangos).forEach(function(k){vacia[k]=null;});ultimoTrazo=0;pintar(vacia,null);
+    var vacia={sats:null};Object.keys(rangos).forEach(function(k){vacia[k]=null;});ultimoTrazo=0;pintar(vacia,null);
     if(reconectar){aviso("Conexión BLE perdida; se intentará recuperar el mismo dispositivo.");programarReconexion();}
     else estado("Desconectado",false);
   }
@@ -526,7 +538,9 @@ var mxTelemetriaBLE = (function() {
       if(dispositivo.gatt.connected)dispositivo.gatt.disconnect();
     }
     if(caracteristica)caracteristica.removeEventListener("characteristicvaluechanged",recibir);
-    dispositivo=null;caracteristica=null;buffer="";decoder=new TextDecoder();guardarPendientes();estado("Desconectado",false);aviso("Telemetría desconectada.");
+    dispositivo=null;caracteristica=null;buffer="";decoder=new TextDecoder();guardarPendientes();
+    var vacia={sats:null};Object.keys(rangos).forEach(function(k){vacia[k]=null;});pintar(vacia,null);
+    estado("Desconectado",false);aviso("Telemetría desconectada.");
   }
   function recuperar() {
     var m=vehiculo(), id=m.bleDeviceId, turno=generacion;
@@ -552,6 +566,19 @@ var mxTelemetriaBLE = (function() {
   pintarAlias();setInterval(emitir,1500);
   window.addEventListener("pagehide",function(){guardarPendientes();retirarPublicacion();});
   return {
+    abrir:function(){
+      document.getElementById("departamentoTelemetria").style.display="flex";
+      this.vista("vivo");
+    },
+    cerrar:function(){document.getElementById("departamentoTelemetria").style.display="none";},
+    vista:function(nombre){
+      var estudio=nombre==="estudio";
+      document.getElementById("bleVistaVivo").hidden=estudio;
+      document.getElementById("bleVistaEstudio").hidden=!estudio;
+      document.getElementById("bleTabVivo").setAttribute("aria-pressed",String(!estudio));
+      document.getElementById("bleTabEstudio").setAttribute("aria-pressed",String(estudio));
+      if(estudio)mxTelemetriaVueltas.estudioActualizar();
+    },
     conectar:function() {
       if(typeof modoDemo!=="undefined" && modoDemo){aviso("La telemetría real no está disponible en modo demo. Entra con una cuenta real.");return;}
       if(!window.isSecureContext || !navigator.bluetooth || typeof navigator.bluetooth.requestDevice!=="function"){

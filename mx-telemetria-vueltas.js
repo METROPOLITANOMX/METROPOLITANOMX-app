@@ -217,6 +217,167 @@ var mxTelemetriaVueltas = (function() {
     return leerVuelta(uid,disc,circ,clave).then(function(v){if(revision===revisionVista)presentar(v,box);})
       .catch(function(err){if(revision!==revisionVista)return;console.error("No se pudo abrir la vuelta:",err);estado("No se pudo abrir la vuelta: "+err.message);});
   }
+  var estudioRevision=0, estudioOpciones={}, estudioVueltas=[null,null], estudioCursor=0, estudioPreparado=false;
+  function estudioEstado(s){document.getElementById("bleEstudioEstado").textContent=s;}
+  function estudioOpcion(select,valor,texto) {
+    var opcion=document.createElement("option");opcion.value=valor;opcion.textContent=texto;select.appendChild(opcion);
+  }
+  function estudioNormalizar(v) {
+    if(!v || !Array.isArray(v.muestras) || !Number.isFinite(Number(v.ms)) || Number(v.ms)<=0)
+      throw new Error("La vuelta no contiene tiempos y muestras válidos.");
+    var muestras=v.muestras.filter(function(m){return Array.isArray(m) && Number.isFinite(m[0]) && m[0]>=0 && m[0]<=Number(v.ms);}).slice().sort(function(a,b){return a[0]-b[0];});
+    if(!muestras.length)throw new Error("La vuelta no contiene muestras válidas dentro de su duración.");
+    return Object.assign({},v,{ms:Number(v.ms),muestras:muestras});
+  }
+  function estudioActualizar(forzar) {
+    var revision=++estudioRevision, a=document.getElementById("bleEstudioA"), b=document.getElementById("bleEstudioB");
+    var disc=(mxGar._s.motos[mxGar._s.idx]||{}).disc||"MX", circ=circId, locales;
+    estudioOpciones={};estudioVueltas=[null,null];a.replaceChildren();b.replaceChildren();
+    estudioOpcion(a,"","Selecciona una vuelta propia");estudioOpcion(b,"","Selecciona una vuelta");
+    try {locales=propias(disc,circ);}
+    catch(err){console.error("No se pudieron cargar las vueltas propias:",err);estudioEstado(err.message);estudioDibujar();return;}
+    locales.forEach(function(v,i){
+      var id="local"+i, etiqueta="Propia · "+fmt(v.ms)+" · "+new Date(Number(v.inicio)).toLocaleString("es-ES");
+      estudioOpciones[id]={vuelta:v};estudioOpcion(a,id,etiqueta);estudioOpcion(b,id,etiqueta);
+    });
+    if(locales.length)a.value="local0";
+    if(locales.length>1)b.value="local1";
+    if(!estudioPreparado){
+      a.onchange=estudioSeleccionar;b.onchange=estudioSeleccionar;
+      var control=document.getElementById("bleEstudioCursor");
+      control.oninput=function(){estudioCursor=Number(control.value)/1000;estudioDibujar();};
+      ["bleGrafVel","bleGrafMandos","bleGrafActitud"].forEach(function(id){
+        var canvas=document.getElementById(id);
+        function mover(e){
+          var rect=canvas.getBoundingClientRect(), x=(e.clientX-rect.left)*canvas.width/rect.width;
+          estudioCursor=Math.max(0,Math.min(1,(x-44)/(canvas.width-60)));
+          control.value=Math.round(estudioCursor*1000);estudioDibujar();
+        }
+        canvas.addEventListener("pointerdown",function(e){canvas.setPointerCapture(e.pointerId);mover(e);});
+        canvas.addEventListener("pointermove",function(e){if(e.pointerType==="mouse" || e.buttons)mover(e);});
+      });
+      estudioPreparado=true;
+    }
+    estudioSeleccionar();
+    if(typeof modoDemo!=="undefined" && modoDemo){estudioEstado("La demo no consulta vueltas públicas.");return;}
+    estudioEstado("Cargando vueltas públicas de "+circ+" · "+disc+"...");
+    mxFirebaseCache.leer(FB_ROOT+"/telemetriaIndice/"+ruta(disc)+"/"+ruta(circ)+".json",forzar===true).then(function(indice){
+      if(revision!==estudioRevision)return;
+      var filas=[];
+      Object.keys(indice||{}).forEach(function(pid){Object.keys(indice[pid]||{}).forEach(function(k){
+        var v=indice[pid][k];if(v && Number(v.ms)>0)filas.push({uid:pid,clave:k,datos:v});
+      });});
+      filas.sort(function(x,y){return Number(x.datos.ms)-Number(y.datos.ms);});
+      filas.forEach(function(f,i){
+        var id="publica"+i;estudioOpciones[id]={uid:f.uid,disc:disc,circ:circ,clave:f.clave};
+        estudioOpcion(b,id,"Pública · "+String(f.datos.piloto||"Piloto")+" · "+fmt(Number(f.datos.ms)));
+      });
+      estudioEstado((locales.length?locales.length+" vueltas propias.":"No hay vueltas propias guardadas para este circuito y categoría.")+" "+filas.length+" públicas disponibles.");
+    }).catch(function(err){
+      if(revision!==estudioRevision)return;
+      console.error("No se pudieron cargar las vueltas públicas:",err);
+      estudioEstado("No se pudieron cargar las vueltas públicas: "+err.message+". Puedes usar las vueltas locales.");
+    });
+  }
+  var estudioSeleccionRevision=0;
+  function estudioSeleccionar() {
+    var revision=++estudioSeleccionRevision;
+    var ids=[document.getElementById("bleEstudioA").value,document.getElementById("bleEstudioB").value];
+    estudioVueltas=[null,null];estudioDibujar();
+    ids.forEach(function(id,i){
+      if(!id)return;
+      var item=estudioOpciones[id];if(!item)return;
+      var carga=item.vuelta?Promise.resolve(item.vuelta):leerVuelta(item.uid,item.disc,item.circ,item.clave);
+      carga.then(function(v){
+        if(revision!==estudioSeleccionRevision)return;
+        estudioVueltas[i]=estudioNormalizar(v);estudioDibujar();
+      }).catch(function(err){
+        if(revision!==estudioSeleccionRevision)return;
+        console.error("No se pudo abrir la vuelta para el estudio:",err);
+        estudioEstado("No se pudo abrir la vuelta "+(i?"B":"A")+": "+err.message);estudioDibujar();
+      });
+    });
+  }
+  function estudioValor(v,canal,progreso) {
+    if(!v)return null;
+    var ms=v.ms*progreso, muestras=v.muestras, anterior=null;
+    for(var i=0;i<muestras.length;i++){
+      var m=muestras[i];
+      if(m[0]===ms)return Number.isFinite(m[canal])?m[canal]:null;
+      if(m[0]>ms){
+        if(!anterior || !Number.isFinite(anterior[canal]) || !Number.isFinite(m[canal]))return null;
+        return anterior[canal]+(m[canal]-anterior[canal])*(ms-anterior[0])/(m[0]-anterior[0]);
+      }
+      anterior=m;
+    }
+    return null;
+  }
+  function estudioGrafica(id,canales,minimos,maximos) {
+    var canvas=document.getElementById(id), c=canvas.getContext("2d"), w=canvas.width,h=canvas.height, izq=44,der=w-16,arriba=12,abajo=h-24;
+    c.fillStyle="#101e29";c.fillRect(0,0,w,h);c.font="11px sans-serif";c.fillStyle="#b6cbd0";
+    c.strokeStyle="#35505c";c.lineWidth=1;
+    for(var t=0;t<=4;t++){var y=arriba+(abajo-arriba)*t/4;c.beginPath();c.moveTo(izq,y);c.lineTo(der,y);c.stroke();}
+    c.fillText(String(Math.round(maximos[0]*10)/10),2,arriba+4);c.fillText(String(Math.round(minimos[0]*10)/10),2,abajo);
+    if(maximos.length>1){c.textAlign="right";c.fillText(String(Math.round(maximos[1]*10)/10),w-1,arriba+4);c.fillText(String(Math.round(minimos[1]*10)/10),w-1,abajo);c.textAlign="left";}
+    c.fillText("0 %",izq, h-5);c.textAlign="right";c.fillText("100 %",der,h-5);c.textAlign="left";
+    estudioVueltas.forEach(function(v,indice){
+      if(!v)return;
+      canales.forEach(function(canal){
+        c.strokeStyle=canal.color;c.lineWidth=2;c.setLineDash(indice?[7,4]:[]);c.beginPath();var iniciado=false;
+        v.muestras.forEach(function(m){
+          var valor=canal.valor(m);
+          if(!Number.isFinite(valor)){iniciado=false;return;}
+          var x=izq+(der-izq)*m[0]/v.ms, y=abajo-(abajo-arriba)*(valor-minimos[canal.eje])/(maximos[canal.eje]-minimos[canal.eje]);
+          if(iniciado)c.lineTo(x,y);else{c.moveTo(x,y);iniciado=true;}
+        });c.stroke();
+      });
+    });
+    c.setLineDash([]);c.strokeStyle="#fff";c.lineWidth=1;c.beginPath();c.moveTo(izq+(der-izq)*estudioCursor,arriba);c.lineTo(izq+(der-izq)*estudioCursor,abajo);c.stroke();
+  }
+  function estudioMapa() {
+    var canvas=document.getElementById("bleGrafMapa"),c=canvas.getContext("2d"),w=canvas.width,h=canvas.height,puntos=[];
+    c.fillStyle="#101e29";c.fillRect(0,0,w,h);
+    estudioVueltas.forEach(function(v){if(v)v.muestras.forEach(function(m){if(Number.isFinite(m[7])&&Number.isFinite(m[8]))puntos.push(m);});});
+    if(!puntos.length){c.fillStyle="#d6e8df";c.font="14px sans-serif";c.fillText("Sin coordenadas GPS disponibles",12,25);return;}
+    var cos=Math.max(0.01,Math.cos(puntos[0][7]*Math.PI/180)),x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+    puntos.forEach(function(m){x0=Math.min(x0,m[8]*cos);x1=Math.max(x1,m[8]*cos);y0=Math.min(y0,m[7]);y1=Math.max(y1,m[7]);});
+    var escala=Math.min((w-30)/(x1-x0||1e-8),(h-30)/(y1-y0||1e-8));
+    function xy(lat,lon){return [(w-(x1-x0)*escala)/2+(lon*cos-x0)*escala,(h-(y1-y0)*escala)/2+(y1-lat)*escala];}
+    estudioVueltas.forEach(function(v,i){
+      if(!v)return;var anterior=null;c.lineWidth=i?3:4;c.setLineDash(i?[6,4]:[]);
+      v.muestras.forEach(function(m){
+        if(!Number.isFinite(m[7])||!Number.isFinite(m[8])){anterior=null;return;}
+        if(anterior){
+          var p=xy(anterior[7],anterior[8]),q=xy(m[7],m[8]), g=m[2],fb=m[3];
+          c.strokeStyle=(Number.isFinite(g)&&g<0 || Number.isFinite(fb)&&fb>0)?"#ff5964":Number.isFinite(g)&&g>0?"#3cdd92":Number.isFinite(g)?"#ffc55e":"#899ca3";
+          c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1]);c.stroke();
+        }
+        anterior=m;
+      });
+      var lat=estudioValor(v,7,estudioCursor),lon=estudioValor(v,8,estudioCursor);
+      if(lat!==null && lon!==null){var punto=xy(lat,lon);c.setLineDash([]);c.beginPath();c.arc(punto[0],punto[1],6,0,Math.PI*2);c.fillStyle=i?"#80dfff":"#fff";c.fill();c.strokeStyle="#000";c.stroke();}
+    });
+    c.setLineDash([]);
+  }
+  function estudioDibujar() {
+    var maxVel=1,maxRoll=1,maxG=0.1;
+    estudioVueltas.forEach(function(v){if(v)v.muestras.forEach(function(m){
+      if(Number.isFinite(m[1]))maxVel=Math.max(maxVel,m[1]);
+      if(Number.isFinite(m[5]))maxRoll=Math.max(maxRoll,Math.abs(m[5]));
+      if(Number.isFinite(m[10]))maxG=Math.max(maxG,Math.abs(m[10]));
+    });});
+    function campo(n){return function(m){return m[n];};}
+    estudioGrafica("bleGrafVel",[{color:"#50cfff",eje:0,valor:campo(1)}],[0],[maxVel]);
+    estudioGrafica("bleGrafMandos",[
+      {color:"#3cdd92",eje:0,valor:function(m){return Number.isFinite(m[2])?Math.max(0,m[2]):null;}},
+      {color:"#ff9d3e",eje:0,valor:function(m){return Number.isFinite(m[2])?Math.max(0,-m[2]):null;}},
+      {color:"#ff5964",eje:0,valor:campo(3)}],[0],[100]);
+    estudioGrafica("bleGrafActitud",[{color:"#cd89ff",eje:0,valor:campo(5)},{color:"#50dfff",eje:1,valor:campo(10)}],[-maxRoll,-maxG],[maxRoll,maxG]);
+    estudioMapa();
+    var va=estudioValor(estudioVueltas[0],1,estudioCursor),vb=estudioValor(estudioVueltas[1],1,estudioCursor);
+    function valor(n){return n===null?"--":n.toFixed(1);}
+    document.getElementById("bleEstudioLectura").textContent="Progreso "+(estudioCursor*100).toFixed(1)+" % · A "+valor(va)+" km/h · B "+valor(vb)+" km/h · Δ A−B "+valor(va===null||vb===null?null:va-vb)+" km/h";
+  }
   window.addEventListener("pagehide",parar);
-  return {crear:crear,publicar:publicar,publicarSesion:publicarSesion,eliminarGps:eliminarGps,listar:listar};
+  return {crear:crear,publicar:publicar,publicarSesion:publicarSesion,eliminarGps:eliminarGps,listar:listar,estudioActualizar:estudioActualizar};
 })();

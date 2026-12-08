@@ -26,7 +26,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612110200">
+<link rel="stylesheet" href="mx.css?v=202612110300">
 <script src="mx-demo.js?v=202612081340"></script>
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js" onerror="if(typeof errorVisor3DP==='function')errorVisor3DP(new Error('No se pudo cargar model-viewer.'))"></script>
 <style>
@@ -157,6 +157,7 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
     <button id="tGar" class="tab" onclick="vibrar();verTab('garaje')"><span aria-hidden="true">🔧</span><span>Garaje</span></button>
     <button id="tIng" class="tab" onclick="vibrar();verTab('ingeniero')"><span aria-hidden="true">🎙️</span><span>Ingeniero</span></button>
     <button id="tTmp" class="tab" onclick="vibrar();verTab('tiempos')"><span aria-hidden="true">⏱️</span><span>Tiempos</span></button>
+    <button id="tBle" class="tab" type="button" onclick="vibrar();mxTelemetriaBLE.abrir()"><span aria-hidden="true">📡</span><span>Telemetría</span><span class="ble-acceso-estado" hidden>🟢 EN VIVO</span></button>
   </div>
   <div id="presenciaPiloto" class="card" style="font-size:14px"></div>
   <div id="estadoMicroRadioP" role="status" aria-live="polite" hidden></div>
@@ -240,8 +241,14 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
     </div>
     <button class="showroom-go" onclick="vibrar();desbloquearAudioP(false);verTab('sala')">🏁 SALIR A PISTA</button>
   </section>
-  <div id="sec_sala" style="display:none">
-    <div id="estadoTelemetriaPublica" role="status"></div>
+  <div id="departamentoTelemetria" class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloDepartamentoBLE">
+    <div class="modal-box ble-departamento">
+      <div class="ble-depto-cabecera"><h2 id="tituloDepartamentoBLE">📡 TELEMETRÍA</h2><button type="button" onclick="mxTelemetriaBLE.cerrar()" aria-label="Cerrar departamento">✕</button></div>
+      <div class="ble-depto-tabs" role="group" aria-label="Vistas de telemetría">
+        <button id="bleTabVivo" type="button" aria-pressed="true" onclick="mxTelemetriaBLE.vista('vivo')">📡 En Vivo</button>
+        <button id="bleTabEstudio" type="button" aria-pressed="false" onclick="mxTelemetriaBLE.vista('estudio')">📈 Estudio y Gráficas</button>
+      </div>
+      <div id="bleVistaVivo">
     <section class="ble-hud" aria-label="Telemetría Bluetooth">
       <div class="ble-cabecera">
         <button type="button" class="ble-conectar" onclick="mxTelemetriaBLE.conectar()">📡 BLE · <span class="ble-estado">Desconectado</span></button>
@@ -267,10 +274,10 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
       <div id="blePanelP" class="ble-panel" hidden>
         <div id="bleActitud" aria-label="Actitud medida del vehículo"></div>
         <div class="ble-mandos">
-          <div><span>Manillar <b id="bleS">--</b></span><progress id="bleSBar" max="200" value="100"></progress></div>
-          <div class="ble-gas"><span>Gas <b id="bleGas">--</b></span><progress id="bleGasBar" max="100" value="0"></progress></div>
-          <div class="ble-freno-tras"><span>Freno trasero <b id="bleFrenoTras">--</b></span><progress id="bleFrenoTrasBar" max="100" value="0"></progress></div>
-          <div class="ble-freno-del"><span>Freno delantero <b id="bleFB">--</b></span><progress id="bleFBBar" max="100" value="0"></progress></div>
+          <div><span>Manillar</span><div class="ble-barra"><progress id="bleSBar" max="200" value="100"></progress><b id="bleS">--</b></div></div>
+          <div class="ble-gas"><span>Gas</span><div class="ble-barra"><progress id="bleGasBar" max="100" value="0"></progress><b id="bleGas">--</b></div></div>
+          <div class="ble-freno-tras"><span>Freno trasero</span><div class="ble-barra"><progress id="bleFrenoTrasBar" max="100" value="0"></progress><b id="bleFrenoTras">--</b></div></div>
+          <div class="ble-freno-del"><span>Freno delantero</span><div class="ble-barra"><progress id="bleFBBar" max="100" value="0"></progress><b id="bleFB">--</b></div></div>
         </div>
         <div class="ble-grid">
           <div><small>VELOCIDAD GPS</small><b id="bleSPD">--</b><span>km/h</span><span id="bleGPS" class="ble-gps sin-senal">🛰️ Sin señal GPS</span></div>
@@ -281,6 +288,31 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
         <details class="ble-trazada"><summary>📍 Trazada GPS</summary><canvas id="bleTrazada" width="480" height="240" aria-label="Trazada GPS de la tanda"></canvas></details>
       </div>
     </section>
+      </div>
+      <section id="bleVistaEstudio" hidden aria-label="Estudio comparativo de vueltas">
+        <div class="ble-estudio-selectores">
+          <label>Vuelta A · propia<select id="bleEstudioA"></select></label>
+          <label>Vuelta B · propia o pública<select id="bleEstudioB"></select></label>
+          <button type="button" onclick="mxTelemetriaVueltas.estudioActualizar(true)">🔄 Actualizar vueltas</button>
+        </div>
+        <p id="bleEstudioEstado" role="status"></p>
+        <p>Comparación por porcentaje de tiempo de cada vuelta, no por distancia. A: línea continua · B: discontinua. Datos ausentes: sin línea.</p>
+        <div class="ble-estudio-layout">
+          <div class="ble-estudio-graficas">
+            <label>Velocidad · azul: km/h <canvas id="bleGrafVel" width="640" height="160" aria-label="Velocidad de ambas vueltas"></canvas></label>
+            <label>Mandos · verde: gas · naranja: freno trasero · rojo: delantero <canvas id="bleGrafMandos" width="640" height="160" aria-label="Gas y frenos de ambas vueltas"></canvas></label>
+            <label>Actitud · violeta: inclinación ° (izquierda) · cian: G lateral (derecha) <canvas id="bleGrafActitud" width="640" height="160" aria-label="Inclinación y fuerza G lateral de ambas vueltas"></canvas></label>
+          </div>
+          <div><b>Trazada GPS · A continua / B discontinua</b><p>Verde: gas · rojo: frenada · amarillo: paso sin gas ni frenada · gris: sin datos. Cursor A blanco / B azul.</p><canvas id="bleGrafMapa" width="400" height="300" aria-label="Trazadas GPS coloreadas por acción"></canvas></div>
+        </div>
+        <label for="bleEstudioCursor">Posición en las vueltas</label><input id="bleEstudioCursor" type="range" min="0" max="1000" value="0">
+        <div id="bleEstudioLectura" role="status"></div>
+      </section>
+    </div>
+  </div>
+  <div id="sec_sala" style="display:none">
+    <div id="estadoTelemetriaPublica" role="status"></div>
+    <button type="button" class="ble-pista-acceso" onclick="mxTelemetriaBLE.abrir()">📡 TELEMETRÍA <span class="ble-acceso-estado" hidden>🟢 EN VIVO</span></button>
     <div id="pitBoardP" class="pit-board-p" role="status" aria-live="polite" hidden></div>
     <div id="vueltasDemoP" class="card" hidden></div>
     <button id="btnUnlockAudioP" onclick="vibrar();desbloquearAudioP(true)" class="btn-shine" style="width:100%;max-width:560px;margin:0 auto 8px;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;display:block;padding:12px;font-size:14px;box-shadow:0 4px 0 #8a5600">🔊 TOCA AQUI PARA ACTIVAR AUDIO Y VOZ EN PISTA</button>
@@ -305,6 +337,10 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
       <div class="grid2" style="margin-top:8px">
         <div class="stat"><div id="titPosPiloto" style="font-size:14px;color:#888">POSICION / SALA</div><div id="vivoPos" style="font-size:22px;font-weight:bold;color:#ffc107">--</div></div>
         <div class="stat"><div style="font-size:14px;color:#888">VUELTA EN CURSO</div><div id="vivoReloj" style="font-size:22px;font-weight:bold;color:#20c997">00:00.000</div></div>
+      </div>
+      <div id="bleMiniHUD" class="ble-mini" hidden>
+        <div class="ble-mini-valores"><span>GPS <b id="bleMiniSPD">--</b> km/h</span><span>INCL. <b id="bleMiniRoll">--</b> / <b id="bleMiniMax">--</b>°</span><span>🛰️ <b id="bleMiniSats">--</b></span></div>
+        <div class="ble-mini-barras"><div><span>GAS <b id="bleMiniGas">--</b></span><progress id="bleMiniGasBar" max="100" value="0"></progress></div><div><span>FRENO TRAS. / DEL. <b id="bleMiniFreno">--</b></span><progress id="bleMiniFrenoBar" max="100" value="0"></progress></div></div>
       </div>
       <div class="pista-ultimas">
         <div id="lblDeltaVivo" style="font-size:14px;font-weight:bold;color:#aaa;margin-top:6px">Ultima: --</div>
@@ -600,7 +636,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   ["mx-core.js?v=202612101400","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612100800",
    "mx-radio.js?v=202612100600","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612101400",
    "mx-garaje.js?v=202612081800","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612081600",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612110100","mx-telemetria-vueltas.js?v=202612110100","mx-piloto.js?v=202612101400","mx-radio-piloto.js?v=202612110200",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612110100","mx-telemetria-vueltas.js?v=202612110300","mx-piloto.js?v=202612101400","mx-radio-piloto.js?v=202612110300",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612081320"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
