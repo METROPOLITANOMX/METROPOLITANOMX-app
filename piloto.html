@@ -26,7 +26,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612110500">
+<link rel="stylesheet" href="mx.css?v=202612110600">
 <script src="mx-demo.js?v=202612081340"></script>
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js" onerror="if(typeof errorVisor3DP==='function')errorVisor3DP(new Error('No se pudo cargar model-viewer.'))"></script>
 <style>
@@ -288,20 +288,20 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
         <details class="ble-trazada"><summary>📍 Trazada GPS</summary><canvas id="bleTrazada" width="480" height="240" aria-label="Trazada GPS de la tanda"></canvas></details>
       </div>
       <section class="ble-aprender" aria-labelledby="bleTrazadoTitulo">
-        <h3 id="bleTrazadoTitulo">🗺️ Trazado del circuito</h3>
         <div class="ble-trazado-controles">
+          <h3 id="bleTrazadoTitulo">🗺️ Trazado del circuito</h3>
           <button id="bleAprender" type="button" disabled onclick="mxTrazadoGps.alternar()">🗺️ Aprender Trazado</button>
           <button id="bleCancelarTrazado" type="button" hidden onclick="mxTrazadoGps.cancelar()">Cancelar aprendizaje</button>
           <button id="blePublicarTrazado" type="button" hidden onclick="mxTrazadoGps.publicar()">🔄 Reintentar publicación</button>
           <button id="bleVista2D" type="button" aria-pressed="true" onclick="mxTrazadoGps.vista('2d')">Vista 2D</button>
           <button id="bleVista3D" type="button" aria-pressed="false" onclick="mxTrazadoGps.vista('3d')">Vista 3D Relieve</button>
         </div>
-        <label><input id="bleMetaGps" type="checkbox" checked> Usar meta GPS en entrenamiento individual libre (pasos aproximados; se decide al iniciar la sesión)</label>
+        <label class="ble-meta-gps"><input id="bleMetaGps" type="checkbox" checked> Usar meta GPS en entrenamiento libre</label>
         <div id="bleTrazadoEstado" role="status" aria-live="polite"></div>
         <div id="bleTrazadoMetros">Cuerda estimada: -- m</div>
-        <p>Relieve estimado por cabeceo, no es topografía. 🚀 Posible salto por Gz calibrada · ↗ pendiente · 📐 peralte posible. Arrastra la vista 3D para girar e inclinar.</p>
         <div id="bleSaltosInfo"></div>
         <canvas id="bleTrazadoCircuito" width="700" height="420" aria-label="Mapa del trazado y relieve estimado del circuito"></canvas>
+        <p>Relieve y meta GPS aproximados; 🚀 posible salto · ↗ pendiente · 📐 peralte. Arrastra la vista 3D para girar.</p>
       </section>
     </section>
       </div>
@@ -328,7 +328,6 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
   </div>
   <div id="sec_sala" style="display:none">
     <div id="estadoTelemetriaPublica" role="status"></div>
-    <button type="button" class="ble-pista-acceso" onclick="mxTelemetriaBLE.abrir()">📡 TELEMETRÍA <span class="ble-acceso-estado" hidden>🟢 EN VIVO</span></button>
     <div id="pitBoardP" class="pit-board-p" role="status" aria-live="polite" hidden></div>
     <div id="vueltasDemoP" class="card" hidden></div>
     <button id="btnUnlockAudioP" onclick="vibrar();desbloquearAudioP(true)" class="btn-shine" style="width:100%;max-width:560px;margin:0 auto 8px;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;display:block;padding:12px;font-size:14px;box-shadow:0 4px 0 #8a5600">🔊 TOCA AQUI PARA ACTIVAR AUDIO Y VOZ EN PISTA</button>
@@ -371,7 +370,9 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
         <button id="btnCaidaManualP" type="button" onclick="vibrar();registrarCaidaManualP()" style="background:#c92a2a;color:#fff;padding:10px">💥 REGISTRAR CAÍDA</button>
         <button id="btnModoOfflineP" type="button" onclick="vibrar();alternarModoOfflineP()" style="background:#25303b;color:#fff;padding:10px">☁️ MODO OFFLINE: DESACTIVADO</button>
         <button id="btnResetLipoP" type="button" onclick="vibrar();confirmarReinicioLipoP()" style="background:#263b32;color:#bce6c8;padding:10px">🔋 RESET LIPO</button>
+        <button id="btnTelemetriaP" type="button" onclick="vibrar();mxTelemetriaBLE.abrir()" style="background:#123d37;color:#d7ffec;padding:10px">📡 TELEMETRÍA <span class="ble-acceso-estado" hidden>🟢</span></button>
       </div>
+      <div id="bleIncidenteEstado" role="status" aria-live="polite" hidden></div>
       <div id="estadoModoOfflineP" role="status" aria-live="polite" style="font-size:14px;color:#ffc107"></div>
     </div>
 
@@ -519,7 +520,7 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
       <label for="usoBateriaP">Uso</label><select id="usoBateriaP"><option>Entreno</option><option>Carrera</option></select>
       <button type="button" onclick="guardarBateriaParqueP(false)">➕ Añadir pack</button>
       <button type="button" onclick="guardarBateriaParqueP(true)">💾 Actualizar pack montado</button>
-      <p>Estadísticas de vueltas registradas en este dispositivo; la ausencia de aviso no detecta caídas automáticamente.</p>
+      <p>Estadísticas de vueltas registradas en este dispositivo; la detección BLE es orientativa y puede omitir incidentes.</p>
     </details><div id="slotGaraje"></div>
     <details id="sesionGarajeP" class="card"><summary>Cuenta</summary>
       <button type="button" onclick="cerrarSesionPilotoP()">Cerrar sesión</button>
@@ -651,8 +652,8 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   }
   ["mx-core.js?v=202612101400","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612110500",
    "mx-radio.js?v=202612100600","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612101400",
-   "mx-garaje.js?v=202612081800","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612081600",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612110100","mx-telemetria-vueltas.js?v=202612110500","mx-piloto.js?v=202612110500","mx-telemetria-trazado.js?v=202612110500","mx-radio-piloto.js?v=202612110500",
+   "mx-garaje.js?v=202612081800","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612110600",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612110100","mx-telemetria-vueltas.js?v=202612110500","mx-piloto.js?v=202612110600","mx-telemetria-trazado.js?v=202612110500","mx-radio-piloto.js?v=202612110600",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612081320"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });

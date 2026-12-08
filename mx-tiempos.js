@@ -288,6 +288,7 @@
       if (!numeros.length) html += '<div class="hist-nota">Sin vueltas válidas.</div>';
       html += '<div class="hist-heat-legend"><span class="heat-legend-disc">Disciplina: '+disc+'</span><span class="heat-legend-optimo">🟢 Récord / óptimo ≤ '+fmt(limiteOptimo)+'</span><span class="heat-legend-medio">🟡 Medio ≤ '+fmt(limiteMedio)+'</span><span class="heat-legend-fallo">🔴 Fallo &gt; '+fmt(limiteMedio)+'</span></div>';
       html += '<div class="hist-columnas"><span>VUELTA</span><span>TIEMPO</span><span>DIF. MEJOR</span><span>MEDIA</span></div>';
+      var conBLE=typeof mxTelemetriaBLE!=="undefined"?mxTelemetriaBLE.anotarVueltas(t.id,marcarIncidentesHistorial(tiempos,t),t.telemetriaBLE):tiempos;
       html += tiempos.map(function(ms, ix) {
         var lap = Number(ms), valido = Number.isFinite(lap) && lap > 0;
         var marca=(t.marcasVuelta||[])[ix]||{};
@@ -295,7 +296,8 @@
         var dif = comparable && best ? (lap === best ? 'MEJOR' : formatearDiferenciaMS(lap-best)) : '—';
         var heat=comparable&&best?mxColorVuelta(lap,best,disc).clase:"";
         var velocidad = valido && Number.isFinite(metros) && metros > 0 ? (metros * 3600 / lap).toFixed(1) + ' km/h' : '—';
-        return '<div class="hist-vuelta '+heat+'"><span>'+(heat?'<i class="hist-heat-badge" aria-hidden="true"></i>':'')+'V'+String(ix+1).padStart(2,"0") + (marca.fueraTiempo?' · Fuera de tiempo':'')+(marca.manual?' · manual':'')+(marca.invalidada?' · No clasificada':'')+((t.incidentes||[])[ix] ? ' ⚠️ '+esc((t.incidentes||[])[ix]) : '') + '</span><b>' + (valido ? fmt(lap) : '—') + '</b><span' + (dif === 'MEJOR' ? ' class="tv-vr"' : '') + '>' + dif + '</span><span>' + velocidad + '</span></div>';
+        var datoBLE=conBLE[ix], avisoBLE=datoBLE&&datoBLE.incidentesBLE?' ⚠️ Incidente · Tiempo perdido observado: '+datoBLE.tiempoPerdidoIncidenteSeg.toFixed(1)+' s'+(datoBLE.incidenteBLEIncompleto?' (incompleto)':Number.isFinite(datoBLE.tiempoLimpioMs)?' · limpio estimado: '+fmt(datoBLE.tiempoLimpioMs):''):'';
+        return '<div class="hist-vuelta '+heat+'"><span>'+(heat?'<i class="hist-heat-badge" aria-hidden="true"></i>':'')+'V'+String(ix+1).padStart(2,"0") + (marca.fueraTiempo?' · Fuera de tiempo':'')+(marca.manual?' · manual':'')+(marca.invalidada?' · No clasificada':'')+((t.incidentes||[])[ix] ? ' ⚠️ '+esc((t.incidentes||[])[ix]) : '') + avisoBLE + '</span><b>' + (valido ? fmt(lap) : '—') + '</b><span' + (dif === 'MEJOR' ? ' class="tv-vr"' : '') + '>' + dif + '</span><span>' + velocidad + '</span></div>';
       }).join("");
       if (!(Number.isFinite(metros) && metros > 0)) html += '<div class="hist-nota">Velocidad no disponible: distancia del circuito no registrada.</div>';
       html += '<button class="setup-share-button compartir-tanda-hist" onclick="mxGar.compartirTandaHistorial(' + indice + ',' + n + ')">📲 COMPARTIR TANDA EN WHATSAPP</button></details>';

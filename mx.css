@@ -1190,7 +1190,6 @@ body.sol #configIngenieroP .box-sub label{color:#152f3a}
 .ble-depto-tabs{display:flex;gap:6px;margin-top:8px}.ble-depto-tabs button{flex:1;background:#203944;color:#d5e8e7}
 .ble-depto-tabs button[aria-pressed=true]{background:#08775e;color:#fff}
 #bleVistaVivo[hidden],#bleVistaEstudio[hidden],.ble-mini[hidden],.ble-acceso-estado[hidden]{display:none}
-.ble-pista-acceso{display:block;width:100%;margin:4px 0;background:#123d37;color:#d7ffec}
 .ble-acceso-estado{color:#7dffc4;font-size:11px}
 body.piloto-hud .tabs #tBle{font-size:11px;letter-spacing:0}
 body.piloto-hud .tabs #tBle .ble-acceso-estado{font-size:8px;white-space:nowrap}
@@ -1211,10 +1210,13 @@ body.piloto-hud .tabs #tBle .ble-acceso-estado{font-size:8px;white-space:nowrap}
 #bleEstudioCursor{width:100%}#bleEstudioLectura{font-size:13px;color:#e3f5ef}
 @media(max-width:600px){.ble-estudio-selectores{grid-template-columns:1fr}.ble-estudio-layout{grid-template-columns:1fr}}
 .ble-aprender{margin-top:10px;padding:8px;border:1px solid #31515d;border-radius:8px;background:#10212a;color:#e5f8f2}
-.ble-aprender h3{margin:0 0 7px}.ble-aprender p{font-size:12px;color:#bed3d1}
-.ble-trazado-controles{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.ble-aprender h3{margin:0}.ble-aprender p{font-size:12px;color:#bed3d1;margin:6px 0 0}
+.ble-trazado-controles{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-bottom:8px}
+.ble-meta-gps{display:flex;align-items:center;justify-content:flex-start;gap:6px;text-align:left;font-size:12px}
+.ble-meta-gps input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;padding:0;box-shadow:none;flex:none}
 .ble-trazado-controles button{width:auto;padding:7px;background:#294653;color:#fff;font-size:12px}
 .ble-trazado-controles button[aria-pressed=true]{background:#08775e}
 .ble-trazado-controles button[hidden]{display:none}
 .ble-aprender canvas{display:block;width:100%;height:auto;background:#0b1821;touch-action:none;border-radius:6px}
 #bleTrazadoEstado{font-size:12px;color:#ffc96b}#bleTrazadoMetros{font-weight:bold}
+#bleIncidenteEstado{margin-top:5px;text-align:left;color:#ffc96b;font-size:12px}

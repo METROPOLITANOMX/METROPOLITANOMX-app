@@ -520,10 +520,12 @@ function mostrarInformeTecnicoSoloP(s) {
   var vueltas=typeof mxRadio!=="undefined"?mxRadio.vueltasConIncidentes(s.tiempos,s.incidentesRadio,true):s.tiempos;
   var r=resumenLimpiezaP(vueltas), marcas=s.incidentesRadio||{};
   var caidas=Object.keys(marcas).filter(function(k){return /ca[ií]da/i.test(String(marcas[k]||""));}).length;
+  var ble=typeof mxTelemetriaBLE!=="undefined"?mxTelemetriaBLE.resumenIncidentes(s.sessionId):null;
   var estable=_bateriasListasP?mxBaterias.masEstable(new Date(Number(s.hora_inicio||s.fecha)||Date.now()).toLocaleDateString("es-ES")):null;
   var valoracion=r.vueltas?(r.limpias===r.vueltas?tonoEscuderiaP("Tanda sólida; conserva el ritmo y la regularidad.","¡Box contento! Conserva esa cabeza fría."):tonoEscuderiaP("Prioriza el control y una trazada constante.","Menos visitas al suelo y más ritmo de box.")):"Sin vueltas válidas para valorar.";
   el.textContent="📋 Informe Técnico de Test · "+(r.vueltas?Math.round(r.limpias*100/r.vueltas)+"% sin caída notificada ("+r.limpias+"/"+r.vueltas+" vueltas válidas)":"Limpieza: sin datos")+
-    " · Caídas notificadas: "+caidas+" · Tiempo perdido orientativo: "+(caidas*6)+" s (estimación, no medición). "+
+    " · Caídas notificadas: "+caidas+(ble?" · Incidentes BLE: "+ble.cantidad+" · Tiempo observado: "+ble.tiempoObservadoSeg.toFixed(1)+" s"+(ble.incompletos?" (incompleto)":" (estimado)")+". Las caídas manuales sin medición no tienen tiempo conocido. ":
+      " · Tiempo perdido orientativo: "+(caidas*6)+" s (estimación, no medición). ")+
     (estable?"LiPo más estable por tiempos: "+estable.pack.nombre+" (variación "+(estable.resumen.rango/1000).toFixed(2)+" s, "+estable.resumen.vueltas+" vueltas).":"LiPo más estable: datos insuficientes (mínimo dos vueltas).")+" "+valoracion;
   el.hidden=false;
 }
@@ -3229,7 +3231,8 @@ function textoTiemposIndividual(s) {
 function pintarVueltasSoloP() {
   var s=_soloIndividual,lista=document.getElementById("listaSala");
   if(!s||!lista)return;
-  var tiempos=Array.isArray(s.tiempos)?s.tiempos:[];
+  var tiempos=typeof mxRadio!=="undefined"?mxRadio.vueltasConIncidentes(s.tiempos,s.incidentesRadio,true):(Array.isArray(s.tiempos)?s.tiempos:[]);
+  if(typeof mxTelemetriaBLE!=="undefined")tiempos=mxTelemetriaBLE.anotarVueltas(s.sessionId,tiempos);
   var disciplina=String(s.moto_snapshot&&s.moto_snapshot.disc||"MX").toUpperCase();
   var filas=tiempos.map(function(v,i){
     var ms=v&&typeof v==="object"?Number(v.ms):Number(v),manual=!!(v&&typeof v==="object"&&v.manual);
@@ -3238,7 +3241,8 @@ function pintarVueltasSoloP() {
     var clase=color?color.clase:"";
     var icono=clase==="heat-record"||clase==="heat-optimo"?"🟢":clase==="heat-medio"?"🟡":clase==="heat-fallo"?"🔴":"⚪";
     var delta=ms-(Number(s.mejor)||ms),dif=manual?"Manual":delta===0?"PB":(delta>0?"+":"−")+(Math.abs(delta)/1000).toFixed(3)+" s";
-    return '<div class="pista-solo-vuelta '+clase+'"><b>'+icono+' Vuelta '+(i+1)+'</b><span>'+fmt(ms)+(manual?" · aprox.":"")+'</span><span>'+dif+'</span></div>';
+    var incidente=v&&v.incidentesBLE?' · ⚠️ Incidente · Tiempo perdido observado: '+v.tiempoPerdidoIncidenteSeg.toFixed(1)+' s'+(v.incidenteBLEIncompleto?' (incompleto)':Number.isFinite(v.tiempoLimpioMs)?' · limpio estimado: '+fmt(v.tiempoLimpioMs):''):'';
+    return '<div class="pista-solo-vuelta '+clase+'"><b>'+icono+' Vuelta '+(i+1)+'</b><span>'+fmt(ms)+(manual?" · aprox.":"")+incidente+'</span><span>'+dif+'</span></div>';
   }).join("");
   lista.innerHTML='<div class="pista-solo-resumen">Sesión '+(s.modoSolo==="LIBRE"?"Entrenamiento libre":"Solo")+
     ' · Mejor vuelta: '+fmt(s.mejor)+' · '+disciplina+'</div>'+(filas||'<div class="pista-solo-resumen">Esperando las vueltas de esta sesión.</div>');
@@ -4414,7 +4418,8 @@ function ultimaTandaGuardadaIngenieroP() {
       var vueltas = (dia.vtas || []).slice(Number(t.desde)||0, Number(t.hasta)||0).map(function(v,i) {
         return (t.incidentes || [])[i] ? {ms:Number(v),incidente:(t.incidentes || [])[i]} : v;
       });
-      mejor = {vueltas:vueltas,setup_snapshot:t.setup_snapshot}; marca = fecha;
+      if(typeof mxTelemetriaBLE!=="undefined")vueltas=mxTelemetriaBLE.anotarVueltas(t.id,vueltas,t.telemetriaBLE);
+      mejor = {id:t.id,vueltas:vueltas,setup_snapshot:t.setup_snapshot}; marca = fecha;
     });
   });
   return mejor;
@@ -4559,12 +4564,15 @@ function telemetriaIngenieroP() {
 function contextoEquipoIngenieroP() {
   actualizarLipoP();
   var moto=mxGar._s.motos[mxGar._s.idx] || {}, setup=moto.setup||{}, actual=tandaActualParaCompartir();
+  if(actual && typeof mxTelemetriaBLE!=="undefined")actual.vueltas=mxTelemetriaBLE.anotarVueltas(actual.id,actual.vueltas);
   var tanda=actual && Array.isArray(actual.vueltas) && actual.vueltas.length ? actual : ultimaTandaGuardadaIngenieroP();
   var vueltas=tanda && Array.isArray(tanda.vueltas) ? tanda.vueltas.map(function(v) {
     var valor=v && typeof v==="object" ? v : {ms:v};
     var incidente=valor.incidente;
     if (incidente && typeof incidente==="object") incidente=incidente.tipo || incidente.incidente || incidente.texto || "";
-    return {ms:Number(valor.ms)||0,manual:!!valor.manual,invalidada:!!valor.invalidada,incidente:incidente || null};
+    var resultado={ms:Number(valor.ms)||0,manual:!!valor.manual,invalidada:!!valor.invalidada,incidente:incidente || null};
+    if(valor.incidentesBLE){resultado.incidentesBLE=valor.incidentesBLE;resultado.tiempoPerdidoIncidenteSeg=valor.tiempoPerdidoIncidenteSeg;resultado.incidenteBLEIncompleto=valor.incidenteBLEIncompleto;resultado.tiempoLimpioMs=valor.tiempoLimpioMs===undefined?null:valor.tiempoLimpioMs;}
+    return resultado;
   }).filter(function(v){return v.ms>0;}) : [];
   var caidas=vueltas.filter(function(v){return /ca[ií]da/i.test(String(v.incidente||""));}).length;
   var sesion=typeof radioContextoP==="function" ? radioContextoP() : null;
@@ -4694,7 +4702,7 @@ if(modoDemo) {
     document.getElementById("guiaIncidenteP").textContent="💥 «salida de pista» o «vuelco» · anota un incidente en la vuelta.";
     document.getElementById("guiaSetupRallyP").textContent="Para el setup del coche describe subviraje, sobreviraje, saltos o pérdida de tracción.";
   }
-  document.querySelectorAll('#cardSalaOficial .grid3 button:not([onclick*="abrirBolsillo"]):not(#btnResetLipoP),#selModoSolo,#btnModoOfflineP').forEach(function(el){el.disabled=true;el.title="No disponible en la demostración."});
+  document.querySelectorAll('#cardSalaOficial .grid3 button:not([onclick*="abrirBolsillo"]):not(#btnResetLipoP):not(#btnTelemetriaP),#selModoSolo,#btnModoOfflineP').forEach(function(el){el.disabled=true;el.title="No disponible en la demostración.";});
   if(modoRally){document.getElementById("btnCaidaManualP").disabled=false;document.getElementById("btnCaidaManualP").title="Anota un incidente de ejemplo en memoria.";}
   document.addEventListener("click",function(ev){
     var enlace=ev.target.closest && ev.target.closest("a[href]");
