@@ -28,6 +28,11 @@
           "yaw": { ".validate": "newData.isNumber() && newData.val() >= -2000 && newData.val() <= 2000" },
           "gx": { ".validate": "newData.isNumber() && newData.val() >= -20 && newData.val() <= 20" },
           "gy": { ".validate": "newData.isNumber() && newData.val() >= -20 && newData.val() <= 20" },
+          "gz": { ".validate": "newData.isNumber() && newData.val() >= -40 && newData.val() <= 40" },
+          "rx": { ".validate": "newData.isNumber() && newData.val() >= -4000 && newData.val() <= 4000" },
+          "ry": { ".validate": "newData.isNumber() && newData.val() >= -4000 && newData.val() <= 4000" },
+          "gzCalibrado": { ".validate": "newData.isBoolean()" },
+          "sats": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 255 && newData.val() % 1 === 0" },
           "spd": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 400" },
           "lat": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
           "lon": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
@@ -74,7 +79,7 @@
                 "muestras": {
                   "$muestra": {
                     ".validate": "$muestra.matches(/^(0|[1-9][0-9]{0,5})$/) && newData.child('0').isNumber() && newData.child('0').val() >= 0 && newData.child('0').val() < newData.parent().parent().child('ms').val()",
-                    "$campo": { ".validate": "$campo.matches(/^[0-6]$/) && newData.isNumber()" }
+                    "$campo": { ".validate": "$campo.matches(/^([0-9]|1[0-3])$/) && newData.isNumber()" }
                   }
                 }
               }
@@ -223,13 +228,26 @@
             "puntos": {
               ".validate": "newData.hasChildren(['0', '1', '2'])",
               "$punto": {
-                ".validate": "$punto.matches(/^(0|[1-9][0-9]{0,2})$/) && newData.hasChildren(['lat', 'lon']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lon').isNumber() && newData.child('lon').val() >= -180 && newData.child('lon').val() <= 180 && (!newData.child('pitch').exists() || newData.child('pitch').isNumber()) && (!newData.child('roll').exists() || newData.child('roll').isNumber()) && (!newData.child('gx').exists() || newData.child('gx').isNumber()) && (!newData.child('gy').exists() || newData.child('gy').isNumber())",
+                ".validate": "$punto.matches(/^(0|[1-9][0-9]{0,2})$/) && newData.hasChildren(['lat', 'lon']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lon').isNumber() && newData.child('lon').val() >= -180 && newData.child('lon').val() <= 180 && (!newData.child('pitch').exists() || newData.child('pitch').isNumber()) && (!newData.child('roll').exists() || newData.child('roll').isNumber()) && (!newData.child('gx').exists() || newData.child('gx').isNumber()) && (!newData.child('gy').exists() || newData.child('gy').isNumber()) && (!newData.child('gz').exists() || newData.child('gz').isNumber()) && (!newData.child('rx').exists() || newData.child('rx').isNumber()) && (!newData.child('ry').exists() || newData.child('ry').isNumber()) && (!newData.child('yaw').exists() || newData.child('yaw').isNumber()) && (!newData.child('gzCalibrado').exists() || newData.child('gzCalibrado').isBoolean())",
                 "lat": { ".validate": true },
                 "lon": { ".validate": true },
                 "pitch": { ".validate": true },
                 "roll": { ".validate": true },
                 "gx": { ".validate": true },
                 "gy": { ".validate": true },
+                "gz": { ".validate": true },
+                "rx": { ".validate": true },
+                "ry": { ".validate": true },
+                "yaw": { ".validate": true },
+                "gzCalibrado": { ".validate": true },
+                "$other": { ".validate": false }
+              }
+            },
+            "saltos": {
+              "$salto": {
+                ".validate": "$salto.matches(/^(0|[1-9][0-9]?)$/) && newData.hasChildren(['lat','lon','tiempoAireMs','impactoG','minG']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lon').isNumber() && newData.child('lon').val() >= -180 && newData.child('lon').val() <= 180 && newData.child('tiempoAireMs').isNumber() && newData.child('tiempoAireMs').val() >= 0 && newData.child('tiempoAireMs').val() <= 6000 && newData.child('impactoG').isNumber() && newData.child('minG').isNumber()",
+                "lat": { ".validate": true }, "lon": { ".validate": true },
+                "tiempoAireMs": { ".validate": true }, "impactoG": { ".validate": true }, "minG": { ".validate": true },
                 "$other": { ".validate": false }
               }
             },

@@ -325,6 +325,11 @@ var mxIngeniero = (function() {
         contexto.equipo=cfg.contextoEquipo ? cfg.contextoEquipo() : null;
       }
       var sistema=opciones.sistema||("Eres "+nombreIng+", Ingeniero de Pista de Metropolitano MX, especialista en estrategia de carrera y gestión de manga, análisis de vueltas, sectores, regularidad y gaps con rivales, y reglajes, mantenimiento, desgaste y clima. "+(especialidadActiva()||"Especialista en motos RC Losi Promoto-MX (tierra) y Losi Promoto-SM (supermoto asfalto).")+" Responde en español natural, directo y cercano: máximo "+(enPista?"2 frases cortas si el piloto está en pista":"3 frases si está en boxes o en el garaje")+", sin asteriscos ni listas markdown, optimizado para ser leído por voz. Usa todos los datos reales de carrera, gaps, vehículo, desgaste y clima adjuntos. Devuelve únicamente un objeto JSON con las propiedades respuesta (texto hablado) y ajustes (objeto opcional con claves de ficha y valores exactamente permitidos). Los valores válidos son: "+JSON.stringify(opcionesFichaGemini())+". No inventes ajustes si no son necesarios.");
+      var hardware=cfg.telemetriaHardware?cfg.telemetriaHardware():null;
+      if(hardware){
+        hardware.fichaActual=fichaActual();
+        sistema+=" Si hay [TELEMETRÍA HARDWARE REAL], cruza sus datos con la modalidad y el setup para proponer reglajes concretos pertinentes de suspensión, geometría, diferenciales o electrónica. Trata subviraje, sobreviraje, tracción, frenada y recepciones como hipótesis, no diagnósticos seguros: los picos aislados no prueban topes ni rebotes. Señala sensores ausentes, tara, montaje, latencia y precisión cuando afecten a la conclusión; no inventes medidas ni relaciones causales.";
+      }
       var clave=_geminiApiKey;
       return asegurarModelosGemini(clave).then(function(modelos){
       var cola=colaModelosGemini(modelos);
@@ -337,7 +342,7 @@ var mxIngeniero = (function() {
         function vigente(){return !agotado;}
         var generacion={temperature:0.35,maxOutputTokens:350,responseMimeType:"application/json"};
         if(/^models\/gemini-2\.5-flash(?:-|$)/.test(modelo))generacion.thinkingConfig={thinkingBudget:0};
-        var partes=[{text:"Contexto real (JSON): "+JSON.stringify(contexto)+"\nPregunta del piloto: "+String(textoPregunta||"")}];
+        var partes=[{text:"Contexto real (JSON): "+JSON.stringify(contexto)+(hardware?"\n[TELEMETRÍA HARDWARE REAL]\n"+JSON.stringify(hardware):"")+"\nPregunta del piloto: "+String(textoPregunta||"")}];
         if(opciones.imagen)partes.push({inlineData:{mimeType:opciones.imagen.mimeType,data:opciones.imagen.data}});
         var peticion=Promise.resolve().then(function(){
           return fetch("https://generativelanguage.googleapis.com/v1beta/"+modelo+":generateContent?key="+encodeURIComponent(clave),

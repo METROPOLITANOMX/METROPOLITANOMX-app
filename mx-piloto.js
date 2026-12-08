@@ -4595,6 +4595,7 @@ mxIngeniero.init({demo:modoDemo,nombre:function(){return nombreIngenieroP;},trat
   },
   alResponder:mostrarUltimaRespuestaIngenieroP,
   procesarNotaVoz:procesarNotaIngenieroP,telemetria:telemetriaIngenieroP,contextoEquipo:contextoEquipoIngenieroP,
+  telemetriaHardware:function(){return typeof mxTelemetriaBLE!=="undefined"?mxTelemetriaBLE.resumenIngeniero():null;},
   contextoPista:function(){return {bateriaLipoMinutos:esNitroP()?null:Math.round((Number(_lipoP.ms)||0)/60000),modoOffline:_modoOfflineP===true};}});
 mxGar.init({
   uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: false, demo:modoDemo,

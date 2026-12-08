@@ -1,6 +1,6 @@
 var mxTrazadoGps = (function() {
   var clave="mxp_trazado_gps_"+encodeURIComponent(circId), ruta=FB+"/trazadoGps.json";
-  var guardado=null, puntos=[], metros=0, aprendiendo=false, interrumpido=false, pendiente=false, publicando=false;
+  var guardado=null, puntos=[], saltos=[], vuelo=null, metros=0, aprendiendo=false, interrumpido=false, pendiente=false, publicando=false;
   var gpsDisponible=false, ultimaDirecta=0, ultimoDibujo=0, vistaActual="2d", giro=-0.65, inclinacion=0.8;
   var armado=false, ultimoPaso=0, sesionMeta=null, revision=0, arrastre=null;
   var canvas=document.getElementById("bleTrazadoCircuito"), contexto=canvas.getContext("2d");
@@ -16,10 +16,12 @@ var mxTrazadoGps = (function() {
   function validar(t) {
     return t && t.version===1 && Array.isArray(t.puntos) && t.puntos.length>=3 && t.puntos.length<=1000 &&
       t.puntos.every(coordenadas) && Number.isFinite(t.metrosCuerda) && t.metrosCuerda>0 &&
+      (t.saltos==null || Array.isArray(t.saltos) && t.saltos.length<=100 && t.saltos.every(function(s){return coordenadas(s) && Number.isFinite(s.tiempoAireMs) && Number.isFinite(s.impactoG) && Number.isFinite(s.minG);})) &&
       t.meta && coordenadas(t.meta) && t.meta.radio===8 && t.meta.enfriamiento===10000;
   }
   function desdeFirebase(t) {
     if(t && t.puntos && !Array.isArray(t.puntos))t.puntos=Object.keys(t.puntos).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return t.puntos[k];});
+    if(t && t.saltos && !Array.isArray(t.saltos))t.saltos=Object.keys(t.saltos).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return t.saltos[k];});
     return t;
   }
   function almacenar() {
@@ -43,12 +45,36 @@ var mxTrazadoGps = (function() {
     document.getElementById("blePublicarTrazado").hidden=!pendiente || !guardado;
     document.getElementById("blePublicarTrazado").disabled=publicando;
     document.getElementById("bleTrazadoMetros").textContent="Cuerda estimada: "+(aprendiendo?metros:guardado?guardado.metrosCuerda:NaN).toFixed(1).replace("NaN","--")+" m";
+    var lista=aprendiendo?saltos:guardado && Array.isArray(guardado.saltos)?guardado.saltos:[];
+    document.getElementById("bleSaltosInfo").textContent=lista.length?lista.map(function(s,i){
+      return "🚀 Posible salto "+(i+1)+": "+(s.tiempoAireMs/1000).toFixed(2)+" s · pico "+s.impactoG.toFixed(2)+" G"+(s.impactoG>1.8?" (alto)":"");
+    }).join(" · "):"Sin posibles saltos detectados con Gz calibrada.";
   }
-  function recibir(m) {
+  function detectarSalto(m,ts) {
+    if(!m.gzCalibrado || !Number.isFinite(m.gz) || !Number.isFinite(ts)){vuelo=null;return;}
+    if(vuelo && (ts<vuelo.ultimo || ts-vuelo.ultimo>1500 || ts-vuelo.inicio>6000)){vuelo=null;}
+    if(!vuelo && m.gz<0.3)vuelo={inicio:ts,ultimo:ts,lat:m.lat,lon:m.lon,minG:m.gz,fin:null,impactoG:null};
+    if(!vuelo)return;
+    vuelo.ultimo=ts;
+    if(vuelo.fin===null){
+      vuelo.minG=Math.min(vuelo.minG,m.gz);
+      if(m.gz>=0.3){vuelo.fin=ts;vuelo.lat=m.lat;vuelo.lon=m.lon;vuelo.impactoG=m.gz;}
+    } else vuelo.impactoG=Math.max(vuelo.impactoG,m.gz);
+    if(vuelo.fin!==null && ts-vuelo.fin>=1000)finalizarSalto();
+  }
+  function finalizarSalto() {
+    if(vuelo && vuelo.fin!==null && saltos.length<100){
+      saltos.push({lat:vuelo.lat,lon:vuelo.lon,tiempoAireMs:Math.round(vuelo.fin-vuelo.inicio),
+        impactoG:vuelo.impactoG,minG:vuelo.minG});
+    }
+    vuelo=null;
+  }
+  function recibir(m,ts) {
     ultimaDirecta=Date.now();gpsDisponible=coordenadas(m);actualizarControles();
     if(!gpsDisponible){armado=false;if(aprendiendo){interrumpido=true;aprendiendo=false;estado("Se perdió la posición GPS. Vuelve a empezar el aprendizaje.");}actualizarControles();return;}
     if(aprendiendo) {
-      var punto={lat:m.lat,lon:m.lon,pitch:m.pitch,roll:m.roll,gx:m.gx,gy:m.gy};
+      detectarSalto(m,ts);
+      var punto={lat:m.lat,lon:m.lon,pitch:m.pitch,roll:m.roll,gx:m.gx,gy:m.gy,gz:m.gz,rx:m.rx,ry:m.ry,yaw:m.yaw,gzCalibrado:m.gzCalibrado};
       var anterior=puntos[puntos.length-1], d=anterior?distancia(anterior,punto):0;
       if(!anterior || d>=0.5) {
         if(puntos.length>=1000){interrumpido=true;aprendiendo=false;estado("Límite de 1000 puntos alcanzado; vuelve a empezar el aprendizaje.");}
@@ -69,7 +95,7 @@ var mxTrazadoGps = (function() {
     }
   }
   function perdida() {
-    gpsDisponible=false;armado=false;sesionMeta=null;
+    gpsDisponible=false;armado=false;sesionMeta=null;vuelo=null;
     if(aprendiendo){aprendiendo=false;interrumpido=true;estado("Se perdió el enlace BLE. Vuelve a empezar el aprendizaje.");}
     actualizarControles();dibujar();
   }
@@ -78,7 +104,7 @@ var mxTrazadoGps = (function() {
     if(!aprendiendo) {
       if(!gpsDisponible || Date.now()-ultimaDirecta>5000){estado("Espera una posición GPS reciente antes de aprender el trazado.");actualizarControles();return;}
       if(_soloIndividual){estado("Finaliza la sesión individual antes de aprender otro trazado.");return;}
-      puntos=[];metros=0;interrumpido=false;aprendiendo=true;armado=false;
+      puntos=[];saltos=[];vuelo=null;metros=0;interrumpido=false;aprendiendo=true;armado=false;
       estado("Grabando: recorre una vuelta completa por el centro y vuelve a la meta.");
       actualizarControles();dibujar();return;
     }
@@ -87,8 +113,9 @@ var mxTrazadoGps = (function() {
     var cierre=distancia(puntos[0],puntos[puntos.length-1]);
     if(cierre>8){estado("El final está a "+cierre.toFixed(1)+" m del inicio; vuelve a menos de 8 m de la meta.");return;}
     if(!confirm("Se publicarán las coordenadas exactas y se sustituirá el trazado compartido de este circuito, incluso si la privacidad de ubicación está activada. Con las reglas actuales cualquiera podrá modificarlo. ¿Guardar y publicar?"))return;
+    finalizarSalto();
     var anterior=guardado, anteriorPendiente=pendiente;
-    guardado={version:1,metrosCuerda:metros+(cierre>=0.5?cierre:0),puntos:puntos.slice(),meta:{lat:puntos[0].lat,lon:puntos[0].lon,radio:8,enfriamiento:10000},actualizado:Date.now(),autor:String(uid||"").slice(0,128)};
+    guardado={version:1,metrosCuerda:metros+(cierre>=0.5?cierre:0),puntos:puntos.slice(),saltos:saltos.slice(),meta:{lat:puntos[0].lat,lon:puntos[0].lon,radio:8,enfriamiento:10000},actualizado:Date.now(),autor:String(uid||"").slice(0,128)};
     pendiente=true;
     try {almacenar();}
     catch(err){guardado=anterior;pendiente=anteriorPendiente;console.error("No se pudo guardar el trazado local:",err);estado("No se pudo guardar el trazado local: "+err.message);return;}
@@ -163,7 +190,14 @@ var mxTrazadoGps = (function() {
     coords.forEach(function(p,i){
       var anterior=coords[i-1], salto=Number.isFinite(p.p.pitch)&&Math.abs(p.p.pitch)>10 && (!anterior || !Number.isFinite(anterior.p.pitch)||Math.abs(anterior.p.pitch)<=10);
       var peralte=Number.isFinite(p.p.roll)&&Math.abs(p.p.roll)>15 && (!anterior || !Number.isFinite(anterior.p.roll)||Math.abs(anterior.p.roll)<=15);
-      if(salto || peralte){var v=pantalla(p,false);c.fillText((salto?"🚀":"")+(peralte?"📐":""),v[0]+3,v[1]-5);}
+      if(salto || peralte){var v=pantalla(p,false);c.fillText((salto?"↗":"")+(peralte?"📐":""),v[0]+3,v[1]-5);}
+    });
+    var eventos=aprendiendo?saltos:guardado && Array.isArray(guardado.saltos)?guardado.saltos:[];
+    eventos.forEach(function(s){
+      if(!coordenadas(s))return;
+      var cercano=coords.reduce(function(mejor,p){return distancia(p.p,s)<distancia(mejor.p,s)?p:mejor;},coords[0]);
+      var marca=pantalla({x:(s.lon-origen.lon)*Math.PI/180*6371000*cos,y:(s.lat-origen.lat)*Math.PI/180*6371000,z:cercano.z},false);
+      c.fillText("🚀",marca[0]+3,marca[1]+18);
     });
     var meta=pantalla(coords[0],false);c.fillStyle="#ffce53";c.beginPath();c.arc(meta[0],meta[1],6,0,Math.PI*2);c.fill();
     if(vistaActual==="3d" && !relievePosible){c.fillStyle="#ffc96b";c.font="13px sans-serif";c.fillText("Relieve incompleto: faltan muestras de pitch.",15,h-12);}
@@ -179,7 +213,14 @@ var mxTrazadoGps = (function() {
   recargarLocal();actualizarControles();dibujar();
   return {
     muestra:recibir,perdida:perdida,abrir:abrir,alternar:alternar,publicar:publicar,
-    cancelar:function(){aprendiendo=false;puntos=[];metros=0;estado("Aprendizaje cancelado; se conserva el trazado guardado.");actualizarControles();dibujar();},
+    cancelar:function(){aprendiendo=false;puntos=[];saltos=[];vuelo=null;metros=0;estado("Aprendizaje cancelado; se conserva el trazado guardado.");actualizarControles();dibujar();},
+    resumen:function(){
+      if(!guardado)return null;
+      var lista=Array.isArray(guardado.saltos)?guardado.saltos:null;
+      return {metrosCuerda:guardado.metrosCuerda,saltos:lista?lista.length:null,
+        impactoMaxG:lista && lista.length?Math.max.apply(null,lista.map(function(s){return s.impactoG;})):null,
+        vueloMaxMs:lista && lista.length?Math.max.apply(null,lista.map(function(s){return s.tiempoAireMs;})):null};
+    },
     usarMeta:function(){return guardado && document.getElementById("bleMetaGps").checked && !aprendiendo?Object.assign({},guardado.meta):null;},
     vista:function(v){
       vistaActual=v==="3d"?"3d":"2d";

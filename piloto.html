@@ -26,7 +26,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612110400">
+<link rel="stylesheet" href="mx.css?v=202612110500">
 <script src="mx-demo.js?v=202612081340"></script>
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js" onerror="if(typeof errorVisor3DP==='function')errorVisor3DP(new Error('No se pudo cargar model-viewer.'))"></script>
 <style>
@@ -281,7 +281,7 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
         </div>
         <div class="ble-grid">
           <div><small>VELOCIDAD GPS</small><b id="bleSPD">--</b><span>km/h</span><span id="bleGPS" class="ble-gps sin-senal">🛰️ Sin señal GPS</span></div>
-          <div><small>G · LONG / LAT</small><b id="bleGForce">-- / --</b><span>G</span></div>
+          <div><small>G · LONG / LAT / VERT</small><b id="bleGForce">-- / -- / --</b><span>G</span><span id="bleGCal" class="ble-gps"></span></div>
           <div><small>TEMP · M / ESC / LIPO</small><b id="bleTemps">-- / -- / --</b><span>°C</span></div>
           <div><small>VOLTAJE</small><b id="bleV">--</b><span>V</span></div>
         </div>
@@ -299,7 +299,8 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
         <label><input id="bleMetaGps" type="checkbox" checked> Usar meta GPS en entrenamiento individual libre (pasos aproximados; se decide al iniciar la sesión)</label>
         <div id="bleTrazadoEstado" role="status" aria-live="polite"></div>
         <div id="bleTrazadoMetros">Cuerda estimada: -- m</div>
-        <p>Relieve estimado por cabeceo, no es topografía. 🚀 Pendiente posible · 📐 peralte posible. Arrastra la vista 3D para girar e inclinar.</p>
+        <p>Relieve estimado por cabeceo, no es topografía. 🚀 Posible salto por Gz calibrada · ↗ pendiente · 📐 peralte posible. Arrastra la vista 3D para girar e inclinar.</p>
+        <div id="bleSaltosInfo"></div>
         <canvas id="bleTrazadoCircuito" width="700" height="420" aria-label="Mapa del trazado y relieve estimado del circuito"></canvas>
       </section>
     </section>
@@ -316,7 +317,7 @@ else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo
           <div class="ble-estudio-graficas">
             <label>Velocidad · azul: km/h <canvas id="bleGrafVel" width="640" height="160" aria-label="Velocidad de ambas vueltas"></canvas></label>
             <label>Mandos · verde: gas · naranja: freno trasero · rojo: delantero <canvas id="bleGrafMandos" width="640" height="160" aria-label="Gas y frenos de ambas vueltas"></canvas></label>
-            <label>Actitud · violeta: inclinación ° (izquierda) · cian: G lateral (derecha) <canvas id="bleGrafActitud" width="640" height="160" aria-label="Inclinación y fuerza G lateral de ambas vueltas"></canvas></label>
+            <label>Actitud · violeta: inclinación ° (izquierda) · cian: G lateral · amarillo: G vertical (derecha) <canvas id="bleGrafActitud" width="640" height="160" aria-label="Inclinación y fuerzas G lateral y vertical de ambas vueltas"></canvas></label>
           </div>
           <div><b>Trazada GPS · A continua / B discontinua</b><p>Verde: gas · rojo: frenada · amarillo: paso sin gas ni frenada · gris: sin datos. Cursor A blanco / B azul.</p><canvas id="bleGrafMapa" width="400" height="300" aria-label="Trazadas GPS coloreadas por acción"></canvas></div>
         </div>
@@ -648,10 +649,10 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
     document.write('<script src="vendor/firebase/firebase-app-compat.js"><\/script>');
     document.write('<script src="vendor/firebase/firebase-database-compat.js"><\/script>');
   }
-  ["mx-core.js?v=202612101400","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612100800",
+  ["mx-core.js?v=202612101400","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612110500",
    "mx-radio.js?v=202612100600","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612101400",
    "mx-garaje.js?v=202612081800","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612081600",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612110100","mx-telemetria-vueltas.js?v=202612110300","mx-piloto.js?v=202612110400","mx-telemetria-trazado.js?v=202612110400","mx-radio-piloto.js?v=202612110400",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612110100","mx-telemetria-vueltas.js?v=202612110500","mx-piloto.js?v=202612110500","mx-telemetria-trazado.js?v=202612110500","mx-radio-piloto.js?v=202612110500",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612081320"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });

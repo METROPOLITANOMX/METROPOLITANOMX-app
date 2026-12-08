@@ -78,7 +78,7 @@ int pwmValue(size_t channel) {
 struct Sample {
   uint64_t ts;
   int s, g, fb, sats;
-  float roll, pitch, yaw, gx, gy, spd, hdg;
+  float roll, pitch, yaw, gx, gy, gz, rx, ry, spd, hdg;
   double lat, lon;
   bool buffered;
 };
@@ -139,7 +139,7 @@ static const uint32_t GYRO_LP_ID = 0x1A163914;
 static const uint32_t FLIGHT_STATS_ID = 0x6737BB5A;
 static const uint32_t GCS_STATS_ID = 0xCAD1DC0A;
 static float attitudeRoll = MISSING, attitudePitch = MISSING, attitudeHeading = MISSING;
-static float accelX = MISSING, accelY = MISSING, gyroZ = MISSING;
+static float accelX = MISSING, accelY = MISSING, accelZ = MISSING, gyroX = MISSING, gyroY = MISSING, gyroZ = MISSING;
 static uint32_t attitudeAt = 0, accelAt = 0, gyroAt = 0, lastValidFrame = 0;
 static bool haveAttitude = false, haveAccel = false, haveGyro = false, haveFrame = false;
 static uint8_t frame[266];
@@ -243,13 +243,17 @@ void processFrame(uint32_t now) {
   } else if (id == ACCEL_ID && payload == 12) {
     accelX = readFloat(frame + offset);
     accelY = readFloat(frame + offset + 4);
+    accelZ = readFloat(frame + offset + 8);
     if (accelX != MISSING) accelX /= 9.80665f;
     if (accelY != MISSING) accelY /= 9.80665f;
+    if (accelZ != MISSING) accelZ /= 9.80665f;
     accelAt = now;
     haveAccel = true;
     ++ccAccel;
     known = true;
   } else if ((id == GYRO_OP_ID && payload == 12) || (id == GYRO_LP_ID && payload == 16)) {
+    gyroX = readFloat(frame + offset);
+    gyroY = readFloat(frame + offset + 4);
     gyroZ = readFloat(frame + offset + 8);
     gyroAt = now;
     haveGyro = true;
@@ -394,7 +398,9 @@ void printDiagnostics(uint32_t now) {
     Monitor.println("CC3D: sin actitud reciente; comprobar objeto AttitudeState y version del firmware.");
   }
   if (haveAccel && (uint32_t)(now - accelAt) <= SENSOR_TIMEOUT_MS)
-    Monitor.printf("CC3D actual: gx=%.3f gy=%.3f G\n", accelX, accelY);
+    Monitor.printf("CC3D actual: gx=%.3f gy=%.3f gz=%.3f G\n", accelX, accelY, accelZ);
+  if (haveGyro && (uint32_t)(now - gyroAt) <= SENSOR_TIMEOUT_MS)
+    Monitor.printf("CC3D actual: rx=%.1f ry=%.1f yaw=%.1f grados/s\n", gyroX, gyroY, gyroZ);
 
   Monitor.printf("GPS GPIO6 RX / GPIO7 TX: 9600 baud bytes=%lu checksum_ok=%lu checksum_error=%lu fix=%lu overflow=%lu tipo=%s\n",
     (unsigned long)gps.charsProcessed(), (unsigned long)gps.passedChecksum(),
@@ -440,6 +446,9 @@ Sample captureSample(uint32_t now, bool buffered) {
   sample.hdg = attitudeValid ? attitudeHeading : MISSING;
   sample.gx = accelValid ? accelX : MISSING;
   sample.gy = accelValid ? accelY : MISSING;
+  sample.gz = accelValid ? accelZ : MISSING;
+  sample.rx = gyroValid ? gyroX : MISSING;
+  sample.ry = gyroValid ? gyroY : MISSING;
   sample.yaw = gyroValid ? gyroZ : MISSING;
   bool gpsReceiving = haveGpsBytes && (uint32_t)(millis() - lastGpsByteAt) <= GPS_TIMEOUT_MS;
   bool gpsValid = gpsReceiving && gps.location.isValid() && gps.location.age() <= GPS_TIMEOUT_MS;
@@ -463,10 +472,10 @@ void beginSending(const Sample &sample) {
   int n = snprintf(jsonLine, sizeof(jsonLine),
     "{\"boot\":%lu,\"buf\":%d,\"ts\":%llu,\"t1\":-999,\"t2\":-999,\"t3\":-999,\"v\":-999,"
     "\"s\":%d,\"g\":%d,\"fb\":%d,\"roll\":%.2f,\"pitch\":%.2f,\"yaw\":%.2f,"
-    "\"gx\":%.3f,\"gy\":%.3f,\"sats\":%d,\"spd\":%.2f,\"lat\":%.6f,\"lon\":%.6f,\"hdg\":%.2f}\n",
+    "\"gx\":%.3f,\"gy\":%.3f,\"gz\":%.2f,\"rx\":%.1f,\"ry\":%.1f,\"sats\":%d,\"spd\":%.2f,\"lat\":%.6f,\"lon\":%.6f,\"hdg\":%.2f}\n",
     (unsigned long)bootId, sample.buffered ? 1 : 0, (unsigned long long)sample.ts,
     sample.s, sample.g, sample.fb, sample.roll, sample.pitch, sample.yaw,
-    sample.gx, sample.gy, sample.sats, sample.spd, sample.lat, sample.lon, sample.hdg);
+    sample.gx, sample.gy, sample.gz, sample.rx, sample.ry, sample.sats, sample.spd, sample.lat, sample.lon, sample.hdg);
   if (n < 0 || (size_t)n >= sizeof(jsonLine)) {
     Monitor.println("BLE JSON encoding failed; sample discarded");
     sendingActive = false;

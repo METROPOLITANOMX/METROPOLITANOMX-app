@@ -21,7 +21,9 @@ var mxTelemetriaVueltas = (function() {
       if(typeof m[2]==="number"){gas+=Math.max(0,m[2]);freno+=Math.max(0,-m[2]);nGas++;}
       if(typeof m[3]==="number"){del+=m[3];nDel++;}
       return [Math.floor(m[0]-intervalo.inicio),m[1],m[2],m[3],m[4],m[5],m[6],m[7],m[8],
-        typeof m[13]==="number"?m[13]:null,typeof m[14]==="number"?m[14]:null];
+        typeof m[13]==="number"?m[13]:null,typeof m[14]==="number"?m[14]:null,
+        typeof m[15]==="number"?m[15]:null,typeof m[16]==="number"?m[16]:null,typeof m[17]==="number"?m[17]:null,
+        typeof m[18]==="number"?m[18]:null,m[19]===true?1:0];
     });
     return {inicio:intervalo.inicio,fin:intervalo.fin,ms:intervalo.fin-intervalo.inicio,
       velocidadMax:velocidad,inclinacionMax:inclinacion,temperaturaMax:temperatura,
@@ -30,7 +32,7 @@ var mxTelemetriaVueltas = (function() {
   function publicar(uid,disc,circ,id,nombre,vuelta,compartirGps) {
     var urls=rutas(uid,disc,circ,id,vuelta.fin), gps={};
     var publico=Object.assign({},vuelta,{piloto:String(nombre||"Piloto").slice(0,40),uid:uid,disc:disc,circuito:circ,sesion:id,
-      campos:["tsRelativo","spd","g","fb","s","roll","pitch","gx","gy"]});
+      campos:["tsRelativo","spd","g","fb","s","roll","pitch","gx","gy","gz","rx","ry","yaw","gzCalibrado"]});
     var originales=vuelta.muestras, cantidad=Math.min(120,originales.length), codificador=new TextEncoder();
     do {
       gps={};
@@ -38,7 +40,7 @@ var mxTelemetriaVueltas = (function() {
         var m=originales[cantidad===1?0:Math.round(i*(originales.length-1)/(cantidad-1))];
         if(compartirGps && typeof m[7]==="number" && typeof m[8]==="number")
           gps[i]=[Math.round(m[7]*100000)/100000,Math.round(m[8]*100000)/100000];
-        return m.slice(0,7).concat([m[9]===undefined?null:m[9],m[10]===undefined?null:m[10]])
+        return m.slice(0,7).concat([m[9],m[10],m[11],m[12],m[13],m[14],m[15]].map(function(x){return x===undefined?null:x;}))
           .map(function(v,j){return typeof v==="number"&&j>0?Math.round(v*100)/100:v;});
       });
       var indice=Object.assign({},publico);delete indice.muestras;delete indice.campos;
@@ -117,7 +119,7 @@ var mxTelemetriaVueltas = (function() {
       var v=r[0], gps=r[1]||{};
       v.muestras=Object.keys(v.muestras).map(function(k){
         var m=v.muestras[k],p=gps[k]||[];
-        return [Number(m[0]),m[1],m[2],m[3],m[4],m[5],m[6],p[0],p[1],m[7],m[8]];
+        return [Number(m[0]),m[1],m[2],m[3],m[4],m[5],m[6],p[0],p[1],m[7],m[8],m[9],m[10],m[11],m[12],m[13]];
       }).filter(function(m){return Number.isFinite(m[0]);}).sort(function(a,b){return a[0]-b[0];});
       if(!v.muestras.length)throw new Error("La vuelta no contiene muestras válidas.");
       return v;
@@ -365,6 +367,7 @@ var mxTelemetriaVueltas = (function() {
       if(Number.isFinite(m[1]))maxVel=Math.max(maxVel,m[1]);
       if(Number.isFinite(m[5]))maxRoll=Math.max(maxRoll,Math.abs(m[5]));
       if(Number.isFinite(m[10]))maxG=Math.max(maxG,Math.abs(m[10]));
+      if(Number.isFinite(m[11]))maxG=Math.max(maxG,Math.abs(m[11]));
     });});
     function campo(n){return function(m){return m[n];};}
     estudioGrafica("bleGrafVel",[{color:"#50cfff",eje:0,valor:campo(1)}],[0],[maxVel]);
@@ -372,7 +375,7 @@ var mxTelemetriaVueltas = (function() {
       {color:"#3cdd92",eje:0,valor:function(m){return Number.isFinite(m[2])?Math.max(0,m[2]):null;}},
       {color:"#ff9d3e",eje:0,valor:function(m){return Number.isFinite(m[2])?Math.max(0,-m[2]):null;}},
       {color:"#ff5964",eje:0,valor:campo(3)}],[0],[100]);
-    estudioGrafica("bleGrafActitud",[{color:"#cd89ff",eje:0,valor:campo(5)},{color:"#50dfff",eje:1,valor:campo(10)}],[-maxRoll,-maxG],[maxRoll,maxG]);
+    estudioGrafica("bleGrafActitud",[{color:"#cd89ff",eje:0,valor:campo(5)},{color:"#50dfff",eje:1,valor:campo(10)},{color:"#ffc55e",eje:1,valor:campo(11)}],[-maxRoll,-maxG],[maxRoll,maxG]);
     estudioMapa();
     var va=estudioValor(estudioVueltas[0],1,estudioCursor),vb=estudioValor(estudioVueltas[1],1,estudioCursor);
     function valor(n){return n===null?"--":n.toFixed(1);}
