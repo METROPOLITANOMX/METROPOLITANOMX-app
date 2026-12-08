@@ -13,6 +13,7 @@ function direccion() {
     console, Promise, Date, Number, Math,
     FB:"/circuito", rootCache:{ antenas:{} }, _panelDireccion:"antenas", _camaraSeleccionadaDir:"ant_1",
     _vistaActivaDir:"", _peticionesVistaDir:{}, _esImgVistaDir:null, _idImgVistaDir:"", _dirAntenasObservadas:{},
+    _ultimoErrorCmdCamDir:"", _ultimoErrorCmdCamDirTs:0,
     document:{ getElementById:id => elementos[id] || (elementos[id] = { textContent:"" }) },
     mxAntenaReciente:(registro, id) => !!registro[id], ahoraSrv:() => Date.now(),
     bindCamImg:id => { const feed = { id, close(){ this.cerrado = true; } }; feeds.push(feed); return feed; },
@@ -35,6 +36,50 @@ test("una cámara desconectada no solicita vídeo y puede reconectarse", async (
   assert.equal(e.feeds.length, 1);
   assert.match(e.enviados[0].url, /previewAntenas\/ant_1/);
   assert.equal(e.enviados[0].cuerpo.activo, true);
+});
+
+test("una vista que agota el tiempo libera el stream y lo recupera tras reintentar", async () => {
+  const e=direccion();
+  e.ctx.rootCache.antenas.ant_1={};
+  e.ctx._dirAntenasObservadas.ant_1=true;
+  let terminar, intentos=0;
+  e.ctx.mxFetchConTimeout=()=>{
+    intentos++;
+    if(intentos===1) { const err=new Error("Sin respuesta"); err.name="TimeoutError"; return Promise.reject(err); }
+    if(intentos===2)return new Promise(resolve=>{terminar=resolve;});
+    return Promise.resolve({ok:true});
+  };
+  const codigo=leer("mx-director-cam.js");
+  vm.runInContext(extraer(codigo,"function mostrarErrorCmdCamDir(","function calibrarUna("),e.ctx);
+  e.ctx.solicitarVistaCamaraDir("ant_1");
+  await new Promise(setImmediate);
+  assert.equal(intentos,2);
+  assert.equal(e.feeds[0].cerrado,true);
+  e.ctx.solicitarVistaCamaraDir("ant_1");
+  assert.equal(e.feeds.length,1);
+  terminar({ok:true});
+  await new Promise(setImmediate);
+  assert.equal(e.feeds.length,2);
+  assert.equal(e.ctx._idImgVistaDir,"ant_1");
+});
+
+test("las capturas usan conexión en vivo solo mientras su panel está abierto", () => {
+  const feeds=[];
+  class Fuente {
+    constructor(url){this.url=url;this.readyState=1;feeds.push(this);}
+    addEventListener(){}
+    close(){this.cerrada=true;}
+  }
+  const ctx={_dirIniciado:true,_panelDireccion:"antenas",_esWu:null,EventSource:Fuente,FB_WU:"/capturas"};
+  vm.createContext(ctx);
+  vm.runInContext(extraer(leer("mx-director-main.js"),"function actualizarFeedWarmupDir()","function conectarSseStreams()"),ctx);
+  ctx.actualizarFeedWarmupDir();
+  assert.equal(feeds.length,0);
+  ctx._panelDireccion="capturas";ctx.actualizarFeedWarmupDir();
+  assert.equal(feeds.length,1);
+  ctx._panelDireccion="antenas";ctx.actualizarFeedWarmupDir();
+  assert.equal(feeds[0].cerrada,true);
+  assert.equal(ctx._esWu,null);
 });
 
 test("cambiar de cámara cierra el stream anterior y actualiza cada antena", async () => {

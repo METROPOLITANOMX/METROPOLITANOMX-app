@@ -22,7 +22,7 @@ var warmupCaps = {}, perfilesCam = {}, circMeta = { metros: 200, factor: 1.0, me
 var testOn = false, _slidersLocked = true, _tabDir = "control", _dirIniciado = false;
 var _ultEvD = {}, _ultCruceAntD = {}, _lockVtaD = {}, _ultRondaElim = 0, _ultRondaRuleta = 0, _ultMovida = {};
 var _tCalAmbas = null, _esRoot = null, _esWu = null, _timerCronosDir = 0;
-var _dirRootPollBusy = false;
+var _dirRootPollBusy = false, _wuPollBusyDir = false, _wuRevisionDir = 0;
 var _roiInit = false, _recogMicro = null, _escuchandoMicro = false;
 var _ultVtasSinc = -1, _ultLapSinc = 0, _bombaExplotada = false, avisoLipoP = false, avisoFinManga = false;
 var _ultSecLoc = -999, _ultSecWu = -1, _wuFinAviso = false, _salidaShowHasta = 0, _ultReacTsP = 0, _lastWuSig = "", _lastPilSig = "";
@@ -184,6 +184,7 @@ function abrirPanelDireccion(nombre, mantenerAbierto) {
   }
   if(_panelDireccion==="foto" && siguiente!=="foto")cerrarFotoFinishDirectaDir();
   var anterior=_panelDireccion;_panelDireccion=siguiente;
+  actualizarFeedWarmupDir();
   document.body.classList.toggle("dir-pantalla-abierta", !!siguiente);
   if(anterior==="antenas" && siguiente!=="antenas") solicitarVistaCamaraDir("");
   Object.keys(_panelesDireccion).forEach(function(clave){
@@ -211,6 +212,7 @@ window.addEventListener("beforeunload", function(e) {
 window.addEventListener("pagehide", function() {
   cerrarFotoFinishDirectaDir();
   cerrarVistaCamaraDir();
+  if (_esWu) { _esWu.close(); _esWu = null; }
   if (_feedZonaDir) { _feedZonaDir.close(); _feedZonaDir = null; }
   if (_timerCronosDir) clearInterval(_timerCronosDir); _timerCronosDir=0;
   if (_relojFrameDir) cancelAnimationFrame(_relojFrameDir); _relojFrameDir=0;
@@ -222,6 +224,7 @@ window.addEventListener("pagehide", function() {
 window.addEventListener("pageshow",function(ev){
   if(ev.persisted && _dirIniciado){
     conectarZonaPistaDir();
+    actualizarFeedWarmupDir();
     sincronizarCronosDireccion();
     if(_panelDireccion==="foto")conectarFotoFinishDirectaDir();
     if(_panelDireccion==="antenas")solicitarVistaCamaraDir(_camaraSeleccionadaDir);
@@ -542,6 +545,44 @@ function pintarDirUI() {
   actualizarCronosDir();
 }
 
+function actualizarFeedWarmupDir() {
+  if (!_dirIniciado || _panelDireccion !== "capturas") {
+    if (_esWu) _esWu.close();
+    _esWu = null;
+    return;
+  }
+  if (_esWu) return;
+  var feed;
+  try { feed = new EventSource(FB_WU + ".json"); }
+  catch (err) { console.error("No se pudo conectar la bandeja de Warm-Up:", err); return; }
+  _esWu = feed;
+  var onWu = function(e) {
+    if (_esWu !== feed) return;
+    try {
+      var m = JSON.parse(e.data); if (!m || !m.path) return;
+      _wuRevisionDir++;
+      if (m.path === "/") { if (e.type === "put") warmupCaps = m.data || {}; else Object.assign(warmupCaps, m.data || {}); }
+      else { var k = m.path.slice(1).split("/")[0]; if (m.data === null) delete warmupCaps[k]; else warmupCaps[k] = m.data; }
+      pintarBandejasWarmup();
+    } catch (err) { console.error("No se pudieron procesar las capturas de Warm-Up:", err); }
+  };
+  feed.addEventListener("put", onWu); feed.addEventListener("patch", onWu);
+  ["cancel", "auth_revoked"].forEach(function(tipo) {
+    feed.addEventListener(tipo, function(e) {
+      if (_esWu !== feed) return;
+      console.error("Firebase rechazó la bandeja de Warm-Up:", e.data);
+      feed.close(); _esWu = null;
+    });
+  });
+  feed.onerror = function() {
+    if (_esWu !== feed) return;
+    if (feed.readyState === 2) {
+      _esWu = null;
+      setTimeout(actualizarFeedWarmupDir, 2500);
+    }
+  };
+}
+
 function conectarSseStreams() {
   if (_esRoot) try { _esRoot.close(); } catch (e) {}
   _esRoot = new EventSource(FB + ".json");
@@ -560,18 +601,7 @@ function conectarSseStreams() {
   _esRoot.addEventListener("put", onRoot); _esRoot.addEventListener("patch", onRoot);
   _esRoot.onerror = function(){ if (_esRoot && _esRoot.readyState === 2) setTimeout(conectarSseStreams, 2500); };
 
-  if (_esWu) try { _esWu.close(); } catch (e) {}
-  _esWu = new EventSource(FB_WU + ".json");
-  var onWu = function(e) {
-    try {
-      var m = JSON.parse(e.data); if (!m || !m.path) return;
-      if (m.path === "/") { if (e.type === "put") warmupCaps = m.data || {}; else Object.assign(warmupCaps, m.data || {}); }
-      else { var k = m.path.slice(1).split("/")[0]; if (m.data === null) delete warmupCaps[k]; else warmupCaps[k] = m.data; }
-      pintarBandejasWarmup();
-    } catch (er) {}
-  };
-  _esWu.addEventListener("put", onWu); _esWu.addEventListener("patch", onWu);
-  _esWu.onerror = function(){ if (_esWu && _esWu.readyState === 2) setTimeout(conectarSseStreams, 2500); };
+  actualizarFeedWarmupDir();
 }
 
 function iniciarDirector() {
@@ -602,6 +632,7 @@ function iniciarDirector() {
       (labAbierto ? [_camaraSeleccionadaDir] : ["ant_1", "ant_2"]).forEach(function(aid) {
         var esImg = _idImgVistaDir === aid ? _esImgVistaDir : null;
         if (!(rootCache.antenas || {})[aid] || !mxAntenaReciente(_dirAntenasObservadas, aid)) return;
+        if (_peticionesVistaDir[aid] && _peticionesVistaDir[aid].liberando) return;
         if (esImg && esImg.readyState === 1 && Date.now() - (_camImgLastTs[aid] || 0) < 2500) return;
         if (_camImgPollBusy[aid]) return;
         _camImgPollBusy[aid] = true;
@@ -613,8 +644,14 @@ function iniciarDirector() {
       });
     }
     var wuAbierto = _panelDireccion==="capturas" && document.getElementById("acc_wu").style.display !== "none";
-    if ((wuAbierto || (rootCache.sala && rootCache.sala.estado === "WARMUP")) && (!_esWu || _esWu.readyState !== 1)) {
-      fbJson(FB_WU + ".json?t=" + Date.now()).then(function(d){ warmupCaps = d || {}; pintarBandejasWarmup(); }).catch(function(){});
+    if ((wuAbierto || (rootCache.sala && rootCache.sala.estado === "WARMUP")) && (!_esWu || _esWu.readyState !== 1) && !_wuPollBusyDir) {
+      _wuPollBusyDir = true;
+      var revisionWu = _wuRevisionDir;
+      mxFetchConTimeout(FB_WU + ".json?t=" + Date.now(), {cache:"no-store"}, 7000)
+        .then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function(d){ if (revisionWu === _wuRevisionDir) { warmupCaps = d || {}; pintarBandejasWarmup(); } })
+        .catch(function(err){ console.error("No se pudieron consultar las capturas de Warm-Up:", err); })
+        .finally(function(){ _wuPollBusyDir = false; });
     }
   }, 2500);
 

@@ -48,7 +48,7 @@ function solicitarVistaCamaraDir(aid) {
     if (aid) document.getElementById("tel_" + aid).textContent = "Desconectada";
     return;
   }
-  if (!_esImgVistaDir) {
+  if (!_esImgVistaDir && !(_peticionesVistaDir[siguiente] && _peticionesVistaDir[siguiente].liberando)) {
     _idImgVistaDir = siguiente;
     _esImgVistaDir = bindCamImg(siguiente);
   }
@@ -59,18 +59,38 @@ function cerrarVistaCamaraDir() {
   _esImgVistaDir = null; _idImgVistaDir = "";
 }
 function enviarVistaCamaraDir(aid, activa) {
-  var estado = _peticionesVistaDir[aid] || (_peticionesVistaDir[aid] = { ocupada:false, pendiente:null });
+  var estado = _peticionesVistaDir[aid] || (_peticionesVistaDir[aid] = { ocupada:false, pendiente:null, liberando:false });
   estado.pendiente = { activo:activa, ts:ahoraSrv() };
   if (estado.ocupada) return;
   function enviar() {
     if (!estado.pendiente) { estado.ocupada = false; return; }
     var solicitud = estado.pendiente; estado.pendiente = null; estado.ocupada = true;
     solicitud.ts = ahoraSrv();
-    fetchCmdCamDir(FB + "/sala/previewAntenas/" + aid + ".json?print=silent", {
-      method:"PUT", body:JSON.stringify(solicitud)
-    }, "Solicitar vista de cámara").catch(function(err) {
+    var opciones = { method:"PUT", body:JSON.stringify(solicitud) };
+    fetchCmdCamDir(FB + "/sala/previewAntenas/" + aid + ".json?print=silent", opciones, "Solicitar vista de cámara", function() {
+      solicitud.ts = ahoraSrv();
+      opciones.body = JSON.stringify(solicitud);
+      if (_idImgVistaDir === aid) {
+        estado.liberando = true;
+        cerrarVistaCamaraDir();
+      }
+    }).then(function() {
+      if (solicitud.activo && _panelDireccion === "antenas" && _vistaActivaDir === aid &&
+          _camaraSeleccionadaDir === aid && !estado.pendiente && !_esImgVistaDir) {
+        _idImgVistaDir = aid;
+        _esImgVistaDir = bindCamImg(aid);
+      }
+      if (_ultimoErrorCmdCamDir.indexOf("Solicitar vista de cámara:") === 0) {
+        var mensaje = "❌ " + _ultimoErrorCmdCamDir;
+        ["lblEstadoGlobDir", "estadoCamDir"].forEach(function(id) {
+          var el = document.getElementById(id);
+          if (el && el.textContent === mensaje) el.textContent = "";
+        });
+        _ultimoErrorCmdCamDir = ""; _ultimoErrorCmdCamDirTs = 0;
+      }
+    }).catch(function(err) {
       console.error("No se pudo actualizar la vista de " + aid + ":", err);
-    }).finally(enviar);
+    }).finally(function() { estado.liberando = false; enviar(); });
   }
   enviar();
 }
@@ -253,10 +273,12 @@ function mostrarErrorCmdCamDir(accion, err) {
   var estadoCam = document.getElementById("estadoCamDir");
   if (estadoCam) estadoCam.textContent = "❌ " + msg;
 }
-function fetchCmdCamDir(url, opciones, accion) {
+function fetchCmdCamDir(url, opciones, accion, antesDeReintentar) {
   return mxFetchConTimeout(url, opciones, 7000).catch(function(err) {
-    if (err && (err.name === "TimeoutError" || err.name === "TypeError"))
+    if (err && (err.name === "TimeoutError" || err.name === "TypeError")) {
+      if (antesDeReintentar) antesDeReintentar(err);
       return mxFetchConTimeout(url, opciones, 7000);
+    }
     throw err;
   }).then(function(resp) {
     if (!resp.ok) return resp.text().then(function(texto) {
