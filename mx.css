@@ -1172,6 +1172,10 @@ body.sol #configIngenieroP .box-sub label{color:#152f3a}
 .ble-grid small{display:block;min-height:22px;color:#a4bdc1;font-size:9px;font-weight:800;line-height:1.15}
 .ble-grid b{display:block;color:#eefff8;font-size:clamp(8px,2.4vw,17px);white-space:nowrap}
 .ble-grid span{color:#8eaaad;font-size:10px}
+.ble-grid .ble-gps{display:block;margin-top:3px;font-size:9px;line-height:1.2;overflow-wrap:anywhere}
+.ble-grid .ble-gps.sin-senal{color:#9aa8ad}
+.ble-grid .ble-gps.buscando{color:#ffc55e}
+.ble-grid .ble-gps.fijado{color:#3cdd92}
 .ble-trazada{margin-top:7px;color:#b6d2d1;font-size:12px}
 .ble-trazada canvas{display:block;width:100%;max-width:480px;background:#111b26}
 @media(max-width:480px){.ble-cabecera{gap:3px}.ble-cabecera button{font-size:10px;padding:6px 4px}.ble-cabecera .ble-reset,.ble-cabecera .ble-ajustes-boton{font-size:15px;padding:4px 5px}.ble-mandos span{display:block;white-space:normal;line-height:1.15}.ble-mandos b{display:block}}

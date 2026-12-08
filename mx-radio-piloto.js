@@ -378,7 +378,11 @@ var mxTelemetriaBLE = (function() {
     [["bleSBar",m.s,100],["bleGasBar",m.g===null?null:Math.max(0,m.g),0],["bleFrenoTrasBar",m.g===null?null:Math.max(0,-m.g),0],["bleFBBar",m.fb,0]].forEach(function(x){
       var bar=document.getElementById(x[0]);bar.hidden=x[1]===null;if(x[1]!==null)bar.value=x[1]+x[2];
     });
-    texto("bleSPD",form(m.spd));
+    texto("bleSPD",m.spd===null?"--":m.spd.toFixed(1));
+    var gps=document.getElementById("bleGPS");
+    var estadoGPS=m.sats===null?"sin-senal":m.lat===null || m.lon===null?"buscando":"fijado";
+    gps.className="ble-gps "+estadoGPS;
+    gps.textContent=estadoGPS==="sin-senal"?"🛰️ Sin señal GPS":estadoGPS==="buscando"?"🛰️ Buscando ("+m.sats+" sats)":"🛰️ GPS OK · "+m.sats+" sats";
     texto("bleGForce",form(m.gx)+" / "+form(m.gy));texto("bleTemps",form(m.t1)+" / "+form(m.t2)+" / "+form(m.t3));
     texto("bleV",form(m.v));
     if(typeof mxTelemetriaVisual!=="undefined")mxTelemetriaVisual.dibujar(document.getElementById("bleActitud"),m,vehiculo().disc,maximaEnVivo);
@@ -401,6 +405,7 @@ var mxTelemetriaBLE = (function() {
   function procesarObjeto(obj,tanda) {
     if(!obj || typeof obj!=="object" || Array.isArray(obj))throw new Error("El paquete BLE no es un objeto JSON.");
     var cruda={};Object.keys(rangos).forEach(function(k){cruda[k]=limpiarDato(obj[k],rangos[k]);});
+    cruda.sats=Number.isSafeInteger(obj.sats) && obj.sats>=0?obj.sats:null;
     if(obj.ts===undefined && obj.buf===undefined && obj.boot===undefined){
       var directa=aplicarTara(cruda,ahoraSrv());
       return {muestra:directa,cruda:cruda,datos:registrar(directa,tanda,null,""),retrasada:false};

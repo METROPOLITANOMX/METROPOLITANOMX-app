@@ -77,7 +77,7 @@ int pwmValue(size_t channel) {
 
 struct Sample {
   uint64_t ts;
-  int s, g, fb;
+  int s, g, fb, sats;
   float roll, pitch, yaw, gx, gy, spd, hdg;
   double lat, lon;
   bool buffered;
@@ -151,7 +151,8 @@ static uint32_t ccBytes = 0, ccFrames = 0, ccBadCrc = 0, ccBadHeader = 0;
 static uint32_t ccAttitude = 0, ccAccel = 0, ccGyro = 0, ccUnknown = 0;
 static uint32_t lastUnknownId = 0;
 static size_t lastUnknownSize = 0;
-static uint32_t gpsOverflows = 0, lastDiagnosticAt = 0, lastDroppedReported = 0;
+static uint32_t gpsOverflows = 0, lastDiagnosticAt = 0, lastDroppedReported = 0, lastGpsByteAt = 0;
+static bool haveGpsBytes = false;
 static uint8_t ccPreview[16], gpsPreview[16];
 static size_t ccPreviewCount = 0, gpsPreviewCount = 0;
 static char gpsSentence[7] = "";
@@ -339,6 +340,8 @@ void serviceCc3d(uint32_t now) {
 void serviceGps() {
   while (gpsSerial.available()) {
     uint8_t byte = (uint8_t)gpsSerial.read();
+    lastGpsByteAt = millis();
+    haveGpsBytes = true;
     if (gpsPreviewCount < sizeof(gpsPreview)) gpsPreview[gpsPreviewCount++] = byte;
     if (byte == '$') {
       gpsSentencePos = 1;
@@ -438,8 +441,10 @@ Sample captureSample(uint32_t now, bool buffered) {
   sample.gx = accelValid ? accelX : MISSING;
   sample.gy = accelValid ? accelY : MISSING;
   sample.yaw = gyroValid ? gyroZ : MISSING;
-  sample.spd = gps.speed.isValid() && gps.speed.age() <= GPS_TIMEOUT_MS ? gps.speed.kmph() : MISSING;
-  bool gpsValid = gps.location.isValid() && gps.location.age() <= GPS_TIMEOUT_MS;
+  bool gpsReceiving = haveGpsBytes && (uint32_t)(millis() - lastGpsByteAt) <= GPS_TIMEOUT_MS;
+  bool gpsValid = gpsReceiving && gps.location.isValid() && gps.location.age() <= GPS_TIMEOUT_MS;
+  sample.sats = gpsReceiving ? (gps.satellites.isValid() ? (int)gps.satellites.value() : 0) : -1;
+  sample.spd = gpsValid ? (gps.speed.isValid() && gps.speed.age() <= GPS_TIMEOUT_MS ? gps.speed.kmph() : 0.0f) : MISSING;
   sample.lat = gpsValid ? gps.location.lat() : MISSING;
   sample.lon = gpsValid ? gps.location.lng() : MISSING;
   sample.buffered = buffered;
@@ -458,10 +463,10 @@ void beginSending(const Sample &sample) {
   int n = snprintf(jsonLine, sizeof(jsonLine),
     "{\"boot\":%lu,\"buf\":%d,\"ts\":%llu,\"t1\":-999,\"t2\":-999,\"t3\":-999,\"v\":-999,"
     "\"s\":%d,\"g\":%d,\"fb\":%d,\"roll\":%.2f,\"pitch\":%.2f,\"yaw\":%.2f,"
-    "\"gx\":%.3f,\"gy\":%.3f,\"spd\":%.2f,\"lat\":%.6f,\"lon\":%.6f,\"hdg\":%.2f}\n",
+    "\"gx\":%.3f,\"gy\":%.3f,\"sats\":%d,\"spd\":%.2f,\"lat\":%.6f,\"lon\":%.6f,\"hdg\":%.2f}\n",
     (unsigned long)bootId, sample.buffered ? 1 : 0, (unsigned long long)sample.ts,
     sample.s, sample.g, sample.fb, sample.roll, sample.pitch, sample.yaw,
-    sample.gx, sample.gy, sample.spd, sample.lat, sample.lon, sample.hdg);
+    sample.gx, sample.gy, sample.sats, sample.spd, sample.lat, sample.lon, sample.hdg);
   if (n < 0 || (size_t)n >= sizeof(jsonLine)) {
     Monitor.println("BLE JSON encoding failed; sample discarded");
     sendingActive = false;
