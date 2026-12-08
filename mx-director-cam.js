@@ -286,10 +286,19 @@ function calibrarUna(aid) {
     document.getElementById("estadoCamDir").textContent = "Antena conectada, pero la cámara no transmite fotogramas. Revisa el teléfono.";
     return;
   }
-  fetchCmdCamDir(FB + "/sala/comandosAntena/" + aid + ".json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), antId: aid, calibrar: true, roi: leerRoiObj(aid) }) }, "Calibrar antena")
+  prepararRelojCalibracionDir().then(function() {
+    return fetchCmdCamDir(FB + "/sala/comandosAntena/" + aid + ".json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), antId: aid, calibrar: true, roi: leerRoiObj(aid) }) }, "Calibrar antena");
+  })
   .then(function() {
     document.getElementById("estadoCamDir").textContent = "Orden enviada a " + aid + "; comprueba la confirmación de la antena.";
-  }).catch(function(){});
+  }).catch(function(err){ mostrarErrorCmdCamDir("Calibrar antena",err); });
+}
+function prepararRelojCalibracionDir() {
+  return mxMonitor.prepararReloj(FB).then(function(res) {
+    if (!res.cambiado) throw new Error("No se pudo preparar el cronómetro.");
+    rootCache.sala = res.sala;
+    actualizarRelojMonitorDir();
+  });
 }
 var _calibracionRapidaDir = null;
 function calibrarDirectoDir() {
@@ -297,36 +306,54 @@ function calibrarDirectoDir() {
   var estado = document.getElementById("estadoAccionesDirectasDir"), antenas = rootCache.antenas || {};
   var ids = Object.keys(antenas).filter(function(id) { return antenas[id] && mxAntenaReciente(_dirAntenasObservadas, id); });
   if (!ids.length) { estado.textContent = "⚠️ No hay antenas conectadas para calibrar."; return; }
-  var operacion = { puestos:{}, timer:null }, boton = document.getElementById("btnCalibrarDirectoDir");
+  var operacion = { puestos:{}, timer:null, preparando:true }, boton = document.getElementById("btnCalibrarDirectoDir");
   _calibracionRapidaDir = operacion; boton.disabled = true;
-  estado.textContent = "⏳ Enviando calibración. Mantén la pista vacía.";
-  ids.forEach(function(id) { operacion.puestos[id] = { ts:ahoraSrv(), enviado:false, vioCal:false, confirmado:false, error:"" }; });
-  operacion.timer = setTimeout(function() {
-    if (_calibracionRapidaDir !== operacion) return;
-    actualizarCalibracionRapidaDir(true);
-  }, 15000);
-  ids.forEach(function(id) {
-    var puesto = operacion.puestos[id];
-    fetchCmdCamDir(FB + "/sala/comandosAntena/" + encodeURIComponent(id) + ".json", {
-      method:"PUT", body:JSON.stringify({ ts:puesto.ts, antId:id, calibrar:true })
-    }, "Calibrar " + id).then(function() {
-      puesto.enviado = true;
-      if (_calibracionRapidaDir === operacion) actualizarCalibracionRapidaDir();
-    }).catch(function(err) {
-      puesto.error = err.message || "error de conexión";
-      if (_calibracionRapidaDir === operacion) actualizarCalibracionRapidaDir();
+  estado.textContent = "⏳ Preparando cronómetro y cámaras. Mantén la pista vacía.";
+  prepararRelojCalibracionDir().then(function() {
+    ids.forEach(function(id) {
+      var anterior = (rootCache.sala.comandosAntena || {})[id];
+      operacion.puestos[id] = { ts:Math.max(ahoraSrv(), Number(anterior && anterior.ts || 0) + 1),
+        ordenId:"cal_" + Date.now() + "_" + Math.random().toString(36).slice(2, 10),
+        enviado:false, vioCal:false, confirmado:false, error:"" };
     });
+    operacion.preparando = false;
+    operacion.timer = setTimeout(function() {
+      if (_calibracionRapidaDir === operacion) actualizarCalibracionRapidaDir(true);
+    }, 15000);
+    ids.forEach(function(id) {
+      var puesto = operacion.puestos[id], antena = antenas[id];
+      if (!antenaVideoEnVivo(antena, id)) {
+        puesto.error = "cámara sin fotogramas recientes";
+        actualizarCalibracionRapidaDir();
+        return;
+      }
+      fetchCmdCamDir(FB + "/sala/comandosAntena/" + encodeURIComponent(id) + ".json", {
+        method:"PUT", body:JSON.stringify({ ts:puesto.ts, antId:id, calibrar:true, ordenId:puesto.ordenId })
+      }, "Calibrar " + id).then(function() {
+        puesto.enviado = true;
+        if (_calibracionRapidaDir === operacion) actualizarCalibracionRapidaDir();
+      }).catch(function(err) {
+        puesto.error = err.message || "error de conexión";
+        if (_calibracionRapidaDir === operacion) actualizarCalibracionRapidaDir();
+      });
+    });
+  }).catch(function(err) {
+    if (_calibracionRapidaDir !== operacion) return;
+    _calibracionRapidaDir = null; boton.disabled = false;
+    estado.textContent = "❌ No se pudo preparar la calibración: " + err.message;
+    errorMonitorDir(err);
   });
 }
 function actualizarCalibracionRapidaDir(agotado) {
   var operacion = _calibracionRapidaDir;
-  if (!operacion) return;
+  if (!operacion || operacion.preparando) return;
   var antenas = rootCache.antenas || {}, pendientes = [], errores = [];
   Object.keys(operacion.puestos).forEach(function(id) {
     var puesto = operacion.puestos[id], antena = antenas[id];
-    if (antena && Number(antena.ts) >= puesto.ts) {
-      if (antena.calibrada === false) puesto.vioCal = true;
-      if (puesto.vioCal && antena.calibrada === true) puesto.confirmado = true;
+    if (antena) {
+      if (puesto.enviado && antena.calibrada === false && Number(antena.ts) >= puesto.ts) puesto.vioCal = true;
+      if (antenaVideoEnVivo(antena, id) && antena.calibrada === true && (antena.calibracionOrden === puesto.ordenId ||
+          (antena.calibracionOrden === undefined && puesto.vioCal && Number(antena.ts) >= puesto.ts))) puesto.confirmado = true;
     }
     if (puesto.error) errores.push(id + ": " + puesto.error);
     else if (!puesto.enviado || !puesto.confirmado) pendientes.push(id);
@@ -340,7 +367,7 @@ function actualizarCalibracionRapidaDir(agotado) {
   document.getElementById("btnCalibrarDirectoDir").disabled = false;
   if (errores.length || pendientes.length) {
     estado.textContent = "⚠️ " + (errores.length ? "Error: " + errores.join("; ") + ". " : "") +
-      (pendientes.length ? "Sin confirmación de calibración: " + pendientes.join(", ") + "." : "");
+      (pendientes.length ? "Sin confirmación de calibración: " + pendientes.join(", ") + ". Recarga las antenas y comprueba su cámara y conexión." : "");
   } else estado.textContent = "✅ Cámaras calibradas: " + Object.keys(operacion.puestos).join(", ");
 }
 function calibrarAmbas10s() {
@@ -353,6 +380,8 @@ function calibrarAmbas10s() {
     alert("Conecta la cámara Meta y comprueba que transmite fotogramas antes de calibrar. La cámara de refuerzo es opcional.");
     return;
   }
+  _tCalAmbas = true;
+  prepararRelojCalibracionDir().then(function() {
   var s = 10;
   hablarYAntenas("Retiren las motos de meta, calibrando en diez segundos", false);
   _tCalAmbas = setInterval(function() {
@@ -372,6 +401,11 @@ function calibrarAmbas10s() {
     }
     s--;
   }, 1000);
+  }).catch(function(err) {
+    _tCalAmbas = null;
+    mostrarErrorCmdCamDir("Preparar calibración",err);
+    alert("No se pudo preparar la calibración: " + err.message);
+  });
 }
 function setAutoCurvaDir(activo) {
   fetchCmdCamDir(FB + "/sala.json", { method:"PATCH", body:JSON.stringify({ autoCurva:activo }) }, "Guardar modo auto-adaptable")

@@ -245,7 +245,7 @@ function borrarTiemposDiaDir() {
   cargarRaizAdmin().then(function(data) {
     if (!data) throw new Error("No se pudieron leer los datos antes de limpiar.");
     if (data.sala.monitor && data.sala.monitor.estado === "ACTIVO") throw new Error("Finaliza la manga activa antes de borrar los tiempos.");
-    if (data.sala.monitor && mxMonitor.pendientes(data.sala.monitor).length) throw new Error("Resuelve los pasos pendientes antes de borrar los tiempos.");
+    if (data.sala.monitor && mxMonitor.pendientes(data.sala.monitor).length) throw new Error("Espera a que Dirección procese automáticamente los pasos antiguos antes de borrar los tiempos.");
     var hoy = new Date(), dia = hoy.getFullYear() + "-" + ("0" + (hoy.getMonth() + 1)).slice(-2) + "-" + ("0" + hoy.getDate()).slice(-2);
     var circ = "circuitos/" + circId, cambios = {};
     cambios[circ + "/campeonato"] = null;

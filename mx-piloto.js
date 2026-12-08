@@ -3129,7 +3129,7 @@ function cmdSalaAmistosa(est) {
     alert("Finaliza la sesión actual antes de iniciar otra."); return;
   }
   if ((est === "SALIDA_30" || est === "VALLA_MX") && monitorActual && mxMonitor.pendientes(monitorActual).length) {
-    alert("Dirección debe resolver los pasos pendientes antes de iniciar otra sesión."); return;
+    alert("Dirección está procesando automáticamente los pasos antiguos; espera antes de iniciar otra sesión."); return;
   }
   if (est === "WARMUP" && monitorActual && monitorActual.estado === "ACTIVO") {
     alert("Finaliza la sesión actual antes de iniciar el Warm-Up."); return;
@@ -3897,16 +3897,9 @@ function manejarEventoAntena(ev) {
     if (!archivo&&!tardio&&s.estado === "RADAR") return;
     if (ev.antId === "radar" || ev.antId === "radar_a" || ev.antId === "radar_b" || /^sector_\d+$/.test(ev.antId)) return;
     if (!ev.pilotoUid && (monitorEvento || ["EN_CURSO", "VALLA_MX", "SALIDA_30"].indexOf(s.estado) >= 0)) return;
-    var md = s.modoDet || "TODO";
-    if (md !== "TODO" && !ev.pilotoUid && !tardio && !archivo) return;
     var dirOn = (s.dirTs && Math.abs(ahoraSrv() - Number(s.dirTs)) < 30000);
     var participantesEvento=monitorEvento&&monitorEvento.participantes;
-    var pils = archivo ? Object.keys(participantesEvento||{}).map(function(id){return Object.assign({id:id},participantesEvento[id]);}) :
-      ordenarPilotos(rootCache.pilotos, s, true).filter(function(p){
-        return !p.eliminado && (monitorEvento && (monitorEvento.estado === "ACTIVO" || tardio) ? p.situacion === "ACTIVO" && !p.detencionTs : p.activo);
-      });
-    var target = ev.pilotoUid || (pils.length ? pils[0].id : "");
-    var ambiguo = !ev.pilotoUid && pils.length > 1;
+    var target = ev.pilotoUid || "", ambiguo = false;
     if(!ambiguo && target===uid && Math.abs(ahoraEvento-tsEvento)<5000)avisarPasoMetaP(tsEvento);
     if (monitorEvento && (monitorEvento.estado === "ACTIVO" || tardio || archivo) && Number(ev.ts) >= Number(monitorEvento.inicio)) {
       if (!tardio && !archivo && (!target || (!ambiguo && target !== uid && dirOn))) {
@@ -3921,6 +3914,10 @@ function manejarEventoAntena(ev) {
             console.error("No se pudo actualizar la clasificación archivada:", err);
             document.getElementById("lblDeltaVivo").textContent = "❌ No se pudo actualizar la clasificación archivada: " + err.message;
           });
+        if (res.cambiado && !res.resultado.archivo)
+          (res.resultado.pilotosDepurados || []).filter(function(pid){ return pid !== res.resultado.pilotoId; }).forEach(function(pid){
+            mxMonitor.proyectar(FB, res.sala.monitor, pid).catch(function(err){ console.error("No se pudieron actualizar los pasos antiguos:",err); document.getElementById("lblDeltaVivo").textContent="❌ No se pudieron actualizar los pasos antiguos: "+err.message; });
+          });
         if (res.cambiado && res.resultado.pilotoId && !res.resultado.archivo) return mxMonitor.proyectar(FB, res.sala.monitor, res.resultado.pilotoId).catch(function(err) {
           console.error("No se pudo actualizar la clasificación:", err); document.getElementById("lblDeltaVivo").textContent = "❌ No se pudo actualizar la clasificación: " + err.message;
         });
@@ -3929,7 +3926,7 @@ function manejarEventoAntena(ev) {
       });
       return;
     }
-    if (!ambiguo && (target === uid || !dirOn)) registrarVuelta(target, Number(ev.ts), false, true);
+    if (target && (target === uid || !dirOn)) registrarVuelta(target, Number(ev.ts), false, true);
   }
 }
 

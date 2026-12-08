@@ -75,16 +75,74 @@ test("cada antena ejecuta su calibración una sola vez y acepta comandos antiguo
     cfg:{ estado:"ESPERA", modoDet:"TODO", autoCurva:true, roi:{} }, antId:"ant_2", ultCmd:0,
     aplicarBanderaUI(){}, mxProgramarSalida(){}, umbralDesdeSensibilidad:() => 0.07,
     pintarOverlaysVisor(){}, enviarTelemetria(){}, calibraciones:0,
-    calibrarFondo(){ ctx.calibraciones++; }, ahoraSrv:() => 100000
+    calibrarFondo(ordenId){ ctx.calibraciones++; ctx.ultimaOrden=ordenId; }, ahoraSrv:() => 100000
   };
   vm.createContext(ctx);
   vm.runInContext(extraer(leer("mx-antena.js"), "function procesarSala(", "function enviarTelemetria("), ctx);
-  const sala = { comandosAntena:{ ant_1:{ ts:99999, calibrar:true }, ant_2:{ ts:100000, calibrar:true } } };
+  const sala = { comandosAntena:{ ant_1:{ ts:99999, calibrar:true }, ant_2:{ ts:100000, calibrar:true, ordenId:"orden-2" } } };
   ctx.procesarSala(sala); ctx.procesarSala(sala);
   assert.equal(ctx.calibraciones, 1);
+  assert.equal(ctx.ultimaOrden,"orden-2");
   sala.cmd = { antId:"ant_2", ts:100001, calibrar:true };
   ctx.procesarSala(sala);
   assert.equal(ctx.calibraciones, 2);
+});
+
+test("la calibración rápida espera la preparación y confirma la orden de cada cámara", async () => {
+  const elementos={}, enviados=[], timers=[];
+  let terminar;
+  const preparacion=new Promise(resolve=>{terminar=resolve;});
+  const ctx={
+    console, Promise, Date, Math, Number, FB:"/circuito",
+    rootCache:{sala:{},antenas:{ant_1:{camOk:true,calibrada:true,frameTs:1},ant_2:{camOk:false}}},
+    _dirAntenasObservadas:{ant_1:true,ant_2:true},
+    document:{getElementById:id=>elementos[id]||(elementos[id]={textContent:"",disabled:false})},
+    mxAntenaReciente:(r,id)=>!!r[id],antenaVideoEnVivo:a=>!!a.camOk,
+    mxMonitor:{prepararReloj:()=>preparacion},actualizarRelojMonitorDir(){},errorMonitorDir(e){throw e;},
+    ahoraSrv:()=>1000,setTimeout:fn=>{timers.push(fn);return 1;},clearTimeout(){},
+    fetchCmdCamDir:(url,opts)=>{enviados.push(JSON.parse(opts.body));return Promise.resolve();}
+  };
+  vm.createContext(ctx);
+  vm.runInContext(extraer(leer("mx-director-cam.js"),"function prepararRelojCalibracionDir()","function calibrarAmbas10s()"),ctx);
+  ctx.calibrarDirectoDir();
+  ctx.actualizarCalibracionRapidaDir();
+  assert.equal(elementos.btnCalibrarDirectoDir.disabled,true);
+  terminar({cambiado:true,sala:{}});
+  await new Promise(setImmediate);
+  assert.equal(enviados.length,1);
+  assert.ok(enviados[0].ordenId);
+  assert.match(elementos.estadoAccionesDirectasDir.textContent,/sin fotogramas/);
+  ctx.rootCache.antenas.ant_1.calibracionOrden=enviados[0].ordenId;
+  ctx.actualizarCalibracionRapidaDir();
+  assert.equal(elementos.btnCalibrarDirectoDir.disabled,false);
+  assert.match(elementos.estadoAccionesDirectasDir.textContent,/ant_2.*sin fotogramas/);
+  assert.doesNotMatch(elementos.estadoAccionesDirectasDir.textContent,/Sin confirmación/);
+});
+
+test("una calibración antigua sin token no se confirma con estado anterior a la orden", async () => {
+  const elementos={}, enviados=[];
+  const ctx={
+    console, Promise, Date, Math, Number, FB:"/circuito",
+    rootCache:{sala:{},antenas:{ant_1:{camOk:true,calibrada:false,ts:999}}},
+    _dirAntenasObservadas:{ant_1:true},
+    document:{getElementById:id=>elementos[id]||(elementos[id]={textContent:"",disabled:false})},
+    mxAntenaReciente:()=>true,antenaVideoEnVivo:()=>true,
+    mxMonitor:{prepararReloj:async()=>({cambiado:true,sala:{}})},actualizarRelojMonitorDir(){},errorMonitorDir(e){throw e;},
+    ahoraSrv:()=>1000,setTimeout:()=>1,clearTimeout(){},
+    fetchCmdCamDir:(url,opts)=>{enviados.push(JSON.parse(opts.body));return Promise.resolve();}
+  };
+  vm.createContext(ctx);
+  vm.runInContext(extraer(leer("mx-director-cam.js"),"function prepararRelojCalibracionDir()","function calibrarAmbas10s()"),ctx);
+  ctx.calibrarDirectoDir(); await new Promise(setImmediate);
+  ctx.rootCache.antenas.ant_1={camOk:true,calibrada:true,ts:1001};
+  ctx.actualizarCalibracionRapidaDir();
+  assert.equal(elementos.btnCalibrarDirectoDir.disabled,true);
+  ctx.rootCache.antenas.ant_1={camOk:true,calibrada:false,ts:1002};
+  ctx.actualizarCalibracionRapidaDir();
+  ctx.rootCache.antenas.ant_1={camOk:true,calibrada:true,ts:1003};
+  ctx.actualizarCalibracionRapidaDir();
+  assert.equal(elementos.btnCalibrarDirectoDir.disabled,false);
+  assert.match(elementos.estadoAccionesDirectasDir.textContent,/Cámaras calibradas/);
 });
 
 test("la antena publica vídeo para su solicitud y respeta la desactivación", async () => {

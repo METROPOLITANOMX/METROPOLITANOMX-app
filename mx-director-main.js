@@ -63,7 +63,6 @@ function prepararSubtabsDireccion() {
   clasificacion.appendChild(revision);
   capturas.appendChild(document.getElementById("acc_wu").parentNode);
   clasificacion.appendChild(carrera.parentNode);
-  clasificacion.insertBefore(document.getElementById("pasosPendientesDir"), carrera.parentNode);
   carrera.previousElementSibling.style.display="none"; carrera.style.display="block";
   document.getElementById("arw_acc_carrera").textContent="▼";
   antenas.insertBefore(document.getElementById("labCamaras"), document.getElementById("resumenAntenasDir"));
@@ -551,7 +550,7 @@ function conectarSseStreams() {
       var m = JSON.parse(e.data); if (!m || !m.path) return;
       applySsePatch(rootCache, m.path, m.data, e.type === "put");
       if (m.path === "/" || m.path.indexOf("/antenas") === 0) mxRegistrarAntenas(_dirAntenasObservadas, rootCache.antenas);
-      if (m.path.indexOf("/antenas") === 0) { pintarAntenasTel(); return; }
+      if (m.path.indexOf("/antenas") === 0) { pintarAntenasTel(); actualizarCalibracionRapidaDir(); return; }
       if (m.path.indexOf("/eventos") === 0 || m.path === "/") mxEventosOrdenados(rootCache.eventos).forEach(manejarEventoAntena);
       pintarDirUI();
       if (m.path.indexOf("/garaje") === 0 || m.path === "/") pintarBandejasWarmup();

@@ -186,7 +186,7 @@
       <li>Espera el resultado y comprueba el estado «calibrada»/«lista» en la tarjeta de cada antena.</li>
       <li>Si el trípode se mueve, cambia el encuadre o varía mucho la luz, vuelve a calibrar con pista despejada.</li>
     </ol>
-    <p>«Calibrar» aprende el fondo de la zona de cámara; no identifica automáticamente al piloto. Para asociar cruces a una persona se necesita un modo de color y una firma de piloto.</p>
+    <p>«Calibrar» pone a cero el reloj de Dirección sin borrar resultados y aprende el fondo; finaliza primero cualquier sesión activa. La antena debe confirmar la orden y tener fotogramas recientes. No identifica al piloto: los pasos no identificados se descartan y no se asignan manualmente.</p>
 
     <h3>Túnel ROI y controles de captura</h3>
     <ul>
@@ -274,9 +274,9 @@
       <li>Controla estado, clasificación, sensores, fotos, banderas y avisos. Revisa el Checklist si una cámara deja de enviar telemetría.</li>
       <li>Cuando acaba la duración configurada, la pantalla muestra FIN MANGA y anuncia bandera a cuadros. En la manga oficial, pulsa <b>Parar Manga</b> para dejar la pista en ESPERA.</li>
       <li>La clasificación oficial se guarda automáticamente tras sincronizar los pasos durante 60 segundos. Las carreras puntúan en el campeonato; el entrenamiento no. El orden asigna 25, 22, 20, 18 y puntos sucesivos hasta un mínimo de 1; los descalificados no puntúan.</li>
-      <li>Resuelve los pasos y el Holeshot pendientes antes de iniciar una nueva manga. Nueva Manga pone vueltas/tiempos de la sesión a cero y limpia bloqueos/eventos temporales.</li>
+      <li>Los pasos antiguos pendientes se procesan automáticamente: se conservan los identificados válidos y se descartan los demás. Confirma el Holeshot si permanece provisional. Nueva Manga pone vueltas/tiempos de la sesión a cero y limpia bloqueos/eventos temporales.</li>
     </ul>
-    <div class="callout warn">Mantén la app abierta y conectada durante el cierre. Los errores de guardado se muestran y se reintentan. Una clasificación con pasos u Holeshot pendientes es provisional y no puntúa hasta su revisión.</div>
+    <div class="callout warn">Mantén la app abierta y conectada durante el cierre. Los errores de guardado se muestran y se reintentan. La clasificación es provisional mientras se procesan pasos antiguos o queda un Holeshot por confirmar.</div>
 
     <h3>Modos de juego</h3>
     <table>
@@ -474,7 +474,7 @@
     <h3>Antes de abrir</h3>
     <ul><li>□ Circuito correcto y conexión Firebase comprobada.</li><li>□ Un solo Director oficial; anfitrión amistoso identificado si aplica.</li><li>□ Móviles fijados, cámara trasera, permisos y audio comprobados.</li><li>□ Meta y Refuerzo aparecen con la función física correcta.</li><li>□ Pista vacía durante calibración; al menos una cámara lista para la manga.</li><li>□ Perfil de luz, ROI y método de color probados con una moto.</li><li>□ Pilotos inscritos y colores/firmas revisados.</li></ul>
     <h3>Durante la manga</h3>
-    <ul><li>□ Warm-Up finalizado y muestras dudosas descartadas.</li><li>□ Valla MX accionada conscientemente; cuenta visible y salida confirmada.</li><li>□ Estado, pilotos, vueltas y antenas bajo observación.</li><li>□ Banderas y mensajes corresponden a la situación real de pista.</li><li>□ Al final, parar la manga, esperar la sincronización y revisar cualquier paso o Holeshot pendiente.</li></ul>
+    <ul><li>□ Warm-Up finalizado y muestras dudosas descartadas.</li><li>□ Valla MX accionada conscientemente; cuenta visible y salida confirmada.</li><li>□ Estado, pilotos, vueltas y antenas bajo observación.</li><li>□ Banderas y mensajes corresponden a la situación real de pista.</li><li>□ Al final, parar la manga, esperar la sincronización y confirmar el Holeshot si es provisional.</li></ul>
     <h3>Al cerrar</h3>
     <ul><li>□ Verificar que la sala queda en ESPERA o FINISHED según el flujo utilizado.</li><li>□ Comprobar resultado/Foto-Finish antes de limpiar cualquier dato.</li><li>□ Cerrar sala amistosa desde el anfitrión.</li><li>□ Anotar incidencias en Buzón; no borrar un reporte hasta haberlo documentado.</li><li>□ No borrar tiempos del día/ranking sin autorización y respaldo.</li></ul>
     <p class="small muted">Este dossier refleja las funciones visibles y flujos implementados en la app a la fecha indicada. Para cambios de Firebase, permisos o infraestructura, consulta al responsable técnico antes de modificar datos de producción.</p>

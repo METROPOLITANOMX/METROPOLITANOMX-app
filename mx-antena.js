@@ -28,6 +28,7 @@ if (rolInstalacionAntena === "ANTENA") {
 }
 var vozOn = true, camOk = false, PW = 192, PH = 108, fondoFull = null, calHasta = 0;
 var _framesCalSolo = 0;
+var _calibracionOrdenActiva = "", _calibracionOrdenConfirmada = "";
 var est = "SIN_CAL", calibradaOk = false, ultMs = 0, ultMsPorPiloto = {}, pasos = 0, ultCmd = 0;
 var framesHit = 0, _trigPendTs = 0, _ultWuTs = 0, _golpeFrames = 0, _golpeDesde = 0, _movidaTs = 0, _prevColorContact = false;
 var _cruceOcupado = false, _watchdogCruce = null;
@@ -294,7 +295,8 @@ function pintarOverlaysVisor() {
   var rb = document.getElementById("roiBox"); rb.style.left = (r.x || 0) + "%"; rb.style.top = (r.y || 0) + "%"; rb.style.width = (r.w || 25) + "%"; rb.style.height = (r.h || 65) + "%";
 }
 
-function calibrarFondo() {
+function calibrarFondo(ordenId) {
+  _calibracionOrdenActiva = "";
   if (!_zonaSincronizadaAnt) {
     invalidarCalibracionCamaraAntena("Esperando la zona de pista de la sala. Comprueba la conexión y vuelve a calibrar.");
     return;
@@ -306,6 +308,7 @@ function calibrarFondo() {
   liberarCruceAnt(); _cruceOcupado = false;
   fondoFull = null; framesHit = 0; _golpeFrames = 0; _golpeDesde = 0; _trigPendTs = 0; _prevColorContact = false; ultMsPorPiloto = {}; _fondoQuietoDesde = 0; _escenaAnteriorFondo = null;
   _framesCalSolo = 0;
+  _calibracionOrdenActiva = typeof ordenId === "string" ? ordenId : "";
   est = "CAL"; calibradaOk = false; calHasta = Date.now() + 1400; _imgCleared = false; _cameraPreviewUntil = Date.now() + 12000;
   enviarTelemetria(); hablarAnt("Calibrando pista vacia", true);
 }
@@ -1111,9 +1114,12 @@ function procFrame() {
   if (est === "CAL" || !fondoFull || fondoFull.length !== dFull.length || ah < calHasta) {
     _prevColorContact = false;
     actualizarFondoPistaAnt(dFull, 0); est = "CAL";
-    if (_esSoloPilotoAnt) _framesCalSolo++;
-    if (ah >= calHasta && (!_esSoloPilotoAnt || _framesCalSolo >= 3)) {
-      calibradaOk = true; est = "LIBRE"; enviarTelemetria();
+    _framesCalSolo++;
+    if (ah >= calHasta && _framesCalSolo >= 3) {
+      calibradaOk = true; est = "LIBRE";
+      if (_calibracionOrdenActiva) _calibracionOrdenConfirmada = _calibracionOrdenActiva;
+      _calibracionOrdenActiva = "";
+      enviarTelemetria();
       document.getElementById("lblEstado").textContent = "✅ Antena calibrada"; document.getElementById("lblEstado").style.color = "#20c997";
     } else {
       document.getElementById("lblEstado").textContent = "CALIBRANDO PISTA VACIA..."; document.getElementById("lblEstado").style.color = "#0dcaf0";
@@ -1246,7 +1252,7 @@ function procFrame() {
     if (cfg.modoDet === "TODO") {
       var lectura = !_esSoloPilotoAnt ? evaluarRoiColor(dFull,framesColor) : null;
       var identificado = lectura && lectura.candidatos===1 ? lectura.pid : "";
-      document.getElementById("lblEstado").textContent = identificado ? "✅ MOTO: "+identificado : "¡PASO DETECTADO! Identidad pendiente";
+      document.getElementById("lblEstado").textContent = identificado ? "✅ MOTO: "+identificado : "Paso detectado sin identificar";
       emitirPaso(identificado, false, frameFoto, lectura);
     } else {
       var res = evaluarRoiColor(dFull, framesColor);
@@ -1381,7 +1387,7 @@ function procesarSala(s) {
     ultCmd = Number(cmd.ts);
     if (Math.abs(ahoraSrv() - ultCmd) < 20000) {
       if (cmd.roi) { cfg.roi = cmd.roi; pintarOverlaysVisor(); } else if (cmd.posX) { cfg.roi.posX = Number(cmd.posX); pintarOverlaysVisor(); }
-      if (cmd.calibrar) calibrarFondo();
+      if (cmd.calibrar) calibrarFondo(cmd.ordenId);
     }
   }
   if (s.megafonia && s.megafonia.id && s.megafonia.id !== _ultMegaId) {
@@ -1429,7 +1435,7 @@ function enviarTelemetria() {
   if (!antId || _telBusy) return; _telBusy = true;
   mxFetchConTimeout(FB + "/antenas/" + antId + ".json", {
     method: "PUT",
-    body: JSON.stringify({ ts: ahoraSrv(), nom: antNom, posX: (cfg.roi && cfg.roi.posX) || 50, orientacion: cfg.orientacion, mov: window._movVivo || 0, pasos: pasos, estado: est, calibrada: calibradaOk, camOk: camOk, videoWidth: camOk ? document.getElementById("vid").videoWidth : 0, videoHeight: camOk ? document.getElementById("vid").videoHeight : 0, frameTs: _lastVideoFrameTs, fps: _fpsVal, verVivo: cfg.verVivo, movidaTs: _movidaTs, modoActivo: cfg.modoDet, ultTxt: _ultTxtAnt, ultTxtTs: _ultTxtTs, colorNom: _colorVivoAnt, colorRatio: _ratioColorAnt })
+    body: JSON.stringify({ ts: ahoraSrv(), nom: antNom, posX: (cfg.roi && cfg.roi.posX) || 50, orientacion: cfg.orientacion, mov: window._movVivo || 0, pasos: pasos, estado: est, calibrada: calibradaOk, calibracionOrden: _calibracionOrdenConfirmada, camOk: camOk, videoWidth: camOk ? document.getElementById("vid").videoWidth : 0, videoHeight: camOk ? document.getElementById("vid").videoHeight : 0, frameTs: _lastVideoFrameTs, fps: _fpsVal, verVivo: cfg.verVivo, movidaTs: _movidaTs, modoActivo: cfg.modoDet, ultTxt: _ultTxtAnt, ultTxtTs: _ultTxtTs, colorNom: _colorVivoAnt, colorRatio: _ratioColorAnt })
   }, 6000).then(function(resp){ return comprobarRespuestaAnt(resp, "Telemetría"); }).catch(function(err){ reportarErrorRedAnt("No se pudo enviar el estado", err); }).finally(function(){ _telBusy = false; });
 }
 
@@ -1740,6 +1746,7 @@ function crearPanelCamaraAntena() {
 }
 
 function invalidarCalibracionCamaraAntena(mensaje) {
+  _calibracionOrdenActiva = "";
   fondoFull = null; calibradaOk = false; est = "SIN_CAL"; framesHit = 0; _trigPendTs = 0;
   _fondoQuietoDesde = 0; _escenaAnteriorFondo = null;
   _prevColorContact = false; _golpeFrames = 0; _golpeDesde = 0; ultMsPorPiloto = {};

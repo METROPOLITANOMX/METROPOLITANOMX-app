@@ -1443,7 +1443,7 @@ function mostrarPodiosManga(root, circuito, destino, categoria) {
   var sala = root && root.sala || {}, m = sala.monitor, box = document.getElementById(destino);
   if (!box) return;
   if (!m || m.estado !== "FINALIZADO" || m.descartado) { box.textContent = "Finaliza primero una manga para generar su clasificación."; return; }
-  if (mxMonitor.pendientes(m).length) { box.textContent = "Resuelve primero los pasos pendientes antes de generar la imagen."; return; }
+  if (mxMonitor.pendientes(m).length) { box.textContent = "Espera al procesamiento automático de los pasos antiguos antes de generar la imagen."; return; }
   var pilotos = mxMonitor.lista(root.pilotos || {}, sala);
   if(categoria)pilotos=pilotos.filter(function(p){return mxCategoriaParticipante(p)===categoria;});
   if (!pilotos.length) { box.textContent = "No hay pilotos en esta sesión."; return; }
