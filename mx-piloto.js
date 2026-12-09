@@ -2190,7 +2190,8 @@ function cargarCategoriaActivaNubeP() {
   }).catch(function(err){
     _categoriaActivaRemotaListaP=true;
     console.error("No se pudo leer la categoría activa:",err);
-    if(estado)estado.textContent="No se pudo leer la categoría activa: "+err.message;
+    if(estado)estado.textContent="No se pudo leer la categoría activa; se conserva la configuración local y puedes continuar. "+err.message;
+    return false;
   });
 }
 function cambiarCategoriaPilotoP(id) {

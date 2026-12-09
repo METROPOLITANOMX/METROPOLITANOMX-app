@@ -761,8 +761,10 @@ function cargarCategoriasGeminiAdmin() {
   asegurarPanelGeminiAdmin();
   var estado=document.getElementById("estadoCategoriasGeminiAdmin");
   if(!estado)return Promise.resolve();
-  estado.style.color="#0dcaf0";estado.textContent="Cargando categorías...";
   var categorias=typeof CATEGORIAS_RC!=="undefined"&&Array.isArray(CATEGORIAS_RC)?CATEGORIAS_RC:[];
+  categorias.forEach(function(categoria){estadoCategoriasGeminiAdmin[categoria.id]=true;});
+  pintarCategoriasGeminiAdmin();
+  estado.style.color="#0dcaf0";estado.textContent="Cargando categorías; todas se muestran ABIERTAS por defecto...";
   return Promise.all(categorias.map(function(categoria){
     return fbAdminJson(FB_ROOT+"/configuracionGlobal/estadoCategorias/"+encodeURIComponent(categoria.id)+".json?t="+Date.now())
       .then(function(abierta){
@@ -772,8 +774,9 @@ function cargarCategoriasGeminiAdmin() {
   })).then(function(){
     pintarCategoriasGeminiAdmin();estado.style.color="#20c997";estado.textContent="Estados de categoría cargados.";
   }).catch(function(err){
+    categorias.forEach(function(categoria){estadoCategoriasGeminiAdmin[categoria.id]=true;});
     pintarCategoriasGeminiAdmin();estado.style.color="#ff6b6b";
-    estado.textContent="No se pudieron cargar los estados de categoría: "+(err.message||"error");
+    estado.textContent="No se pudieron leer los estados; las 10 categorías quedan ABIERTAS por defecto. "+(err.message||"error");
   });
 }
 function cambiarEstadoCategoriaGeminiAdmin(id,boton) {

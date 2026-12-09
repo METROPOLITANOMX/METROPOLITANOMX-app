@@ -574,12 +574,12 @@ function syncCuentaIdx(uid, nombre, rol, bloqueado, ts) {
 function procesarAuth() {
   var nom = document.getElementById("aNom").value.trim().slice(0, 40), uid = nom.toLowerCase().replace(/[^a-z0-9]/g, "");
   var clv = document.getElementById("aClv").value.trim(), pin = document.getElementById("aPin").value.trim();
-  var msg = document.getElementById("mAuth");
+  var msg = document.getElementById("mAuth"), categoriaRegistro = document.getElementById("registroCategoria");
 
   if (!uid || !clv) { msg.style.color = "#ff4d5e"; msg.textContent = esIngles ? "Enter name & password" : "Rellena nombre y clave"; return; }
   if (modA === "REG") {
     if (!/^\d{4}$/.test(pin)) { msg.style.color = "#ff4d5e"; msg.textContent = esIngles ? "Enter 4-digit PIN" : "Pon un PIN de 4 numeros"; return; }
-    if (rolSel === "PILOTO" && !document.getElementById("registroCategoria").value) { msg.style.color="#ff4d5e";msg.textContent="Selecciona tu categoría inicial.";return; }
+    if (rolSel === "PILOTO" && (!categoriaRegistro || !categoriaRegistro.value)) { msg.style.color="#ff4d5e";msg.textContent="Selecciona tu categoría inicial.";return; }
   }
   msg.style.color = "#0dcaf0"; msg.textContent = esIngles ? "Connecting..." : "Conectando...";
 
@@ -595,7 +595,7 @@ function procesarAuth() {
       if (modA === "REG") {
         if (u) { msg.style.color = "#ff4d5e"; msg.textContent = registroDesdeDemo ? "Ese nombre ya existe. Usa otro o vuelve al acceso normal." : (esIngles ? "Name exists, SIGN IN" : "Ese nombre ya existe, pulsa ENTRAR"); return; }
         var nw = { nombre: nom, claveHash: clvHash, pinHash: pinHash, rol: rolSel, bloqueado: false, ultAcceso: ts };
-        if(rolSel==="PILOTO")nw.categoriaInicial=document.getElementById("registroCategoria").value;
+        if(rolSel==="PILOTO")nw.categoriaInicial=categoriaRegistro.value;
         var pruebaRegistro=registroDesdeDemo && rolSel==="PILOTO"?prepararPruebaRegistroDemo():Promise.resolve(null);
         return pruebaRegistro.then(function(prueba){
           if(prueba)nw.pruebaHasta=prueba.fin;

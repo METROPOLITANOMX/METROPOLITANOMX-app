@@ -162,7 +162,12 @@ var mxIngeniero = (function() {
       return res.json();
     }).then(function(abierta){
       if(abierta===false)throw new Error("Categoría cerrada: "+categoria.nombre);
-      if(abierta!==null&&abierta!==true)throw new Error("Firebase categorías: estado inválido");
+      if(abierta!==null&&abierta!==true&&abierta!=="")
+        console.warn("Estado de categoría vacío o inválido; se considera ABIERTA:",categoria.id,abierta);
+      return categoria;
+    }).catch(function(err){
+      if(err&&String(err.message).indexOf("Categoría cerrada: ")===0)throw err;
+      console.warn("No se pudo leer el estado de categoría; se considera ABIERTA:",categoria.id,err);
       return categoria;
     });
   }
