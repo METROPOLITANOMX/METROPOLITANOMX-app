@@ -612,7 +612,7 @@ var mxGar = (function() {
       var moto=_s.motos[i], tipo=mxEtiquetaVehiculo(moto.disc), complemento=tipo==="coche"?"del coche":"de la moto";
       var slots = slotsFotoCarrusel(moto), slot = i === _s.idx && slots.indexOf(_fotoCarrusel) >= 0 ? _fotoCarrusel : null;
       var foto = slot === null ? mxFotoHangar(moto) : fotoCarrusel(moto,slot);
-      var imagen = mxFotoDataValida(foto) ? '<img src="' + esc(foto) + '" alt="Foto '+complemento+' · ' + esc(moto.modelo || "vehículo") + '">' : '<div class="garaje-carrusel-sin-foto"><span class="garaje-vehiculo-placeholder">'+mxVehiculoSvg(moto.disc)+'</span><span>Sin foto '+complemento+'</span></div>';
+      var imagen = mxFotoDataValida(foto) ? '<img src="' + esc(foto) + '" alt="Foto '+complemento+' · ' + esc(moto.modelo || "vehículo") + '">' : '<div class="garaje-carrusel-sin-foto">Sin foto '+complemento+'</div>';
       return '<article class="garaje-ficha-moto' + (i === _s.idx ? ' activa' : '') + '" data-moto-indice="' + i + '" role="group" aria-label="Ficha de ' + esc(moto.modelo || "vehículo") + ' · '+tipo+'" onclick="mxGar.seleccionarMotoCarrusel(' + i + ')">' +
         '<button type="button" class="garaje-ficha-titulo" aria-pressed="' + (i === _s.idx) + '" onclick="event.stopPropagation();mxGar.seleccionarMotoCarrusel(' + i + ')">' + esc(moto.modelo || "Vehículo") + ' · #' + esc(moto.dorsal || "--") + '</button>' +
         (i === _s.idx && _s.cfg.mostrarModelos3D !== false ? '<div id="selectorModelo3DGar" class="selector-modelo3d"></div>' : '') +
@@ -882,7 +882,7 @@ var mxGar = (function() {
       var carrusel = document.querySelector(".garaje-carrusel"), imagen = carrusel && carrusel.querySelector(".activa .garaje-ficha-imagen");
       var foto = fotoCarrusel(moto,_fotoCarrusel);
       var complemento=mxEtiquetaVehiculo(moto.disc)==="coche"?"del coche":"de la moto";
-      if (imagen) imagen.innerHTML = mxFotoDataValida(foto) ? '<img src="' + esc(foto) + '" alt="Foto '+complemento+' · ' + esc(moto.modelo || "vehículo") + '">' : '<div class="garaje-carrusel-sin-foto"><span class="garaje-vehiculo-placeholder">'+mxVehiculoSvg(moto.disc)+'</span><span>Sin foto '+complemento+'</span></div>';
+      if (imagen) imagen.innerHTML = mxFotoDataValida(foto) ? '<img src="' + esc(foto) + '" alt="Foto '+complemento+' · ' + esc(moto.modelo || "vehículo") + '">' : '<div class="garaje-carrusel-sin-foto">Sin foto '+complemento+'</div>';
     },
     init: function(cfg) {
       _s.cfg = cfg || {};

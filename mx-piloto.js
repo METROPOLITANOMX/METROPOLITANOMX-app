@@ -2421,18 +2421,11 @@ function pintarShowroom() {
   actualizarCabeceraPilotoP(rango);
   var hud = document.getElementById("showroomHud"), escena = document.getElementById("showroomEscena");
   if (!hud || !escena) return;
+  escena.setAttribute("data-categoria",mxCategoriaDisc(disc));
   hud.innerHTML = '<div class="showroom-pilot">' + mxPlacaTv(moto.dorsal, moto) + '<strong>' + esc(miNom) + '</strong><span>' + esc(rango.rng) + '</span></div>' +
     '<div class="showroom-info">' + esc(moto.modelo || "Losi Promoto-MX") + ' · ' + esc(moto.disc || "MX") +
     (esCoche || disc==="PISTA_1_5" ? '<br>Superficie: '+esc((moto.setup && moto.setup.ficha && moto.setup.ficha.terreno)||"Sin especificar") : '<br>Cadena: ' + vueltas + '/40v · MS6X: ' + vueltas + '/100v')+'</div>';
   actualizarVisor3DP(moto);
-  var placeholder=document.getElementById("showroomVehiclePlaceholder");
-  if(placeholder) {
-    var fotoActiva=!!fotoLateralRecortadaP(moto)&&_visor3DP&&_visor3DP.vista==="foto";
-    var modeloReal=typeof mxMostrarModelos3D!=="undefined"&&mxMostrarModelos3D&&!!modelo3DActivoP(moto);
-    placeholder.hidden=fotoActiva||modeloReal;
-    placeholder.innerHTML=placeholder.hidden?"":mxVehiculoSvg(disc);
-    escena.classList.toggle("showroom-placeholder-active",!placeholder.hidden);
-  }
   actualizarControlesTallerP();
   pintarControlesDisciplinaP(moto);
   var consejo=document.getElementById("consejoTecnicoP");

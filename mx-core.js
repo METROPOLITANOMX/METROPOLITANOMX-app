@@ -42,66 +42,6 @@ function mxEtiquetaVehiculo(valor) {
   var categoria=mxCategoriaMeta(valor);
   return categoria&&categoria.tipo==="coche"?"coche":"moto";
 }
-function mxVehiculoSvg(valor) {
-  var categoria=mxCategoriaMeta(valor)||CATEGORIAS_RC[0], disc=categoria.disc, color={
-    MX:"#f5c542",SM:"#21d4fd",PISTA_1_5:"#ff405e",RALLY:"#f2f5f8",TT_1_8:"#ff8d32",
-    TT_1_10:"#38d9a9",TOURING_1_10:"#69a7ff",CRAWLER_1_10:"#b7d36b",GT_1_8:"#ff5d73",DRIFT_1_10:"#c29bff"
-  }[disc]||"#f5c542";
-  var titulo=esc(categoria.nombre), ruedas, carroceria, extras="";
-  if(categoria.tipo==="moto") {
-    var rueda=disc==="MX"?
-      '<circle cx="148" cy="270" r="68" stroke-dasharray="6 8"/><circle cx="490" cy="270" r="68" stroke-dasharray="6 8"/>':
-      '<circle cx="148" cy="270" r="68"/><circle cx="490" cy="270" r="68"/>';
-    carroceria=disc==="MX"?
-      '<path d="M254 178 319 141 386 158 430 197 384 218 323 205Z"/><path d="m105 211 56-23 31 16-43 18Z"/>':
-      disc==="SM"?
-      '<path d="M242 180 291 139 368 145 421 175 397 212 330 210 284 205Z"/><path d="m101 207 59-25 43 12-38 21Z"/>':
-      '<path d="M238 178 289 133 377 136 427 166 410 207 352 217 287 203Z"/><path d="m101 207 58-26 43 12-37 23Z"/>';
-    extras='<path d="M190 265 258 190 326 207 400 190 477 265M260 190 280 250 336 270 400 190M317 143 300 119 365 119" fill="none" stroke="#d7e2ee" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>'+
-      '<path d="M282 216 329 208 360 245 335 271 289 263Z" fill="#121923" stroke="#8093a7" stroke-width="5"/>'+
-      '<path d="m399 189 24-37 27 3-16 52M260 190l-20-20 27-9M312 142l-8-27" fill="none" stroke="'+color+'" stroke-width="13" stroke-linecap="round"/>';
-    extras+='<g stroke="#d7e2ee" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">'+
-      '<circle cx="303" cy="83" r="20" fill="#111923"/>'+
-      '<path d="m295 106 39 5 27 41-18 17-28-30-31 17-15-23Z" fill="'+color+'"/>'+
-      '<path d="m318 119 48 15 46 20m-77 14-22 35 45 38 29 23" fill="none"/>'+
-      '<path d="m287 136-25 34 19 10" fill="none"/></g>';
-    ruedas='<g fill="#0b1017" stroke="#9eafbf" stroke-width="8">'+rueda+'</g>'+
-      '<g fill="none" stroke="#536779" stroke-width="4"><circle cx="148" cy="270" r="44"/><circle cx="490" cy="270" r="44"/>'+
-      '<path d="M148 226v88m-44-44h88m254-44v88m-44-44h88"/></g>';
-  } else {
-    var r=disc==="CRAWLER_1_10"?78:disc==="TT_1_8"?74:disc==="TT_1_10"?68:62;
-    var body={
-      RALLY:'<path d="M76 250 108 198 174 181 205 136 355 136 414 183 503 196 551 229 552 257 91 257Z"/>',
-      TT_1_8:'<path d="m83 250 28-45 77-29 46-45h127l52 47 103 21 41 36-8 22H89Z"/>',
-      TT_1_10:'<path d="m82 249 31-43 69-27 49-39h119l50 43 100 24 43 36-9 22H88Z"/>',
-      TOURING_1_10:'<path d="m75 251 33-49 63-17 42-39h163l42 42 92 20 53 43-5 18H83Z"/>',
-      CRAWLER_1_10:'<path d="m70 253 24-61 47-17 21-62h220l24 58 99 23 54 52-5 24H80Z"/>',
-      GT_1_8:'<path d="m65 251 45-45 88-16 53-40h144l48 39 105 22 42 37-8 22H74Z"/>',
-      DRIFT_1_10:'<path d="m72 252 42-47 83-20 50-43h150l48 42 90 19 50 42-6 22H82Z"/>'
-    }[disc]||'<path d="m75 251 38-48 83-19 48-42h155l48 40 95 21 45 42-6 22H84Z"/>';
-    carroceria=body+'<path d="M97 240h445v20H97Z" fill="'+color+'" opacity=".95"/>';
-    extras=disc==="CRAWLER_1_10"?
-      '<path d="M146 201v-38m346 38v-38M186 163h220" fill="none" stroke="'+color+'" stroke-width="13" stroke-linecap="round"/><path d="m203 180 25 68m165-68-22 68" stroke="#d7e2ee" stroke-width="8"/>':
-      disc==="TT_1_8"||disc==="TT_1_10"?
-      '<path d="m192 181 34-51h160l35 50M100 178h-30v-18h46" fill="none" stroke="'+color+'" stroke-width="12" stroke-linejoin="round"/><path d="m230 184 18 65m135-65-18 65" stroke="#d7e2ee" stroke-width="8"/>':
-      disc==="RALLY"?
-      '<path d="m385 140 23-38h82v12h-66l-16 30" fill="none" stroke="'+color+'" stroke-width="12" stroke-linejoin="round"/><path d="m114 207 41-9m320 9 37 8" stroke="#fff" stroke-width="7"/>':
-      disc==="DRIFT_1_10"?
-      '<path d="M116 225q-32-14-19-38m25 39q-19-26 4-42m402 35q31-12 21-35" fill="none" stroke="#d8e6f4" stroke-width="8" stroke-linecap="round" opacity=".65"/>':
-      '<path d="M110 225h40m348 0h36" stroke="#fff" stroke-width="8"/><path d="M215 145h155" stroke="'+color+'" stroke-width="10"/>';
-    extras+='<path d="'+(disc==="CRAWLER_1_10"?"M171 180 183 127 402 127 424 180Z":"M181 188 230 147 365 147 417 188Z")+'" fill="#111923" stroke="#a9bfd2" stroke-width="5"/>'+
-      '<path d="M238 154h45v27h-67Zm60 0h65l35 27h-100Z" fill="#213447" stroke="#718aa0" stroke-width="3"/>'+
-      '<path d="M291 183v43m91-42-17 44" fill="none" stroke="#d9e3ed" stroke-width="3" opacity=".8"/>'+
-      '<path d="m502 207 31 8m-431-9 25-8" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>';
-    ruedas='<g fill="#0b1017" stroke="#8498aa" stroke-width="9"><circle cx="164" cy="266" r="'+r+'"/><circle cx="472" cy="266" r="'+r+'"/></g>'+
-      '<g fill="none" stroke="#4d6174" stroke-width="5"><circle cx="164" cy="266" r="'+Math.round(r*.58)+'"/><circle cx="472" cy="266" r="'+Math.round(r*.58)+'"/>'+
-      '<path d="M164 '+(266-r)+'v'+(r*2)+'m-'+r+' 0h'+(r*2)+'M472 '+(266-r)+'v'+(r*2)+'m-'+r+' 0h'+(r*2)+'"/></g>';
-  }
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" preserveAspectRatio="xMidYMid meet" role="img" aria-label="'+titulo+'">'+
-    '<ellipse cx="320" cy="330" rx="250" ry="17" fill="#000" opacity=".48"/>'+ruedas+
-    '<g fill="'+color+'" stroke="#d9e3ed" stroke-width="5" stroke-linejoin="round">'+carroceria+'</g>'+extras+
-    '<path d="M110 300h420" stroke="'+color+'" stroke-width="3" opacity=".8"/></svg>';
-}
 if (typeof mxAuthAnonimo !== "undefined" && !(typeof modoDemo !== "undefined" && modoDemo)) {
   mxAuthAnonimo.token().catch(function(err) {
     console.error("No se pudo iniciar la sesión anónima de Firebase:", err);

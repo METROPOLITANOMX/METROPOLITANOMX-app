@@ -661,14 +661,26 @@ body.piloto-hud #tShow,body.piloto-hud #sec_showroom{display:none!important}
 body.piloto-hud.showroom-activo,body.piloto-hud.sol.showroom-activo{background:#090a0c}
 body.piloto-hud #showroomEscena{position:fixed;inset:0;z-index:0;pointer-events:none}
 body.piloto-hud.showroom-activo #showroomEscena{pointer-events:auto}
-body.piloto-hud #showroomVehiclePlaceholder:not([hidden]){
-  position:absolute;z-index:2;left:50%;top:52%;width:min(82vw,820px);aspect-ratio:16 / 9;
-  transform:translate(-50%,-50%);filter:drop-shadow(0 16px 18px rgba(0,0,0,.7));pointer-events:none
+body.piloto-hud.showroom-activo #showroomEscena{
+  background:#090a0c url("fondo-app.jpg") center / cover no-repeat
 }
-body.piloto-hud #showroomVehiclePlaceholder[hidden]{display:none!important}
-body.piloto-hud #showroomVehiclePlaceholder svg{display:block;width:100%;height:100%;overflow:visible}
-body.piloto-hud:not(.showroom-activo) #showroomVehiclePlaceholder{display:none!important}
-body.piloto-hud #showroomEscena.showroom-placeholder-active .mx-hangar-bike{visibility:hidden!important}
+body.piloto-hud.showroom-activo #showroomEscena[data-categoria="SM"],
+body.piloto-hud.showroom-activo #showroomEscena[data-categoria="PISTA_1_5"],
+body.piloto-hud.showroom-activo #showroomEscena[data-categoria="TOURING_1_10"],
+body.piloto-hud.showroom-activo #showroomEscena[data-categoria="GT_1_8"]{
+  background-image:url("fondo-rc-pista.jpg")
+}
+body.piloto-hud.showroom-activo #showroomEscena[data-categoria="RALLY"]{background-image:url("fondo-rc-rally.jpg")}
+body.piloto-hud.showroom-activo #showroomEscena[data-categoria="TT_1_8"],
+body.piloto-hud.showroom-activo #showroomEscena[data-categoria="TT_1_10"]{background-image:url("fondo-rc-tt.jpg")}
+body.piloto-hud.showroom-activo #showroomEscena[data-categoria="CRAWLER_1_10"]{background-image:url("fondo-rc-crawler.jpg")}
+body.piloto-hud.showroom-activo #showroomEscena[data-categoria="DRIFT_1_10"]{background-image:url("fondo-rc-drift.jpg")}
+body.piloto-hud.showroom-activo #showroomEscena .taller-panoramica{background:transparent!important}
+body.piloto-hud.showroom-activo #showroomEscena .mx-hangar-bike,
+body.piloto-hud.showroom-activo #showroomEscena .showroom-modelo3d,
+body.piloto-hud.showroom-activo #showroomEscena .taller-controles,
+body.piloto-hud.showroom-activo #showroomEscena .selector-modelo3d-taller,
+body.piloto-hud.showroom-activo #showroomEscena #estadoVistaMotoP{display:none!important}
 body.piloto-hud .taller-escena-viewport{position:relative;width:100%;height:100%}
 body.piloto-hud .taller-escena-wrapper{
   position:relative;width:100%;height:100%;display:flex;align-items:flex-start;
@@ -817,11 +829,9 @@ body.piloto-hud .garaje-ficha-imagen{background:rgba(0,0,0,.4);border-radius:6px
 body.piloto-hud .garaje-ficha-imagen{height:clamp(110px,18vw,220px)}
 body.piloto-hud .garaje-ficha-imagen img{width:100%;height:100%;object-fit:contain}
 body.piloto-hud .garaje-carrusel-sin-foto{
-  display:grid;grid-template-rows:minmax(0,1fr) auto;align-items:center;justify-items:center;
-  gap:2px;width:100%;height:100%;padding:3px 6px;color:#bbb;font-size:9px;line-height:1;text-align:center
+  display:grid;place-items:center;width:100%;height:100%;padding:3px 6px;
+  color:#bbb;font-size:9px;line-height:1;text-align:center
 }
-body.piloto-hud .garaje-vehiculo-placeholder{display:block;width:100%;height:100%;min-height:0;opacity:.92}
-body.piloto-hud .garaje-vehiculo-placeholder svg{display:block;width:100%;height:100%}
 body.piloto-hud .garaje-ficha-acciones-foto,
 body.piloto-hud .garaje-valoracion,
 body.piloto-hud .garaje-ficha-detalle{display:none!important}

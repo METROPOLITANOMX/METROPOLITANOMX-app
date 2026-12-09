@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612152303-category-vehicle-showroom-svg";
+var CACHE_NAME = "mxp-cache-v202612152304-category-photo-backgrounds";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
@@ -14,6 +14,12 @@ var ESSENTIAL_SHELL = [
   "./vivo.html",
   "./mx.css",
   "./fondo-app.png",
+  "./fondo-app.jpg",
+  "./fondo-rc-tt.jpg",
+  "./fondo-rc-drift.jpg",
+  "./fondo-rc-crawler.jpg",
+  "./fondo-rc-rally.jpg",
+  "./fondo-rc-pista.jpg",
   "./mx-core.js",
   "./vendor/firebase/firebase-app-compat.js",
   "./vendor/firebase/firebase-database-compat.js",
