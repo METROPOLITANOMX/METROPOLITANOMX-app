@@ -1,4 +1,7 @@
 var mxTelemetriaVisual = (function() {
+  var threeUrl="https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js";
+  var three=null, threePromise=null, threeFailed=false, vistas3D=[], raf3D=0, ultimoFrame3D=0;
+  var observerVistas3D=null, observerEstado3D=null, observadoresListos3D=false;
   function valor(v,unidad) {
     return typeof v==="number" && Number.isFinite(v) ? (Math.round(v*100)/100)+" "+unidad : "--";
   }
@@ -90,6 +93,277 @@ var mxTelemetriaVisual = (function() {
       '<path d="m81 93 13-10 23 3m39-16 18-7" fill="none" stroke="#ffbd50" stroke-width="2"/><path d="m120 28 8-6 9 1m-15 7 17 2" fill="none" stroke="#82969c" stroke-width="1.5"/>'+
       '</svg>';
   }
+  function material3D(T,color,metalness,roughness,emissive) {
+    return new T.MeshStandardMaterial({color:color,metalness:metalness,roughness:roughness,emissive:emissive||0x000000,emissiveIntensity:emissive?0.35:0});
+  }
+  function modeloMoto3D(T,tipo) {
+    var escena=new T.Scene(), pivote=new T.Group(), moto=new T.Group();
+    escena.add(pivote);pivote.add(moto);pivote.position.y=1.15;moto.position.y=-1.15;
+    escena.add(new T.HemisphereLight(0xc9f2ff,0x18212a,1.45));
+    var luzPrincipal=new T.DirectionalLight(0xffffff,2.2);luzPrincipal.position.set(3,5,4);escena.add(luzPrincipal);
+    var luzCian=new T.PointLight(0x00e5ff,1.6,7);luzCian.position.set(-1,1.7,2);escena.add(luzCian);
+    var luzNaranja=new T.PointLight(0xff7629,1.2,6);luzNaranja.position.set(1.5,1.1,-2);escena.add(luzNaranja);
+    var matNeumatico=material3D(T,0x11151a,0.08,0.92), matTaco=material3D(T,0x262d32,0.12,0.8);
+    var matMetal=material3D(T,0xaab8c0,0.82,0.26), matAcero=material3D(T,0x59666e,0.75,0.32);
+    var matNegro=material3D(T,0x171d22,0.38,0.48), matPlastico=material3D(T,0xff6a16,0.28,0.3,0x421200);
+    var matPlasticoClaro=material3D(T,0xff9a35,0.22,0.27,0x4a1b00), matVerde=material3D(T,0x00e5ff,0.42,0.24,0x00cfee);
+    var matCasco=material3D(T,0xe5edf0,0.28,0.25), matTraje=material3D(T,0x25313a,0.18,0.64);
+    var matVisor=material3D(T,0x10232d,0.65,0.18,0x00b8d4), matGoma=material3D(T,0x090b0e,0.08,0.75);
+    var brillo=new T.MeshStandardMaterial({color:0xffffff,metalness:0.25,roughness:0.32,emissive:0x00cfee,emissiveIntensity:0.75});
+    var caja=function(parent,x,y,z,w,h,d,mat,rz){
+      var obj=new T.Mesh(new T.BoxGeometry(w,h,d),mat);obj.position.set(x,y,z);if(rz)obj.rotation.z=rz;parent.add(obj);return obj;
+    };
+    var barra=function(parent,a,b,r,mat){
+      var inicio=new T.Vector3(a[0],a[1],a[2]), fin=new T.Vector3(b[0],b[1],b[2]), delta=new T.Vector3().subVectors(fin,inicio);
+      var obj=new T.Mesh(new T.CylinderGeometry(r,r,delta.length(),8),mat);
+      obj.position.copy(inicio.add(fin).multiplyScalar(0.5));obj.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());parent.add(obj);return obj;
+    };
+    function rueda(x) {
+      var g=new T.Group();g.position.set(x,0.55,0);moto.add(g);
+      var cubierta=new T.Mesh(new T.TorusGeometry(0.43,0.115,10,36),matNeumatico);g.add(cubierta);
+      for(var i=0;i<32;i++){
+        var a=i*Math.PI*2/32, taco=new T.Mesh(new T.BoxGeometry(0.15,0.105,0.25),matTaco);
+        taco.position.set(Math.cos(a)*0.51,Math.sin(a)*0.51,0);taco.rotation.z=a+Math.PI/2;g.add(taco);
+      }
+      for(var side=-1;side<=1;side+=2){
+        var z=side*0.135, llanta=new T.Mesh(new T.TorusGeometry(0.305,0.018,7,32),matMetal);
+        llanta.position.z=z;g.add(llanta);
+        var disco=new T.Mesh(new T.CylinderGeometry(0.235,0.235,0.022,32),matAcero);
+        disco.rotation.x=Math.PI/2;disco.position.z=side*0.12;g.add(disco);
+        var bordeDisco=new T.Mesh(new T.TorusGeometry(0.205,0.012,6,24),matMetal);
+        bordeDisco.position.z=side*0.137;g.add(bordeDisco);
+        for(var s=0;s<10;s++){
+          var aa=s*Math.PI*2/10+(side<0?0.12:0), p1=[Math.cos(aa)*0.075,Math.sin(aa)*0.075,side*0.15],
+            p2=[Math.cos(aa+0.65)*0.29,Math.sin(aa+0.65)*0.29,side*0.15];
+          barra(g,p1,p2,0.006,matMetal);
+        }
+      }
+      var buje=new T.Mesh(new T.CylinderGeometry(0.075,0.075,0.34,16),matMetal);buje.rotation.x=Math.PI/2;g.add(buje);
+      return g;
+    }
+    var ruedaTrasera=rueda(-0.96), ruedaDelantera=rueda(1.12);
+    var sombra=new T.Mesh(new T.CircleGeometry(1.28,40),new T.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.48,depthWrite:false}));
+    sombra.rotation.x=-Math.PI/2;sombra.scale.set(1,0.34,1);sombra.position.set(0,0.018,0);escena.add(sombra);
+    caja(moto,-0.05,0.79,0,0.52,0.42,0.42,matAcero,-0.08);
+    caja(moto,-0.05,0.79,0.22,0.42,0.3,0.035,matMetal,-0.08);
+    for(var fin=0;fin<5;fin++)caja(moto,-0.05,0.63+fin*0.065,0.245,0.39,0.018,0.045,matAcero,-0.08);
+    barra(moto,[-0.96,0.55,0],[-0.22,0.78,0],0.035,matAcero);
+    barra(moto,[-0.22,0.78,0],[0.2,0.75,0],0.035,matMetal);
+    barra(moto,[0.2,0.75,0],[1.12,0.55,0],0.035,matAcero);
+    barra(moto,[-0.86,0.95,0],[-0.42,1.38,0],0.027,matMetal);
+    barra(moto,[-0.42,1.38,0],[0.42,1.4,0],0.025,matMetal);
+    barra(moto,[0.42,1.4,0],[0.82,1.09,0],0.04,matMetal);
+    barra(moto,[0.82,1.09,0],[1.12,0.55,0],0.035,matMetal);
+    var horquilla=new T.Group();horquilla.position.set(0.58,1.36,0);moto.add(horquilla);
+    barra(horquilla,[0,0.02,-0.17],[0.55,-0.81,-0.17],0.035,matMetal);
+    barra(horquilla,[0,0.02,0.17],[0.55,-0.81,0.17],0.035,matMetal);
+    barra(horquilla,[0.13,-0.2,-0.17],[0.44,-0.69,-0.17],0.052,matAcero);
+    barra(horquilla,[0.13,-0.2,0.17],[0.44,-0.69,0.17],0.052,matAcero);
+    var manillar=new T.Group();manillar.position.set(0.57,1.39,0);moto.add(manillar);
+    var barraManillar=new T.Mesh(new T.CylinderGeometry(0.023,0.023,0.78,10),matMetal);barraManillar.rotation.x=Math.PI/2;manillar.add(barraManillar);
+    caja(manillar,0,0,-0.37,0.14,0.055,0.13,matGoma);
+    caja(manillar,0,0,0.37,0.14,0.055,0.13,matGoma);
+    caja(moto,-0.51,1.39,0,0.62,0.16,0.34,matNegro,-0.04);
+    caja(moto,-0.08,1.45,0,0.54,0.31,0.42,matPlastico,-0.14);
+    caja(moto,0.08,1.57,0,0.33,0.13,0.37,matPlasticoClaro,-0.14);
+    caja(moto,-1.01,1.11,0,0.6,0.12,0.4,matPlastico,-0.08);
+    caja(moto,1.12,1.12,0,0.68,0.11,0.42,matPlasticoClaro,0.05);
+    caja(moto,0.82,1.22,0,0.3,0.26,0.31,matPlastico,-0.2);
+    caja(moto,0.91,1.22,0.17,0.11,0.12,0.035,brillo);
+    caja(moto,0.91,1.22,-0.17,0.11,0.12,0.035,brillo);
+    var tuboEscape=barra(moto,[-0.72,0.92,0.27],[-0.13,1.02,0.27],0.055,matMetal);
+    tuboEscape.material=matMetal;
+    var silenciador=new T.Mesh(new T.CylinderGeometry(0.075,0.07,0.46,12),matAcero);
+    silenciador.rotation.z=Math.PI/2;silenciador.position.set(-0.67,1.02,0.27);moto.add(silenciador);
+    caja(moto,-0.47,0.86,0.25,0.24,0.08,0.12,matNegro);
+    var piloto=new T.Group();moto.add(piloto);
+    var torso=new T.Mesh(new T.SphereGeometry(0.3,16,12),matTraje);torso.scale.set(0.78,1.25,0.8);torso.position.set(-0.05,1.84,0);torso.rotation.z=-0.32;piloto.add(torso);
+    caja(piloto,0.03,1.8,0.2,0.23,0.37,0.1,matPlastico,-0.32);
+    caja(piloto,0.03,1.8,-0.2,0.23,0.37,0.1,matPlastico,-0.32);
+    barra(piloto,[-0.18,1.66,0.16],[0.19,1.22,0.18],0.105,matTraje);
+    barra(piloto,[0.19,1.22,0.18],[-0.03,0.93,0.2],0.075,matNegro);
+    barra(piloto,[-0.18,1.66,-0.16],[0.19,1.22,-0.18],0.105,matTraje);
+    barra(piloto,[0.19,1.22,-0.18],[-0.03,0.93,-0.2],0.075,matNegro);
+    barra(piloto,[0.08,1.88,0.2],[0.54,1.52,0.26],0.075,matTraje);
+    barra(piloto,[0.54,1.52,0.26],[0.62,1.42,0.27],0.05,matNegro);
+    barra(piloto,[0.08,1.88,-0.2],[0.54,1.52,-0.26],0.075,matTraje);
+    barra(piloto,[0.54,1.52,-0.26],[0.62,1.42,-0.27],0.05,matNegro);
+    var casco=new T.Mesh(new T.SphereGeometry(0.255,20,16),matCasco);casco.scale.set(1.08,0.92,0.96);casco.position.set(0.24,2.2,0);piloto.add(casco);
+    caja(piloto,0.39,2.2,0,0.16,0.09,0.43,matVisor,-0.1);
+    caja(piloto,0.41,2.13,0,0.2,0.035,0.37,matPlasticoClaro,-0.1);
+    caja(piloto,0.43,2.2,0.22,0.11,0.055,0.035,matVerde,-0.1);
+    caja(piloto,0.43,2.2,-0.22,0.11,0.055,0.035,matVerde,-0.1);
+    caja(piloto,-0.1,1.57,0,0.32,0.13,0.42,matPlasticoClaro,-0.25);
+    var camara=new T.PerspectiveCamera(34,1,0.1,30);
+    if(tipo==="roll"){camara.position.set(-4.2,1.9,0.12);camara.lookAt(-0.12,1.17,0);}
+    else{camara.position.set(0.12,1.65,5.1);camara.lookAt(0.08,1.2,0);}
+    return {scene:escena,camera:camara,pivot:pivote,front:ruedaDelantera,rear:ruedaTrasera,steering:manillar,glow:brillo,roll:0,pitch:0,speed:0,wheelAngle:0};
+  }
+  function actualizarModelo3D(record,m) {
+    var modelo=record.modelo;
+    if(!modelo)return;
+    modelo.roll=Number.isFinite(m.roll)?m.roll:0;
+    modelo.pitch=Number.isFinite(m.pitch)?m.pitch:0;
+    modelo.speed=Number.isFinite(m.spd)?Math.max(-120,Math.min(120,m.spd)):0;
+    modelo.steering.rotation.y=Number.isFinite(m.s)?Math.max(-100,Math.min(100,m.s))*0.003:0;
+    if(record.tipo==="roll"){modelo.pivot.rotation.set(modelo.roll*Math.PI/180,0,0);}
+    else{modelo.pivot.rotation.set(0,0,-modelo.pitch*Math.PI/180);}
+    var intensidad=Math.min(1,Math.max(Math.abs(modelo.roll)/60,Math.abs(modelo.pitch)/45));
+    modelo.glow.emissive.setHex(intensidad>=0.85?0xff3048:intensidad>=0.6?0xff8a2c:0x00cfee);
+  }
+  function prepararRenderizador3D(record) {
+    if(!three || record.renderer || record.error)return;
+    try {
+      var ancho=Math.max(1,record.vehicle.clientWidth), alto=Math.max(1,record.vehicle.clientHeight);
+      var renderer=new three.WebGLRenderer({canvas:record.canvas,alpha:true,antialias:true,powerPreference:"low-power",preserveDrawingBuffer:false});
+      record.renderer=renderer;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
+      renderer.setClearColor(0x000000,0);renderer.setSize(ancho,alto,false);
+      renderer.outputColorSpace=three.SRGBColorSpace;
+      renderer.domElement.className="ble-telemetry-3d-canvas";renderer.domElement.setAttribute("aria-hidden","true");
+      record.width=ancho;record.height=alto;
+      record.modelo=modeloMoto3D(three,record.tipo);actualizarModelo3D(record,record.muestra||{});
+    } catch(err) {
+      if(record.renderer){record.renderer.dispose();record.renderer=null;}
+      record.error=true;record.vehicle.classList.remove("ble-3d-active");
+      console.error("No se pudo crear el visor 3D de telemetría; se mantiene el SVG:",err);
+    }
+  }
+  function retirarVista3D(record) {
+    if(observerVistas3D)observerVistas3D.unobserve(record.section);
+    if(record.renderer){record.renderer.dispose();record.renderer=null;}
+    record.vehicle.classList.remove("ble-3d-active");
+    if(record.canvas&&record.canvas.parentNode)record.canvas.remove();
+  }
+  function retirarVistas3D(destino) {
+    vistas3D=vistas3D.filter(function(record){
+      if(destino.contains(record.section))return true;
+      retirarVista3D(record);return false;
+    });
+    detenerFrame3D();
+  }
+  function instalarObservadores3D() {
+    if(observadoresListos3D)return;
+    var dialogo=document.getElementById("departamentoTelemetria");
+    if(!dialogo)return;
+    observadoresListos3D=true;
+    if("IntersectionObserver" in window){
+      observerVistas3D=new IntersectionObserver(function(entries){
+        entries.forEach(function(entry){
+          var record=vistas3D.find(function(item){return item.section===entry.target;});
+          if(record)record.intersecta=entry.isIntersecting&&entry.intersectionRatio>0.02;
+        });
+        sincronizarVisibilidad3D();
+      },{threshold:[0,0.02,0.1]});
+      vistas3D.forEach(function(record){observerVistas3D.observe(record.section);});
+    }
+    if("MutationObserver" in window){
+      observerEstado3D=new MutationObserver(sincronizarVisibilidad3D);
+      observerEstado3D.observe(dialogo,{attributes:true,attributeFilter:["style","hidden"]});
+      ["bleVistaVivo","blePanelP"].forEach(function(id){
+        var elemento=document.getElementById(id);
+        if(elemento)observerEstado3D.observe(elemento,{attributes:true,attributeFilter:["style","hidden"]});
+      });
+      document.querySelectorAll(".modal,.cam-modal,.ingeniero-modal").forEach(function(elemento){
+        if(elemento!==dialogo)observerEstado3D.observe(elemento,{attributes:true,attributeFilter:["style","hidden"]});
+      });
+    }
+    document.addEventListener("visibilitychange",sincronizarVisibilidad3D);
+    window.addEventListener("pagehide",detenerFrame3D);
+    window.addEventListener("pageshow",sincronizarVisibilidad3D);
+    window.addEventListener("resize",sincronizarVisibilidad3D,{passive:true});
+    window.addEventListener("scroll",sincronizarVisibilidad3D,{passive:true,capture:true});
+  }
+  function vistaTelemetriaVisible3D() {
+    var dialogo=document.getElementById("departamentoTelemetria");
+    var vivo=document.getElementById("bleVistaVivo"), panel=document.getElementById("blePanelP");
+    if(document.visibilityState!=="visible" || !dialogo || getComputedStyle(dialogo).display==="none" ||
+      !vivo || vivo.hidden || !panel || panel.hidden)return false;
+    var otros=Array.prototype.slice.call(document.querySelectorAll(".modal,.cam-modal,.ingeniero-modal"));
+    return !otros.some(function(elemento){return elemento!==dialogo && getComputedStyle(elemento).display!=="none";});
+  }
+  function visibleEnViewport3D(elemento) {
+    var rect=elemento.getBoundingClientRect();
+    return rect.width>0&&rect.height>0&&rect.bottom>0&&rect.right>0&&rect.top<window.innerHeight&&rect.left<window.innerWidth;
+  }
+  function detenerFrame3D() {
+    if(raf3D){cancelAnimationFrame(raf3D);raf3D=0;}
+    ultimoFrame3D=0;
+  }
+  function renderizarFrame3D(tiempo) {
+    raf3D=0;
+    if(!vistaTelemetriaVisible3D())return;
+    var activos=vistas3D.filter(function(record){return record.renderer&&record.intersecta&&visibleEnViewport3D(record.section);});
+    if(!activos.length)return;
+    if(tiempo-ultimoFrame3D>=1000/30){
+      var dt=ultimoFrame3D?Math.min(0.08,(tiempo-ultimoFrame3D)/1000):0;
+      ultimoFrame3D=tiempo;
+      activos.forEach(function(record){
+        var ancho=Math.max(1,record.vehicle.clientWidth), alto=Math.max(1,record.vehicle.clientHeight);
+        if(ancho!==record.width||alto!==record.height){
+          record.width=ancho;record.height=alto;record.renderer.setSize(ancho,alto,false);
+          record.modelo.camera.aspect=ancho/alto;record.modelo.camera.updateProjectionMatrix();
+        }
+        record.modelo.wheelAngle+=record.modelo.speed/3.6/0.54*dt;
+        record.modelo.front.rotation.z=-record.modelo.wheelAngle;
+        record.modelo.rear.rotation.z=-record.modelo.wheelAngle;
+        try{record.renderer.render(record.modelo.scene,record.modelo.camera);}
+        catch(err){
+          record.error=true;retirarVista3D(record);
+          console.error("Se detuvo el renderizado 3D de telemetría; se mantiene el SVG:",err);
+        }
+      });
+    }
+    if(vistas3D.some(function(record){return record.renderer&&record.intersecta;}))raf3D=requestAnimationFrame(renderizarFrame3D);
+  }
+  function cargarThree3D() {
+    if(threePromise||threeFailed)return;
+    threePromise=import(threeUrl).then(function(modulo){
+      three=modulo;
+      sincronizarVisibilidad3D();
+    }).catch(function(err){
+      threeFailed=true;
+      console.error("No se pudo cargar Three.js; se conserva la ilustración vectorial SVG:",err);
+    });
+  }
+  function sincronizarVisibilidad3D() {
+    if(!observadoresListos3D)return;
+    var activa=vistaTelemetriaVisible3D(), hayVisible=false;
+    vistas3D.forEach(function(record){
+      record.intersecta=observerVistas3D?
+        record.intersecta&&visibleEnViewport3D(record.section):visibleEnViewport3D(record.section);
+      var visible=activa&&record.intersecta;
+      if(visible)hayVisible=true;
+      if(visible&&!record.renderer&&!record.error&&three)prepararRenderizador3D(record);
+      var usar3D=visible&&!!record.renderer;
+      record.vehicle.classList.toggle("ble-3d-active",usar3D);
+      record.vehicle.style.transform=usar3D?"none":
+        "rotate("+(record.tipo==="roll"?record.muestra.roll:-record.muestra.pitch)+"deg)";
+    });
+    if(!activa||!hayVisible){detenerFrame3D();ultimoFrame3D=0;return;}
+    if(!three&&!threeFailed)cargarThree3D();
+    if(three&&vistas3D.some(function(record){return record.renderer&&record.intersecta;})&&!raf3D){
+      raf3D=requestAnimationFrame(renderizarFrame3D);
+    }
+  }
+  function sincronizarVistas3D(destino,esCoche,m) {
+    if(esCoche)return;
+    destino.querySelectorAll(".ble-night-view").forEach(function(section){
+      var vehicle=section.querySelector(".ble-night-vehicle"), tipo=section.classList.contains("ble-night-roll")?"roll":"pitch";
+      var record=vistas3D.find(function(item){return item.section===section;});
+      if(!record){
+        var canvas=document.createElement("canvas");
+        canvas.className="ble-telemetry-3d-canvas";canvas.setAttribute("aria-hidden","true");
+        vehicle.appendChild(canvas);
+        record={section:section,vehicle:vehicle,tipo:tipo,canvas:canvas,intersecta:false,renderer:null,modelo:null,error:false,muestra:{}};
+        vistas3D.push(record);
+        if(observerVistas3D)observerVistas3D.observe(section);
+      }
+      record.muestra=m;
+      actualizarModelo3D(record,m);
+    });
+    instalarObservadores3D();sincronizarVisibilidad3D();
+  }
   function arcoGraduado(escala) {
     var marcas="";
     for(var a=-90;a<=90;a+=15){
@@ -123,6 +397,7 @@ var mxTelemetriaVisual = (function() {
           (tipo==="roll"?'<div class="ble-night-max">MÁX INCLINACIÓN · PEAK HOLD <b>--</b></div>':'<div class="ble-night-yaw"></div>')+'</section>';
       }
       destino.innerHTML=visor("roll","INCLINACIÓN · VISTA TRASERA",60,trasera)+visor("pitch","CABECEO · VISTA LATERAL",45,lateral);
+      retirarVistas3D(destino);
       ["roll","pitch"].forEach(function(tipo){
         if(!esCoche)return;
         var contenedor=destino.querySelector(".ble-night-"+tipo+" .ble-night-vehicle"), imagen=document.createElement("img");
@@ -174,6 +449,7 @@ var mxTelemetriaVisual = (function() {
       punto.setAttribute("aria-label","Fuerza G longitudinal "+valor(m.gx,"G")+", lateral "+valor(m.gy,"G"));
     }
     destino.querySelector(".ble-night-yaw").textContent=esCoche?"GIRO "+valor(m.yaw,"°/s")+" · RUMBO "+valor(m.hdg,"°"):"";
+    sincronizarVistas3D(destino,esCoche,m);
   }
   function dibujar(destino,m,disc,maxRoll) {
     if(!destino)return;

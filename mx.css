@@ -1433,3 +1433,101 @@ body.piloto-hud .tabs #tBle .ble-acceso-estado{font-size:8px;white-space:nowrap}
   .ble-night-mando{gap:3px}
   .ble-night-sensores>div{padding:3px 2px}
 }
+
+.ble-departamento{background:#080c11!important;border-color:#00e5ff!important;color:#f2f7fa!important}
+.ble-departamento .ble-depto-cabecera h2{color:#eafaff}
+.ble-departamento .ble-depto-cabecera button,
+.ble-departamento .ble-depto-tabs button,
+.ble-departamento .ble-cabecera button,
+.ble-departamento .ble-estudio-selectores button,
+.ble-departamento .ble-trazado-controles button{
+  min-height:44px;padding:10px 12px;border:1px solid #00e5ff66;border-radius:10px;
+  background:linear-gradient(180deg,#2a2e38,#191c22)!important;color:#eafaff!important;
+  font-family:'Chakra Petch',Arial,sans-serif;font-size:13px;font-weight:700;
+  letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;
+  box-shadow:0 3px 4px rgba(0,0,0,.4)
+}
+.ble-departamento .ble-depto-cabecera button{width:44px;min-width:44px;padding:8px;font-size:18px}
+.ble-departamento .ble-depto-tabs button{flex:1}
+.ble-departamento .ble-depto-tabs button[aria-pressed=true],
+.ble-departamento .ble-cabecera .ble-conectar,
+.ble-departamento .ble-cabecera #bleAprender:not(:disabled),
+.ble-departamento .ble-cabecera #bleVista2D[aria-pressed=true],
+.ble-departamento .ble-cabecera #bleVista3D[aria-pressed=true]{
+  border-color:#00e676!important;background:linear-gradient(180deg,#4be5b6,#12b886)!important;color:#06180d!important
+}
+.ble-departamento .ble-cabecera button[onclick*="calibrar"]{
+  border-color:#00e5ff!important;background:linear-gradient(180deg,#62efff,#00b8d4)!important;color:#031318!important
+}
+.ble-departamento .ble-cabecera .ble-reset,
+.ble-departamento .ble-cabecera .ble-desconectar,
+.ble-departamento .ble-cabecera #bleCancelarTrazado{
+  border-color:#ff5964!important;background:linear-gradient(180deg,#f03e3e,#c92a2a)!important;color:#fff!important
+}
+.ble-departamento .ble-cabecera .ble-etiqueta,
+.ble-departamento .ble-cabecera .ble-ajustes-boton,
+.ble-departamento .ble-cabecera #bleVista2D,
+.ble-departamento .ble-cabecera #bleVista3D{
+  border-color:#63717b!important;background:linear-gradient(180deg,#2a2e38,#191c22)!important;color:#eafaff!important
+}
+.ble-departamento .ble-cabecera #blePublicarTrazado{
+  border-color:#ff8a2c!important;background:linear-gradient(180deg,#ff922b,#e8590c)!important;color:#17100a!important
+}
+.ble-departamento .ble-hud{border-color:#00e5ff55;background:#080c11}
+.ble-departamento .ble-ajustes-cajon,
+.ble-departamento .ble-aprender,
+.ble-departamento .ble-night-central,
+.ble-departamento .ble-night-view,
+.ble-departamento .ble-estudio-graficas canvas,
+.ble-departamento .ble-estudio-layout>div>canvas{
+  background:#080c11!important;border-color:#00e5ff55!important
+}
+.ble-departamento .ble-night-view{min-height:320px}
+.ble-departamento .ble-night-view-title{color:#eafaff}
+.ble-departamento .ble-night-arc{top:22px;height:154px}
+.ble-departamento .ble-night-vehicle{top:48px;width:min(82%,250px);height:188px;margin-left:max(-125px,-41%)}
+.ble-departamento .ble-night-vehicle svg,
+.ble-departamento .ble-night-vehicle img{filter:drop-shadow(0 10px 8px #000d) drop-shadow(0 0 7px var(--ble-angle-glow,#00e5ff55))}
+.ble-departamento .ble-night-central{box-shadow:inset 0 0 20px #000,0 0 12px #00e5ff16}
+.ble-departamento .ble-night-speed b{color:#4be5b6;font-size:clamp(72px,8vw,104px);text-shadow:0 0 14px #00e67688,0 0 32px #00e67655}
+.ble-departamento .ble-vmax{border-color:#00e5ff66;background:#080c11;box-shadow:inset 0 0 10px #00e5ff0a;color:#ff922b}
+.ble-departamento .ble-vmax b{font-size:12px!important;line-height:1;color:inherit;text-shadow:none}
+.ble-departamento .ble-vmax span:first-child,.ble-departamento .ble-vmax span:first-child b{color:#ff922b}
+.ble-departamento .ble-vmax span:last-of-type,.ble-departamento .ble-vmax span:last-of-type b{color:#4be5b6}
+.ble-departamento .ble-night-sensores>div{border-color:#00e5ff66;background:#080c11;box-shadow:inset 0 0 10px #00e5ff0a}
+.ble-departamento .ble-night-sensores .ble-sensor-motor small,
+.ble-departamento .ble-night-sensores .ble-sensor-motor b{color:#eafaff}
+.ble-departamento .ble-night-sensores .ble-sensor-esc small,
+.ble-departamento .ble-night-sensores .ble-sensor-esc b{color:#4be5b6}
+.ble-departamento .ble-night-sensores .ble-sensor-lipo small,
+.ble-departamento .ble-night-sensores .ble-sensor-lipo b{color:#ff922b}
+.ble-departamento .ble-night-sensores>div[data-alerta=true]{border-color:#ff5964!important;background:#35151a!important;box-shadow:0 0 12px #ff354b77}
+.ble-departamento .ble-night-max{color:#ff922b}
+.ble-departamento .ble-night-readout{color:#f2f7fa}
+.ble-night-vehicle .ble-telemetry-3d-canvas{position:absolute;inset:0;z-index:1;display:block;width:100%;height:100%;opacity:0;pointer-events:none}
+.ble-night-vehicle.ble-3d-active .ble-telemetry-3d-canvas{opacity:1}
+.ble-night-vehicle.ble-3d-active .ble-night-art,
+.ble-night-vehicle.ble-3d-active .ble-silueta-svg,
+.ble-night-vehicle.ble-3d-active img{visibility:hidden}
+.ble-departamento .ble-night-view.ble-angle-warning{border-color:#ff922b!important;box-shadow:inset 0 0 24px #000,0 0 14px #ff922b70}
+.ble-departamento .ble-night-view.ble-angle-danger{border-color:#ff5964!important;box-shadow:inset 0 0 24px #000,0 0 16px #ff596499}
+.ble-departamento .ble-night-speed .ble-gps.fijado{color:#4be5b6}
+.ble-departamento .ble-night-speed .ble-gps.buscando{color:#ff922b}
+.ble-departamento .ble-vmax-estado{color:#aab5c2}
+.ble-departamento .ble-trazado-controles{background:#080c11;border-color:#00e5ff55}
+@media(max-width:750px){
+  .ble-departamento .ble-depto-tabs button{white-space:normal;line-height:1.15;font-size:12px;padding:8px 6px}
+  .ble-departamento .ble-night-mando{grid-template-columns:76px minmax(0,1fr) 42px}
+  .ble-departamento .ble-night-view{min-height:clamp(190px,26vh,230px)}
+  .ble-departamento .ble-night-arc{top:15px;height:118px}
+  .ble-departamento .ble-night-vehicle{top:30px;width:min(78%,158px);height:118px;margin-left:max(-79px,-39%)}
+  .ble-departamento .ble-night-speed b{font-size:clamp(64px,17vw,92px)}
+}
+@media(max-width:420px){
+  .ble-departamento .ble-cabecera button{min-height:42px;padding:8px 10px;font-size:11px}
+  .ble-departamento .ble-night-view{min-height:190px}
+  .ble-departamento .ble-night-vehicle{width:min(78%,146px);height:112px;margin-left:max(-73px,-39%)}
+}
+@supports selector(body:has(#departamentoTelemetria)){
+  body:has(#departamentoTelemetria[style*="display: flex"]) #btnAtrasModalP:not([hidden]){z-index:9996}
+}
