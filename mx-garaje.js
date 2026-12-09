@@ -198,14 +198,18 @@ var mxGar = (function() {
     _categoriaCola=_categoriaCola.then(function(){
       return mxTransaccionFirebase(ruta,function(actual){
         if(actual && Array.isArray(actual.vueltas)){
-          if(actual.vueltas.length>tiempos.length){conflicto=true;return;}
+          if(actual.vueltas.length>tiempos.length){
+            if(JSON.stringify(actual.vueltas.slice(0,tiempos.length))===JSON.stringify(tiempos))return;
+            conflicto=true;return;
+          }
           if(JSON.stringify(actual.vueltas)!==JSON.stringify(tiempos.slice(0,actual.vueltas.length))){conflicto=true;return;}
-          if(actual.vueltas.length===tiempos.length && Number(actual.meta&&actual.meta.fin)>Number(limpio.fin)){conflicto=true;return;}
+          if(actual.vueltas.length===tiempos.length &&
+            (Number(actual.meta&&actual.meta.fin)>Number(limpio.fin)||JSON.stringify(actual.meta)===JSON.stringify(limpio)))return;
         }
         return {meta:limpio,vueltas:tiempos,actualizadoTs:Date.now()};
       });
     }).then(function(){
-      if(conflicto)throw new Error("La tanda tiene una versión distinta en otro dispositivo; no se ha sobrescrito.");
+      if(conflicto)throw new Error("La tanda tiene vueltas diferentes guardadas en otro dispositivo; se conservó la copia local y no se sobrescribió la versión en la nube.");
     }).catch(function(err){console.error("No se pudo sincronizar la tanda:",err);estadoCategorias("Tanda sin sincronizar: "+err.message);});
   }
   function cargarCategoriasNube() {
@@ -278,8 +282,27 @@ var mxGar = (function() {
       Object.keys(tandas).forEach(function(id){
         var registro=tandas[id], meta=registro && registro.meta;
         if(!meta || !meta.id || !Array.isArray(registro.vueltas) || !meta.moto || meta.moto.disc!==activa)return;
-        var existe=_s.hist.some(function(d){return (d.tandas||[]).some(function(t){return t.id===meta.id && t.circId===meta.circId;});});
-        if(!existe && typeof mxGar.sincronizarTandaLocal==="function")mxGar.sincronizarTandaLocal(meta,registro.vueltas,true);
+        var diaLocal=null, tandaLocal=null;
+        _s.hist.some(function(d){
+          var t=(d.tandas||[]).find(function(x){return x.id===meta.id && x.circId===meta.circId;});
+          if(!t)return false;
+          diaLocal=d;tandaLocal=t;return true;
+        });
+        if(!tandaLocal){
+          if(typeof mxGar.sincronizarTandaLocal==="function")mxGar.sincronizarTandaLocal(meta,registro.vueltas,true);
+          return;
+        }
+        var diaVueltas=diaLocal.vtas||[],desde=Number(tandaLocal.desde),hasta=Number(tandaLocal.hasta);
+        if(!Number.isInteger(desde)||!Number.isInteger(hasta)||desde<0||hasta<desde||hasta>diaVueltas.length)return;
+        var localVueltas=diaVueltas.slice(desde,hasta);
+        var localParaNube=localVueltas.map(function(v,i){
+          var marca=tandaLocal.incidentes&&tandaLocal.incidentes[i],opciones=tandaLocal.marcasVuelta&&tandaLocal.marcasVuelta[i];
+          return marca||opciones?Object.assign({ms:Number(v&&typeof v==="object"?v.ms:v),incidente:marca||""},opciones||{}):v;
+        });
+        var remotoAmpliaLocal=registro.vueltas.length>localParaNube.length&&
+          JSON.stringify(registro.vueltas.slice(0,localParaNube.length))===JSON.stringify(localParaNube);
+        if(remotoAmpliaLocal&&String(meta.circId)===String(_s.cfg.circId)&&typeof mxGar.sincronizarTandaLocal==="function")
+          mxGar.sincronizarTandaLocal(meta,registro.vueltas,true);
       });
       var garaje=document.getElementById("sec_garaje");
       if(cambios && (!garaje || garaje.style.display==="none"))mxGar.pintarGaraje();
