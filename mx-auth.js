@@ -106,10 +106,13 @@ function mxCrearAuthAnonima() {
       if (!res.ok) {
         var detalle = data && data.error;
         var mensaje = detalle && detalle.message ? detalle.message : "Error de autenticación anónima.";
+        var codigo = detalle && (detalle.message || detalle.code);
+        if (codigo === "ADMIN_ONLY_OPERATION")
+          mensaje = "Firebase rechazó el registro anónimo (ADMIN_ONLY_OPERATION). Verifica que FB_API_KEY pertenezca a metropolitano2-fb8ff y que el proveedor Anónimo permita crear cuentas.";
         if (detalle && detalle.message === "OPERATION_NOT_ALLOWED")
           mensaje = "Firebase Authentication no permite acceso anónimo; activa el proveedor Anónimo en Firebase.";
         var error = new Error(mensaje);
-        error.code = detalle && detalle.message;
+        error.code = codigo;
         error.status = res.status;
         throw error;
       }

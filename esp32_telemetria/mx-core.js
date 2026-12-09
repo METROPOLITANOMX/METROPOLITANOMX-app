@@ -1,7 +1,14 @@
 var FB_BASE = "https://metropolitano2-fb8ff-default-rtdb.europe-west1.firebasedatabase.app/";
 var FB_ROOT = FB_BASE + "mx_pro";
 var FB_API_KEY = "AIzaSyBPS5h0t4uX7ENX6xhqI6G5sbDxS0_Ewlc";
-var MX_ADMIN_UID = "CqjwKHGExpVeTMwtNl72LyRFyhd2";
+var FB_PROJECT_ID = "metropolitano2-fb8ff";
+var FB_CONFIG = {
+  apiKey: FB_API_KEY,
+  authDomain: FB_PROJECT_ID + ".firebaseapp.com",
+  databaseURL: FB_BASE,
+  projectId: FB_PROJECT_ID
+};
+var MX_ADMIN_UID = "plZA9Y4KeVYRESDbrzdqbon6GSC3";
 var _offSrv = 0;
 var _mxRelojConectado = false, _mxRelojOffsetRecibido = false;
 var _mxSalidaTimer = 0, _mxSalidaClave = "", _mxSalidaEjecutada = "", _mxSalidaAt = 0, _mxSalidaCallback = null;
@@ -79,7 +86,7 @@ if (typeof mxRelojRequerido !== "undefined" && mxRelojRequerido && !(typeof modo
     console.error("No se pudo cargar el SDK de Firebase para sincronizar el reloj.");
   } else {
     try {
-      var _mxRelojApp = firebase.initializeApp({ apiKey:FB_API_KEY, databaseURL:FB_BASE }, "mx-reloj");
+      var _mxRelojApp = firebase.initializeApp(FB_CONFIG, "mx-reloj");
       var _mxRelojDb = _mxRelojApp.database();
       _mxRelojDb.ref(".info/connected").on("value", function(snapshot) {
         _mxRelojConectado = snapshot.val() === true;
