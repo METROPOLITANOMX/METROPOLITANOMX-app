@@ -234,7 +234,7 @@ function pintarVivo() {
   if (!abierto) document.getElementById("holeshotVivo").style.display = "none";
   var hs = s.estado !== "WARMUP" && s.monitor && s.monitor.holeshot, hsEl = document.getElementById("holeshotVivo");
   hsEl.style.display = abierto && hs ? "block" : "none";
-  hsEl.textContent = hs ? "⚡ HOLESHOT: #" + hs.dorsal + " " + hs.nombre + (hs.provisional ? " · PROVISIONAL" : "") : "";
+  hsEl.textContent = hs && !hs.provisional ? "⚡ HOLESHOT: #" + hs.dorsal + " " + hs.nombre : hs ? "⚡ HOLESHOT: NO ASIGNADO" : "";
   aplicarBanderaUI(s, "banBanderaAmV");
   var est = s.estado || "ESPERA";
   actualizarRelojEstadoV();

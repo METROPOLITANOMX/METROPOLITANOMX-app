@@ -308,11 +308,11 @@ if (parametroDemoDireccion !== null && !mxDemoDireccionSolicitada) {
           <span id="arw_acc_carrera">▶</span>
         </button>
         <div id="acc_carrera" class="acc-body" style="display:none">
-          <div id="relojMangaDir" class="monitor-crono"><b id="monitorModo">ESPERANDO MANGA</b><div id="monitorReloj" class="monitor-reloj">00:00.000</div><div id="monitorEstado">Resultados provisionales</div><div id="confirmarFinMangaDir" hidden><b>¿Han acabado todos los pilotos?</b><p id="textoFinMangaDir">Los pilotos que siguen en pista pueden completar su última vuelta.</p><button id="btnConfirmarFinDir" type="button" onclick="confirmarCierreMonitorDir()">SÍ · PUBLICAR</button><button id="btnEsperarFinDir" type="button" onclick="esperarCierreMonitorDir()">NO · ESPERAR</button></div></div>
+          <div id="relojMangaDir" class="monitor-crono"><b id="monitorModo">ESPERANDO MANGA</b><div id="monitorReloj" class="monitor-reloj">00:00.000</div><div id="monitorEstado"></div><div id="confirmarFinMangaDir" hidden><b>¿Cerrar la manga y publicar?</b><p id="textoFinMangaDir">Los pasos posteriores al corte también se guardarán como fuera de tiempo.</p><button id="btnConfirmarFinDir" type="button" onclick="confirmarCierreMonitorDir()">CERRAR Y PUBLICAR</button><button id="btnEsperarFinDir" type="button" onclick="esperarCierreMonitorDir()">FINALIZAR AHORA</button></div></div>
           <div id="monitorHoleshot" style="color:#ffc107;font-weight:bold;margin:8px 0"></div>
-          <div id="holeshotManual" style="display:none"><label for="selHoleshot">Holeshot provisional o anónimo: confirmar ganador</label><select id="selHoleshot"></select><button onclick="asignarHoleshotManual()">CONFIRMAR HOLESHOT</button></div>
+          <div id="holeshotManual" style="display:none"><label for="selHoleshot">HOLESHOT OPCIONAL: asignar ganador</label><select id="selHoleshot"></select><button onclick="asignarHoleshotManual()">ASIGNAR HOLESHOT</button></div>
           <details id="pilotosRegistradosDir"><summary>Pilotos registrados: añadir o quitar de la lista</summary><div style="font-size:14px;color:#aaa">Comprueba que todos usan el mismo circuito. Para figurar online, mantén Piloto en primer plano; en Dirección activa DIR-PILOTO si también corres.</div><div id="listaPilotosConexion"></div></details>
-          <div class="carrera-ayuda" style="font-size:14px;color:#aaa;margin-bottom:7px">Resultados provisionales. La señal refleja la conexión, no la ubicación física; la batería no está disponible.</div>
+          <div class="carrera-ayuda" style="font-size:14px;color:#aaa;margin-bottom:7px">La señal refleja la conexión, no la ubicación física; la batería no está disponible.</div>
           <div id="cabeceraTvDir"></div>
           <div class="carrera-table-wrap">
             <table class="carrera-table">
@@ -569,12 +569,12 @@ if (parametroDemoDireccion !== null && !mxDemoDireccionSolicitada) {
 if (parametroDemoDireccion === null || (mxDemoDireccionSolicitada && window.mxDemoDireccionSegura === true)) {
   var mxRelojRequerido = !mxDemoDireccionSolicitada;
   ["vendor/firebase/firebase-app-compat.js","vendor/firebase/firebase-database-compat.js",
-   "mx-auth.js?v=202612140900","mx-core.js?v=202612140900","mx-zona-pista.js?v=202612100500","mx-radio.js?v=202612121400",
+   "mx-auth.js?v=202612140900","mx-core.js?v=202612160100","mx-zona-pista.js?v=202612100500","mx-radio.js?v=202612121400",
    "mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200",
-   "mx-monitor.js?v=202612121700","mx-garaje.js?v=202612120100","mx-garaje-color.js?v=202612070600",
-   "mx-tiempos.js?v=202612121500","mx-director-cam.js?v=202612121700","mx-director-carrera.js?v=202612121700",
+   "mx-monitor.js?v=202612160100","mx-garaje.js?v=202612120100","mx-garaje-color.js?v=202612070600",
+   "mx-tiempos.js?v=202612160100","mx-director-cam.js?v=202612121700","mx-director-carrera.js?v=202612160100",
    "mx-director-admin.js?v=202612121700","mx-director-radio.js?v=202612101401",
-   "mx-director-monitor.js?v=202612121700","mx-director-main.js?v=202612121700",
+   "mx-director-monitor.js?v=202612160100","mx-director-main.js?v=202612121700",
    "mx-radio-vistas.js?v=202611301400"].forEach(function(src){document.write('<script src="'+src+'"><\/script>');});
 } else if(mxDemoDireccionSolicitada) {
   document.body.textContent="No se pudo aislar la demo de Dirección. No se ha iniciado la consola.";

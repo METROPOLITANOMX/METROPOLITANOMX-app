@@ -547,13 +547,19 @@
             if (!manga || !Array.isArray(manga.res)) return "";
             var resultados=manga.res.filter(function(r){return mxCategoriaParticipante(r)===categoriaActual;});
             if(!resultados.length)return "";
-            return "<details><summary>Manga " + esc(new Date(Number(manga.ts) || 0).toLocaleString("es-ES")) + (manga.provisional ? " · pendiente de revisión, no puntúa" : "") + "</summary>" + resultados.map(function(r) {
-              return "<div class='fila'><span>#" + esc(r.dorsal || "--") + " " + esc(r.nombre) + "</span><span>" + Number(r.puntos || 0) + " pts" + (Number(r.puntosHoleshot) ? " (⚡ +1 Holeshot)" : "") + "</span></div>";
-            }).join("") + "</details>";
+            var pasosSinPiloto=(Array.isArray(manga.pasos)?manga.pasos:[]).filter(function(paso){return paso && !paso.pilotoId;});
+            return "<details><summary>Manga " + esc(new Date(Number(manga.ts) || 0).toLocaleString("es-ES")) + "</summary>" + resultados.map(function(r) {
+              var pasos=(Array.isArray(manga.pasos)?manga.pasos:[]).filter(function(paso){return paso && paso.pilotoId===r.id;});
+              return "<div class='fila'><span>#" + esc(r.dorsal || "--") + " " + esc(r.nombre) + "</span><span>" + Number(r.puntos || 0) + " pts" + (Number(r.puntosHoleshot) ? " (⚡ +1 Holeshot)" : "") + "</span></div>" +
+                (pasos.length ? "<details><summary>Pasos detectados ("+pasos.length+")</summary>" + pasos.map(function(paso){
+                  return "<div class='fila'><span>"+esc(new Date(Number(paso.ts)||0).toLocaleTimeString("es-ES"))+" · "+esc(paso.estado||"NO_CONTADA")+
+                    (paso.lapMs?" · "+fmt(paso.lapMs):"")+(paso.motivo?" · "+esc(paso.motivo):"")+"</span></div>";
+                }).join("") + "</details>" : "");
+            }).join("") + (pasosSinPiloto.length ? "<details><summary>Pasos sin piloto asignado ("+pasosSinPiloto.length+")</summary>" +
+              pasosSinPiloto.map(function(paso){return "<div class='fila'><span>"+esc(new Date(Number(paso.ts)||0).toLocaleTimeString("es-ES"))+" · "+esc(paso.estado||"NO_CONTADA")+
+                (paso.motivo?" · "+esc(paso.motivo):"")+"</span></div>";}).join("") + "</details>" : "") + "</details>";
           }).join(""))
-        : (Object.keys(root.campeonato || {}).some(function(id){ return root.campeonato[id] && root.campeonato[id].provisional; })
-          ? "Clasificación guardada, pendiente de revisar pasos u Holeshot; todavía no puntúa."
-          : "Aun no hay mangas guardadas hoy.");
+        : "Aún no hay resultados finales de mangas válidas hoy.";
 
       var pAll = root.pilotos || {}, sRiv = document.getElementById("selRivalDuelo");
       var seccionDuelo = sRiv.closest(".tiempos-section");

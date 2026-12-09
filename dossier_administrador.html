@@ -273,10 +273,10 @@
     <ul>
       <li>Controla estado, clasificación, sensores, fotos, banderas y avisos. Revisa el Checklist si una cámara deja de enviar telemetría.</li>
       <li>Cuando acaba la duración configurada, la pantalla muestra FIN MANGA y anuncia bandera a cuadros. En la manga oficial, pulsa <b>Parar Manga</b> para dejar la pista en ESPERA.</li>
-      <li>La clasificación oficial se guarda automáticamente tras sincronizar los pasos durante 60 segundos. Las carreras puntúan en el campeonato; el entrenamiento no. El orden asigna 25, 22, 20, 18 y puntos sucesivos hasta un mínimo de 1; los descalificados no puntúan.</li>
-      <li>Los pasos antiguos pendientes se procesan automáticamente: se conservan los identificados válidos y se descartan los demás. Confirma el Holeshot si permanece provisional. Nueva Manga pone vueltas/tiempos de la sesión a cero y limpia bloqueos/eventos temporales.</li>
+      <li>La clasificación oficial se publica al cerrar la manga. Cada paso detectado queda registrado: los que completan una vuelta puntúan y los no contabilizados o posteriores al corte también se publican con su estado. Las carreras puntúan en el campeonato; el entrenamiento no. El orden asigna 25, 22, 20, 18 y puntos sucesivos hasta un mínimo de 1; los descalificados no puntúan.</li>
+      <li>La Nueva Manga archiva la anterior y pone vueltas/tiempos de la sesión a cero; no espera a pasos pendientes ni a confirmar el Holeshot para permitir iniciar la siguiente.</li>
     </ul>
-    <div class="callout warn">Mantén la app abierta y conectada durante el cierre. Los errores de guardado se muestran y se reintentan. La clasificación es provisional mientras se procesan pasos antiguos o queda un Holeshot por confirmar.</div>
+    <div class="callout warn">Mantén la app abierta y conectada para registrar los pasos. Los errores de guardado se muestran y se reintentan; no impiden iniciar la manga siguiente.</div>
 
     <h3>Modos de juego</h3>
     <table>
@@ -474,7 +474,7 @@
     <h3>Antes de abrir</h3>
     <ul><li>□ Circuito correcto y conexión Firebase comprobada.</li><li>□ Un solo Director oficial; anfitrión amistoso identificado si aplica.</li><li>□ Móviles fijados, cámara trasera, permisos y audio comprobados.</li><li>□ Meta y Refuerzo aparecen con la función física correcta.</li><li>□ Pista vacía durante calibración; al menos una cámara lista para la manga.</li><li>□ Perfil de luz, ROI y método de color probados con una moto.</li><li>□ Pilotos inscritos y colores/firmas revisados.</li></ul>
     <h3>Durante la manga</h3>
-    <ul><li>□ Warm-Up finalizado y muestras dudosas descartadas.</li><li>□ Valla MX accionada conscientemente; cuenta visible y salida confirmada.</li><li>□ Estado, pilotos, vueltas y antenas bajo observación.</li><li>□ Banderas y mensajes corresponden a la situación real de pista.</li><li>□ Al final, parar la manga, esperar la sincronización y confirmar el Holeshot si es provisional.</li></ul>
+    <ul><li>□ Warm-Up finalizado y muestras dudosas descartadas.</li><li>□ Valla MX accionada conscientemente; cuenta visible y salida confirmada.</li><li>□ Estado, pilotos, vueltas y antenas bajo observación.</li><li>□ Banderas y mensajes corresponden a la situación real de pista.</li><li>□ Al final, parar la manga y comprobar que el resultado quedó publicado; el Holeshot es opcional.</li></ul>
     <h3>Al cerrar</h3>
     <ul><li>□ Verificar que la sala queda en ESPERA o FINISHED según el flujo utilizado.</li><li>□ Comprobar resultado/Foto-Finish antes de limpiar cualquier dato.</li><li>□ Cerrar sala amistosa desde el anfitrión.</li><li>□ Anotar incidencias en Buzón; no borrar un reporte hasta haberlo documentado.</li><li>□ No borrar tiempos del día/ranking sin autorización y respaldo.</li></ul>
     <p class="small muted">Este dossier refleja las funciones visibles y flujos implementados en la app a la fecha indicada. Para cambios de Firebase, permisos o infraestructura, consulta al responsable técnico antes de modificar datos de producción.</p>

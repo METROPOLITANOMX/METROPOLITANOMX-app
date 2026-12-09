@@ -215,21 +215,48 @@ var mxMonitor = (function() {
   function pasoHistoricoValido(s, m, p, ts) {
     var fin = limite(m);
     return p.situacion === "ACTIVO" && ts >= Number(m.inicio) && (!m.fin || ts <= Number(m.fin)) &&
-      (m.requiereConfirmacionDireccion || !fin || ts < fin) &&
+      (!fin || ts < fin) &&
       (!p.detencionTs || ts <= Number(p.detencionTs));
+  }
+  function motivoPasoNoContado(m, p, ts) {
+    if (ts < Number(m.inicio)) return "Antes del inicio de la manga.";
+    var fin = limite(m);
+    if (fin && ts >= fin) return "Fuera de tiempo.";
+    if (m.fin && ts > Number(m.fin)) return "Fuera de tiempo.";
+    if (p && p.detencionTs && ts > Number(p.detencionTs)) return "Piloto detenido.";
+    if (p && p.situacion !== "ACTIVO") return "Piloto retirado o descalificado.";
+    return "Paso detectado; no suma vuelta.";
+  }
+  function registrarPasoPublicado(m, clave, ev, pilotoId, piloto, resultado, motivo, estadoForzado) {
+    m.eventosPaso = m.eventosPaso || {};
+    var estado = estadoForzado || (resultado && resultado.lap ? "CONTADA" :
+      resultado && resultado.inicio ? "INICIO_CRONO" :
+      resultado && resultado.reinicio ? "NO_CONTADA" : "NO_CONTADA");
+    var paso = {
+      id:clave, ts:Number(ev.ts), antId:String(ev.antId || ""),
+      pilotoId:pilotoId || ev.pilotoUid || "",
+      nombre:piloto && piloto.nombre || "", dorsal:piloto && piloto.dorsal || "",
+      estado:estado,
+      motivo:motivo || (resultado && resultado.reinicio ? "Superó el tiempo máximo de vuelta; se reinició el crono." : ""),
+      lapMs:resultado && Number(resultado.lap) || 0
+    };
+    m.eventosPaso[clave] = paso;
+    m.pasosResueltos = m.pasosResueltos || {};
+    m.pasosResueltos[clave] = {
+      ts:paso.ts, pilotoId:paso.pilotoId, estado:paso.estado,
+      descartado:paso.estado === "NO_CONTADA"
+    };
+    return paso;
   }
 
   function aplicarPaso(s, id, pilotoId, piloto, ts, minMs, esManual, identificable, historico, monitorArchivo) {
       var m = monitorArchivo || s.monitor;
       if ((!historico && !vigente(s, id)) || (historico && (!m || m.id !== id)) || (!historico && s.excluidos && s.excluidos[pilotoId]) || (!historico && !(m.participantes || {})[pilotoId] && !esPilotoActivo(piloto, true))) return null;
       var fin = limite(m);
-      if (ts < Number(m.inicio) || (historico && m.fin && ts > Number(m.fin)) ||
-          (!m.requiereConfirmacionDireccion && fin && ts >= fin)) return null;
+      if (ts < Number(m.inicio) || (historico && m.fin && ts > Number(m.fin)) || (fin && ts >= fin)) return null;
       if (!m.participantes) m.participantes = {};
       var p = m.participantes[pilotoId] || nuevoPiloto(piloto, m.modo);
       if (p.situacion !== "ACTIVO" || (p.detencionTs && (!historico || ts > Number(p.detencionTs)))) return null;
-      if (m.requiereConfirmacionDireccion && fin && ts >= fin &&
-          (!p.tsUltimoPaso || (p.pasoFinalTs && ts >= Number(p.pasoFinalTs)))) return null;
       if (m.holeshotAutomatico && !historico && !p.tsUltimoPaso && !esManual && identificable !== false &&
           (!m.holeshot || ts < Number(m.holeshot.ts))) {
         asignarHoleshot(s, pilotoId, p, ts, false, m);
@@ -256,15 +283,10 @@ var mxMonitor = (function() {
       var anterior = Number(p.tsUltimoPaso) || Number(m.inicio);
       if (ts <= anterior) return null;
       var maximo = maximoVuelta(s), vencida = maximo && ts - anterior > maximo;
-      var finalDireccion = m.requiereConfirmacionDireccion && fin && ts >= fin;
-      var invalidadaAntesCorte = finalDireccion && ((maximo && anterior + maximo <= fin) ||
-        (p.vueltaInvalidada && Number(p.invalidacionTs) > 0 && Number(p.invalidacionTs) <= fin));
-      if ((vencida || (p.vueltaInvalidada && ts > Number(p.invalidacionTs || 0))) &&
-          (!finalDireccion || invalidadaAntesCorte)) {
+      if (vencida) {
         if (esManual) return null;
         if (!p.vueltaInvalidada) p.invalidacionTs = anterior + maximo;
         p.vueltaInvalidada = false; p.tsUltimoPaso = ts; p.baseManual = false;
-        if (finalDireccion) { p.pasoFinalTs = ts; p.vueltaIncompleta = true; }
         p.revision = (Number(p.revision) || 0) + 1;
         m.participantes[pilotoId] = p;
         if (!historico) { s.ultPasoTs = ts; s.ultPasoTxt = p.nombre + " #" + p.dorsal + " (vuelta reiniciada)"; }
@@ -275,7 +297,6 @@ var mxMonitor = (function() {
       var lap = ts - anterior, manual = !!esManual || !!p.baseManual, mejorAnterior = Number(p.mejorMs) || 0;
       p.vueltas = (Number(p.vueltas) || 0) + 1;
       p.tsUltimoPaso = ts; p.tsClasificacion = ts;
-      if (fin && ts >= fin) { p.vueltaIncompleta = false; p.pasoFinalTs = ts; }
       p.ultimaMs = lap; p.ultimaTs = ts;
       p.ultimaManual = manual;
       p.baseManual = !!esManual;
@@ -296,7 +317,6 @@ var mxMonitor = (function() {
   }
   function registrar(base, id, pilotoId, piloto, ts, minMs, esManual, identificable) {
     return transaccion(base + "/sala.json", function(s) {
-      if (s.monitor && pendientes(s.monitor).length) throw new Error("Espera al procesamiento automático de los pasos antiguos");
       if(esManual)minMs=Math.max(minMs,(Number(s.minLapSec)>0?Number(s.minLapSec):4)*1000);
       return aplicarPaso(s, id, pilotoId, piloto, ts, minMs, esManual, identificable, false);
     });
@@ -416,54 +436,67 @@ var mxMonitor = (function() {
       if (!monitor || monitor.id !== id || (monitor.estado !== "ACTIVO" && monitor.estado !== "FINALIZADO")) return null;
       if (monitor.descartado) return null;
       var clave = String(ev.antId || "") + "_" + Number(ev.ts);
-      if (monitor.pasosResueltos && monitor.pasosResueltos[clave]) return null;
-      var habiaPendientes = pendientes(monitor).length > 0;
+      if (monitor.pasosResueltos && monitor.pasosResueltos[clave]) {
+        var previo = monitor.pasosResueltos[clave];
+        if (!(monitor.eventosPaso || {})[clave]) {
+          var pilotoPrevio = (monitor.participantes || {})[previo.pilotoId || ev.pilotoUid];
+          registrarPasoPublicado(monitor, clave, ev, previo.pilotoId || ev.pilotoUid || "",
+            pilotoPrevio, null, "Paso previamente registrado.",
+            previo.estado || (previo.descartado ? "NO_CONTADA" : "CONTADA"));
+          return {ignorado:true, archivo:!!archivo};
+        }
+        return null;
+      }
       var depuracion = depurarPasosMonitor(s, monitor, !!archivo);
       if (monitor.pasosResueltos && monitor.pasosResueltos[clave])
         return {ignorado:true, archivo:!!archivo, pilotosDepurados:depuracion};
-      function ignorarPaso() {
-        if (!archivo && monitor.estado === "ACTIVO")
-          return habiaPendientes ? {ignorado:true, pilotosDepurados:depuracion} : null;
-        monitor.pasosResueltos = monitor.pasosResueltos || {};
-        monitor.pasosResueltos[clave] = {ts:Number(ev.ts), pilotoId:ev.pilotoUid || "", descartado:true};
-        return {ignorado:true, archivo:!!archivo, pilotosDepurados:depuracion};
+      function ignorarPaso(motivo) {
+        var p = ev.pilotoUid && (monitor.participantes || {})[ev.pilotoUid];
+        var paso = registrarPasoPublicado(monitor, clave, ev, pilotoId, p, null,
+          motivo || motivoPasoNoContado(monitor, p, Number(ev.ts)));
+        return {ignorado:true, paso:paso, archivo:!!archivo, pilotosDepurados:depuracion};
       }
-      if (!ev.pilotoUid || pilotoId !== ev.pilotoUid) return ignorarPaso();
+      if (!ev.pilotoUid || pilotoId !== ev.pilotoUid) return ignorarPaso("Paso sin piloto identificado.");
       var pilotoYaTerminado = ev.pilotoUid && (monitor.participantes || {})[ev.pilotoUid];
       if (monitor.pasosIdentificados && pilotoYaTerminado && pilotoYaTerminado.pasoFinalTs &&
           Number(ev.ts) >= Number(pilotoYaTerminado.pasoFinalTs)) {
-        return ignorarPaso();
+        return ignorarPaso("Paso posterior al último paso clasificado.");
       }
       if (archivo || monitor.estado === "FINALIZADO") {
-        if (ev.sesionMonitor !== id) return ignorarPaso();
+        if (ev.sesionMonitor && ev.sesionMonitor !== id) return ignorarPaso("El paso pertenece a otra manga.");
         var pilotoFinal = ev.pilotoUid && (monitor.participantes || {})[ev.pilotoUid];
         if (pilotoFinal && pasoHistoricoValido(s, monitor, pilotoFinal, Number(ev.ts))) {
           var vueltaFinal = Number(pilotoFinal.tsUltimoPaso) >= Number(ev.ts) ?
             (monitor.modo === "RACHA" ? null : insertarPasoHistorico(pilotoFinal,Number(ev.ts),minMs)) :
             aplicarPaso(s,id,ev.pilotoUid,pilotoFinal,Number(ev.ts),minMs,false,true,true,monitor);
           if (vueltaFinal) {
-            if (!monitor.pasosResueltos) monitor.pasosResueltos = {};
-            monitor.pasosResueltos[clave] = { ts:Number(ev.ts), pilotoId:ev.pilotoUid };
+            registrarPasoPublicado(monitor, clave, ev, ev.pilotoUid, pilotoFinal, vueltaFinal);
             vueltaFinal.pilotoId = ev.pilotoUid;
             vueltaFinal.archivo = !!archivo;
             vueltaFinal.pilotosDepurados = depuracion;
             return vueltaFinal;
           }
         }
-        return ignorarPaso();
+        return ignorarPaso(motivoPasoNoContado(monitor, pilotoFinal, Number(ev.ts)));
       }
-      if (!pilotoId || (!piloto && !(monitor.participantes || {})[pilotoId])) return ignorarPaso();
+      if (!pilotoId || (!piloto && !(monitor.participantes || {})[pilotoId])) return ignorarPaso("Paso sin piloto registrado.");
       var registrado = (monitor.participantes || {})[pilotoId];
       var res = monitor.modo !== "RACHA" && ev.sesionMonitor === id && registrado && !(s.excluidos && s.excluidos[pilotoId]) && Number(registrado.tsUltimoPaso) > Number(ev.ts) && pasoHistoricoValido(s, monitor, registrado, Number(ev.ts)) ?
         insertarPasoHistorico(registrado,Number(ev.ts),minMs) :
         aplicarPaso(s, id, pilotoId, piloto, Number(ev.ts), minMs, false, true, false);
       if (res) {
-        if (!s.monitor.pasosResueltos) s.monitor.pasosResueltos = {};
-        s.monitor.pasosResueltos[clave] = { ts: Number(ev.ts), pilotoId: pilotoId };
+        registrarPasoPublicado(monitor, clave, ev, pilotoId, registrado || piloto, res);
         res.pilotoId = pilotoId;
         res.pilotosDepurados = depuracion;
+      } else {
+        var anterior = Number(registrado && registrado.tsUltimoPaso) || 0;
+        var motivo = motivoPasoNoContado(monitor, registrado || piloto, Number(ev.ts));
+        if (anterior && Number(ev.ts) > anterior && Number(ev.ts) - anterior < minMs)
+          motivo = "Paso dentro del antirrebote; no suma vuelta.";
+        var pasoNoContado = registrarPasoPublicado(monitor, clave, ev, pilotoId, registrado || piloto, null, motivo);
+        res = {ignorado:true, paso:pasoNoContado, pilotosDepurados:depuracion};
       }
-      return res || ignorarPaso();
+      return res;
     });
   }
   var colaEventos = [], eventosEnCola = {}, procesandoEventos = false;
@@ -519,8 +552,13 @@ var mxMonitor = (function() {
         else resultado = aplicarPaso(s, m.id, id, p, ts, minimo, false, true, !!archivo || m.estado === "FINALIZADO", m);
       }
       if (resultado) afectados[id] = true;
-      m.pasosResueltos = m.pasosResueltos || {};
-      if (!m.pasosResueltos[ev.id]) m.pasosResueltos[ev.id] = {ts:ts, pilotoId:resultado ? id : "", descartado:!resultado};
+      if (!(m.eventosPaso || {})[ev.id]) {
+        var evPublicado = {ts:ts, antId:ev.antId || "", pilotoUid:id || ""};
+        var previo = (m.pasosResueltos || {})[ev.id];
+        registrarPasoPublicado(m, ev.id, evPublicado, previo && previo.pilotoId || (resultado ? id : ""),
+          p, resultado, previo ? "Paso previamente registrado." : (resultado ? "" : motivoPasoNoContado(m, p, ts)),
+          previo && (previo.estado || (previo.descartado ? "NO_CONTADA" : "CONTADA")));
+      }
       delete m.pasosPendientes[ev.id];
     });
     if (inicioPendiente) {
@@ -559,38 +597,37 @@ var mxMonitor = (function() {
       .map(function(item) { return eventosEnCola[item.clave]; }));
   }
   function reemplazarManga(base, datos) {
-    return fetchMonitor(base + "/sala.json", {cache:"no-store"}).then(function(r) {
-      if (!r.ok) throw new Error("No se pudo consultar la manga anterior: HTTP " + r.status);
-      return r.json();
-    }).then(function(sala) {
-      var m = sala && sala.monitor;
-      if (!m || m.estado !== "FINALIZADO" || m.descartado || m.modo === "ENTRENAMIENTO") return null;
-      return guardarClasificacion(base, m.id);
-    }).then(function(guardado) {
-      return transaccion(base + "/sala.json", function(s) {
+    var mangaAnterior = null;
+    return transaccion(base + "/sala.json", function(s) {
       var anterior=s.monitor;
       if(anterior&&anterior.estado==="ACTIVO")throw new Error("La manga oficial anterior sigue activa; detenla antes de iniciar otra");
-      if(anterior&&pendientes(anterior).length)throw new Error("Espera al procesamiento automático de los pasos antiguos de la manga");
-      if(anterior && anterior.estado==="FINALIZADO" && !anterior.descartado && anterior.modo!=="ENTRENAMIENTO") {
-        if (anterior.holeshotPendienteManual || (anterior.holeshot && anterior.holeshot.provisional)) throw new Error("Confirma el Holeshot antes de iniciar otra manga");
-        if (!guardado || guardado.id !== anterior.id || guardado.revision !== (Number(anterior.revisionClasificacion) || 0))
-          throw new Error("La clasificación cambió antes de preparar la manga; vuelve a intentarlo");
+      if (anterior && anterior.estado === "FINALIZADO") {
+        mangaAnterior = anterior.id;
+        if (!anterior.descartado) depurarPasosMonitor(s, anterior, false);
       }
-      if(Object.keys(s.monitorHistorial||{}).some(function(id){return pendientes(s.monitorHistorial[id]).length>0;}))throw new Error("Espera al procesamiento automático de los pasos antiguos archivados");
+      Object.keys(s.monitorHistorial || {}).forEach(function(id) {
+        var m = s.monitorHistorial[id];
+        if (m && pendientes(m).length) depurarPasosMonitor(s, m, true);
+      });
       if(anterior&&anterior.estado==="FINALIZADO") {
         if(!s.monitorHistorial)s.monitorHistorial={};
         s.monitorHistorial[anterior.id]=copiar(anterior);
       }
       Object.keys(datos||{}).forEach(function(k){s[k]=datos[k];});
       return {monitorId:datos&&datos.monitor&&datos.monitor.id||""};
-      });
+    }).then(function(res) {
+      if (mangaAnterior && res.cambiado) {
+        guardarClasificacion(base, mangaAnterior).catch(function(err) {
+          console.error("No se pudo publicar la clasificación de la manga anterior:", err);
+        });
+      }
+      return res;
     });
   }
 
   function holeshotManual(base, id, pilotoId) {
     return transaccion(base + "/sala.json", function(s) {
       var m = s.monitor, p = m && m.participantes && m.participantes[pilotoId];
-      if (m && pendientes(m).length) throw new Error("Espera al procesamiento automático de los pasos antiguos");
       if (!m || m.id !== id || m.modo === "ENTRENAMIENTO" || (!m.holeshotPendienteManual && !(m.holeshot && m.holeshot.provisional)) || !p || (s.excluidos && s.excluidos[pilotoId])) throw new Error("No hay un Holeshot pendiente para este piloto");
       asignarHoleshot(s, pilotoId, p, m.holeshot ? m.holeshot.ts : (inicioCrono(m) || ahoraSrv()), false);
       return true;
@@ -598,9 +635,6 @@ var mxMonitor = (function() {
   }
 
   function finalizar(base, id, forzar) {
-    if (!forzar && colaEventos.some(function(item) { return item.base === base && item.id === id; })) {
-      return Promise.reject(new Error("Hay pasos pendientes de sincronizar antes de finalizar la sesión"));
-    }
     return transaccion(base + "/sala.json", function(s) {
       if (!vigente(s, id)) return null;
       var m = s.monitor, fin = limite(m), ah = ahoraSrv();
@@ -609,8 +643,7 @@ var mxMonitor = (function() {
         return { cierrePendiente: true, fin: m.cierreTs };
       }
       if (m.requiereConfirmacionDireccion) return null;
-      if (!fin || ah < fin + 60000) return null;
-      if (colaEventos.some(function(item) { return item.base === base && item.id === id; })) throw new Error("Hay pasos pendientes de sincronizar antes de finalizar la sesión");
+      if (!fin || ah < fin) return null;
       m.estado = "FINALIZADO";
       m.fin = fin;
       m.excluidosClasificacion = Object.assign({_capturada:true}, s.excluidos || {});
@@ -622,15 +655,10 @@ var mxMonitor = (function() {
   }
 
   function confirmarCierre(base,id) {
-    if (colaEventos.some(function(item){return item.base===base && item.id===id;}))
-      return Promise.reject(new Error("Hay pasos pendientes de sincronizar; espera y vuelve a confirmar."));
     return transaccion(base+"/sala.json",function(s){
       if(!vigente(s,id))throw new Error("La sesión ya no está activa.");
       var m=s.monitor, corte=limite(m), ahora=ahoraSrv();
       if(!corte || ahora<corte)throw new Error("La sesión todavía no ha llegado al límite.");
-      if(pendientes(m).length)throw new Error("Espera al procesamiento automático de los pasos antiguos.");
-      if(colaEventos.some(function(item){return item.base===base && item.id===id;}))
-        throw new Error("Hay pasos pendientes de sincronizar; espera y vuelve a confirmar.");
       m.estado="FINALIZADO";m.fin=ahora;m.corteTiempo=corte;
       Object.keys(m.participantes||{}).forEach(function(pid){
         var p=m.participantes[pid];
@@ -773,7 +801,6 @@ var mxMonitor = (function() {
       if (!m || m.id !== id || !p) throw new Error("La sesión o el piloto ya no están disponibles");
       if (tipo === "mas" || tipo === "menos") {
         if(m.modo==="ENTRENAMIENTO" && p.detencionTs)throw new Error("La tanda de este piloto ya está detenida");
-        if (pendientes(m).length) throw new Error("Espera al procesamiento automático de los pasos antiguos");
         if (m.estado !== "ACTIVO" || ah < Number(m.inicio) || (limite(m) && ah >= limite(m))) throw new Error("La manga no está en curso");
         if (m.esperarPrimerPaso && !m.inicioCrono) throw new Error("Espera al primer paso detectado");
         if (tipo === "menos" && Number(p.vueltas) <= 0) throw new Error("El piloto no tiene vueltas que corregir");
@@ -917,11 +944,13 @@ var mxMonitor = (function() {
     }).then(function(sala) {
       var m = sala && sala.monitor && sala.monitor.id === id ? sala.monitor : (sala && sala.monitorHistorial || {})[id];
       if (!m || m.estado !== "FINALIZADO" || m.descartado || m.modo === "ENTRENAMIENTO") return false;
+      depurarPasosMonitor(sala, m, !sala.monitor || sala.monitor.id !== id);
       var pilotos = lista({}, Object.assign({}, sala, {monitor:m})), puntos = [25,22,20,18,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1];
-      if (!pilotos.length) return {id:id, revision:Number(m.revisionClasificacion) || 0, vacia:true};
-      var provisional = pendientes(m).length > 0 || !!m.holeshotPendienteManual || !!(m.holeshot && m.holeshot.provisional);
+      var pasos = Object.keys(m.eventosPaso || {}).map(function(clave) { return m.eventosPaso[clave]; })
+        .sort(function(a,b) { return Number(a.ts) - Number(b.ts) || String(a.id).localeCompare(String(b.id)); });
       var posiciones={};
-      var data = {ts:Number(m.fin) || ahoraSrv(), revision:Number(m.revisionClasificacion) || 0, provisional:provisional, cronica:cronicaClasificacion(pilotos, m),
+      var data = {ts:Number(m.fin) || ahoraSrv(), revision:Number(m.revisionClasificacion) || 0, cronica:cronicaClasificacion(pilotos, m),
+        pasos:pasos,
         res:pilotos.map(function(p) {
           var disc=mxCategoriaParticipante(p), posicion=posiciones[disc] || 0;
           posiciones[disc]=posicion+1;
@@ -940,11 +969,11 @@ var mxMonitor = (function() {
           if (!etag) throw new Error("Firebase no devolvió ETag para la clasificación.");
           return r.json().then(function(anterior) {
             if (anterior && Number(anterior.revision) > data.revision) throw new Error("La clasificación tiene una revisión más reciente; vuelve a intentarlo.");
-            if (anterior && JSON.stringify(anterior) === JSON.stringify(data)) return {id:id, revision:data.revision, provisional:data.provisional};
+            if (anterior && JSON.stringify(anterior) === JSON.stringify(data)) return {id:id, revision:data.revision};
             return fetchMonitor(url, {method:"PUT", headers:{"if-match":etag, "Content-Type":"application/json"}, body:JSON.stringify(data)}).then(function(res) {
               if (res.status === 412) return escribir(intento + 1);
               if (!res.ok) throw new Error("No se pudo guardar la clasificación: HTTP " + res.status);
-              return {id:id, revision:data.revision, provisional:data.provisional};
+              return {id:id, revision:data.revision};
             });
           });
         });

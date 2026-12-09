@@ -198,9 +198,6 @@ function cmdSala(est, limpiar) {
   if ((est === "SALIDA_30" || est === "VALLA_MX" || est === "ENTRENAMIENTO") && monitorActual && monitorActual.estado === "ACTIVO") {
     alert("Finaliza la sesión actual antes de iniciar otra."); return;
   }
-  if ((est === "SALIDA_30" || est === "VALLA_MX" || est === "ENTRENAMIENTO") && monitorActual && mxMonitor.pendientes(monitorActual).length) {
-    alert("Espera a que se procesen automáticamente los pasos antiguos; comprueba la conexión si el aviso persiste."); return;
-  }
   if (est === "WARMUP" && monitorActual && monitorActual.estado === "ACTIVO") {
     alert("Finaliza la sesión actual antes de iniciar el Warm-Up."); return;
   }
@@ -320,22 +317,12 @@ function nuevaMangaDir() {
   if (_monitorResetPendiente) return;
   var m = (rootCache.sala || {}).monitor;
   if (m && m.estado === "ACTIVO") {
-    alert("Finaliza primero la sesión y espera a que se sincronicen los pasos antes de preparar otra manga.");
+    alert("Finaliza primero la sesión actual antes de preparar otra manga.");
     return;
   }
-  if (m && mxMonitor.pendientes(m).length) { alert("Espera a que se procesen automáticamente los pasos antiguos."); return; }
-  if (m && !m.descartado && (m.holeshotPendienteManual || (m.holeshot && m.holeshot.provisional))) {
-    alert("Confirma el Holeshot antes de preparar otra manga."); return;
-  }
-  if (Object.keys((rootCache.sala || {}).monitorHistorial || {}).some(function(id) {
-    return mxMonitor.pendientes(rootCache.sala.monitorHistorial[id]).length > 0;
-  })) { alert("Espera a que se procesen automáticamente los pasos antiguos archivados."); return; }
-  if (m && !m.descartado && !confirm("¿Preparar una nueva manga? Se archivará la sesión anterior y se comprobará su clasificación.")) return;
+  if (m && !m.descartado && !confirm("¿Preparar una nueva manga? Se archivará la anterior y se publicarán todos sus pasos registrados.")) return;
   _monitorResetPendiente = true;
   Promise.resolve().then(function() {
-    if (m && m.estado === "FINALIZADO" && !m.descartado && m.modo !== "ENTRENAMIENTO")
-      return mxMonitor.guardarClasificacion(FB, m.id);
-  }).then(function() {
     var ops = Object.keys(rootCache.pilotos || {}).map(function(k){
       return mxMonitor.limpiarPiloto(FB, k, m);
     });
@@ -352,8 +339,6 @@ function nuevaMangaDir() {
 function guardarMangaCamp() {
   if (rootCache.sala && rootCache.sala.modoJuego === "ENTRENAMIENTO") { alert("El entrenamiento se guarda en el historial local del Puesto de Mando, no en el campeonato."); return; }
   if (rootCache.sala && rootCache.sala.monitor && rootCache.sala.monitor.estado !== "FINALIZADO") { alert("Finaliza la manga antes de guardarla en el campeonato."); return; }
-  if (rootCache.sala && mxMonitor.pendientes(rootCache.sala.monitor).length) { alert("Espera a que se procesen automáticamente los pasos antiguos."); return; }
-  if (rootCache.sala && rootCache.sala.monitor && (rootCache.sala.monitor.holeshotPendienteManual || (rootCache.sala.monitor.holeshot && rootCache.sala.monitor.holeshot.provisional))) { alert("Confirma primero el Holeshot pendiente en el Puesto de Mando."); return; }
   if (rootCache.sala && rootCache.sala.monitor && typeof mxMonitor.guardarClasificacion === "function") {
     return mxMonitor.guardarClasificacion(FB, rootCache.sala.monitor.id).then(function(guardado) {
       if (!guardado || guardado.vacia) { alert("No hay una clasificación válida para guardar."); return; }
@@ -830,14 +815,10 @@ function manejarEventoAntena(ev) {
   }
   var monitorEvento=!ev.sesionMonitor?monitorActual:(monitorActual&&ev.sesionMonitor===monitorActual.id?monitorActual:(salaActual.monitorHistorial||{})[ev.sesionMonitor]);
   var tsEvento = Number(ev.ts), ahoraEvento = ahoraSrv();
-  var tardio = monitorEvento && monitorEvento.estado === "FINALIZADO" && ev.sesionMonitor === monitorEvento.id;
+  var tardio = monitorEvento && monitorEvento.estado === "FINALIZADO" &&
+    (!ev.sesionMonitor || ev.sesionMonitor === monitorEvento.id);
   var archivo=!!(monitorEvento&&monitorActual&&monitorEvento.id!==monitorActual.id);
   if (ev.sesionMonitor && !monitorEvento) return;
-  var limiteEvento=monitorEvento&&typeof mxMonitor.limite==="function"?mxMonitor.limite(monitorEvento):0;
-  var dentroMonitor=monitorEvento&&(monitorEvento.estado==="ACTIVO"||monitorEvento.estado==="FINALIZADO")&&
-    tsEvento>=Number(monitorEvento.inicio)&&
-    (monitorEvento.requiereConfirmacionDireccion ? (!monitorEvento.fin||tsEvento<=Number(monitorEvento.fin)) : (!limiteEvento||tsEvento<limiteEvento));
-  if ((archivo||tardio)&&!dentroMonitor)return;
   if (archivo||tardio||Math.abs(ahoraEvento - tsEvento) < 6000 ||
       (monitorEvento && monitorEvento.estado === "ACTIVO" && tsEvento >= Number(monitorEvento.inicio) && tsEvento <= ahoraEvento + 5000)) {
     var s = rootCache.sala || {};
@@ -850,11 +831,11 @@ function manejarEventoAntena(ev) {
     }
     if (ev.antId === "ant_1" && s.estado === "EN_CURSO" && ev.pilotoUid) registrarParcialSector(ev, true);
     if (s.estado === "WARMUP" || s.estado === "TEST") return;
-    if (!ev.pilotoUid && (monitorEvento || ["EN_CURSO", "VALLA_MX", "SALIDA_30"].indexOf(s.estado) >= 0)) return;
+    if (!ev.pilotoUid && !monitorEvento && ["EN_CURSO", "VALLA_MX", "SALIDA_30"].indexOf(s.estado) >= 0) return;
     var participantesEvento=monitorEvento&&monitorEvento.participantes;
     var target = ev.pilotoUid || "", ambiguo = false;
     if (monitorEvento && (monitorEvento.estado === "ACTIVO" || tardio || archivo) && Number(ev.ts) >= Number(monitorEvento.inicio)) {
-      if (!tardio && !archivo && (!target || (!ambiguo && fusionarEventoAntena(ev, target)))) return;
+      if (!tardio && !archivo && target && !ambiguo && fusionarEventoAntena(ev, target)) return;
       return mxMonitor.registrarEventoConReintento(FB, monitorEvento.id, ev, ambiguo ? "" : target, (participantesEvento||rootCache.pilotos||{})[target], (Number(s.minLapSec) || 5) * 1000, ambiguo, errorMonitorDir).then(function(res) {
         if (res.cambiado && res.resultado.archivo)
           mxMonitor.guardarClasificacionAutomatica(FB, (res.sala.monitorHistorial || {})[monitorEvento.id], errorMonitorDir);

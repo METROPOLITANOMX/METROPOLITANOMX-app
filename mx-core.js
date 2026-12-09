@@ -1504,7 +1504,7 @@ function mxCategoriaParticipante(p, garaje) {
 }
 function calcularCampeonato(campObj, categoria) {
   var mp = {}, mKeys = Object.keys(campObj || {}).sort().filter(function(k) {
-    return campObj[k] && !campObj[k].provisional && Array.isArray(campObj[k].res) &&
+    return campObj[k] && Array.isArray(campObj[k].res) &&
       (!categoria || campObj[k].res.some(function(r){return mxCategoriaParticipante(r)===categoria;}));
   });
   mKeys.forEach(function(mk) {
@@ -1616,7 +1616,6 @@ function mostrarPodiosManga(root, circuito, destino, categoria) {
   var sala = root && root.sala || {}, m = sala.monitor, box = document.getElementById(destino);
   if (!box) return;
   if (!m || m.estado !== "FINALIZADO" || m.descartado) { box.textContent = "Finaliza primero una manga para generar su clasificación."; return; }
-  if (mxMonitor.pendientes(m).length) { box.textContent = "Espera al procesamiento automático de los pasos antiguos antes de generar la imagen."; return; }
   var pilotos = mxMonitor.lista(root.pilotos || {}, sala);
   if(categoria)pilotos=pilotos.filter(function(p){return mxCategoriaParticipante(p)===categoria;});
   if (!pilotos.length) { box.textContent = "No hay pilotos en esta sesión."; return; }
@@ -1641,7 +1640,7 @@ function mostrarPodiosManga(root, circuito, destino, categoria) {
       foto.motoId === pilotos[0].motoId && /^data:image\/(?:jpeg|png|webp);base64,/i.test(foto.img || "");
     return (permitida ? cargarImagen(foto.img) : Promise.resolve(logo)).then(function(imagen) { return { logo:logo, imagen:imagen, esFoto:!!permitida }; });
   }).then(function(datos) {
-    var porPagina = 8, total = Math.ceil(pilotos.length / porPagina), hs = m.holeshot;
+    var porPagina = 8, total = Math.ceil(pilotos.length / porPagina), hs = m.holeshot && !m.holeshot.provisional ? m.holeshot : null;
     var mejor = pilotos.reduce(function(b,p){ return p.mejorMs > 0 && (!b || p.mejorMs < b) ? Number(p.mejorMs) : b; }, 0);
     box.textContent = "";
     for (var pagina = 0; pagina < total; pagina++) {
@@ -1658,9 +1657,9 @@ function mostrarPodiosManga(root, circuito, destino, categoria) {
       cx.drawImage(datos.logo, 430, 28, 62, 62);
       cx.fillStyle = "#d2f932"; cx.font = "bold 20px Arial"; cx.fillText(String(circuito).toUpperCase(), 506, 48, 720);
       cx.fillStyle = "#fff"; cx.font = "bold 32px Arial"; cx.fillText(m.modo === "ENTRENAMIENTO" ? "ENTRENAMIENTO LIBRE" : "MANGA " + m.modo, 506, 83, 720);
-      cx.fillStyle = "#bbcbd0"; cx.font = "16px Arial"; cx.fillText("RESULTADOS PROVISIONALES  ·  PÁGINA " + (pagina + 1) + "/" + total, 430, 119);
+      cx.fillStyle = "#bbcbd0"; cx.font = "16px Arial"; cx.fillText(m.modo === "ENTRENAMIENTO" ? "ENTRENAMIENTO LIBRE · SIN PUNTOS" : "RESULTADOS OFICIALES  ·  PÁGINA " + (pagina + 1) + "/" + total, 430, 119);
       cx.fillStyle = "#ffdc51"; cx.font = "bold 18px Arial";
-      cx.fillText(hs ? "⚡ HOLESHOT: #" + hs.dorsal + " " + hs.nombre + (hs.provisional ? " (PROVISIONAL)" : "") : "HOLESHOT: " + (m.modo === "ENTRENAMIENTO" ? "NO APLICA" : "PENDIENTE"), 430, 151, 800);
+      cx.fillText(hs ? "⚡ HOLESHOT: #" + hs.dorsal + " " + hs.nombre : "HOLESHOT: " + (m.modo === "ENTRENAMIENTO" ? "NO APLICA" : "NO REGISTRADO"), 430, 151, 800);
       cx.fillStyle = "#b2c4cd"; cx.font = "bold 14px Arial";
       cx.fillText("POS.", 437, 192); cx.fillText("DORSAL / PILOTO", 490, 192); cx.fillText("VTAS", 976, 192); cx.fillText("ÚLTIMA", 1042, 192); cx.fillText("MEJOR", 1155, 192);
       pilotos.slice(pagina * porPagina, (pagina + 1) * porPagina).forEach(function(p, i) {
