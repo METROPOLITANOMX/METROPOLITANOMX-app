@@ -27,7 +27,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612152304">
+<link rel="stylesheet" href="mx.css?v=202612152306">
 <script src="mx-demo.js?v=202612152302"></script>
 <script type="module">
 if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js").catch(function(err){
@@ -94,7 +94,18 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
       <button id="btnSalirPiloto" onclick="vibrar();volverPiloto()" style="background:#3b5365;color:#fff;padding:6px 8px;font-size:14px">← ATRÁS</button>
       <button id="btnRegistroDemoP" type="button" onclick="vibrar();salirPiloto()" hidden style="background:#20c997;color:#000;padding:6px 8px;font-size:14px">Crear cuenta</button>
     </div>
-    <div id="avisoDemoP" role="status" hidden style="position:relative;z-index:3;background:#302600;color:#fff;padding:7px;text-align:center;font-size:14px"></div>
+    <div id="selectorCategoriaDemo" hidden>
+      <label id="categoriaLabel" for="categoriaDemo">Categoría + Añadir Categoría</label>
+      <select id="categoriaDemo" onchange="cambiarCategoriaPilotoP(this.value)">
+        <option value="mx">🏍️ MX (Motocross)</option><option value="sm">🏁 SM (Supermoto)</option>
+        <option value="1_5pista">🔥 1/5 PISTA (Superbike)</option><option value="rally">🚗 RC RALLY</option>
+        <option value="1_8tt">🏜️ 1/8 TT (Buggy / Truggy)</option><option value="1_10tt">⚡ 1/10 TT (Buggy 2WD / 4WD)</option>
+        <option value="1_10touring">🏁 1/10 TOURING</option><option value="1_10crawler">🧗 1/10 CRAWLER (Escala 4x4)</option>
+        <option value="1_8gt">🏎️ 1/8 GT (On-Road)</option><option value="1_10drift">💨 1/10 DRIFT (RWD)</option>
+      </select>
+      <div id="estadoCategoriasP" role="status" aria-live="polite"></div>
+      <div id="avisoPrivacidadCategoriasP" hidden>Los reglajes y tandas sincronizados pueden ser leídos o modificados por terceros con las reglas actuales. No guardes información privada en ellos.</div>
+    </div>
   </div>
   <section class="card piloto-identidad-card" aria-label="Progreso y estadísticas del piloto">
     <div class="piloto-banner-top">
@@ -157,6 +168,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
   </div>
 
   <div class="tabs">
+    <div id="avisoDemoP" role="status" hidden style="position:relative;z-index:3;background:#302600;color:#fff;padding:7px;text-align:center;font-size:14px"></div>
     <button id="tShow" class="tab act" onclick="vibrar();verTab('showroom')"><span aria-hidden="true">🏍️</span><span>Showroom</span></button>
     <button id="tSala" class="tab" onclick="vibrar();desbloquearAudioP(false);verTab('sala')"><span aria-hidden="true">🏁</span><span>Pista</span></button>
     <button id="tGar" class="tab" onclick="vibrar();verTab('garaje')"><span aria-hidden="true">🔧</span><span>Garaje</span></button>
@@ -168,18 +180,6 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
   <div id="estadoMicroRadioP" role="status" aria-live="polite" hidden></div>
 
   <div id="showroomEscena">
-    <div id="selectorCategoriaDemo" hidden>
-      <label id="categoriaLabel" for="categoriaDemo">Categoría + Añadir Categoría</label>
-      <select id="categoriaDemo" onchange="cambiarCategoriaPilotoP(this.value)">
-        <option value="mx">🏍️ MX (Motocross)</option><option value="sm">🏁 SM (Supermoto)</option>
-        <option value="1_5pista">🔥 1/5 PISTA (Superbike)</option><option value="rally">🚗 RC RALLY</option>
-        <option value="1_8tt">🏜️ 1/8 TT (Buggy / Truggy)</option><option value="1_10tt">⚡ 1/10 TT (Buggy 2WD / 4WD)</option>
-        <option value="1_10touring">🏁 1/10 TOURING</option><option value="1_10crawler">🧗 1/10 CRAWLER (Escala 4x4)</option>
-        <option value="1_8gt">🏎️ 1/8 GT (On-Road)</option><option value="1_10drift">💨 1/10 DRIFT (RWD)</option>
-      </select>
-      <div id="estadoCategoriasP" role="status" aria-live="polite"></div>
-      <div id="avisoPrivacidadCategoriasP" hidden>Los reglajes y tandas sincronizados pueden ser leídos o modificados por terceros con las reglas actuales. No guardes información privada en ellos.</div>
-    </div>
     <div id="taller-escena-viewport" class="taller-escena-viewport">
       <div id="taller-escena-wrapper" class="taller-escena-wrapper" aria-label="Taller panorámico; desliza para explorar" tabindex="0">
         <div id="taller-escena-canvas" class="taller-panoramica"></div>

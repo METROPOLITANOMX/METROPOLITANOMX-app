@@ -646,7 +646,12 @@ body.piloto-hud .clima-dia{display:grid;grid-template-columns:42px 32px 1fr auto
 body.piloto-hud .tabs,body.piloto-hud.sol .tabs{
   position:sticky;z-index:20;bottom:0;order:1;flex:none;
   width:min(100%,420px);max-width:100%;margin:auto auto 0;padding:4px;gap:5px;
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
   background:rgba(12,16,24,.94);border:1px solid rgba(98,181,255,.45);border-radius:10px
+}
+body.piloto-hud .tabs #avisoDemoP:not([hidden]){
+  grid-column:1/-1;width:100%;box-sizing:border-box;margin:0 0 2px;border:1px solid rgba(255,215,70,.4);
+  border-radius:7px;line-height:1.2
 }
 body.piloto-hud .tabs .tab{
   flex:1 1 0;width:auto;min-width:0;min-height:64px;padding:4px;display:flex;flex-direction:column;
@@ -723,21 +728,22 @@ body.piloto-hud .taller-controles button{
   border:1px solid #6b8795;border-radius:6px;background:rgba(7,15,25,.88);color:#fff;font-size:12px
 }
 body.piloto-hud .taller-controles button[aria-pressed="true"]{border-color:#ffcf39;color:#ffdf75}
-body.piloto-hud #showroomEscena #selectorCategoriaDemo:not([hidden]){
-  position:absolute;top:calc(var(--taller-selector-top,100px) + 44px);left:8px;z-index:12;
-  display:grid;gap:4px;width:min(250px,calc(100vw - 16px));padding:7px;
-  border:1px solid #6fa4ce;border-radius:8px;background:rgba(7,15,25,.94);color:#fff;
-  box-shadow:0 4px 16px rgba(0,0,0,.4);pointer-events:auto
+body.piloto-hud .piloto-top-controls #selectorCategoriaDemo:not([hidden]){
+  position:relative;top:auto;left:auto;z-index:6;display:grid;gap:3px;
+  box-sizing:border-box;width:min(360px,calc(100vw - 24px));margin:5px auto 0;padding:6px 8px;
+  border:1px solid rgba(111,164,206,.68);border-radius:10px;background:rgba(7,15,25,.86);color:#fff;
+  box-shadow:0 5px 16px rgba(0,0,0,.32);backdrop-filter:blur(10px);pointer-events:auto
 }
-body.piloto-hud #showroomEscena #selectorCategoriaDemo[hidden],
-body.piloto-hud:not(.showroom-activo) #showroomEscena #selectorCategoriaDemo{display:none!important}
-body.piloto-hud #showroomEscena #selectorCategoriaDemo label{color:#ffdc47;font-size:12px;font-weight:bold}
-body.piloto-hud #showroomEscena #selectorCategoriaDemo select{
-  width:100%;min-height:36px;margin:0;padding:5px 8px;border:1px solid #6fa4ce;
-  border-radius:6px;background:#101b27;color:#fff;font-size:14px
+body.piloto-hud .piloto-top-controls #selectorCategoriaDemo[hidden]{display:none!important}
+body.piloto-hud .piloto-top-controls #selectorCategoriaDemo label{
+  color:#b9d8eb;font-size:10px;font-weight:700;letter-spacing:.08em;line-height:1.15;text-transform:uppercase
 }
-body.piloto-hud #showroomEscena #estadoCategoriasP{font-size:11px;line-height:1.2}
-body.piloto-hud #showroomEscena #avisoPrivacidadCategoriasP:not([hidden]){
+body.piloto-hud .piloto-top-controls #selectorCategoriaDemo select{
+  box-sizing:border-box;width:100%;min-height:34px;margin:0;padding:5px 8px;border:1px solid rgba(111,164,206,.62);
+  border-radius:7px;background:#101b27;color:#fff;font-size:13px
+}
+body.piloto-hud .piloto-top-controls #estadoCategoriasP{font-size:11px;line-height:1.2}
+body.piloto-hud .piloto-top-controls #avisoPrivacidadCategoriasP:not([hidden]){
   padding:5px;border:1px solid #8a6536;border-radius:5px;background:rgba(45,28,24,.94);
   color:#ffe2b7;font-size:10px;line-height:1.2
 }
