@@ -45,17 +45,8 @@ function mxCrearAuthAdmin() {
       }
       if (normalizarEmail(auth.email) !== normalizarEmail(MX_ADMIN_EMAIL))
         throw new Error("Esta cuenta no está autorizada como administradora.");
-      return mxFetchNativo("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + encodeURIComponent(FB_API_KEY), {
-        method:"POST", headers:{ "Content-Type":"application/json" },
-        body:JSON.stringify({ idToken:auth.idToken })
-      }).then(leerRespuesta).then(function(datos) {
-        if (revision !== intento) throw new Error("La sesión cambió durante el inicio de sesión.");
-        var usuario = datos && datos.users && datos.users[0];
-        if (!usuario || usuario.localId !== auth.localId || usuario.emailVerified !== true)
-          throw new Error("La cuenta de administración debe tener verificado el correo autorizado.");
-        uidAdmin = auth.localId;
-        guardar(auth.idToken, auth.refreshToken, auth.expiresIn);
-      });
+      uidAdmin = auth.localId;
+      guardar(auth.idToken, auth.refreshToken, auth.expiresIn);
     });
   }
   function token(rechazado) {

@@ -121,16 +121,16 @@
       "config": {
         "dirHash": {
           ".read": "auth != null",
-          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true)) && newData.isString() && newData.val().length <= 80"
+          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com')) && newData.isString() && newData.val().length <= 80"
         },
         "acceso": {
           ".read": true,
-          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true)) && newData.hasChild('modo') && newData.child('modo').isString() && newData.child('modo').val().length <= 20 && (!newData.hasChild('codigo') || (newData.child('codigo').isString() && newData.child('codigo').val().length <= 30))"
+          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com')) && newData.hasChild('modo') && newData.child('modo').isString() && newData.child('modo').val().length <= 20 && (!newData.hasChild('codigo') || (newData.child('codigo').isString() && newData.child('codigo').val().length <= 30))"
         },
         "perfiles_camara": {
           ".read": true,
           "$pid": {
-            ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true)) && (newData.val() === null || (newData.hasChild('nombre') && newData.child('nombre').isString() && newData.child('nombre').val().length <= 50))"
+            ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com')) && (newData.val() === null || (newData.hasChild('nombre') && newData.child('nombre').isString() && newData.child('nombre').val().length <= 50))"
           }
         }
       },
@@ -139,32 +139,32 @@
         ".write": false,
         "geminiApiKey": {
           ".read": "auth != null",
-          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))",
+          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))",
           ".validate": "newData.isString() && newData.val().length <= 256"
         },
         "geminiLimiteDiario": {
           ".read": true,
-          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))",
+          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))",
           ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 500 && newData.val() % 1 === 0"
         },
         "jefaLimiteDiario": {
           ".read": true,
-          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))",
+          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))",
           ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 500 && newData.val() % 1 === 0"
         },
         "pushHabilitado": {
           ".read": true,
-          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))",
+          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))",
           ".validate": "newData.isBoolean()"
         },
         "fcmVapidKey": {
           ".read": true,
-          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))",
+          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))",
           ".validate": "newData.isString() && newData.val().length <= 512"
         },
         "pushEndpointUrl": {
           ".read": true,
-          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))",
+          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))",
           ".validate": "newData.isString() && newData.val().length <= 2048"
         },
         "$other": {
@@ -178,9 +178,9 @@
         }
       },
       "pilotosNotificaciones": {
-        ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))",
+        ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))",
         "$pilotoKey": {
-          ".write": "(auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))) || (newData.exists() && newData.child('control').isString() && newData.child('control').val().matches(/^[a-f0-9]{64}$/) && ((!data.exists() && newData.child('activo').val() === true) || (data.exists() && newData.child('control').val() === data.child('control').val())))",
+          ".write": "(auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))) || (newData.exists() && newData.child('control').isString() && newData.child('control').val().matches(/^[a-f0-9]{64}$/) && ((!data.exists() && newData.child('activo').val() === true) || (data.exists() && newData.child('control').val() === data.child('control').val())))",
           ".validate": "newData.hasChildren(['control', 'piloto', 'updatedAt', 'activo']) && newData.child('piloto').isString() && newData.child('piloto').val().length <= 40 && newData.child('updatedAt').isNumber() && newData.child('activo').isBoolean() && (newData.child('activo').val() === false || (root.child('mx_pro/configuracionGlobal/pushHabilitado').val() === true && root.child('mx_pro/configuracionGlobal/fcmVapidKey').isString() && root.child('mx_pro/configuracionGlobal/fcmVapidKey').val() !== '' && newData.child('endpoint').isString() && newData.child('endpoint').val().matches(/^https:\\/\\/.{1,2039}$/) && newData.child('keys/p256dh').isString() && newData.child('keys/p256dh').val().length <= 512 && newData.child('keys/auth').isString() && newData.child('keys/auth').val().length <= 512))"
         }
       },
@@ -188,7 +188,7 @@
         ".read": true,
         "$semana": {
           "$disciplina": {
-            ".write": "$semana.matches(/^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$/) && ($disciplina === 'MX' || $disciplina === 'SM' || $disciplina === 'PISTA_1_5' || $disciplina === 'RALLY' || $disciplina === 'TT_1_8' || $disciplina === 'TT_1_10') && ((auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true)) && !newData.exists()) || (newData.exists() && newData.child('tiempoMs').isNumber() && (!data.exists() || newData.child('tiempoMs').val() < data.child('tiempoMs').val())))",
+            ".write": "$semana.matches(/^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$/) && ($disciplina === 'MX' || $disciplina === 'SM' || $disciplina === 'PISTA_1_5' || $disciplina === 'RALLY' || $disciplina === 'TT_1_8' || $disciplina === 'TT_1_10') && ((auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com')) && !newData.exists()) || (newData.exists() && newData.child('tiempoMs').isNumber() && (!data.exists() || newData.child('tiempoMs').val() < data.child('tiempoMs').val())))",
             ".validate": "newData.hasChildren(['piloto', 'pilotoId', 'tiempoMs', 'tiempoTexto', 'moto', 'updatedAt']) && newData.child('piloto').isString() && newData.child('piloto').val().length > 0 && newData.child('piloto').val().length <= 40 && newData.child('pilotoId').isString() && newData.child('pilotoId').val().length > 0 && newData.child('pilotoId').val().length <= 128 && newData.child('tiempoMs').isNumber() && newData.child('tiempoMs').val() > 0 && newData.child('tiempoMs').val() % 1 === 0 && newData.child('tiempoTexto').isString() && newData.child('tiempoTexto').val().length <= 32 && newData.child('moto').isString() && newData.child('moto').val().length <= 100 && newData.child('updatedAt').isNumber() && newData.child('updatedAt').val() >= now - 300000 && newData.child('updatedAt').val() <= now + 300000"
           }
         }
@@ -266,11 +266,11 @@
             "$other": { ".validate": false }
           },
           "radioControl": {
-            ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))",
+            ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))",
             ".validate": "newData.hasChild('permitir') && newData.child('permitir').isBoolean()"
           },
           "sala": {
-            ".write": "(auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))) || (newData.exists() && (root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() !== false || (newData.child('bandera').val() === data.child('bandera').val() && newData.child('banderaTs').val() === data.child('banderaTs').val() && newData.child('zonaBandera').val() === data.child('zonaBandera').val() && newData.child('reportadoPor').val() === data.child('reportadoPor').val()) || (newData.child('bandera').val() === 'CUADROS' && data.child('monitor/estado').val() === 'ACTIVO' && newData.child('monitor/estado').val() === 'FINALIZADO' && newData.child('estado').val() === 'FINISHED')))"
+            ".write": "(auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))) || (newData.exists() && (root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() !== false || (newData.child('bandera').val() === data.child('bandera').val() && newData.child('banderaTs').val() === data.child('banderaTs').val() && newData.child('zonaBandera').val() === data.child('zonaBandera').val() && newData.child('reportadoPor').val() === data.child('reportadoPor').val()) || (newData.child('bandera').val() === 'CUADROS' && data.child('monitor/estado').val() === 'ACTIVO' && newData.child('monitor/estado').val() === 'FINALIZADO' && newData.child('estado').val() === 'FINISHED')))"
           },
           "antenas": {
             "$antId": {
@@ -331,7 +331,7 @@
       "sectores_circuito": {
         "$circId": {
           ".read": true,
-          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true)) && newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com')) && newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
         }
       },
       "amistosas": {
@@ -341,7 +341,7 @@
             ".read": true,
             ".write": "(!data.exists() && $roomId.matches(/^[0-9]{4}$/) && newData.hasChildren(['status', 'code', 'circuitId', 'hostUid', 'hostName', 'createdAt', 'sala', 'pilotos', 'garaje']) && newData.child('status').val() === 'ACTIVE' && newData.child('code').val() === $roomId && newData.child('circuitId').val() === $circId && newData.child('hostUid').isString() && newData.child('hostName').isString() && newData.child('hostName').val().length <= 40 && newData.child('createdAt').isNumber() && (root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() !== false || (!newData.child('sala/bandera').exists() && !newData.child('sala/banderaTs').exists() && !newData.child('sala/zonaBandera').exists() && !newData.child('sala/reportadoPor').exists()))) || (data.exists() && newData.child('hostUid').val() === data.child('hostUid').val() && newData.child('code').val() === data.child('code').val() && newData.child('circuitId').val() === data.child('circuitId').val() && newData.child('status').val() === 'FINISHED' && (root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() !== false || (newData.child('sala/bandera').val() === data.child('sala/bandera').val() && newData.child('sala/banderaTs').val() === data.child('sala/banderaTs').val() && newData.child('sala/zonaBandera').val() === data.child('sala/zonaBandera').val() && newData.child('sala/reportadoPor').val() === data.child('sala/reportadoPor').val())))",
             "sala": {
-              ".write": "(auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))) || (newData.exists() && (root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() !== false || (newData.child('bandera').val() === data.child('bandera').val() && newData.child('banderaTs').val() === data.child('banderaTs').val() && newData.child('zonaBandera').val() === data.child('zonaBandera').val() && newData.child('reportadoPor').val() === data.child('reportadoPor').val())))"
+              ".write": "(auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))) || (newData.exists() && (root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() !== false || (newData.child('bandera').val() === data.child('bandera').val() && newData.child('banderaTs').val() === data.child('banderaTs').val() && newData.child('zonaBandera').val() === data.child('zonaBandera').val() && newData.child('reportadoPor').val() === data.child('reportadoPor').val())))"
             },
             "pilotos": {
               ".write": true
@@ -396,7 +396,7 @@
           "eventos": {
             ".indexOn": ["sesion"],
             "$evento": {
-              ".write": "(auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true)) && !newData.exists()) || (!data.exists() && newData.exists() && root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() === true && (newData.child('sala').val() === 'oficial' || (newData.child('sala').isString() && newData.child('sala').val().matches(/^[0-9]{4}$/) && root.child('mx_pro').child('amistosas').child($circId).child(newData.child('sala').val()).child('status').val() === 'ACTIVE')))",
+              ".write": "(auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com')) && !newData.exists()) || (!data.exists() && newData.exists() && root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() === true && (newData.child('sala').val() === 'oficial' || (newData.child('sala').isString() && newData.child('sala').val().matches(/^[0-9]{4}$/) && root.child('mx_pro').child('amistosas').child($circId).child(newData.child('sala').val()).child('status').val() === 'ACTIVE')))",
               ".validate": "newData.hasChildren(['tipo', 'texto', 'uid', 'nombre', 'dorsal', 'ts', 'sesion', 'sala', 'vuelta']) && (newData.child('tipo').val() === 'aviso' || newData.child('tipo').val() === 'revision' || newData.child('tipo').val() === 'boxes' || (newData.child('tipo').val() === 'pique' && newData.child('sala').val() !== 'oficial')) && newData.child('texto').isString() && newData.child('texto').val().length <= 160 && newData.child('uid').isString() && newData.child('uid').val().length <= 80 && newData.child('nombre').isString() && newData.child('nombre').val().length <= 40 && newData.child('dorsal').isString() && newData.child('dorsal').val().length <= 20 && newData.child('sesion').isString() && newData.child('sesion').val().length <= 120 && newData.child('vuelta').isNumber() && newData.child('vuelta').val() >= 0 && newData.child('vuelta').val() <= 100000 && newData.child('ts').isNumber() && newData.child('ts').val() >= now - 15000 && newData.child('ts').val() <= now + 5000",
               "tipo": {}, "texto": {}, "uid": {}, "nombre": {}, "dorsal": {}, "ts": {}, "sesion": {}, "sala": {}, "vuelta": {},
               "$other": { ".validate": false }
@@ -441,7 +441,7 @@
       },
       "mundial": {
         ".read": true,
-        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true)) && !newData.exists()",
+        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com')) && !newData.exists()",
         "$id": {
           ".write": "newData.hasChildren(['nombre', 'mejorMs']) && newData.child('nombre').isString() && newData.child('nombre').val().length <= 40"
         }
@@ -500,7 +500,7 @@
     },
     "config_comunidad": {
       ".read": true,
-      ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))",
+      ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))",
       "bote_objetivo": { ".validate": "newData.isNumber() && newData.val() >= 0.5 && newData.val() <= 10000000" },
       "bote_actual": { ".validate": "newData.isNumber() && newData.val() >= 0" },
       "precio_piloto_mensual": { ".validate": "newData.isNumber() && newData.val() >= 0.01 && newData.val() <= 9999.99" },
@@ -509,11 +509,11 @@
       "precio_direccion_anual": { ".validate": "newData.isNumber() && newData.val() >= 0.01 && newData.val() <= 9999.99" }
     },
     "codigos_acceso": {
-      ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))",
+      ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))",
       ".write": false,
       "$codigo": {
-        ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))",
-        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))",
+        ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))",
+        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))",
         "activo": {
           ".read": true
         },
@@ -526,35 +526,35 @@
           "$deviceIndex": {
             ".read": true,
             ".write": "data.parent().parent().child('activo').val() === true && !data.exists() && newData.isString() && newData.val().length <= 100 && data.parent().parent().child('dispositivosPlazas').child($deviceIndex).val() === true",
-            ".validate": "(auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true)) && newData.val() === data.val()) || ($deviceIndex.matches(/^(0|[1-9][0-9]?)$/) && newData.isString() && newData.val().length <= 100)"
+            ".validate": "(auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com')) && newData.val() === data.val()) || ($deviceIndex.matches(/^(0|[1-9][0-9]?)$/) && newData.isString() && newData.val().length <= 100)"
           }
         },
         "dispositivosMax": {
           ".read": true,
-          ".validate": "(auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true)) && newData.val() === data.val()) || (newData.isNumber() && newData.val() >= 1 && newData.val() <= 100)"
+          ".validate": "(auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com')) && newData.val() === data.val()) || (newData.isNumber() && newData.val() >= 1 && newData.val() <= 100)"
         },
         "roles_dispositivo": {
           "$deviceId": {
             ".read": true,
-            ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))",
+            ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))",
             ".validate": "newData.hasChildren(['perfil']) && (newData.child('perfil').val() === 'PILOTO' || newData.child('perfil').val() === 'DIRECCION' || newData.child('perfil').val() === 'ANTENA')"
           }
         }
       }
     },
     "pruebas_gratuitas": {
-      ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))",
+      ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))",
       ".write": false,
       "$deviceId": {
         ".read": true,
-        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true)) ? newData.val() === null : (!data.exists() && newData.hasChildren(['fecha_inicio', 'fecha_fin', 'usada']) && newData.child('fecha_inicio').isNumber() && newData.child('fecha_fin').isNumber() && newData.child('fecha_fin').val() === newData.child('fecha_inicio').val() + 2592000000 && newData.child('usada').val() === true)"
+        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com')) ? newData.val() === null : (!data.exists() && newData.hasChildren(['fecha_inicio', 'fecha_fin', 'usada']) && newData.child('fecha_inicio').isNumber() && newData.child('fecha_fin').isNumber() && newData.child('fecha_fin').val() === newData.child('fecha_inicio').val() + 2592000000 && newData.child('usada').val() === true)"
       }
     },
     "solicitudes_pago": {
-      ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true))",
+      ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))",
       ".write": false,
       "$pushId": {
-        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com' && auth.token.email_verified === true)) || (!data.exists() && newData.hasChildren(['nombre', 'whatsapp', 'plan', 'estado', 'codigo_asignado', 'fecha']) && newData.child('nombre').isString() && newData.child('nombre').val().length > 0 && newData.child('nombre').val().length <= 80 && newData.child('whatsapp').isString() && newData.child('whatsapp').val().length <= 30 && (newData.child('plan').val() === 'piloto' || newData.child('plan').val() === 'direccion') && newData.child('estado').val() === 'pendiente' && newData.child('codigo_asignado').val() === '' && newData.child('fecha').isNumber() && (!newData.hasChild('periodicidad') || (newData.child('importe_calculado').isNumber() && newData.child('importe_calculado').val() >= 0.5 && newData.child('importe_calculado').val() <= 10000 && newData.child('importe').val() === newData.child('importe_calculado').val() && ((newData.child('periodicidad').val() === 'mensual' && newData.child('dias').val() === 30 && ((newData.child('plan').val() === 'piloto' && newData.child('aporte_mensual').val() === 5) || (newData.child('plan').val() === 'direccion' && newData.child('aporte_mensual').val() === 15))) || (newData.child('periodicidad').val() === 'anual' && newData.child('dias').val() === 365 && ((newData.child('plan').val() === 'piloto' && newData.child('aporte_mensual').val() === 4.17) || (newData.child('plan').val() === 'direccion' && newData.child('aporte_mensual').val() === 10)))))) && (!newData.hasChild('codigo_renovacion') || (newData.child('codigo_renovacion').isString() && newData.child('codigo_renovacion').val().length <= 100 && newData.child('codigo_renovacion').val().matches(/^[A-Z0-9_-]+$/))))"
+        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com')) || (!data.exists() && newData.hasChildren(['nombre', 'whatsapp', 'plan', 'estado', 'codigo_asignado', 'fecha']) && newData.child('nombre').isString() && newData.child('nombre').val().length > 0 && newData.child('nombre').val().length <= 80 && newData.child('whatsapp').isString() && newData.child('whatsapp').val().length <= 30 && (newData.child('plan').val() === 'piloto' || newData.child('plan').val() === 'direccion') && newData.child('estado').val() === 'pendiente' && newData.child('codigo_asignado').val() === '' && newData.child('fecha').isNumber() && (!newData.hasChild('periodicidad') || (newData.child('importe_calculado').isNumber() && newData.child('importe_calculado').val() >= 0.5 && newData.child('importe_calculado').val() <= 10000 && newData.child('importe').val() === newData.child('importe_calculado').val() && ((newData.child('periodicidad').val() === 'mensual' && newData.child('dias').val() === 30 && ((newData.child('plan').val() === 'piloto' && newData.child('aporte_mensual').val() === 5) || (newData.child('plan').val() === 'direccion' && newData.child('aporte_mensual').val() === 15))) || (newData.child('periodicidad').val() === 'anual' && newData.child('dias').val() === 365 && ((newData.child('plan').val() === 'piloto' && newData.child('aporte_mensual').val() === 4.17) || (newData.child('plan').val() === 'direccion' && newData.child('aporte_mensual').val() === 10)))))) && (!newData.hasChild('codigo_renovacion') || (newData.child('codigo_renovacion').isString() && newData.child('codigo_renovacion').val().length <= 100 && newData.child('codigo_renovacion').val().matches(/^[A-Z0-9_-]+$/))))"
       }
     }
   }
