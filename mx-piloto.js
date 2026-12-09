@@ -1088,7 +1088,7 @@ function evaluarIngeniero(id, valores, paso, activo, reloj, esManual) {
   else if((!consejo || /constante/i.test(consejo)) && laps.length>=4 && typeof mxEstadisticasTanda==="function" && mxEstadisticasTanda(laps.slice(-4)).regularidad>95)
     consejo="Ritmo muy constante, buen trabajo.";
   if(!consejo)return;
-  if(typeof _modoEscuderiaP!=="undefined" && _modoEscuderiaP==="divertido")consejo+=" Box atento, cuidamos la moto.";
+  if(typeof _modoEscuderiaP!=="undefined" && _modoEscuderiaP==="divertido")consejo+=" Box atento, cuidamos el vehículo.";
   var media=laps.reduce(function(a,b){return a+b;},0)/laps.length||30000;
   _ingenieroUltimoConsejo=laps.length;
   if(typeof mostrarUltimaRespuestaIngenieroP==="function")mostrarUltimaRespuestaIngenieroP(consejo);
@@ -1678,7 +1678,8 @@ function actualizarCabeceraPilotoP(rango) {
   var rangoEl=document.getElementById("badgeRango");
   if(rangoEl)rangoEl.textContent=nivel;
   var modelo=document.getElementById("motoActivaTopP");
-  if(modelo)modelo.textContent=(modoRally?"🚗 ":"🏍️ ")+(moto.modelo||"Moto activa")+" · "+disciplina;
+  var tipoVehiculo=mxEtiquetaVehiculo(moto.disc);
+  if(modelo)modelo.textContent=(tipoVehiculo==="coche"?"🚗 ":"🏍️ ")+(moto.modelo||"Vehículo activo")+" · "+disciplina;
   var vueltasEl=document.getElementById("statVueltasPilotoP");
   if(vueltasEl)vueltasEl.textContent=total.toLocaleString("es-ES");
   var recordEl=document.getElementById("statRecordPilotoP");
@@ -1809,7 +1810,8 @@ function actualizarModoVistaMotoP(moto) {
     foto=mxFotoDataValida(foto) ? foto : "logo.png";
     if (img.getAttribute("src")!==foto) img.setAttribute("src",foto);
     img.classList.toggle("mx-hangar-logo",foto==="logo.png");
-    img.alt=foto==="logo.png" ? "Logo Metropolitano MX: añade una foto de la moto" : "Foto de la moto";
+    var complemento=mxEtiquetaVehiculo(moto.disc)==="coche"?"del coche":"de la moto";
+    img.alt=foto==="logo.png" ? "Logo Metropolitano MX: añade una foto "+complemento : "Foto "+complemento;
   }
   _visor3DP.fotoVisible=fotoVisible;
   if(fotoVisible) restaurarDespiece3DP();
@@ -1817,7 +1819,7 @@ function actualizarModoVistaMotoP(moto) {
   actualizarVisibilidadVisorP();
   var boton=document.getElementById("btn-toggle-vista-moto");
   if (boton) {
-    boton.textContent=fotoVisible ? "🧊 Moto 3D" : "🖼️ Mi Foto Real";
+    boton.textContent=fotoVisible ? "🧊 Modelo 3D" : "🖼️ Mi Foto Real";
     boton.setAttribute("aria-pressed",String(fotoVisible));
     boton.disabled=sinModelo;
   }
@@ -2423,6 +2425,14 @@ function pintarShowroom() {
     '<div class="showroom-info">' + esc(moto.modelo || "Losi Promoto-MX") + ' · ' + esc(moto.disc || "MX") +
     (esCoche || disc==="PISTA_1_5" ? '<br>Superficie: '+esc((moto.setup && moto.setup.ficha && moto.setup.ficha.terreno)||"Sin especificar") : '<br>Cadena: ' + vueltas + '/40v · MS6X: ' + vueltas + '/100v')+'</div>';
   actualizarVisor3DP(moto);
+  var placeholder=document.getElementById("showroomVehiclePlaceholder");
+  if(placeholder) {
+    var fotoActiva=!!fotoLateralRecortadaP(moto)&&_visor3DP&&_visor3DP.vista==="foto";
+    var modeloReal=typeof mxMostrarModelos3D!=="undefined"&&mxMostrarModelos3D&&!!modelo3DActivoP(moto);
+    placeholder.hidden=fotoActiva||modeloReal;
+    placeholder.innerHTML=placeholder.hidden?"":mxVehiculoSvg(disc);
+    escena.classList.toggle("showroom-placeholder-active",!placeholder.hidden);
+  }
   actualizarControlesTallerP();
   pintarControlesDisciplinaP(moto);
   var consejo=document.getElementById("consejoTecnicoP");
@@ -4274,7 +4284,7 @@ function actualizarSemaforoP() {
         !(typeof radioBanderaPropiaP === "function" && radioBanderaPropiaP(claveBandera))) {
       if (s.bandera === "AMARILLA") mxHablar("Atención, bandera amarilla en " + String(s.zonaBandera || "pista").slice(0, 80) + ", precaución.", vozP);
       else if (s.bandera === "VERDE") mxHablar("Pista libre, bandera verde.", vozP);
-      else if (s.bandera === "ROJA") mxHablar("Bandera roja. Detén la moto y vuelve a boxes.", vozP);
+      else if (s.bandera === "ROJA") mxHablar("Bandera roja. Detén el vehículo y vuelve a boxes.", vozP);
     }
   }
   var ov = document.getElementById("overlaySem"), nowLoc = Date.now(), dirOn = usaAmistosa ? false : (s.dirTs && Math.abs(ah - Number(s.dirTs)) < 30000);

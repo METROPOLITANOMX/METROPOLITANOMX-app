@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612152200-demo-category-selector";
+var CACHE_NAME = "mxp-cache-v202612152303-category-vehicle-showroom-svg";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
@@ -13,7 +13,7 @@ var ESSENTIAL_SHELL = [
   "./piloto.html",
   "./vivo.html",
   "./mx.css",
-  "./fondo-app.jpg",
+  "./fondo-app.png",
   "./mx-core.js",
   "./vendor/firebase/firebase-app-compat.js",
   "./vendor/firebase/firebase-database-compat.js",

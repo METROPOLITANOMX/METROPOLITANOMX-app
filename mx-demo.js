@@ -113,7 +113,7 @@ if (modoDemo) {
         var configDemo={
           "1_10touring":{disc:"TOURING_1_10",terreno:"Moqueta",chasis:"Xray T4/T5/T6",propulsion:"ELECTRICO"},
           "1_10crawler":{disc:"CRAWLER_1_10",terreno:"Tierra",chasis:"Axial SCX10 III",propulsion:"ELECTRICO"},
-          "1_8gt":{disc:"GT_1_8",terreno:"Asfalto",chasis:"Mugen MRX",propulsion:"ELECTRICO"},
+          "1_8gt":{disc:"GT_1_8",terreno:"Asfalto",chasis:"Mugen MRX",propulsion:"NITRO"},
           "1_10drift":{disc:"DRIFT_1_10",terreno:"Asfalto",chasis:"Yokomo RD2.0",propulsion:"ELECTRICO"}
         }[tipoDemo];
         var fichaCategoria=Object.assign({},ficha,{disc:configDemo.disc,terreno:configDemo.terreno,chasis:configDemo.chasis,propulsion:configDemo.propulsion});

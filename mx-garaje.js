@@ -87,6 +87,17 @@ var mxGar = (function() {
   var modelosCategoria={MX:"Losi Promoto-MX",SM:"Losi Promoto-SM",PISTA_1_5:"RG Evolution",RALLY:"Rally RC",
     TT_1_8:"Mugen MBX8/MBX8R",TT_1_10:"Team Associated B6/B7 (2WD)",TOURING_1_10:"Xray T4/T5/T6",
     CRAWLER_1_10:"Axial SCX10 III",GT_1_8:"Mugen MRX",DRIFT_1_10:"Yokomo RD2.0"};
+  var terrenoCategoria={MX:"Tierra Media / Compacta",SM:"Asfalto Liso",PISTA_1_5:"Asfalto",RALLY:"Tierra",
+    TT_1_8:"Tierra compacta",TT_1_10:"Tierra compacta",TOURING_1_10:"Moqueta",CRAWLER_1_10:"Roca",
+    GT_1_8:"Asfalto",DRIFT_1_10:"Asfalto"};
+
+  function indicesVehiculosCategoria(disc) {
+    var categoria=mxCategoriaDisc(disc||(_s.motos[_s.idx]||{}).disc||"MX"), indices=[];
+    _s.motos.forEach(function(moto,indice){
+      if(mxCategoriaDisc(moto.disc)===categoria)indices.push(indice);
+    });
+    return indices;
+  }
 
   function claveHistorial(disc) {
     return "mxp_hist_"+_s.cfg.uid+(_s.cfg.demo?"":"_"+String(disc || (_s.motos[_s.idx]||{}).disc || "MX").toUpperCase());
@@ -387,19 +398,19 @@ var mxGar = (function() {
       sg.innerHTML =
         '<div class="card" style="border-color:#20c997">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
-            '<b style="color:#ffc107;font-size:13px">🏍️ MI MOTO ACTIVA EN PISTA</b>' +
-            '<button onclick="vibrar();mxGar.nuevaMoto()" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;padding:6px 9px;font-size:10px">+ NUEVA MOTO</button>' +
+            '<b style="color:#ffc107;font-size:13px">🚗 MI VEHÍCULO ACTIVO EN PISTA</b>' +
+            '<button onclick="vibrar();mxGar.nuevaMoto()" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;padding:6px 9px;font-size:10px">+ NUEVO VEHÍCULO</button>' +
           '</div>' +
           (_s.cfg.allowEditNom ? '<div><label style="font-size:10px;color:#0dcaf0">NOMBRE EN PARRILLA</label><input id="gNomPil" placeholder="Nombre Piloto"></div>' : '') +
           (!_s.cfg.galeriaUnificada ? '<label for="categoriaGarajeDir">CATEGORÍA</label><select id="categoriaGarajeDir" onchange="mxGar.cambiarCategoria(this.value)"><option value="mx">🏍️ MX (Motocross)</option><option value="sm">🏁 SM (Supermoto)</option><option value="1_5pista">🔥 1/5 Pista</option><option value="rally">🚗 RC Rally</option><option value="1_8tt">🏜️ 1/8 TT</option><option value="1_10tt">⚡ 1/10 TT</option><option value="1_10touring">🏁 1/10 Touring</option><option value="1_10crawler">🧗 1/10 Crawler</option><option value="1_8gt">🏎️ 1/8 GT</option><option value="1_10drift">💨 1/10 Drift</option></select>' : '') +
           '<select id="selMotoGar" onchange="mxGar.cambiarMoto(this.value)"></select>' +
-          (_s.cfg.galeriaUnificada ? '<div id="garajeVisor3D" class="garaje-visor3d" aria-label="Vista de la moto en el taller"></div>' : '') +
-          (_s.cfg.galeriaUnificada ? '<div class="garaje-carrusel" role="region" aria-label="Motos guardadas" onscroll="mxGar.desplazarCarrusel()"></div>' : '') +
-          '<div class="setup-tools"><button onclick="mxGar.actualizarMotos()">🔄 ACTUALIZAR TODAS MIS MOTOS AL FORMATO PRO</button><label for="selClonarSetup">Copiar reglajes desde</label><select id="selClonarSetup"></select><button onclick="mxGar.clonarSetup()">📋 CLONAR SETUP DE OTRA MOTO</button></div>' +
+          (_s.cfg.galeriaUnificada ? '<div id="garajeVisor3D" class="garaje-visor3d" aria-label="Vista del vehículo en el taller"></div>' : '') +
+          (_s.cfg.galeriaUnificada ? '<div class="garaje-carrusel" role="region" aria-label="Vehículos guardados" onscroll="mxGar.desplazarCarrusel()"></div>' : '') +
+          '<div class="setup-tools"><button onclick="mxGar.actualizarMotos()">🔄 ACTUALIZAR TODOS MIS VEHÍCULOS AL FORMATO PRO</button><label for="selClonarSetup">Copiar reglajes desde</label><select id="selClonarSetup"></select><button onclick="mxGar.clonarSetup()">📋 CLONAR SETUP DE OTRO VEHÍCULO</button></div>' +
           '<div id="escenaGaraje"></div>' +
           '<div class="grid2"><div><label style="font-size:10px;color:#aaa">MODELO</label><input id="gMod" placeholder="Losi Promoto-MX"></div><div><label style="font-size:10px;color:#aaa">DORSAL</label><input id="gDor" placeholder="46"></div></div>' +
           '<button type="button" onclick="mxGar.eliminarMoto()" style="width:100%;margin:5px 0;background:#9b1c31;color:#fff">🗑️ ELIMINAR</button>' +
-          '<div style="font-size:11px;color:#0dcaf0;font-weight:bold;margin:4px 0 6px">📸 FOTOS DE TU MOTO</div>' +
+          '<div style="font-size:11px;color:#0dcaf0;font-weight:bold;margin:4px 0 6px">📸 FOTOS DE TU VEHÍCULO</div>' +
           '<div class="foto-acciones-compartidas" role="group" aria-label="Acciones de la foto seleccionada">' +
             '<button type="button" data-foto-accion="abrirCamFoto" onclick="mxGar.accionFotoSeleccionada(\'abrirCamFoto\')">📷 Hacer foto</button>' +
             '<button type="button" data-foto-accion="abrirGaleriaFoto" onclick="mxGar.accionFotoSeleccionada(\'abrirGaleriaFoto\')">🖼️ Galería</button>' +
@@ -415,7 +426,7 @@ var mxGar = (function() {
           '<input id="fotoCamaraNativa" type="file" accept="image/*" capture="environment" hidden onchange="mxGar.recibirFoto(this)">' +
           '<input id="fotoGaleria" type="file" accept="image/*" hidden onchange="mxGar.recibirFoto(this)">' +
           '<details class="garaje-acordeon garaje-paddock"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '><summary>🌍 PADDOCK</summary>' +
-          '<div class="box-sub" style="font-size:11px">La foto de tu moto es privada hasta que la publiques para podios. Al publicarla será visible para Dirección y quienes consulten los datos del circuito; una imagen ya descargada no se puede retirar.' +
+          '<div class="box-sub" style="font-size:11px">La foto de tu vehículo es privada hasta que la publiques para podios. Al publicarla será visible para Dirección y quienes consulten los datos del circuito; una imagen ya descargada no se puede retirar.' +
             '<div class="grid2"><button id="btnFotoPodio" onclick="mxGar.publicarFotoPodio()" style="font-size:10px">AUTORIZAR FOTO PARA PODIOS</button><button id="btnRetirarFotoPodio" onclick="mxGar.retirarFotoPodio()" style="font-size:10px;background:#333;color:#fff">RETIRAR FOTO PUBLICADA</button></div><div id="estadoFotoPodio"></div></div>' +
           '<button onclick="vibrar();mxGar.compartirWa()" class="setup-share-button">📲 COMPARTIR FICHA EN WHATSAPP</button>' +
           '<button onclick="vibrar(25);mxGar.publicarPaddock()" style="width:100%;background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff;font-size:11px">🌍 PUBLICAR EN PADDOCK MUNDIAL</button></details>' +
@@ -450,7 +461,7 @@ var mxGar = (function() {
           '</div>' +
           '<details class="garaje-acordeon garaje-setup"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '><summary>🔧 SETUP</summary>' +
           '<b style="color:#0dcaf0;font-size:11px">🔧 FICHA TÉCNICA DE REGLAJES</b>' +
-          '<p class="setup-notice">'+(typeof modoRally!=="undefined" && modoRally ? 'Setups de ejemplo para Rally RC; verifica los ajustes de tu coche.' : 'Los valores iniciales son una plantilla de referencia: comprueba tu moto y ESC.')+' La app no los mide ni programa. Al guardar, reglajes y notas son visibles en el circuito. Guarda antes de compartir o publicar.</p>' +
+          '<p class="setup-notice">Los reglajes son valores de referencia para el vehículo activo; comprueba el montaje real. La app no los mide ni programa. Al guardar, reglajes y notas son visibles en el circuito. Guarda antes de compartir o publicar.</p>' +
           '<div id="asistenteFichaGar">'+(_s.cfg.ingeniero ? mxIngeniero.formulario() : '')+'</div>' +
           '<div id="camposFichaGar">'+mxFichaFormulario()+'</div>' +
           '<details id="setupAnterior" class="setup-group"'+(typeof modoRally!=="undefined" && modoRally?' hidden':'')+'><summary>Reglajes anteriores conservados</summary><div class="grid2 setup-fields">' +
@@ -597,12 +608,13 @@ var mxGar = (function() {
   function pintarCarrusel() {
     var carrusel = document.querySelector(".garaje-carrusel");
     if (!carrusel) return;
-    carrusel.innerHTML = _s.motos.map(function(moto,i) {
+    carrusel.innerHTML = indicesVehiculosCategoria().map(function(i) {
+      var moto=_s.motos[i], tipo=mxEtiquetaVehiculo(moto.disc), complemento=tipo==="coche"?"del coche":"de la moto";
       var slots = slotsFotoCarrusel(moto), slot = i === _s.idx && slots.indexOf(_fotoCarrusel) >= 0 ? _fotoCarrusel : null;
       var foto = slot === null ? mxFotoHangar(moto) : fotoCarrusel(moto,slot);
-      var imagen = mxFotoDataValida(foto) ? '<img src="' + esc(foto) + '" alt="Foto de ' + esc(moto.modelo || "la moto") + '">' : '<div class="garaje-carrusel-sin-foto">Sin foto de la moto</div>';
-      return '<article class="garaje-ficha-moto' + (i === _s.idx ? ' activa' : '') + '" data-moto-indice="' + i + '" role="group" aria-label="Ficha de ' + esc(moto.modelo || "moto") + '" onclick="mxGar.seleccionarMotoCarrusel(' + i + ')">' +
-        '<button type="button" class="garaje-ficha-titulo" aria-pressed="' + (i === _s.idx) + '" onclick="event.stopPropagation();mxGar.seleccionarMotoCarrusel(' + i + ')">' + esc(moto.modelo || "Moto") + ' · #' + esc(moto.dorsal || "--") + '</button>' +
+      var imagen = mxFotoDataValida(foto) ? '<img src="' + esc(foto) + '" alt="Foto '+complemento+' · ' + esc(moto.modelo || "vehículo") + '">' : '<div class="garaje-carrusel-sin-foto"><span class="garaje-vehiculo-placeholder">'+mxVehiculoSvg(moto.disc)+'</span><span>Sin foto '+complemento+'</span></div>';
+      return '<article class="garaje-ficha-moto' + (i === _s.idx ? ' activa' : '') + '" data-moto-indice="' + i + '" role="group" aria-label="Ficha de ' + esc(moto.modelo || "vehículo") + ' · '+tipo+'" onclick="mxGar.seleccionarMotoCarrusel(' + i + ')">' +
+        '<button type="button" class="garaje-ficha-titulo" aria-pressed="' + (i === _s.idx) + '" onclick="event.stopPropagation();mxGar.seleccionarMotoCarrusel(' + i + ')">' + esc(moto.modelo || "Vehículo") + ' · #' + esc(moto.dorsal || "--") + '</button>' +
         (i === _s.idx && _s.cfg.mostrarModelos3D !== false ? '<div id="selectorModelo3DGar" class="selector-modelo3d"></div>' : '') +
         '<div class="garaje-ficha-imagen">' + imagen + '</div>' +
         (i === _s.idx ? '<div class="garaje-ficha-acciones-foto"><button type="button" onclick="event.stopPropagation();mxGar.alternarFotoCarrusel(-1)"' + (slots.length < 2 ? ' disabled' : '') + '>‹ Foto anterior</button><button type="button" onclick="event.stopPropagation();mxGar.alternarFotoCarrusel(1)"' + (slots.length < 2 ? ' disabled' : '') + '>Foto siguiente ›</button></div>' +
@@ -869,7 +881,8 @@ var mxGar = (function() {
       _fotoCarrusel = slots[(actual + (direccion < 0 ? -1 : 1) + slots.length) % slots.length];
       var carrusel = document.querySelector(".garaje-carrusel"), imagen = carrusel && carrusel.querySelector(".activa .garaje-ficha-imagen");
       var foto = fotoCarrusel(moto,_fotoCarrusel);
-      if (imagen) imagen.innerHTML = mxFotoDataValida(foto) ? '<img src="' + esc(foto) + '" alt="Foto de ' + esc(moto.modelo || "la moto") + '">' : '<div class="garaje-carrusel-sin-foto">Sin foto de la moto</div>';
+      var complemento=mxEtiquetaVehiculo(moto.disc)==="coche"?"del coche":"de la moto";
+      if (imagen) imagen.innerHTML = mxFotoDataValida(foto) ? '<img src="' + esc(foto) + '" alt="Foto '+complemento+' · ' + esc(moto.modelo || "vehículo") + '">' : '<div class="garaje-carrusel-sin-foto"><span class="garaje-vehiculo-placeholder">'+mxVehiculoSvg(moto.disc)+'</span><span>Sin foto '+complemento+'</span></div>';
     },
     init: function(cfg) {
       _s.cfg = cfg || {};
@@ -879,7 +892,7 @@ var mxGar = (function() {
         var categoriaInicial=mxCategoriaDisc(_s.cfg.categoriaInicial);
         var indice=_s.motos.findIndex(function(m){return m.disc===categoriaInicial;});
         if(indice<0) {
-          _s.motos.push(migrarReglajesLosi({modelo:modelosCategoria[categoriaInicial],dorsal:"1",disc:categoriaInicial,colores:[],fotos:["","","",""],vtas:0,setup:{ficha:{chasis:modelosCategoria[categoriaInicial],propulsion:"ELECTRICO"}}}));
+          _s.motos.push(migrarReglajesLosi({modelo:modelosCategoria[categoriaInicial],dorsal:"1",disc:categoriaInicial,colores:[],fotos:["","","",""],vtas:0,setup:{ficha:{chasis:modelosCategoria[categoriaInicial],terreno:terrenoCategoria[categoriaInicial]}}}));
           if(!saveMotos())throw new Error("No se pudo guardar la categoría inicial.");
           indice=_s.motos.length-1;
         }
@@ -935,11 +948,11 @@ var mxGar = (function() {
     },
     pintarGaraje: function() {
       var s = document.getElementById("selMotoGar"); if (!s) return;
-      s.innerHTML = _s.motos.map(function(m, i){ return '<option value="' + i + '"' + (i === _s.idx ? ' selected' : '') + '>' + esc(m.modelo) + ' (#' + esc(m.dorsal || '--') + ')</option>'; }).join("");
+      s.innerHTML = indicesVehiculosCategoria().map(function(i){var m=_s.motos[i];return '<option value="' + i + '"' + (i === _s.idx ? ' selected' : '') + '>' + esc(m.modelo) + ' (#' + esc(m.dorsal || '--') + ')</option>'; }).join("");
       var m = migrarReglajesLosi(_s.motos[_s.idx] || _s.motos[0]), st = m.setup;
       prepararFichaActiva(m);
       var clonar = document.getElementById("selClonarSetup");
-      if (clonar) clonar.innerHTML = _s.motos.map(function(b, i){ return i === _s.idx ? "" : '<option value="' + i + '">' + esc(b.modelo || "Moto") + ' (#' + esc(b.dorsal || "--") + ')</option>'; }).join("");
+      if (clonar) clonar.innerHTML = indicesVehiculosCategoria(m.disc).map(function(i){var b=_s.motos[i];return i === _s.idx ? "" : '<option value="' + i + '">' + esc(b.modelo || "Vehículo") + ' (#' + esc(b.dorsal || "--") + ')</option>'; }).join("");
       if (!Array.isArray(m.fotos)) m.fotos = ["", "", "", ""];
       var gn = document.getElementById("gNomPil"); if (gn) gn.value = _s.cfg.getNom();
       mxFichaPintar(m);
@@ -1033,7 +1046,7 @@ var mxGar = (function() {
       }
       var indice=_s.motos.findIndex(function(m){return m.disc===disc;});
       if(indice<0) {
-        _s.motos.push(migrarReglajesLosi({modelo:modelosCategoria[disc],dorsal:_s.cfg.demo?"99":"1",disc:disc,colores:[],fotos:["","","",""],vtas:0,setup:{ficha:{chasis:modelosCategoria[disc],propulsion:"ELECTRICO"}}}));
+        _s.motos.push(migrarReglajesLosi({modelo:modelosCategoria[disc],dorsal:_s.cfg.demo?"99":"1",disc:disc,colores:[],fotos:["","","",""],vtas:0,setup:{ficha:{chasis:modelosCategoria[disc],terreno:terrenoCategoria[disc]}}}));
         if(!saveMotos()){_s.motos.pop();return;}
         indice=_s.motos.length-1;
       }
@@ -1099,7 +1112,7 @@ var mxGar = (function() {
       var selector = document.getElementById("selClonarSetup"), ix = selector && selector.value;
       if (ix === "" || ix == null || !_s.motos[Number(ix)] || Number(ix) === _s.idx) { alert("Crea o selecciona otra moto para copiar su setup."); return; }
       if(_s.motos[Number(ix)].disc!==_s.motos[_s.idx].disc){alert("Solo se pueden clonar reglajes de la misma categoría.");return;}
-      if (!confirm("Se sustituirán los reglajes y la disciplina de la moto activa; los cambios sin guardar se perderán. ¿Continuar?")) return;
+      if (!confirm("Se sustituirán los reglajes del vehículo activo; los cambios sin guardar se perderán. ¿Continuar?")) return;
       var destino = _s.motos[_s.idx], origen = migrarReglajesLosi(_s.motos[Number(ix)]), setup = destino.setup, disc = destino.disc;
       destino.setup = JSON.parse(JSON.stringify(origen.setup)); destino.disc = origen.disc || "MX";
       if (!saveMotos()) { destino.setup = setup; destino.disc = disc; return; }
@@ -1154,11 +1167,11 @@ var mxGar = (function() {
     },
     publicarFotoPodio: function() {
       var m = _s.motos[_s.idx], foto = m && Array.isArray(m.fotos) && m.fotos.slice(0, 3).find(Boolean);
-      if (!mxFotoDataValida(foto)) { alert("Haz primero una foto lateral o frontal de esta moto en el garaje."); return; }
+      if (!mxFotoDataValida(foto)) { alert("Haz primero una foto lateral o frontal de este vehículo en el garaje."); return; }
       if (!confirm("¿Autorizas publicar esta foto de tu moto para los podios del circuito? Será visible para otros usuarios.")) return;
       if (!m.podioMotoId) {
         var bytes = new Uint8Array(16);
-        if (!window.crypto || !window.crypto.getRandomValues) { alert("Este navegador no permite identificar la moto de forma segura."); return; }
+        if (!window.crypto || !window.crypto.getRandomValues) { alert("Este navegador no permite identificar el vehículo de forma segura."); return; }
         window.crypto.getRandomValues(bytes);
         m.podioMotoId = Array.prototype.map.call(bytes, function(x){ return ("0" + x.toString(16)).slice(-2); }).join("");
         if (!saveMotos()) return;
@@ -1168,15 +1181,15 @@ var mxGar = (function() {
       var img = new Image();
       img.onload = function() {
         try {
-          if (_s.motos[_s.idx] !== m) throw new Error("La moto activa ha cambiado; vuelve a autorizar su foto.");
+          if (_s.motos[_s.idx] !== m) throw new Error("El vehículo activo ha cambiado; vuelve a autorizar su foto.");
           var datos = { motoId:m.podioMotoId, img:mxFotoFirebase(img,img.naturalWidth,img.naturalHeight), autorizada:true, ts:ahoraSrv() };
           fetch(_s.cfg.fbCirc + "/garaje/" + encodeURIComponent(_s.cfg.uid) + ".json", { method:"PATCH", body:JSON.stringify({ motoId:m.podioMotoId }) }).then(function(r) {
             if (!r.ok) throw new Error("HTTP " + r.status);
-            if (_s.motos[_s.idx] !== m) throw new Error("La moto activa ha cambiado; vuelve a autorizar su foto.");
+            if (_s.motos[_s.idx] !== m) throw new Error("El vehículo activo ha cambiado; vuelve a autorizar su foto.");
             return fetch(FB_ROOT + "/fotos_podio/" + encodeURIComponent(_s.cfg.circId) + "/" + encodeURIComponent(_s.cfg.uid) + ".json", { method:"PUT", body:JSON.stringify(datos) });
           }).then(function(r) {
             if (!r.ok) throw new Error("HTTP " + r.status);
-            estado.textContent = "Foto autorizada y publicada para esta moto.";
+            estado.textContent = "Foto autorizada y publicada para este vehículo.";
           }).catch(function(err) { console.error("No se pudo publicar la foto:", err); estado.textContent = "❌ No se pudo publicar la foto: " + err.message; })
             .finally(function() { publicar.disabled = retirar.disabled = false; });
         } catch (err) { estado.textContent = "❌ " + err.message; publicar.disabled = retirar.disabled = false; }
