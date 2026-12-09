@@ -1,7 +1,7 @@
 var FB_BASE = "https://metropolitano2-fb8ff-default-rtdb.europe-west1.firebasedatabase.app/";
 var FB_ROOT = FB_BASE + "mx_pro";
 var FB_API_KEY = "AIzaSyBPS5h0t4uX7ENX6xhqI6G5sbDxS0_Ewlc";
-var MX_ADMIN_UID = "CqjwKHGExpVeTMwtNl72LyRFyhd2";
+var MX_ADMIN_UID = "plZA9Y4KeVYRESDbrzdqbon6G5C3";
 if (typeof mxAuthAnonimo !== "undefined" && !(typeof modoDemo !== "undefined" && modoDemo)) {
   mxAuthAnonimo.token().catch(function(err) {
     console.error("No se pudo iniciar la sesión anónima de Firebase:", err);
