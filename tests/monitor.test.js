@@ -312,6 +312,7 @@ test("campeonato exige finalización y reutiliza la clave de la misma manga", as
     ahoraSrv:()=>1000+rutas.length,fbJson:async url=>rutas.push(url),hablarYAntenas(){},console
   };
   vm.createContext(ctx);
+  ctx.jsonCarreraFirebase=async url=>{rutas.push(url);return true;};
   vm.runInContext(codigo.slice(codigo.indexOf("function guardarMangaCamp()"),codigo.indexOf("function guardarDistRadar()")),ctx);
   ctx.guardarMangaCamp(); assert.match(avisos[0],/Finaliza/); assert.equal(rutas.length,0);
   monitor.estado="FINALIZADO";
@@ -712,7 +713,9 @@ test("guardar manga añade un punto al ganador y bloquea un Holeshot pendiente",
     FB:"/circuito", ahoraSrv:() => 1000, JSON, alert:msg => avisos.push(msg), hablarYAntenas(){}, mxMonitor:{ pendientes:m => Object.keys((m && m.pasosPendientes) || {}) },
     fbJson:(url, opciones) => { escritos.push(JSON.parse(opciones.body)); return Promise.resolve(); }
   };
-  vm.createContext(context); vm.runInContext(guardar, context);
+  vm.createContext(context);
+  context.jsonCarreraFirebase=(url,opciones)=>{escritos.push(JSON.parse(opciones.body));return Promise.resolve();};
+  vm.runInContext(guardar, context);
   context.guardarMangaCamp(); await Promise.resolve();
   assert.equal(escritos[0].res[0].puntos, 25);
   assert.equal(escritos[0].res[1].puntos, 23);

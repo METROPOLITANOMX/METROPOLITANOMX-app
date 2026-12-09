@@ -4,6 +4,16 @@ var _monitorResetPendiente = false;
 
 var _geminiActaDirOcupada = false;
 var _autoMangaPendienteDir = false, _autoMangaReintentoDir = 0;
+function fetchCarreraFirebase(url, opciones) {
+  if (typeof mxDirectorFirebaseFetch === "function") return mxDirectorFirebaseFetch(url, opciones);
+  return fetch(url, opciones);
+}
+function jsonCarreraFirebase(url, opciones) {
+  return fetchCarreraFirebase(url, opciones).then(function(res) {
+    if (!res.ok) throw new Error("Firebase HTTP " + res.status);
+    return res.json();
+  });
+}
 
 function cambiarAutoMangaDir() {
   if (_autoMangaPendienteDir) return;
@@ -92,8 +102,8 @@ function copiarResultadosDirectoDir() {
 function hablarYAntenas(texto, conBeep, tambienLocal, urgente, tipo, destinoUid) {
   if (!texto) return; if (tambienLocal !== false) mxHablar(texto);
   var mensaje={ id:"mg_"+ahoraSrv()+"_"+Math.random().toString(36).slice(2,5),ts:ahoraSrv(),texto:texto,beep:!!conBeep,urgente:!!(urgente||conBeep),tipo:tipo||"",destinoUid:destinoUid||"" };
-  return tokenRadioDir().then(function(token){
-    return fetch(FB + "/sala/megafonia.json" + (token ? "?auth="+encodeURIComponent(token) : ""), {method:"PUT",body:JSON.stringify(mensaje)});
+  return tokenRadioDir().then(function(){
+    return fetchCarreraFirebase(FB + "/sala/megafonia.json", {method:"PUT",body:JSON.stringify(mensaje)});
   }).then(function(r){
     if(!r.ok)throw new Error("HTTP "+r.status+". Comprueba la conexión y, si falta permiso, inicia sesión Firebase en Setup y Antenas.");
     var estado=document.getElementById("estadoEnvioMegaDir");if(estado)estado.textContent="";
@@ -167,7 +177,7 @@ function cancelarUnlockBol(ev) { mxCancelarUnlockBolsillo(ev); }
 function verFotoFinish() {
   document.getElementById("modalFf").style.display = "flex"; document.getElementById("txtFfInfo").textContent = "Cargando Foto-Finish..."; document.getElementById("imgFf").src = "";
   var pils = rootCache.pilotos || {};
-  fbJson(FB_FF).then(function(ff) {
+  jsonCarreraFirebase(FB_FF).then(function(ff) {
     if (!ff || !ff.img) { document.getElementById("txtFfInfo").textContent = "Aun no hay Foto-Finish."; return; }
     document.getElementById("imgFf").src = ff.img;
     var nomP = (ff.pid && pils[ff.pid]) ? pils[ff.pid].nombre : (ff.modo === "TODO" ? "Cualquier moto" : "Paso en meta");
@@ -254,7 +264,7 @@ function cmdSala(est, limpiar) {
   if (est === "ESPERA") { pay.tsInicio = 0; anuncio = "Manga detenida"; }
   var escrituraSala=(pay.monitor||limpiar)
     ? mxMonitor.reemplazarManga(FB,pay).then(function(res){if(!res.cambiado)throw new Error("La sala cambió antes de guardar la nueva manga");return res.sala;})
-    : fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(pay) }).then(function(resp){ if (!resp.ok) throw new Error("HTTP " + resp.status); return null; });
+    : fetchCarreraFirebase(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(pay) }).then(function(resp){ if (!resp.ok) throw new Error("HTTP " + resp.status); return null; });
   return escrituraSala.then(function(salaActualizada) {
       mxAvisarSalidaTardia(pay.salidaAt);
       if(salaActualizada)rootCache.sala=salaActualizada;
@@ -292,7 +302,8 @@ function cmdSala(est, limpiar) {
 function lanzarRuletaManual() {
   var pils = ordenarPilotos(rootCache.pilotos, rootCache.sala), pool = (pils.length <= 1) ? RULETA_RETOS.filter(function(r){ return r.solo; }) : RULETA_RETOS;
   var ret = pool[Math.floor(Math.random() * pool.length)], rnd = Math.floor(ahoraSrv() / 1000);
-  fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ modoJuego: "RULETA", ruleta: { ronda: rnd, titulo: ret.tit, texto: ret.tit + ": " + ret.txt, voz: ret.voz, ts: ahoraSrv() }, dirTs: ahoraSrv(), dirSession: dirSessionId }) }).catch(function(){});
+  fetchCarreraFirebase(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ modoJuego: "RULETA", ruleta: { ronda: rnd, titulo: ret.tit, texto: ret.tit + ": " + ret.txt, voz: ret.voz, ts: ahoraSrv() }, dirTs: ahoraSrv(), dirSession: dirSessionId }) })
+    .then(function(res){if(!res.ok)throw new Error("Firebase HTTP "+res.status);}).catch(function(err){ errorMonitorDir(err); });
   hablarYAntenas(ret.voz, true);
 }
 function cambiarModoJuegoVoz(modo) {
@@ -301,7 +312,8 @@ function cambiarModoJuegoVoz(modo) {
   }
   if (!rootCache.sala) rootCache.sala = {};
   rootCache.sala.modoJuego = modo;
-  fetch(FB + "/sala.json", { method:"PATCH", body:JSON.stringify({ modoJuego:modo, dirTs:ahoraSrv(), dirSession:dirSessionId }) }).catch(function(){});
+  fetchCarreraFirebase(FB + "/sala.json", { method:"PATCH", body:JSON.stringify({ modoJuego:modo, dirTs:ahoraSrv(), dirSession:dirSessionId }) })
+    .then(function(res){if(!res.ok)throw new Error("Firebase HTTP "+res.status);}).catch(function(err){ errorMonitorDir(err); });
   hablarYAntenas("Modalidad " + modo.toLowerCase() + " activada", false, true, false);
 }
 function nuevaMangaDir() {
@@ -329,7 +341,7 @@ function nuevaMangaDir() {
     });
     return Promise.all(ops);
   }).then(function() {
-    return Promise.all(["/pasos_lock.json", "/eventos.json", "/sala/porra.json"].map(function(path){ return fetch(FB + path, { method: "DELETE" }); }));
+    return Promise.all(["/pasos_lock.json", "/eventos.json", "/sala/porra.json"].map(function(path){ return fetchCarreraFirebase(FB + path, { method: "DELETE" }); }));
   }).then(function(respuestas) {
     respuestas.forEach(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); });
     _lockVtaD = {}; _ultCruceAntD = {}; _ultVtasSinc = 0; _ultLapSinc = 0;
@@ -354,7 +366,7 @@ function guardarMangaCamp() {
   var puestos={};
   var res = pils.map(function(p){ var disc=mxCategoriaParticipante(p,(rootCache.garaje||{})[p.id]),i=puestos[disc]||0;puestos[disc]=i+1;var base = pts[i] || 1, extra = hs && hs.id === p.id ? 1 : 0; return { id: p.id, nombre: p.nombre, dorsal: p.dorsal || "1", disc:disc, puntos: base + extra, puntosPosicion: base, puntosHoleshot: extra, vtas: p.vueltas || 0, mejorMs: p.mejorMs || 0 }; });
   var monitor = rootCache.sala && rootCache.sala.monitor, clave = monitor && monitor.id ? String(monitor.id) : String(ahoraSrv());
-  fbJson(FB + "/campeonato/m_" + clave + ".json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), res: res }) }).then(function(){ hablarYAntenas("Manga guardada en el campeonato", true); alert("Manga guardada ✓"); }).catch(function(err){ console.error("No se pudo guardar la manga:", err); alert("No se pudo guardar la manga: " + err.message); });
+  jsonCarreraFirebase(FB + "/campeonato/m_" + clave + ".json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), res: res }) }).then(function(){ hablarYAntenas("Manga guardada en el campeonato", true); alert("Manga guardada ✓"); }).catch(function(err){ console.error("No se pudo guardar la manga:", err); alert("No se pudo guardar la manga: " + err.message); });
 }
 
 function datosActaMangaDir() {
@@ -401,7 +413,7 @@ function limpiarTextoActaGeminiDir(texto) {
 }
 function leerClaveGeminiActaDir() {
   var controlador=typeof AbortController==="function"?new AbortController():null,timer;
-  var peticion=fetch(FB_ROOT+"/configuracionGlobal/geminiApiKey.json?t="+Date.now(),
+  var peticion=mxAuthAnonimo.fetch(FB_ROOT+"/configuracionGlobal/geminiApiKey.json?t="+Date.now(),
     {cache:"no-store",signal:controlador?controlador.signal:undefined}).then(function(res){
       if(!res.ok)throw new Error("Lectura de clave IA: HTTP "+res.status);
       return res.json();
@@ -482,7 +494,7 @@ function guardarDistRadar() {
   if (!isFinite(d) || d <= 0 || d > 500) { alert("Introduce una distancia entre 0 y 500 metros, mayor que cero."); return; }
   localStorage.setItem("mxp_radar_dist", String(d));
   if (rootCache.sala && (rootCache.sala.radarActivo || rootCache.sala.estado === "RADAR")) {
-    fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ radarDist: d, dirTs: ahoraSrv(), dirSession: dirSessionId }) })
+    fetchCarreraFirebase(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ radarDist: d, dirTs: ahoraSrv(), dirSession: dirSessionId }) })
       .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); })
       .catch(function(err) { console.error("No se pudo guardar la distancia del radar:", err); alert("No se pudo guardar la distancia del radar: " + err.message); });
   }
@@ -501,7 +513,7 @@ function toggleRadarDir() {
       payOff = { radarActivo: false, radarLastKmh: 0, radarMaxKmh: 0, radarLastTxt: "", dirTs: ahoraSrv(), dirSession: dirSessionId };
     }
     _radarCambiandoDir = true;
-    fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(payOff) }).then(function(r) {
+    fetchCarreraFirebase(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(payOff) }).then(function(r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       _radarArm = null; _radarMaxKmh = 0; _radarPrevModo = "";
       if (_radarIndependienteDir.timer) clearTimeout(_radarIndependienteDir.timer);
@@ -523,7 +535,7 @@ function toggleRadarDir() {
   var txtW = "📡 Radar activo (" + d + " m) — Esperando " + (tipoRadar === "LEGACY" ? "Meta y Radar anterior" : "Radar A y B") + "...";
   var payOn = { radarActivo: true, radarTipo:tipoRadar, radarInicioTs: ahoraSrv(), radarDist: d, radarMaxKmh: 0, radarLastKmh: 0, radarLastTxt: txtW, radarMediciones: null, radarPilotos: null, dirTs: ahoraSrv(), dirSession: dirSessionId };
   _radarCambiandoDir = true;
-  fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(payOn) }).then(function(r) {
+  fetchCarreraFirebase(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(payOn) }).then(function(r) {
     if (!r.ok) throw new Error("HTTP " + r.status);
     if (!rootCache.sala) rootCache.sala = {};
     Object.assign(rootCache.sala, payOn);
@@ -581,16 +593,16 @@ function procesarPasoRadar(ev, modoAntiguo) {
   s.radarLastKmh = kmhFix; s.radarMaxKmh = maxFix; s.radarLastTxt = txt;
   var status = document.getElementById("lblEstadoGlobDir");
   if (status) status.textContent = "📡 RADAR: " + kmhFix.toFixed(1) + " km/h · MÁX " + maxFix.toFixed(1) + " km/h";
-  fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ radarLastKmh: kmhFix, radarMaxKmh: maxFix, radarLastTxt: txt, ultPasoTs: ts, ultPasoTxt: kmhFix.toFixed(1) + " km/h (Radar)" }) }).catch(function(){});
+  fetchCarreraFirebase(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ radarLastKmh: kmhFix, radarMaxKmh: maxFix, radarLastTxt: txt, ultPasoTs: ts, ultPasoTxt: kmhFix.toFixed(1) + " km/h (Radar)" }) })
+    .then(function(res){if(!res.ok)throw new Error("Firebase HTTP "+res.status);}).catch(function(err){ errorMonitorDir(err); });
   mxBeep(1040, 120);
   hablarYAntenas("Radar. Velocidad medida: " + kmhFix.toFixed(1).replace(".", " punto ") + " kilometros por hora" + (esMax ? ", nuevo record de velocidad" : ""), true, true, true);
 }
 
 function ponerBandera(col) {
   var ahB = ahoraSrv();
-  return tokenRadioDir().then(function(token) {
-    var url = FB + "/sala.json" + (token ? "?auth=" + encodeURIComponent(token) : "");
-    return fetch(url, { method:"PATCH", body:JSON.stringify({ bandera:col, banderaTs:ahB, zonaBandera:null, reportadoPor:null, dirTs:ahB, dirSession:dirSessionId }) });
+  return tokenRadioDir().then(function() {
+    return fetchCarreraFirebase(FB + "/sala.json", { method:"PATCH", body:JSON.stringify({ bandera:col, banderaTs:ahB, zonaBandera:null, reportadoPor:null, dirTs:ahB, dirSession:dirSessionId }) });
   }).then(function(res) {
     if (!res.ok) throw new Error("HTTP " + res.status + ". Si la radio está bloqueada, inicia sesión con la cuenta Firebase administradora.");
     if (!rootCache.sala) rootCache.sala = {};
@@ -630,9 +642,18 @@ function registrarVueltaDir(pUid, evTs, esManual, identificable) {
   if (_lockVtaD[pUid] && (ah - _lockVtaD[pUid]) < minMs) return;
   if (st === "WARMUP" || st === "TEST" || st === "ESPERA" ||
       ((st === "SALIDA_30" || st === "VALLA_MX") && (!Number(s.tsInicio) || ah < Number(s.tsInicio)))) {
+    var sensorOkPrev = p.sensorOk;
     _lockVtaD[pUid] = ah; p.sensorOk = true;
-    fetch(FB + "/pilotos/" + pUid + ".json", { method: "PATCH", body: JSON.stringify({ sensorOk: true }) }).catch(function(){});
-    fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ ultPasoTs: ah, ultPasoTxt: p.nombre + " (Prueba OK)" }) }).catch(function(){});
+    Promise.all([
+      fetchCarreraFirebase(FB + "/pilotos/" + encodeURIComponent(pUid) + ".json", { method: "PATCH", body: JSON.stringify({ sensorOk: true }) }),
+      fetchCarreraFirebase(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ ultPasoTs: ah, ultPasoTxt: p.nombre + " (Prueba OK)" }) })
+    ]).then(function(respuestas) {
+      respuestas.forEach(function(res) { if (!res.ok) throw new Error("Firebase HTTP " + res.status); });
+    }).catch(function(err) {
+      if (_lockVtaD[pUid] === ah) delete _lockVtaD[pUid];
+      if (p.sensorOk === true) p.sensorOk = sensorOkPrev;
+      errorMonitorDir(err);
+    });
     pintarDirUI(); return;
   }
   var ult = Number(p.tsUltimoPaso || 0);
@@ -640,7 +661,7 @@ function registrarVueltaDir(pUid, evTs, esManual, identificable) {
   if (!ult) {
     if (esManual) { alert("Espera al primer paso detectado por la antena."); return; }
     _lockVtaD[pUid] = ah; p.tsUltimoPaso = ah;
-    fetch(FB + "/pilotos/" + pUid + ".json", { method:"PATCH", body:JSON.stringify({tsUltimoPaso:ah,sensorOk:true}) })
+    fetchCarreraFirebase(FB + "/pilotos/" + encodeURIComponent(pUid) + ".json", { method:"PATCH", body:JSON.stringify({tsUltimoPaso:ah,sensorOk:true}) })
       .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);})
       .catch(function(err){
         if(p.tsUltimoPaso===ah)p.tsUltimoPaso=0;
@@ -652,16 +673,24 @@ function registrarVueltaDir(pUid, evTs, esManual, identificable) {
   if (ult && (ah - ult) < minMs) return;
   _lockVtaD[pUid] = ah;
   var baseT = ult, lap = ah - baseT;
-  if (lap < (esManual ? 900 : 1500)) { p.tsUltimoPaso = ah; fetch(FB + "/pilotos/" + pUid + ".json", { method: "PATCH", body: JSON.stringify({ tsUltimoPaso: ah }) }).catch(function(){}); return; }
+  if (lap < (esManual ? 900 : 1500)) {
+    p.tsUltimoPaso = ah;
+    fetchCarreraFirebase(FB + "/pilotos/" + encodeURIComponent(pUid) + ".json", { method: "PATCH", body: JSON.stringify({ tsUltimoPaso: ah }) })
+      .then(function(res){if(!res.ok)throw new Error("Firebase HTTP "+res.status);})
+      .catch(function(err){if(p.tsUltimoPaso===ah)p.tsUltimoPaso=ult;if(_lockVtaD[pUid]===ah)delete _lockVtaD[pUid];errorMonitorDir(err);});
+    return;
+  }
   var oldMej = Number(p.mejorMs || 0), vrMangaPrev = 0;
   Object.keys(rootCache.pilotos || {}).forEach(function(k){ var px = rootCache.pilotos[k]; if (px && Number(px.mejorMs) > 0 && (!vrMangaPrev || Number(px.mejorMs) < vrMangaPrev)) vrMangaPrev = Number(px.mejorMs); });
   var v = (p.vueltas || 0) + 1, mej = (!oldMej || lap < oldMej) ? lap : oldMej;
   var esVr = (lap > 0) && (!vrMangaPrev || lap < vrMangaPrev), esRp = (v > 1 && oldMej > 0 && lap < oldMej);
   var heatTag = Number(s.tsInicio || 0) || "free", lk = pUid + "_" + heatTag + "_v" + v;
-  fbJson(FB + "/pasos_lock/" + lk + ".json").then(function(ex) {
+  jsonCarreraFirebase(FB + "/pasos_lock/" + encodeURIComponent(lk) + ".json").then(function(ex) {
     if (ex && ex.ok) return;
-    return fbJson(FB + "/pasos_lock/" + lk + ".json", { method: "PUT", body: JSON.stringify({ ok: true, ts: ah }) }).then(function() {
+    return fetchCarreraFirebase(FB + "/pasos_lock/" + encodeURIComponent(lk) + ".json", { method: "PUT", body: JSON.stringify({ ok: true, ts: ah }) }).then(function(res) {
+      if (!res.ok) throw new Error("Firebase HTTP " + res.status);
       var tiempoManual = !!esManual || (!!ult && !!p.baseManual);
+      var estadoPrevio = { baseManual:p.baseManual, tsUltimoPaso:p.tsUltimoPaso, vueltas:p.vueltas, ultimaMs:p.ultimaMs, mejorMs:p.mejorMs };
       p.baseManual = !!esManual;
       p.tsUltimoPaso = ah; p.vueltas = v; p.ultimaMs = lap; p.mejorMs = mej;
       var pilsOrd = ordenarPilotos(rootCache.pilotos, s), myIdx = -1;
@@ -700,13 +729,20 @@ function registrarVueltaDir(pUid, evTs, esManual, identificable) {
         _ultLapSinc = ah; _ultVtasSinc = v; _bombaExplotada = false;
         mxGar.procesarMiVuelta(lap, mej, pilsOrd, "lblDeltaVivoP", "deltaBol");
       }
-      fetch(FB + "/pilotos/" + pUid + ".json", { method: "PATCH", body: JSON.stringify({ vueltas: v, ultimaMs: lap, ultimaTs:ah, ultimaManual:tiempoManual, baseManual:!!esManual, mejorMs: mej, tsUltimoPaso: ah, enPista: true, tsActivo: ahoraSrv() }) }).catch(function(){});
+      fetchCarreraFirebase(FB + "/pilotos/" + encodeURIComponent(pUid) + ".json", { method: "PATCH", body: JSON.stringify({ vueltas: v, ultimaMs: lap, ultimaTs:ah, ultimaManual:tiempoManual, baseManual:!!esManual, mejorMs: mej, tsUltimoPaso: ah, enPista: true, tsActivo: ahoraSrv() }) }).then(function(res){if(!res.ok)throw new Error("Firebase HTTP "+res.status);}).catch(function(err){
+        Object.keys(estadoPrevio).forEach(function(k){ p[k] = estadoPrevio[k]; });
+        if (_lockVtaD[pUid] === ah) delete _lockVtaD[pUid];
+        fetchCarreraFirebase(FB + "/pasos_lock/" + encodeURIComponent(lk) + ".json", { method:"DELETE" })
+          .then(function(res){if(!res.ok)throw new Error("Firebase HTTP "+res.status);})
+          .catch(function(error){errorMonitorDir(error);});
+        errorMonitorDir(err);
+      });
       var patchS = { ultPasoTs: ah, ultPasoTxt: p.nombre + " #" + (p.dorsal || "1") + " (" + fmt(mej) + ")" };
       if (!s.hotlapMs || lap < Number(s.hotlapMs)) { patchS.hotlapMs = lap; patchS.hotlapTxt = p.nombre + " — " + fmt(lap); }
-      fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(patchS) }).catch(function(){});
+      fetchCarreraFirebase(FB + "/sala.json", { method: "PATCH", body: JSON.stringify(patchS) }).then(function(res){if(!res.ok)throw new Error("Firebase HTTP "+res.status);}).catch(function(err){errorMonitorDir(err);});
       pintarDirUI();
     });
-  }).catch(function(){});
+  }).catch(function(err){ errorMonitorDir(err); });
 }
 function registrarParcialSector(ev, esMeta) {
   var monitorSector = (rootCache.sala || {}).monitor;
@@ -730,7 +766,7 @@ function registrarParcialSector(ev, esMeta) {
     siguiente = { baseTs: ts, base: nombre, parciales: parciales.slice(-100), historial: historial };
   }
   p.sectores = siguiente;
-  fetch(FB + "/pilotos/" + encodeURIComponent(ev.pilotoUid) + ".json", { method: "PATCH", body: JSON.stringify({ sectores: siguiente }) }).catch(function(){});
+  fetchCarreraFirebase(FB + "/pilotos/" + encodeURIComponent(ev.pilotoUid) + ".json", { method: "PATCH", body: JSON.stringify({ sectores: siguiente }) }).then(function(res){if(!res.ok)throw new Error("Firebase HTTP "+res.status);}).catch(function(err){errorMonitorDir(err);});
 }
 function calidadColorEvento(ev) {
   var sat = Number(ev && ev.colorSaturation) || 0, area = Number(ev && ev.colorArea) || 0;
@@ -773,7 +809,7 @@ function fusionarEventoAntena(ev, pUid) {
   previo.antIds.forEach(function(aid) {
     var actual = (rootCache.eventos || {})[aid];
     if (actual && Number(actual.ts) === Number(previo.tsByAnt[aid])) actual.fusionColor = fusionColor;
-    fetch(FB + "/eventos/" + aid + ".json", { method: "PATCH", body: JSON.stringify({ fusionColor: fusionColor }) }).catch(function(){});
+    fetchCarreraFirebase(FB + "/eventos/" + encodeURIComponent(aid) + ".json", { method: "PATCH", body: JSON.stringify({ fusionColor: fusionColor }) }).then(function(res){if(!res.ok)throw new Error("Firebase HTTP "+res.status);}).catch(function(err){errorMonitorDir(err);});
   });
   return true;
 }
@@ -903,7 +939,7 @@ function actualizarCronosDir() {
       wuBox.style.display = "block"; wuBox.style.borderColor = "#20c997"; wuBox.style.color = "#20c997";
       wuBox.textContent = "🏁 FIN WARM-UP — ¡PILOTOS A PARRILLA!";
       s.estado = "ESPERA"; s.tsInicio = 0;
-      fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ estado: "ESPERA", tsInicio: 0 }) }).catch(function(){});
+      fetchCarreraFirebase(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ estado: "ESPERA", tsInicio: 0 }) }).then(function(res){if(!res.ok)throw new Error("Firebase HTTP "+res.status);}).catch(function(err){errorMonitorDir(err);});
     }
   } else if (est !== "ESPERA" || !_wuFinAviso) {
     if (wuBox.style.display !== "none") wuBox.style.display = "none";
@@ -931,7 +967,7 @@ function actualizarCronosDir() {
     _ultSecLoc = -999; _salidaShowHasta = (df > -1500) ? (nowLoc + 1800) : 0;
     if (df > -1500 && !salidaAt) { mxBeep(1100, 260); hablarYAntenas("¡SALIDA!", true); }
     if (s.monitor) marcarInicioMonitorDir(s.monitor.id);
-    else { s.estado = "EN_CURSO"; fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ estado: "EN_CURSO" }) }).catch(function(){}); }
+    else { s.estado = "EN_CURSO"; fetchCarreraFirebase(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ estado: "EN_CURSO" }) }).then(function(res){if(!res.ok)throw new Error("Firebase HTTP "+res.status);}).catch(function(err){errorMonitorDir(err);}); }
   }
 
   if (mostrarSemaforoDir) {

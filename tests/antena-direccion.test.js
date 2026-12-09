@@ -301,3 +301,43 @@ test("el movimiento en la franja de meta dentro de la zona dispara sin esperar a
   ahora+=40;ctx.procFrame();ahora+=40;ctx.procFrame();
   assert.equal(pasos,1);
 });
+
+test("detener la cámara libera pistas y cancela el bucle de vídeo", () => {
+  const cancelados = [], detenidas = [];
+  const video = {
+    srcObject: {},
+    cancelVideoFrameCallback: id => cancelados.push(["video", id])
+  };
+  const ctx = {
+    document: { getElementById: id => id === "vid" ? video : null },
+    _visionLoopToken: 3, _visionLoopStarted: true, _visionCallbackId: 7, _visionRafId: 9,
+    _camStream: { getTracks: () => [{ stop: () => detenidas.push(true) }] },
+    cancelAnimationFrame: id => cancelados.push(["raf", id])
+  };
+  vm.createContext(ctx);
+  const codigo = leer("mx-antena.js");
+  vm.runInContext(extraer(codigo, "function detenerStreamCamaraAntena()", "function detenerCamaraSoloPiloto()"), ctx);
+  ctx.detenerStreamCamaraAntena();
+  assert.deepEqual(detenidas, [true]);
+  assert.deepEqual(cancelados, [["video", 7], ["raf", 9]]);
+  assert.equal(ctx._visionLoopToken, 4);
+  assert.equal(ctx._visionLoopStarted, false);
+  assert.equal(ctx._visionCallbackId, 0);
+  assert.equal(ctx._visionRafId, 0);
+  assert.equal(ctx._camStream, null);
+  assert.equal(video.srcObject, null);
+});
+
+test("una página Antena en BFCache no sigue publicando telemetría", () => {
+  let llamadas = 0;
+  const ctx = {
+    _paginaAntenaActiva:false,
+    antenaPuedeOperar:() => true,
+    fetch:() => { llamadas++; return Promise.resolve({ok:true}); }
+  };
+  vm.createContext(ctx);
+  const codigo = leer("mx-antena.js");
+  vm.runInContext(extraer(codigo, "function enviarTelemetria()", "function detenerStreamCamaraAntena()"), ctx);
+  ctx.enviarTelemetria();
+  assert.equal(llamadas, 0);
+});

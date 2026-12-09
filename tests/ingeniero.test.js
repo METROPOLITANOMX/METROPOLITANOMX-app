@@ -341,6 +341,7 @@ test("la megafonía de Dirección identifica los cantos de vuelta destinados a u
   const ctx={FB:"/circuito",ahoraSrv:()=>1000,Math,JSON,tokenRadioDir:()=>Promise.resolve(""),document:{getElementById:()=>null},
     mxHablar:t=>voces.push(t),fetch:(url,opt)=>{envios.push({url,datos:JSON.parse(opt.body)});return Promise.resolve({ok:true});}};
   vm.createContext(ctx);
+  ctx.fetchCarreraFirebase=ctx.fetch;
   vm.runInContext(codigo.slice(codigo.indexOf("function hablarYAntenas("),codigo.indexOf("function ejecutarComandoVozDirector(")),ctx);
   await ctx.hablarYAntenas("Ana, 30 segundos",false,true,false,"VUELTA","ana");
   assert.deepEqual(voces,["Ana, 30 segundos"]);
@@ -353,6 +354,7 @@ test("la megafonía muestra el error cuando Firebase rechaza el envío",async()=
     tokenRadioDir:()=>Promise.resolve(""),document:{getElementById:()=>estado},mxHablar(){},
     fetch:()=>Promise.resolve({ok:false,status:403})};
   vm.createContext(ctx);
+  ctx.fetchCarreraFirebase=ctx.fetch;
   vm.runInContext(codigo.slice(codigo.indexOf("function hablarYAntenas("),codigo.indexOf("function ejecutarComandoVozDirector(")),ctx);
   await ctx.hablarYAntenas("Pista abierta",false);
   assert.match(estado.textContent,/HTTP 403.*inicia sesión Firebase/);

@@ -4,7 +4,7 @@ var nomCorto = circNom.split("(")[0].trim();
 var FB = FB_ROOT + "/circuitos/" + circId;
 var FB_FF = FB_ROOT + "/foto_finish/" + circId + ".json";
 var miNomV = localStorage.getItem("mxp_nom") || "Aficionado";
-var votoHecho = false, votoMvpHecho = false, ultReacMs = 0, toquesOva = 0;
+var votoHecho = false, votoMvpHecho = false, votoPendiente = false, votoMvpPendiente = false, ovacionPendiente = false, ultReacMs = 0, toquesOva = 0;
 var modoMec = false, vozMec = false, _ultVtasMec = {}, _esRoot = null, _lastVivoSig = "", _lastEstTxtV = "", _lastRootSseTs = 0, _vivoPollBusy = false, _timerCronoVivo = 0;
 var _resultadosAmHoy = {}, _diaResultadosAm = "";
 var rootCache = { sala: {}, pilotos: {}, garaje: {}, campeonato: {} };
@@ -107,32 +107,64 @@ function verFotoFinishV() {
   }).catch(function(){ document.getElementById("txtFfInfoV").textContent = esIngles ? "Photo unavailable." : "Sin foto disponible."; });
 }
 
+function escribirInteraccionVivo(ruta, datos) {
+  return fetch(ruta, { method: "PUT", body: JSON.stringify(datos) }).then(function(respuesta) {
+    if (!respuesta.ok) throw new Error("HTTP " + respuesta.status);
+  });
+}
+function mostrarErrorInteraccionVivo(elemento, err) {
+  console.error("No se pudo guardar la interacción de En Vivo:", err);
+  elemento.textContent = esIngles
+    ? "❌ Could not send; check your connection and Firebase permissions."
+    : "❌ No se pudo enviar; comprueba la conexión y los permisos de Firebase.";
+}
 function enviarBloqueAnimo(txt) {
   var ah = ahoraSrv(); if ((ah - ultReacMs) < 2500) return; ultReacMs = ah;
   var sel = document.getElementById("selDestinoAnimo"), dUid = sel ? sel.value : "", pObj = rootCache.pilotos || {};
-  fetch(FB + "/sala/reaccion.json", {
-    method: "PUT", body: JSON.stringify({ ts: ah, autor: miNomV, texto: txt, destinoUid: dUid, destinoNom: (dUid && pObj[dUid]) ? pObj[dUid].nombre : "" })
-  }).catch(function(){});
+  return escribirInteraccionVivo(FB + "/sala/reaccion.json", {
+    ts: ah, autor: miNomV, texto: txt, destinoUid: dUid, destinoNom: (dUid && pObj[dUid]) ? pObj[dUid].nombre : ""
+  }).catch(function(err) { mostrarErrorInteraccionVivo(document.getElementById("muroReac"), err); });
 }
 function darOvacionGrada() {
+  if (ovacionPendiente) return;
   toquesOva++; var resto = toquesOva % 10, b = document.getElementById("btnOvacion");
   if (resto === 0) {
     b.classList.remove("ova-boom"); void b.offsetWidth; b.classList.add("ova-boom");
-    b.textContent = "🎉 ¡OVACION ENVIADA! (" + toquesOva + " TOQUES)";
-    fetch(FB + "/sala/ovacion.json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), total: toquesOva, racha: 10, autor: miNomV }) }).catch(function(){});
+    ovacionPendiente = true;
+    b.textContent = esIngles ? "Sending ovation..." : "Enviando ovación...";
+    return escribirInteraccionVivo(FB + "/sala/ovacion.json", { ts: ahoraSrv(), total: toquesOva, racha: 10, autor: miNomV }).then(function() {
+      b.textContent = esIngles ? "🎉 OVATION SENT (" + toquesOva + " TAPS)" : "🎉 ¡OVACIÓN ENVIADA! (" + toquesOva + " TOQUES)";
+    }).catch(function(err) {
+      toquesOva = Math.max(0, toquesOva - 1);
+      mostrarErrorInteraccionVivo(b, err);
+    }).finally(function() { ovacionPendiente = false; });
   } else b.textContent = "👏 ¡OVACION DE GRADA! (" + resto + " / 10 TOQUES)";
 }
 function votarFavorito(uidP, nomP) {
-  votoHecho = true;
-  document.getElementById("txtPorraOk").textContent = esIngles ? ("✅ Voted " + nomP) : ("✅ Has votado por " + nomP + " para la vuelta rapida");
+  if (votoHecho || votoPendiente) return;
+  votoPendiente = true;
+  var estado = document.getElementById("txtPorraOk");
+  estado.textContent = esIngles ? "Sending vote..." : "Enviando voto...";
   var keyV = miNomV.toLowerCase().replace(/[^a-z0-9]/g, "_") || ("fan_" + Math.random().toString(36).slice(2, 6));
-  fetch(FB + "/sala/porra/" + keyV + ".json", { method: "PUT", body: JSON.stringify({ pilotoUid: uidP, pilotoNom: nomP, ts: ahoraSrv() }) }).catch(function(){});
+  return escribirInteraccionVivo(FB + "/sala/porra/" + keyV + ".json", { pilotoUid: uidP, pilotoNom: nomP, ts: ahoraSrv() }).then(function() {
+    votoHecho = true;
+    estado.textContent = esIngles ? ("✅ Voted " + nomP) : ("✅ Has votado por " + nomP + " para la vuelta rápida");
+  }).catch(function(err) {
+    mostrarErrorInteraccionVivo(estado, err);
+  }).finally(function() { votoPendiente = false; });
 }
 function votarMvp(uidP, nomP) {
-  votoMvpHecho = true;
-  document.getElementById("txtMvpOk").textContent = esIngles ? ("🏅 MVP Vote: " + nomP) : ("🏅 Voto MVP registrado para " + nomP);
+  if (votoMvpHecho || votoMvpPendiente) return;
+  votoMvpPendiente = true;
+  var estado = document.getElementById("txtMvpOk");
+  estado.textContent = esIngles ? "Sending MVP vote..." : "Enviando voto MVP...";
   var keyV = miNomV.toLowerCase().replace(/[^a-z0-9]/g, "_") || ("fan_" + Math.random().toString(36).slice(2, 6));
-  fetch(FB + "/sala/mvp/" + keyV + ".json", { method: "PUT", body: JSON.stringify({ pilotoUid: uidP, pilotoNom: nomP, ts: ahoraSrv() }) }).catch(function(){});
+  return escribirInteraccionVivo(FB + "/sala/mvp/" + keyV + ".json", { pilotoUid: uidP, pilotoNom: nomP, ts: ahoraSrv() }).then(function() {
+    votoMvpHecho = true;
+    estado.textContent = esIngles ? ("🏅 MVP Vote: " + nomP) : ("🏅 Voto MVP registrado para " + nomP);
+  }).catch(function(err) {
+    mostrarErrorInteraccionVivo(estado, err);
+  }).finally(function() { votoMvpPendiente = false; });
 }
 function verSetupRival(pid) {
   var p = (rootCache.pilotos || {})[pid] || {}, g = (rootCache.garaje || {})[pid] || {};
@@ -294,7 +326,7 @@ function refrescarVivo() {
   _vivoPollBusy = true;
   fbJson(FB + ".json?t=" + Date.now()).then(function(r){
     if (r) { rootCache = { sala: r.sala || {}, pilotos: r.pilotos || {}, garaje: r.garaje || {}, campeonato: r.campeonato || {} }; pintarVivo(); }
-  }).catch(function(){}).finally(function(){ _vivoPollBusy = false; });
+  }).catch(function(err){console.error("No se pudo actualizar En Vivo:",err);}).finally(function(){ _vivoPollBusy = false; });
 }
 mxPresencia.crear({ elemento:"presenciaVivo", rol:"PUBLICO", getBase:function(){ return FB; }, getGps:function(){ return (rootCache.sala || {}).gps; } });
 conectarSseVivo(); conectarResultadosAmistosos(); refrescarVivo(); setInterval(refrescarVivo, 4500);

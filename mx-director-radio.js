@@ -47,22 +47,19 @@ function cambiarRadioDir() {
   if (_radioGuardando) return;
   _radioGuardando = true; _radioError = ""; pintarControlRadioDir();
   var ruta = FB + "/radioControl.json";
-  return tokenRadioDir().then(function(token) {
-    var url = ruta + "?auth=" + encodeURIComponent(token);
-    return fetch(url, { headers:{ "X-Firebase-ETag":"true" }, cache:"no-store" }).then(function(res) {
+  return _radioAuth.fetch(ruta, { headers:{ "X-Firebase-ETag":"true" }, cache:"no-store" }).then(function(res) {
       if (!res.ok) throw new Error("Lectura del control: HTTP " + res.status);
       var etag = res.headers.get("ETag");
       if (!etag) throw new Error("Firebase no devolvió la versión del control.");
       return res.json().then(function(actual) {
         var permitir = !(actual && actual.permitir === true);
-        return fetch(url, { method:"PUT", headers:{ "If-Match":etag, "Content-Type":"application/json" }, body:JSON.stringify({permitir:permitir}) })
+        return _radioAuth.fetch(ruta, { method:"PUT", headers:{ "If-Match":etag, "Content-Type":"application/json" }, body:JSON.stringify({permitir:permitir}) })
           .then(function(r) {
             if (r.status === 412) throw new Error("El control cambió en otro dispositivo; vuelve a intentarlo.");
             if (!r.ok) throw new Error("Escritura del control: HTTP " + r.status + ". Comprueba las reglas publicadas.");
             rootCache.radioControl = {permitir:permitir};
           });
       });
-    });
   }).then(function(){ pintarControlRadioDir(); }).catch(function(err) {
     console.error("No se pudo cambiar el control de radio:", err);
     _radioError = "No se pudo cambiar el control: " + err.message;

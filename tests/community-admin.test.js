@@ -32,6 +32,14 @@ function crearContexto(archivo) {
   let source = fs.readFileSync(path.join(root, archivo), "utf8");
   if (archivo === "mx-index.js") source = source.slice(0, source.lastIndexOf("\naplicarIdioma();"));
   vm.runInContext(source, context);
+  context.renovarTokenAdmin = async () => "test-token";
+  if (archivo === "mx-admin.js") {
+    context.adminAuth = {
+      entrar: async () => {},
+      salir() {},
+      fetch: async (url, options) => context.fetch(context.mxFirebaseUrlConToken(url, await context.renovarTokenAdmin()), options)
+    };
+  }
   return { context, elementos };
 }
 
@@ -84,21 +92,19 @@ test("la configuración guarda los límites independientes del Ingeniero y la Je
   assert.match(fs.readFileSync(path.join(root,"admin.html"),"utf8"),/jefaLimiteDiarioAdmin/);
 });
 
-test("Admin renueva un token caducado y distingue un rechazo de reglas",async()=>{
+test("Admin adjunta el token a las peticiones y distingue un rechazo de reglas",async()=>{
   const {context:c}=crearContexto("mx-admin.js"), rutas=[], renovaciones=[];
-  c.renovarTokenAdmin=async rechazado=>{renovaciones.push(rechazado);return rechazado?"nuevo":"antiguo";};
+  c.renovarTokenAdmin=async()=>{renovaciones.push(true);return "valido";};
   c.fetch=async url=>{
     rutas.push(url);
-    if(rutas.length===1)return {ok:false,status:401,json:async()=>({error:"Auth token is expired"})};
     return {ok:true,json:async()=>({guardado:true})};
   };
   assert.equal((await c.fbAdminJson("https://firebase.test/config.json")).guardado,true);
-  assert.equal(renovaciones.length,2);
-  assert.equal(renovaciones[1],"antiguo");
-  assert.match(rutas[1],/auth=nuevo/);
+  assert.equal(renovaciones.length,1);
+  assert.match(rutas[0],/auth=valido/);
   c.fetch=async()=>({ok:false,status:401,json:async()=>({error:"Permission denied"})});
   await assert.rejects(c.fbAdminJson("https://firebase.test/config.json"),/reglas publicadas/);
-  assert.equal(renovaciones.length,3);
+  assert.equal(renovaciones.length,2);
 });
 
 test("Admin informa qué partes de la configuración IA se han guardado",async()=>{
@@ -187,6 +193,30 @@ test("Admin resta la vuelta en el monitor y proyecta la clasificación",async()=
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(llamadas[0],["https://firebase.test/mx_pro/circuitos/METROPOLITANO","m","ana","menos"]);
   assert.deepEqual(llamadas[1],["proyectar","ana"]);
+});
+
+test("las funciones compartidas de Dirección usan la sesión autenticada disponible en Admin",async()=>{
+  const {context:c}=crearContexto("mx-admin.js"), llamadas=[];
+  c.fetch=async url=>{llamadas.push(url);return {ok:true,json:async()=>({guardado:true})};};
+  vm.runInContext(fs.readFileSync(path.join(root,"mx-director-admin.js"),"utf8"),c);
+  assert.equal((await c.fbDirectorAdminJson("https://firebase.test/config.json")).guardado,true);
+  assert.match(llamadas[0],/auth=test-token/);
+});
+
+test("las transacciones del monitor llevan el token Admin en las lecturas y escrituras",async()=>{
+  const llamadas=[];
+  const c={
+    Promise,JSON,Date,Number,Math,encodeURIComponent,console,
+    adminAuth:{fetch:async(url,options)=>{url=url+"?auth=test-token";llamadas.push({url,options});return options.method
+      ? {ok:true,status:200,json:async()=>null}
+      : {ok:true,status:200,headers:{get:()=>"etag-1"},json:async()=>({})};}},
+    fetch:()=>{throw new Error("No debe usarse fetch sin autenticación en Admin.");}
+  };
+  vm.createContext(c);
+  vm.runInContext(fs.readFileSync(path.join(root,"mx-monitor.js"),"utf8"),c);
+  await c.mxMonitor.prepararReloj("https://firebase.test/mx_pro/circuitos/METROPOLITANO");
+  assert.equal(llamadas.length,2);
+  assert.ok(llamadas.every(x=>x.url==="https://firebase.test/mx_pro/circuitos/METROPOLITANO/sala.json?auth=test-token"));
 });
 test("el ranking fuerza la actualización manual y descarta respuestas al salir",async()=>{
   const {context:c,elementos}=crearContexto("mx-index.js"), lecturas=[];

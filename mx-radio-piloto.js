@@ -9,7 +9,7 @@ var mxTelemetriaBLE = (function() {
   var vehiculoConectado="", ultimaMuestra=null, ultimaCruda=null, ultimaMuestraTs=0, ultimaMedicion=null, maximaEnVivo=null;
   var claveTaraLeida="", historialTara=[], timerTara=null, ultimoVehiculoHUD="";
   var publicar=false, ocultarUbicacion=true, publicacionCola=Promise.resolve(), revisionPublicacion=0, remotoPosible=false, retiradaPendiente=false;
-  var relojesBLE={}, esperaBLE=[], ultimaTandaBLE="", publicadasBLE={}, publicadasSesionesBLE={};
+  var relojesBLE={}, esperaBLE=[], ultimaTandaBLE="", publicadasBLE={}, publicadasSesionesBLE={}, timerEmision=0, paginaSuspendida=false;
   var deteccionBLE={id:"",item:null,evento:null,candidatos:{},ultimo:0,indice:0,bloqueado:false};
   var rangos={t1:[-55,300],t2:[-55,300],t3:[-55,300],v:[0,100],s:[-100,100],g:[-100,100],fb:[0,100],
     roll:[-180,180],pitch:[-180,180],yaw:[-2000,2000],gx:[-20,20],gy:[-20,20],gz:[-20,20],rx:[-2000,2000],ry:[-2000,2000],spd:[0,400],lat:[-90,90],lon:[-180,180],hdg:[0,360]};
@@ -46,7 +46,7 @@ var mxTelemetriaBLE = (function() {
     try {tanda=dispositivo?contextoTanda():null;}
     catch(err){console.error("No se pudo actualizar la tanda BLE:",err);aviso("No se pudo actualizar la tanda BLE: "+err.message);if(remotoPosible && !retiradaPendiente)retirarPublicacion();return;}
     if(deteccionBLE.evento && (!tanda || tanda.id!==deteccionBLE.id || Date.now()-ultimaMuestraTs>1500))interrumpirIncidente("Sesión o señal BLE interrumpida");
-    if(!publicar || typeof modoDemo!=="undefined" && modoDemo || !dispositivo || !dispositivo.gatt.connected || !caracteristica || !ultimaMuestra || Date.now()-ultimaMuestraTs>5000 || !tanda) {
+    if(paginaSuspendida || document.visibilityState!=="visible" || !publicar || typeof modoDemo!=="undefined" && modoDemo || !dispositivo || !dispositivo.gatt.connected || !caracteristica || !ultimaMuestra || Date.now()-ultimaMuestraTs>5000 || !tanda) {
       if(remotoPosible && !retiradaPendiente)retirarPublicacion();
       return;
     }
@@ -753,9 +753,22 @@ var mxTelemetriaBLE = (function() {
   if(ocultarUbicacion && localStorage.getItem("mxp_ble_retirar_gps_"+uid)==="1" && !(typeof modoDemo!=="undefined" && modoDemo))retirarGpsPublico();
   window.addEventListener("online",function(){if(ocultarUbicacion && localStorage.getItem("mxp_ble_retirar_gps_"+uid)==="1" && !(typeof modoDemo!=="undefined" && modoDemo))retirarGpsPublico();});
   ultimoVehiculoHUD=vehiculo().mxVehiculoId||"";
-  pintarAlias();setInterval(emitir,1500);
-  document.addEventListener("visibilitychange",function(){if(document.visibilityState!=="visible")interrumpirIncidente("Aplicación en segundo plano");});
-  window.addEventListener("pagehide",function(){guardarPendientes();retirarPublicacion();});
+  pintarAlias();timerEmision=setInterval(emitir,1500);
+  document.addEventListener("visibilitychange",function(){
+    paginaSuspendida=document.visibilityState!=="visible";
+    if(paginaSuspendida){interrumpirIncidente("Aplicación en segundo plano");retirarPublicacion();}
+  });
+  window.addEventListener("pagehide",function(){
+    paginaSuspendida=true;
+    if(timerEmision)clearInterval(timerEmision);
+    timerEmision=0;
+    guardarPendientes();retirarPublicacion();
+  });
+  window.addEventListener("pageshow",function(ev){
+    if(!ev.persisted)return;
+    paginaSuspendida=false;
+    if(!timerEmision)timerEmision=setInterval(emitir,1500);
+  });
   return {
     abrir:function(){
       document.getElementById("departamentoTelemetria").style.display="flex";

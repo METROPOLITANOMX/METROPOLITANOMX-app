@@ -17,6 +17,7 @@ test("inscripción compartida conserva vueltas ante escrituras simultáneas", as
     return {ok:true,status:200};
   }};
   vm.createContext(ctx);
+  ctx.mxFetchFirebaseDireccion=ctx.fetch;
   vm.runInContext(codigo.slice(codigo.indexOf("function mxInscribirPiloto("),codigo.indexOf("function mxFetchConTimeout(")),ctx);
   await ctx.mxInscribirPiloto("/circuito","ana"," Ana ","");
   assert.equal(piloto.nombre,"Ana");
@@ -34,6 +35,7 @@ test("una inscripción sin respuesta termina y no escribe si la lectura llega ta
     fetch:(url,op={})=>op.method?(escrituras++,Promise.resolve({ok:true})):
       new Promise(resolve=>{responder=resolve;})};
   vm.createContext(ctx);
+  ctx.mxFetchFirebaseDireccion=ctx.fetch;
   vm.runInContext(codigo.slice(codigo.indexOf("function mxInscribirPiloto("),codigo.indexOf("function mxFetchConTimeout(")),ctx);
   const solicitud=ctx.mxInscribirPiloto("/circuito","ana","Ana","7");
   vencer();
@@ -58,6 +60,7 @@ test("Director-Piloto usa la misma inscripción y cambia de vista sin desconecta
     mxInscribirPiloto:async (base,id,nombre,dorsal)=>{escrituras.push({base,id,nombre,dorsal});return {nombre,dorsal,vueltas:2};},
     fetch:async (url,op)=>{escrituras.push({url,op});return {ok:true};},pintarDirUI(){},alert(){},console};
   vm.createContext(ctx);
+  ctx.fetchDirectorFirebase=ctx.fetch;
   vm.runInContext(codigo.slice(codigo.indexOf("function aplicarModoDirPilotoUI("),codigo.indexOf('document.getElementById("pilotoIntegradoDir").addEventListener')),ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("function inscribirDirPiloto()"),codigo.indexOf("function obtenerChecklistManga()")),ctx);
   await ctx.toggleDirPiloto();
@@ -187,6 +190,7 @@ test("varias capturas conservan firmas previas y un reintento no duplica la capt
       datos[url]=JSON.parse(op.body);versiones[url]=version+1;return {ok:true,status:200};
     }};
   vm.createContext(ctx);
+  ctx.fetchFirebaseCamDir = ctx.fetch;
   vm.runInContext(codigo.slice(codigo.indexOf("var _capturasSeleccionadasDir"),codigo.indexOf("function pintarAntenasTel()")),ctx);
   ctx.pintarBandejasWarmup=()=>{};
   await assert.rejects(ctx.guardarCapturaPilotoDir("a","ana"),/Firma guardada/);

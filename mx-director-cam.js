@@ -5,6 +5,10 @@ var _camaraSeleccionadaDir = "ant_1";
 var _vistaActivaDir = "", _peticionesVistaDir = {}, _esImgVistaDir = null, _idImgVistaDir = "";
 var _ultimoErrorCmdCamDir = "", _ultimoErrorCmdCamDirTs = 0;
 var _dirAntenasObservadas = {};
+function fetchFirebaseCamDir(url, opciones, tiempoMs) {
+  if (typeof mxDirectorFirebaseFetch === "function") return mxDirectorFirebaseFetch(url, opciones, tiempoMs);
+  return fetch(url, opciones);
+}
 function antenaVideoEnVivo(a, aid) {
   return mxAntenaVideoEnVivo(_dirAntenasObservadas, aid, a);
 }
@@ -274,10 +278,14 @@ function mostrarErrorCmdCamDir(accion, err) {
   if (estadoCam) estadoCam.textContent = "❌ " + msg;
 }
 function fetchCmdCamDir(url, opciones, accion, antesDeReintentar) {
-  return mxFetchConTimeout(url, opciones, 7000).catch(function(err) {
+  function pedir() {
+    return typeof mxDirectorFirebaseFetch === "function" ?
+      mxDirectorFirebaseFetch(url, opciones, 7000) : mxFetchConTimeout(url, opciones, 7000);
+  }
+  return pedir().catch(function(err) {
     if (err && (err.name === "TimeoutError" || err.name === "TypeError")) {
       if (antesDeReintentar) antesDeReintentar(err);
-      return mxFetchConTimeout(url, opciones, 7000);
+      return pedir();
     }
     throw err;
   }).then(function(resp) {
@@ -457,7 +465,7 @@ function setModoAnt(m) {
       pintarDirUI();
     }).catch(function(){});
 }
-function setOrientacion(o) { fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ orientacion: o, dirTs: ahoraSrv(), dirSession: dirSessionId }) }).catch(function(){}); _puestosCamDir.forEach(previewRoi); }
+function setOrientacion(o) { fetchCmdCamDir(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ orientacion: o, dirTs: ahoraSrv(), dirSession: dirSessionId }) }, "Guardar orientación").catch(function(){}); _puestosCamDir.forEach(previewRoi); }
 function setNColores(n) {
   fetchCmdCamDir(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ nColores: n, dirTs: ahoraSrv(), dirSession: dirSessionId }) }, "Cambiar número de colores")
     .then(function() {
@@ -512,7 +520,7 @@ function sincronizarMinLapDir(s) {
   if (mxMinLapValido(s.minLapConfiguradoSec) && Number(s.minLapSec) !== configurado &&
       !enCurso && !aplicandoMinLapDir) {
     aplicandoMinLapDir = true;
-    fetch(FB + "/sala.json", { headers:{ "X-Firebase-ETag":"true" }, cache:"no-store" })
+    fetchFirebaseCamDir(FB + "/sala.json", { headers:{ "X-Firebase-ETag":"true" }, cache:"no-store" }, 7000)
       .then(function(r) {
         if (!r.ok) throw new Error("Firebase HTTP " + r.status);
         var etag = r.headers.get("ETag");
@@ -521,7 +529,7 @@ function sincronizarMinLapDir(s) {
           if (!actual || (actual.monitor && actual.monitor.estado === "ACTIVO") || (actual.estado && actual.estado !== "ESPERA" && actual.estado !== "FINISHED") ||
               !mxMinLapValido(actual.minLapConfiguradoSec) || Number(actual.minLapSec) === Number(actual.minLapConfiguradoSec)) return;
           actual.minLapSec = Number(actual.minLapConfiguradoSec);
-          return fetch(FB + "/sala.json", { method:"PUT", headers:{ "If-Match":etag }, body:JSON.stringify(actual) }).then(function(res) {
+          return fetchFirebaseCamDir(FB + "/sala.json", { method:"PUT", headers:{ "If-Match":etag }, body:JSON.stringify(actual) }, 7000).then(function(res) {
             if (res.status === 412) return;
             if (!res.ok) throw new Error("Firebase HTTP " + res.status);
           });
@@ -539,7 +547,7 @@ function cfgDir() {
   if (bloqueado) { juego.value = monitor.modo; dur.value = String(monitor.duracionMin); }
   var btnEntreno = document.getElementById("btnIniciarEntrenamiento");
   if (btnEntreno) btnEntreno.style.display = juego.value === "ENTRENAMIENTO" && !bloqueado ? "block" : "none";
-  fetch(FB + "/sala.json", {
+  fetchFirebaseCamDir(FB + "/sala.json", {
     method: "PATCH",
     body: JSON.stringify({
       modoJuego: bloqueado ? monitor.modo : juego.value, duracionMin: bloqueado ? Number(monitor.duracionMin) || 0 : Number(dur.value) || 0,
@@ -550,11 +558,11 @@ function cfgDir() {
       antiViento: document.getElementById("selAntiViento").value || "OFF", retardoMs: Number(document.getElementById("rngRetardo").value) || 0,
       dirTs: ahoraSrv(), dirSession: dirSessionId
     })
-  }).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); }).catch(function(err){ mostrarErrorCmdCamDir("Guardar configuración", err); });
+  }, 7000).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); }).catch(function(err){ mostrarErrorCmdCamDir("Guardar configuración", err); });
 }
 function cfgLuz() {
   var dE = Number(document.getElementById("rngDeltaE").value) || 22, prev = (rootCache.sala && rootCache.sala.perfilLuz) || {};
-  fetch(FB + "/sala/perfilLuz.json", { method: "PATCH", body: JSON.stringify({ nombre: prev.nombre || "Personalizado", deltaE: dE, minChroma: prev.minChroma || 20, lGain: prev.lGain || 1.0 }) }).catch(function(){});
+  fetchCmdCamDir(FB + "/sala/perfilLuz.json", { method: "PATCH", body: JSON.stringify({ nombre: prev.nombre || "Personalizado", deltaE: dE, minChroma: prev.minChroma || 20, lGain: prev.lGain || 1.0 }) }, "Guardar perfil de luz").catch(function(){});
 }
 function aplicarPresetLuz(tipo) {
   var ps = { SOL: { nombre: "Sol Fuerte", deltaE: 24, minChroma: 22, lGain: 0.92, sens: 12, col: 28, px: 52 }, NUBLADO: { nombre: "Nublado/Sombra", deltaE: 22, minChroma: 20, lGain: 1.05, sens: 8, col: 24, px: 45 }, BAJA: { nombre: "Poca Luz", deltaE: 24, minChroma: 18, lGain: 1.24, sens: 7, col: 20, px: 34 } };
@@ -563,20 +571,23 @@ function aplicarPresetLuz(tipo) {
   document.getElementById("rngColorPct").value = p.col; document.getElementById("lblColorPctDir").textContent = p.col + "%";
   document.getElementById("rngDeltaE").value = p.deltaE; document.getElementById("lblDeltaEDir").textContent = p.deltaE;
   document.getElementById("rngPxDiff").value = p.px; document.getElementById("lblPxDiffDir").textContent = p.px;
-  fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ sensPct: p.sens, colorPct: p.col, pxDiff: p.px, dirTs: ahoraSrv(), dirSession: dirSessionId, perfilLuz: { nombre: p.nombre, deltaE: p.deltaE, minChroma: p.minChroma, lGain: p.lGain } }) }).catch(function(){});
+  fetchCmdCamDir(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ sensPct: p.sens, colorPct: p.col, pxDiff: p.px, dirTs: ahoraSrv(), dirSession: dirSessionId, perfilLuz: { nombre: p.nombre, deltaE: p.deltaE, minChroma: p.minChroma, lGain: p.lGain } }) }, "Aplicar perfil de luz").catch(function(){});
   hablarYAntenas("Perfil de luz " + p.nombre + " aplicado", false);
 }
 function cargarListaPerfiles() {
-  fbJson(FB_ROOT + "/config/perfiles_camara.json?t=" + Date.now()).then(function(ps) {
+  fetchFirebaseCamDir(FB_ROOT + "/config/perfiles_camara.json?t=" + Date.now()).then(function(res) {
+    if (!res.ok) throw new Error("Firebase HTTP " + res.status);
+    return res.json();
+  }).then(function(ps) {
     perfilesCam = ps || {}; var s = document.getElementById("selPerfilesGuardados"), prev = s.value;
     s.innerHTML = '<option value="">-- Cargar perfil guardado --</option>' + Object.keys(perfilesCam).map(function(k){ return '<option value="' + esc(k) + '">' + esc(perfilesCam[k].nombre || k) + '</option>'; }).join("");
     if (prev && perfilesCam[prev]) s.value = prev;
-  }).catch(function(){});
+  }).catch(function(err){ mostrarErrorCmdCamDir("Cargar perfiles de cámara", err); });
 }
 function guardarPerfilActual() {
   var nom = prompt("Nombre para este perfil:", "Metro Sol Mediodia"); if (!nom) return;
   var pid = "p_" + nom.toLowerCase().replace(/[^a-z0-9]/g, "_").slice(0, 20) + "_" + Math.floor(10 + Math.random() * 89), s = rootCache.sala || {}, pL = s.perfilLuz || {};
-  fbJson(FB_ROOT + "/config/perfiles_camara/" + pid + ".json", {
+  fetchFirebaseCamDir(FB_ROOT + "/config/perfiles_camara/" + pid + ".json", {
     method: "PUT",
     body: JSON.stringify({
       nombre: nom.trim(), orientacion: s.orientacion || "V", sensPct: Number(document.getElementById("rngSens").value) || 7,
@@ -586,19 +597,28 @@ function guardarPerfilActual() {
       retardoMs: Number(document.getElementById("rngRetardo").value) || 25, deltaE: Number(document.getElementById("rngDeltaE").value) || 22,
       minChroma: pL.minChroma || 20, lGain: pL.lGain || 1.0, roi: { ant_1: leerRoiObj("ant_1"), ant_2: leerRoiObj("ant_2") }
     })
-  }).then(function(){ cargarListaPerfiles(); alert("Perfil guardado ✓"); }).catch(function(){ alert("Error guardando perfil"); });
+  }).then(function(r){ if (!r.ok) throw new Error("Firebase HTTP " + r.status); cargarListaPerfiles(); alert("Perfil guardado ✓"); })
+    .catch(function(err){ alert("No se pudo guardar el perfil: " + (err.message || "error")); });
 }
 function cargarPerfilGuardado(pid) {
   var p = perfilesCam[pid]; if (!p) return;
-  fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ orientacion: p.orientacion || "V", sensPct: p.sensPct || 7, colorPct: p.colorPct || 25, pxDiff: p.pxDiff || 45, prioridadColor: p.prioridadColor || "WARMUP", antiViento: p.antiViento || "OFF", nColores: p.nColores || 1, retardoMs: p.retardoMs || 25, perfilLuz: { nombre: p.nombre, deltaE: p.deltaE || 22, minChroma: p.minChroma || 20, lGain: p.lGain || 1.0 }, roi: p.roi || {}, dirTs: ahoraSrv(), dirSession: dirSessionId }) }).catch(function(){});
-  if (p.roi && p.roi.ant_1) fetch(FB + "/sala/cmd.json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), antId: "ant_1", posX: p.roi.ant_1.posX, roi: p.roi.ant_1 }) }).catch(function(){});
-  if (p.roi && p.roi.ant_2) setTimeout(function(){ fetch(FB + "/sala/cmd.json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), antId: "ant_2", posX: p.roi.ant_2.posX, roi: p.roi.ant_2 }) }).catch(function(){}); }, 400);
+  fetchCmdCamDir(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ orientacion: p.orientacion || "V", sensPct: p.sensPct || 7, colorPct: p.colorPct || 25, pxDiff: p.pxDiff || 45, prioridadColor: p.prioridadColor || "WARMUP", antiViento: p.antiViento || "OFF", nColores: p.nColores || 1, retardoMs: p.retardoMs || 25, perfilLuz: { nombre: p.nombre, deltaE: p.deltaE || 22, minChroma: p.minChroma || 20, lGain: p.lGain || 1.0 }, roi: p.roi || {}, dirTs: ahoraSrv(), dirSession: dirSessionId }) }, "Aplicar perfil").catch(function(){});
+  if (p.roi && p.roi.ant_1) fetchCmdCamDir(FB + "/sala/cmd.json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), antId: "ant_1", posX: p.roi.ant_1.posX, roi: p.roi.ant_1 }) }, "Aplicar ROI ant_1").catch(function(){});
+  if (p.roi && p.roi.ant_2) setTimeout(function(){ fetchCmdCamDir(FB + "/sala/cmd.json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), antId: "ant_2", posX: p.roi.ant_2.posX, roi: p.roi.ant_2 }) }, "Aplicar ROI ant_2").catch(function(){}); }, 400);
   hablarYAntenas("Perfil " + p.nombre + " cargado", false);
 }
-function borrarPerfilGuardado() { var pid = document.getElementById("selPerfilesGuardados").value; if (pid && confirm("¿Borrar perfil?")) fetch(FB_ROOT + "/config/perfiles_camara/" + pid + ".json", { method: "DELETE" }).then(cargarListaPerfiles).catch(function(){}); }
+function borrarPerfilGuardado() {
+  var pid = document.getElementById("selPerfilesGuardados").value;
+  if (pid && confirm("¿Borrar perfil?")) fetchFirebaseCamDir(FB_ROOT + "/config/perfiles_camara/" + pid + ".json", { method:"DELETE" })
+    .then(function(res){ if (!res.ok) throw new Error("Firebase HTTP " + res.status); return cargarListaPerfiles(); })
+    .catch(function(err){ alert("No se pudo borrar el perfil: " + (err.message || "error")); });
+}
 
 function refrescarWarmupManual() {
-  fbJson(FB_WU + ".json?t=" + Date.now()).then(function(d){
+  fetchFirebaseCamDir(FB_WU + ".json?t=" + Date.now()).then(function(res) {
+    if (!res.ok) throw new Error("Firebase HTTP " + res.status);
+    return res.json();
+  }).then(function(d){
     warmupCaps = d || {}; _lastWuSig = ""; pintarBandejasWarmup();
     var estado = document.getElementById("estadoCapturasDir");
     if (estado.textContent.indexOf("No se pudieron actualizar las capturas:") === 0) estado.textContent = "";
@@ -679,7 +699,7 @@ function guardarCapturaPilotoDir(cid, pUid) {
   var url = FB + "/garaje/" + encodeURIComponent(pUid) + "/" + campo + "/" + aid + ".json";
   function guardar(intento) {
     if (intento >= 15) return Promise.reject(new Error("Demasiados cambios simultáneos; vuelve a intentarlo."));
-    return fetch(url, {headers:{"X-Firebase-ETag":"true"},cache:"no-store"}).then(function(r) {
+    return fetchFirebaseCamDir(url, {headers:{"X-Firebase-ETag":"true"},cache:"no-store"}).then(function(r) {
       if (!r.ok) throw new Error("Lectura de firmas: HTTP " + r.status);
       var etag=r.headers.get("ETag");
       if (!etag) throw new Error("Firebase no devolvió ETag para las firmas.");
@@ -689,7 +709,7 @@ function guardarCapturaPilotoDir(cid, pUid) {
         if (arr.some(function(f){return f && f.idCaptura === cid;})) return arr;
         if (arr.length >= 6) throw new Error("Ya hay 6 capturas para esa antena y tipo; limpia sus firmas antes de añadir más.");
         arr.push({idCaptura:cid,ts:c.ts || ahoraSrv(),colores:c.colores});
-        return fetch(url,{method:"PUT",headers:{"if-match":etag},body:JSON.stringify(arr)}).then(function(res) {
+        return fetchFirebaseCamDir(url,{method:"PUT",headers:{"if-match":etag},body:JSON.stringify(arr)}).then(function(res) {
           if (res.status===412) return guardar(intento+1);
           if (!res.ok) throw new Error("Escritura de firmas: HTTP "+res.status);
           return arr;
@@ -702,7 +722,7 @@ function guardarCapturaPilotoDir(cid, pUid) {
     if (!rootCache.garaje[pUid]) rootCache.garaje[pUid]={};
     if (!rootCache.garaje[pUid][campo]) rootCache.garaje[pUid][campo]={};
     rootCache.garaje[pUid][campo][aid]=arr; _lastWuSig="";
-    return fetch(FB_WU + "/" + encodeURIComponent(cid) + ".json",{method:"DELETE"}).then(function(r) {
+    return fetchFirebaseCamDir(FB_WU + "/" + encodeURIComponent(cid) + ".json",{method:"DELETE"}).then(function(r) {
       if (!r.ok) throw new Error("Firma guardada, pero no se pudo retirar la captura: HTTP "+r.status);
       delete warmupCaps[cid]; delete _capturasSeleccionadasDir[cid]; pintarBandejasWarmup();
     });
@@ -730,21 +750,21 @@ function asignarCapturasSeleccionadasDir() {
 }
 function descartarCaptura(cid) {
   if (_capturasAsignandoDir[cid]) { alert("Espera a que termine la asignación."); return; }
-  fetch(FB_WU + "/" + encodeURIComponent(cid) + ".json", { method:"DELETE" }).then(function(r){
+  fetchFirebaseCamDir(FB_WU + "/" + encodeURIComponent(cid) + ".json", { method:"DELETE" }).then(function(r){
     if (!r.ok) throw new Error("HTTP "+r.status);
     delete _capturasSeleccionadasDir[cid]; delete warmupCaps[cid]; _lastWuSig=""; pintarBandejasWarmup();
   }).catch(function(err){console.error("No se pudo descartar la captura:",err);alert("No se pudo descartar la captura: "+err.message);});
 }
 function limpiarBandejaWarmup() {
   if (Object.keys(_capturasAsignandoDir).length) { alert("Espera a que terminen las asignaciones."); return; }
-  fetch(FB_WU + ".json", { method:"DELETE" }).then(function(r){
+  fetchFirebaseCamDir(FB_WU + ".json", { method:"DELETE" }).then(function(r){
     if (!r.ok) throw new Error("HTTP "+r.status);
     warmupCaps={}; _capturasSeleccionadasDir={}; _lastWuSig=""; pintarBandejasWarmup();
   }).catch(function(err){console.error("No se pudo vaciar la bandeja:",err);alert("No se pudo vaciar la bandeja: "+err.message);});
 }
 function borrarFirmasWuPiloto(pUid) {
   if (Object.keys(_capturasAsignandoDir).length) { alert("Espera a que terminen las asignaciones."); return; }
-  fetch(FB + "/garaje/" + encodeURIComponent(pUid) + ".json", { method: "PATCH", body: JSON.stringify({ firmasWarmup: null, firmasVivo: null }) }).then(function(r) {
+  fetchFirebaseCamDir(FB + "/garaje/" + encodeURIComponent(pUid) + ".json", { method: "PATCH", body: JSON.stringify({ firmasWarmup: null, firmasVivo: null }) }).then(function(r) {
     if (!r.ok) throw new Error("HTTP "+r.status);
     if (rootCache.garaje[pUid]) { delete rootCache.garaje[pUid].firmasWarmup; delete rootCache.garaje[pUid].firmasVivo; }
     _lastWuSig=""; pintarBandejasWarmup();

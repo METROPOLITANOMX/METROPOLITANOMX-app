@@ -75,7 +75,7 @@ var mxIngeniero = (function() {
     _geminiConfigEnCurso=true;
     var cache="?t="+Date.now(), controlador=typeof AbortController==="function"?new AbortController():null, timer;
     var peticion=Promise.resolve().then(function(){return Promise.all([
-      fetch(FB_ROOT+"/configuracionGlobal/geminiApiKey.json"+cache,{cache:"no-store",signal:controlador?controlador.signal:undefined}),
+      mxAuthAnonimo.fetch(FB_ROOT+"/configuracionGlobal/geminiApiKey.json"+cache,{cache:"no-store",signal:controlador?controlador.signal:undefined}),
       fetch(FB_ROOT+"/configuracionGlobal/geminiLimiteDiario.json"+cache,{cache:"no-store",signal:controlador?controlador.signal:undefined})
     ]);}).then(function(respuestas){
       if(!respuestas[0].ok)throw new Error("Firebase clave: HTTP "+respuestas[0].status);
@@ -95,7 +95,8 @@ var mxIngeniero = (function() {
       })
       .catch(function(err){
         _geminiApiKey="";_geminiLimiteDiario=15;_geminiConfigCargada=false;
-        _geminiConfigError=err&&/^Firebase (?:clave|límite): HTTP \d{3}$/.test(err.message)?err.message:
+        _geminiConfigError=err&&(/^Firebase (?:clave|límite): HTTP \d{3}$/.test(err.message)||
+          /Firebase Authentication no permite acceso anónimo/.test(err.message))?err.message:
           err&&err.message==="Tiempo agotado al cargar configuración IA."?"tiempo agotado al leer Firebase":"error de red o respuesta inválida de Firebase";
         console.warn("No se pudo cargar la configuración IA:",_geminiConfigError);
       })

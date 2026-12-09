@@ -17,6 +17,7 @@ function transaccionContexto(valor) {
     return { ok:true, status:200 };
   }};
   vm.createContext(c);
+  c.mxFetchFirebaseDireccion = c.fetch;
   const core = leer("mx-core.js");
   vm.runInContext(core.slice(core.indexOf("function mxTransaccionFirebase"), core.indexOf("function mxInscribirPiloto")), c);
   return { c, valor:() => actual, conflicto:v => { conflicto = v; }, perderRespuesta:() => { respuestaPerdida = true; } };

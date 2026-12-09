@@ -60,49 +60,43 @@ function cerrarSesionAdmin() {
 function renovarTokenAdmin(rechazado) {
   return adminAuth.token(rechazado);
 }
+function fbAdminFetch(url, opt) {
+  return adminAuth.fetch(url, opt);
+}
 function fbAdminJson(url, opt) {
-  function consultar(token, reintento) {
-    return fetch(url + (url.indexOf("?") >= 0 ? "&" : "?") + "auth=" + encodeURIComponent(token), opt).then(function(res) {
-      return res.json().catch(function() {
-        if (res.ok) throw new Error("Respuesta de Firebase no válida.");
-        return null;
-      }).then(function(datos) {
-        if (res.ok) return datos;
-        var detalle = String(datos && datos.error || "");
-        if (!reintento && res.status === 401 && /auth token.*(?:expired|invalid)|(?:expired|invalid).*auth token/i.test(detalle)) {
-          return renovarTokenAdmin(token).then(function(nuevo) { return consultar(nuevo, true); });
-        }
-        var err = new Error("HTTP " + res.status + ((res.status === 401 || res.status === 403) ?
-          ": Firebase rechazó el acceso. Comprueba la sesión y las reglas publicadas." : ""));
-        err.status = res.status;
-        throw err;
-      });
+  return fbAdminFetch(url, opt).then(function(res) {
+    return res.json().catch(function() {
+      if (res.ok) throw new Error("Respuesta de Firebase no válida.");
+      return null;
+    }).then(function(datos) {
+      if (res.ok) return datos;
+      var detalle = String(datos && datos.error || "");
+      var err = new Error("HTTP " + res.status + (detalle ? ": " + detalle : "") +
+        ((res.status === 401 || res.status === 403) ? ". Comprueba la sesión y las reglas publicadas." : ""));
+      err.status = res.status;
+      throw err;
     });
-  }
-  return renovarTokenAdmin().then(function(token) { return consultar(token, false); });
+  });
 }
 function actualizarCodigoCondicionalAdmin(clave, modificar, intentos) {
   var ruta = FB_BASE + "codigos_acceso/" + encodeURIComponent(clave) + ".json";
-  return renovarTokenAdmin().then(function(token) {
-    var url = ruta + "?auth=" + encodeURIComponent(token);
-    return fetch(url, { headers:{ "X-Firebase-ETag":"true" } }).then(function(res) {
+  return fbAdminFetch(ruta, { headers:{ "X-Firebase-ETag":"true" } }).then(function(res) {
       if (!res.ok) throw new Error("No se pudo leer el código (HTTP " + res.status + ").");
       var etag = res.headers.get("ETag");
       if (!etag) throw new Error("Firebase no devolvió la versión del código.");
       return res.json().then(function(actual) {
         var siguiente = modificar(actual);
         if (siguiente === null) return;
-        return fetch(url, { method:"PUT", headers:{ "if-match":etag, "Content-Type":"application/json" }, body:JSON.stringify(siguiente) }).then(function(escritura) {
+        return fbAdminFetch(ruta, { method:"PUT", headers:{ "if-match":etag, "Content-Type":"application/json" }, body:JSON.stringify(siguiente) }).then(function(escritura) {
           if (escritura.status === 412 && intentos > 0) return actualizarCodigoCondicionalAdmin(clave, modificar, intentos - 1);
           if (!escritura.ok) throw new Error("No se pudo guardar el código (HTTP " + escritura.status + ").");
         });
       });
-    });
   });
 }
 
 function cargarRaizAdmin() {
-  return fbJson(FB + ".json?t=" + Date.now()).then(function(r) {
+  return fbAdminJson(FB + ".json?t=" + Date.now()).then(function(r) {
     if (!r) throw new Error("No se pudieron cargar los datos del circuito.");
     rootCache = {
       sala: r.sala || {},
@@ -147,7 +141,7 @@ function actualizarEstadoServiciosAdmin() {
   document.getElementById("estadoSwAdmin").textContent = "Comprobando...";
   document.getElementById("estadoCacheAdmin").textContent = "Comprobando...";
 
-  fetch(FB + "/sala.json?t=" + Date.now(), { cache: "no-store" }).then(function(res) {
+  fbAdminFetch(FB + "/sala.json?t=" + Date.now(), { cache: "no-store" }).then(function(res) {
     if (!res.ok) throw new Error("HTTP " + res.status);
     document.getElementById("estadoDbAdmin").textContent = "Disponible";
     document.getElementById("estadoDbAdmin").style.color = "#20c997";
@@ -192,9 +186,7 @@ function limpiarOfflineDir() {
       return data.pilotos[k] && !esPilotoActivo(data.pilotos[k]);
     });
     return Promise.all(ids.map(function(k) {
-      return fetch(FB + "/pilotos/" + encodeURIComponent(k) + ".json", { method: "DELETE" }).then(function(res) {
-        if (!res.ok) throw new Error("No se pudo limpiar el piloto " + k + " (HTTP " + res.status + ").");
-      });
+      return fbAdminJson(FB + "/pilotos/" + encodeURIComponent(k) + ".json", { method: "DELETE" });
     })).then(function() {
       document.getElementById("msgAdminDatos").style.color = "#20c997";
       document.getElementById("msgAdminDatos").textContent = ids.length ? (ids.length + " piloto(s) desconectado(s) limpiados.") : "No hay pilotos desconectados que limpiar.";
@@ -226,12 +218,10 @@ function restarVueltaDir(pUid) {
   var pay = { vueltas: newV, ultimaMs: 0 };
   if (newV === 0) { pay.mejorMs = 0; pay.tsUltimoPaso = 0; }
   Promise.all([
-    fetch(FB + "/pilotos/" + encodeURIComponent(pUid) + ".json", { method: "PATCH", body: JSON.stringify(pay) }),
-    fetch(FB + "/pasos_lock/" + encodeURIComponent(pUid + "_" + heatTag + "_v" + oldV) + ".json", { method: "DELETE" }),
-    fetch(FB + "/pasos_lock/" + encodeURIComponent(pUid + "_v" + oldV) + ".json", { method: "DELETE" })
-  ]).then(function(responses) {
-    var failed = responses.filter(function(res){ return !res.ok; });
-    if (failed.length) throw new Error("No se pudo ajustar la vuelta (HTTP " + failed[0].status + ").");
+    fbAdminJson(FB + "/pilotos/" + encodeURIComponent(pUid) + ".json", { method: "PATCH", body: JSON.stringify(pay) }),
+    fbAdminJson(FB + "/pasos_lock/" + encodeURIComponent(pUid + "_" + heatTag + "_v" + oldV) + ".json", { method: "DELETE" }),
+    fbAdminJson(FB + "/pasos_lock/" + encodeURIComponent(pUid + "_v" + oldV) + ".json", { method: "DELETE" })
+  ]).then(function() {
     Object.assign(p, pay);
     pintarPilotosAdmin();
   }).catch(function(err) {
@@ -247,9 +237,8 @@ function expulsarPilotoDir(pUid) {
     rootCache.sala = res.sala;
   }) : Promise.resolve();
   excluir.then(function() {
-    return fetch(FB + "/pilotos/" + encodeURIComponent(pUid) + ".json", { method: "DELETE" });
-  }).then(function(res) {
-    if (!res.ok) throw new Error("HTTP " + res.status);
+    return fbAdminJson(FB + "/pilotos/" + encodeURIComponent(pUid) + ".json", { method: "DELETE" });
+  }).then(function() {
     if (rootCache.pilotos) delete rootCache.pilotos[pUid];
     pintarPilotosAdmin();
   }).catch(function(err) {
@@ -260,8 +249,8 @@ function expulsarPilotoDir(pUid) {
 
 function borrarHotlapDir() {
   if (!confirm("¿Seguro que quieres borrar el record de Hotlap semanal de este circuito?")) return;
-  fetch(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ hotlapMs: null, hotlapTxt: null, ultPasoTs: null, ultPasoTxt: null }) })
-    .then(function(res) { if (!res.ok) throw new Error("HTTP " + res.status); alert("Hotlap semanal borrada ✓"); })
+  fbAdminJson(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ hotlapMs: null, hotlapTxt: null, ultPasoTs: null, ultPasoTxt: null }) })
+    .then(function() { alert("Hotlap semanal borrada ✓"); })
     .catch(function(err) { alert("Error al borrar Hotlap: " + err.message); });
 }
 
@@ -805,9 +794,8 @@ function resumenBoteAdmin(codigos, ahora) {
   return { bote_actual:centimos / 100, actualizado_en:ahora, proxima_caducidad:proxima, version_calculo:2 };
 }
 function guardarCalculoBoteAdmin(intentos) {
-  return renovarTokenAdmin().then(function(token) {
-    var url = FB_BASE + "config_comunidad.json?auth=" + encodeURIComponent(token);
-    return fetch(url, { headers:{ "X-Firebase-ETag":"true" } }).then(function(res) {
+  var url = FB_BASE + "config_comunidad.json";
+  return fbAdminFetch(url, { headers:{ "X-Firebase-ETag":"true" } }).then(function(res) {
       if (!res.ok) throw new Error("No se pudo leer la configuración (HTTP " + res.status + ").");
       var etag = res.headers.get("ETag");
       if (!etag) throw new Error("Firebase no devolvió la versión del bote.");
@@ -815,14 +803,13 @@ function guardarCalculoBoteAdmin(intentos) {
         return fbAdminJson(FB_BASE + "codigos_acceso.json?t=" + Date.now()).then(function(codigos) {
           var calculo = resumenBoteAdmin(codigos, ahoraSrv());
           var siguiente = Object.assign({ bote_objetivo:2500 }, config || {}, calculo);
-          return fetch(url, { method:"PUT", headers:{ "if-match":etag, "Content-Type":"application/json" }, body:JSON.stringify(siguiente) }).then(function(escritura) {
+          return fbAdminFetch(url, { method:"PUT", headers:{ "if-match":etag, "Content-Type":"application/json" }, body:JSON.stringify(siguiente) }).then(function(escritura) {
             if (escritura.status === 412 && intentos > 0) return guardarCalculoBoteAdmin(intentos - 1);
             if (!escritura.ok) throw new Error("No se pudo guardar el bote (HTTP " + escritura.status + ").");
             return siguiente;
           });
         });
       });
-    });
   });
 }
 function recalcularBoteComunitario() {

@@ -50,6 +50,7 @@ var _telBusy = false, _imgBusy = false, _wuBusy = false, _salaPollBusy = false, 
 var _pilotosAnt = {}, _pilotosUltConsulta = 0;
 var _avisosMaxAnt = {};
 var _camStream = null, _camStarting = null, _visionLoopStarted = false, _visionLoopToken = 0, _visionCallbackId = 0, _visionRafId = 0, _lastVideoFrameTs = 0, _lastVideoFrameWall = 0;
+var _paginaAntenaActiva = true;
 var _camaraPreferida = localStorage.getItem("mx_antena_camera_id") || "", _modoLuzAnt = "auto";
 var _fpsVideoCnt = 0, _fpsVideoTs = 0, _fpsVideo = 0, _ultimoPresented = null, _luzEstadoAnt = "Automática";
 var _cameraSettingsBusy = false;
@@ -190,10 +191,20 @@ window.addEventListener("beforeunload", function() {
   if (_esAmistosaAnt) fetch(FB + "/rolesAntena/" + antId + ".json", { method: "DELETE", keepalive: true }).catch(function(){});
 });
 window.addEventListener("pagehide", function() {
+  _paginaAntenaActiva = false;
+  _cerrandoAntena = true;
   if (_feedZonaAnt) { _feedZonaAnt.close(); _feedZonaAnt = null; }
+  if (_esSala) { try { _esSala.close(); } catch (e) {} _esSala = null; }
+  detenerStreamCamaraAntena();
 });
 window.addEventListener("pageshow", function(ev) {
-  if (ev.persisted) conectarZonaPistaAnt();
+  if (ev.persisted) {
+    _paginaAntenaActiva = true;
+    _cerrandoAntena = false;
+    conectarZonaPistaAnt();
+    if (!_antenaBloqueadaRol && !_esAmistosaAnt && !_esSoloPilotoAnt) conectarSseSala();
+    iniciarCamaraAntena(true);
+  }
 });
 
 function hablarAnt(texto, urgente, prioridad) {
@@ -1426,7 +1437,7 @@ function procesarSala(s) {
 }
 
 function enviarTelemetria() {
-  if (!antenaPuedeOperar()) return;
+  if (!_paginaAntenaActiva || !antenaPuedeOperar()) return;
   if (_esSoloPilotoAnt) {
     window.parent.postMessage({ tipo: "mx-solo-antena", camOk: camOk, calibrada: calibradaOk, frame: _lastVideoFrameWall }, location.origin);
     return;
@@ -1440,11 +1451,21 @@ function enviarTelemetria() {
 }
 
 function detenerStreamCamaraAntena() {
+  var v = document.getElementById("vid");
+  _visionLoopToken++;
+  _visionLoopStarted = false;
+  if (_visionCallbackId && v && v.cancelVideoFrameCallback) {
+    try { v.cancelVideoFrameCallback(_visionCallbackId); } catch (e) {}
+  }
+  _visionCallbackId = 0;
+  if (_visionRafId) {
+    try { cancelAnimationFrame(_visionRafId); } catch (e) {}
+    _visionRafId = 0;
+  }
   if (_camStream) {
     _camStream.getTracks().forEach(function(tr){ tr.stop(); });
     _camStream = null;
   }
-  var v = document.getElementById("vid");
   if (v && v.srcObject) v.srcObject = null;
 }
 
@@ -1999,7 +2020,7 @@ if (_esSoloPilotoAnt) {
     conectarZonaPistaAnt();
     mxPresencia.crear({ elemento:"presenciaAntena" });
     setInterval(function() {
-      if (!antenaPuedeOperar()) return;
+      if (!_paginaAntenaActiva || !antenaPuedeOperar()) return;
       fetch(FB + "/rolesAntena/" + antId + ".json", { method: "PATCH", body: JSON.stringify({ ts: ahoraSrv() }) }).catch(function(){});
       fetch(FB + "/pilotos/" + _amistosaUidAnt + ".json", { method: "PATCH", body: JSON.stringify({ enPista: true, tsActivo: ahoraSrv() }) }).catch(function(){});
     }, 5000);

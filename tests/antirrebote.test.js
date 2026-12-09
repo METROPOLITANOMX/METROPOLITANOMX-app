@@ -82,6 +82,7 @@ test("al abrir Dirección se respeta el ajuste remoto y no se modifica una manga
   ctx.circId = "A"; ctx.FB = "/circuitos/A";
   ctx.setTimeout = setTimeout; ctx.clearTimeout = clearTimeout;
   const director = fs.readFileSync(path.join(__dirname, "..", "mx-director-cam.js"), "utf8");
+  ctx.fetchFirebaseCamDir = ctx.fetch;
   vm.runInContext(director.slice(director.indexOf("var temporizadorMinLapDir"), director.indexOf("function cfgDir()")), ctx);
   datos.set("mxp_minlap_A", "7");
   ctx.sincronizarMinLapDir({estado:"EN_CURSO", minLapSec:5, minLapConfiguradoSec:22});
@@ -104,6 +105,7 @@ test("Dirección aplica la preferencia al volver a espera con una escritura cond
   ctx.document = { activeElement:null, getElementById:id => id === "selMinLap" ? campo : estado };
   ctx.circId = "A"; ctx.FB = "/circuitos/A"; ctx.setTimeout = setTimeout; ctx.clearTimeout = clearTimeout;
   const director = fs.readFileSync(path.join(__dirname, "..", "mx-director-cam.js"), "utf8");
+  ctx.fetchFirebaseCamDir = ctx.fetch;
   vm.runInContext(director.slice(director.indexOf("var temporizadorMinLapDir"), director.indexOf("function cfgDir()")), ctx);
   ctx.sincronizarMinLapDir({estado:"ESPERA",minLapSec:5,minLapConfiguradoSec:22});
   await new Promise(resolve => setImmediate(resolve));

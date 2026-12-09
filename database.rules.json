@@ -120,7 +120,7 @@
       },
       "config": {
         "dirHash": {
-          ".read": true,
+          ".read": "auth != null",
           ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && newData.isString() && newData.val().length <= 80"
         },
         "acceso": {
@@ -130,7 +130,7 @@
         "perfiles_camara": {
           ".read": true,
           "$pid": {
-            ".write": "newData.val() === null || (newData.hasChild('nombre') && newData.child('nombre').isString() && newData.child('nombre').val().length <= 50)"
+            ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && (newData.val() === null || (newData.hasChild('nombre') && newData.child('nombre').isString() && newData.child('nombre').val().length <= 50))"
           }
         }
       },
@@ -138,7 +138,7 @@
         ".read": false,
         ".write": false,
         "geminiApiKey": {
-          ".read": true,
+          ".read": "auth != null",
           ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
           ".validate": "newData.isString() && newData.val().length <= 256"
         },

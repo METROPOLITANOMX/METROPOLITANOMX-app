@@ -26,6 +26,7 @@ function entorno(fetch,navigator) {
       createElement:()=>({style:{},setAttribute(){},select(){}}),execCommand:()=>true},
     navigator:navigator||{onLine:true},fetch,console,Date,JSON,Number,Math,Object,Array,String,Promise,
     encodeURIComponent,setTimeout,clearTimeout,AbortController};
+  ctx.mxAuthAnonimo={fetch:(url,opt)=>ctx.fetch(url,opt)};
   vm.createContext(ctx);vm.runInContext(codigo,ctx);
   return {ctx,elementos};
 }

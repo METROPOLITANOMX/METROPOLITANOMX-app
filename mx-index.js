@@ -214,7 +214,9 @@ function activarPwaSiPermitido() {
   if (!document.querySelector('link[rel="manifest"]')) {
     var lk = document.createElement("link"); lk.rel = "manifest"; lk.href = "manifest.json"; document.head.appendChild(lk);
   }
-  if (protocoloWeb && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function(){});
+  if (protocoloWeb && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function(err){
+    console.warn("No se pudo registrar el Service Worker:", err);
+  });
 }
 
 function mostrarAccesoLicenciado(clave, pruebaActiva, rolForzado, puestoAntena) {
@@ -264,9 +266,8 @@ function bloquearAccesoLicencia() {
 }
 
 function comprobarPruebaExistente() {
-  var id = obtenerDeviceId();
+  var id = obtenerDeviceId(), btn = document.getElementById("btnPruebaMes"), msg = document.getElementById("msgPruebaMes");
   fbJson(FB_BASE + "pruebas_gratuitas/" + encodeURIComponent(id) + ".json").then(function(p) {
-    var btn = document.getElementById("btnPruebaMes"), msg = document.getElementById("msgPruebaMes");
     if (p && p.usada === true) {
       var cad = Number(p.fecha_fin || 0);
       if (cad > ahoraSrv()) {
@@ -281,7 +282,13 @@ function comprobarPruebaExistente() {
       if (btn) btn.style.display = "block";
       if (msg) msg.textContent = "";
     }
-  }).catch(function(){});
+  }).catch(function(err){
+    console.error("No se pudo comprobar la prueba gratuita:", err);
+    if (msg) {
+      msg.style.color = "#ff4d5e";
+      msg.textContent = "No se pudo comprobar el estado de la prueba. Comprueba la conexión e inténtalo de nuevo.";
+    }
+  });
 }
 
 function comprobarLicenciaAlCargar() {
@@ -559,9 +566,9 @@ function prepararPruebaRegistroDemo() {
 if(!registroDesdeDemo)registrarVisita("PORTADA", localStorage.getItem("mxp_nom") || "Visitante");
 
 function syncCuentaIdx(uid, nombre, rol, bloqueado, ts) {
-  fetch(FB_ROOT + "/cuentas_idx/" + uid + ".json", {
+  return fbJson(FB_ROOT + "/cuentas_idx/" + encodeURIComponent(uid) + ".json", {
     method: "PUT", body: JSON.stringify({ nombre: nombre.slice(0, 40), rol: rol || "PILOTO", bloqueado: !!bloqueado, ultAcceso: ts })
-  }).catch(function(){});
+  });
 }
 
 function procesarAuth() {
@@ -600,7 +607,9 @@ function procesarAuth() {
                 mostrarAccesoLicenciado("",true);
               }
             }
-            syncCuentaIdx(uid, nom, rolSel, false, ts);
+            syncCuentaIdx(uid, nom, rolSel, false, ts).catch(function(err) {
+              console.error("No se pudo sincronizar el índice de la cuenta:", err);
+            });
             locCtas[uid] = nw; localStorage.setItem("mxp_cuentas_loc", JSON.stringify(locCtas)); finalizarAcceso(uid, nw);
           });
         });
@@ -613,8 +622,12 @@ function procesarAuth() {
       var patchAcc = { ultAcceso: ts, rol: rolSel };
       if (!acc.claveHash) { patchAcc.claveHash = clvHash; patchAcc.clave = null; acc.claveHash = clvHash; delete acc.clave; }
       locCtas[uid] = acc; localStorage.setItem("mxp_cuentas_loc", JSON.stringify(locCtas));
-      fetch(FB_ROOT + "/cuentas/" + uid + ".json", { method: "PATCH", body: JSON.stringify(patchAcc) }).catch(function(){});
-      syncCuentaIdx(uid, acc.nombre || nom, rolSel, false, ts);
+      fbJson(FB_ROOT + "/cuentas/" + uid + ".json", { method: "PATCH", body: JSON.stringify(patchAcc) }).catch(function(err) {
+        console.error("No se pudo actualizar la fecha de acceso de la cuenta:", err);
+      });
+      syncCuentaIdx(uid, acc.nombre || nom, rolSel, false, ts).catch(function(err) {
+        console.error("No se pudo sincronizar el índice de la cuenta:", err);
+      });
       finalizarAcceso(uid, acc);
     }).catch(function(err) {
       if(registroDesdeDemo && modA==="REG") {
@@ -625,8 +638,12 @@ function procesarAuth() {
         if (locCtas[uid].bloqueado) { msg.style.color = "#ff4d5e"; msg.textContent = "Cuenta bloqueada"; return; }
         finalizarAcceso(uid, locCtas[uid]);
       } else { msg.style.color = "#ff4d5e"; msg.textContent = esIngles ? "Offline or account not found" : "Sin red o cuenta no encontrada"; }
+      });
+    }).catch(function(err) {
+      console.error("No se pudo completar el inicio de sesión:", err);
+      msg.style.color = "#ff4d5e";
+      msg.textContent = "No se pudo completar el acceso: " + (err.message || "error inesperado");
     });
-  });
 }
 
 function finalizarAcceso(uid, u) {
@@ -690,14 +707,19 @@ function entrarDir() {
   else localStorage.removeItem("mxp_rec_dir");
   md.style.color = "#0dcaf0"; md.textContent = "Verificando...";
   hashTxt(clv).then(function(h) {
-    return fbJson(FB_ROOT + "/config/dirHash.json").catch(function(){ return null; }).then(function(srvHash) {
+    return mxAuthAnonimo.fetch(FB_ROOT + "/config/dirHash.json").then(function(res) {
+      if (!res.ok) throw new Error("No se pudo consultar la clave de Dirección (HTTP " + res.status + ").");
+      return res.json();
+    }).then(function(srvHash) {
       var ok = srvHash ? (h === srvHash) : (clv.split("").map(function(c){ return c.charCodeAt(0) ^ 7; }).join("-") === "53-55-53-49");
-      if (!srvHash && ok) fetch(FB_ROOT + "/config/dirHash.json", { method: "PUT", body: JSON.stringify(h) }).catch(function(){});
       if (!ok) { md.style.color = "#ff4d5e"; md.textContent = "Clave incorrecta"; return; }
       localStorage.setItem("mxp_dir_ok", "1");
       if (!localStorage.getItem("mxp_uid")) { localStorage.setItem("mxp_uid", "director"); localStorage.setItem("mxp_nom", "Director MX"); }
       location.href = "director.html";
     });
+  }).catch(function(err) {
+    md.style.color = "#ff4d5e";
+    md.textContent = "No se pudo verificar el acceso: " + (err.message || "error");
   });
 }
 
@@ -761,12 +783,21 @@ function copiarBizum() {
   var ok = function() {
     var msg = document.getElementById("mPago"); msg.style.color = "#20c997"; msg.textContent = "✓ Número Bizum copiado.";
   };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok).catch(function(){});
-  else {
+  var fallo = function() {
+    var msg = document.getElementById("mPago"); msg.style.color = "#ff4d5e"; msg.textContent = "No se pudo copiar el número. Cópialo manualmente: " + txt;
+  };
+  var copiarAlternativo = function() {
     var ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select();
-    try { document.execCommand("copy"); ok(); } catch (e) {}
-    ta.remove();
-  }
+    try { if (document.execCommand("copy")) ok(); else fallo(); }
+    catch (err) { console.warn("No se pudo copiar el número Bizum:", err); fallo(); }
+    finally { ta.remove(); }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(ok).catch(function(err) {
+      console.warn("El portapapeles del navegador rechazó la copia; se usará la alternativa:", err);
+      copiarAlternativo();
+    });
+  } else copiarAlternativo();
 }
 function limpiarWhatsappTexto(txt) {
   var n = String(txt || "").replace(/\D/g, "");

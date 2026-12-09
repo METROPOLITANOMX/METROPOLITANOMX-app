@@ -401,7 +401,7 @@ function cambiarPilotoLista(boton) {
   if (!p || !p.nombre) { alert("El piloto ya no está registrado en este circuito."); return; }
   if (!confirm("¿" + (quitar ? "Quitar a " : "Añadir a ") + p.nombre + (quitar ? " de la lista? Sus tiempos anteriores se conservan." : " a la lista?"))) return;
   boton.disabled = true;
-  fetch(FB + "/sala/excluidos/" + encodeURIComponent(id) + ".json", {
+  mxDirectorFirebaseFetch(FB + "/sala/excluidos/" + encodeURIComponent(id) + ".json", {
     method: quitar ? "PUT" : "DELETE", body: quitar ? "true" : undefined
   }).then(function(r) {
     if (!r.ok) throw new Error("HTTP " + r.status);
@@ -484,7 +484,7 @@ function subirSesionMonitor() {
     var g=(rootCache.garaje||{})[p.id]||{}, disc=String(p.moto_snapshot && p.moto_snapshot.disc || g.disc || "").toUpperCase();
     if(["MX","SM","PISTA_1_5","RALLY","TT_1_8","TT_1_10"].indexOf(disc)<0)return Promise.reject(new Error("No se conoce la categoría de "+p.nombre+"."));
     var url = FB_ROOT + "/rankingMundial/" + encodeURIComponent(disc) + "/" + encodeURIComponent(p.id + "_" + circId) + ".json";
-    return fetch(url, { headers:{ "X-Firebase-ETag":"true" }, cache:"no-store" }).then(function(r) {
+    return mxDirectorFirebaseFetch(url, { headers:{ "X-Firebase-ETag":"true" }, cache:"no-store" }).then(function(r) {
       if (!r.ok) throw new Error("Consulta de " + p.nombre + ": HTTP " + r.status);
       var etag = r.headers.get("ETag");
       if (!etag) throw new Error("Firebase no devolvió ETag para " + p.nombre);
@@ -501,7 +501,7 @@ function subirSesionMonitor() {
       var data = { nombre:p.nombre, circuito:circNom, dorsal:p.dorsal || "1", colores:g.colores || [], disc:disc, sup:disc === "SM" ? "SM Asfalto" : (disc === "MIXTO" ? "Mixto" : "MX Tierra"), mejorMs:p.mejorMs,
         teorico200Ms:Math.round(p.mejorMs * (200 / metros) / factor), velKmh:Number((metros / (p.mejorMs / 1000) * 3.6).toFixed(1)),
         regPct:Math.max(50, Math.min(100, Math.round(p.mejorMs / media * 100))), setupTxt:g.setupTxt || "Setup de serie", ts:ahoraSrv() };
-      return fetch(x.url, { method:"PUT", headers:{ "if-match":x.etag }, body:JSON.stringify(data) }).then(function(r){
+      return mxDirectorFirebaseFetch(x.url, { method:"PUT", headers:{ "if-match":x.etag }, body:JSON.stringify(data) }).then(function(r){
         if (!r.ok) throw new Error(p.nombre + ": HTTP " + r.status);
         return { nombre:p.nombre, ok:true };
       }).catch(function(err){ return { nombre:p.nombre, error:err.message }; });

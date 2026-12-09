@@ -23,6 +23,7 @@ function entorno(procesarNotaVoz, opciones={}) {
         {name:"models/gemini-2.5-flash",supportedGenerationMethods:["generateContent"]}
       ]})})) : opciones.fetch(url,opt)),
     localStorage:opciones.localStorage||{_data:{},getItem(k){return this._data[k]||null;},setItem(k,v){this._data[k]=String(v);}}};
+  ctx.mxAuthAnonimo={fetch:(url,opt)=>typeof ctx.fetch==="function"?ctx.fetch(url,opt):Promise.reject(new Error("Firebase no disponible"))};
   vm.createContext(ctx);
   const core=leer("mx-core.js");
   vm.runInContext(core.slice(core.indexOf("var MX_FICHA_GRUPOS"),core.indexOf("var MX_FICHA_LEGACY")),ctx);

@@ -1,9 +1,21 @@
+function mxFirebaseUrlConToken(url, token) {
+  var base = String(url).replace(/([?&])auth=[^&]*/g, "").replace(/\?&/g, "?").replace(/&&/g, "&").replace(/[?&]$/, "");
+  return base + (base.indexOf("?") >= 0 ? "&" : "?") + "auth=" + encodeURIComponent(token);
+}
+
 function mxCrearAuthAdmin() {
   var idToken = "", refreshToken = "", expira = 0, renovacion = null, revision = 0;
   function limpiar() { idToken = ""; refreshToken = ""; expira = 0; renovacion = null; revision++; }
   function leerRespuesta(res) {
     return res.json().then(function(data) {
-      if (!res.ok) throw new Error(data && data.error && data.error.message ? data.error.message : "Error de autenticación.");
+      if (!res.ok) {
+        var detalle = data && data.error;
+        var mensaje = detalle && detalle.message ? detalle.message : "Error de autenticación.";
+        var error = new Error(mensaje);
+        error.code = detalle && detalle.code;
+        error.status = res.status;
+        throw error;
+      }
       return data;
     });
   }
@@ -39,8 +51,136 @@ function mxCrearAuthAdmin() {
       if (data.user_id !== MX_ADMIN_UID) { limpiar(); throw new Error("La sesión renovada no pertenece a la cuenta administradora."); }
       guardar(data.id_token, data.refresh_token || usado, data.expires_in);
       return idToken;
+    }).catch(function(err) {
+      if (revision === intento && refreshToken === usado &&
+          /INVALID_REFRESH_TOKEN|TOKEN_EXPIRED|USER_DISABLED/.test(String(err.code || err.message))) limpiar();
+      throw err;
     }).finally(function(){ if (revision === intento) renovacion = null; });
     return renovacion;
   }
-  return { entrar:entrar, token:token, salir:limpiar };
+  function tokenRechazado(respuesta) {
+    if (!respuesta || respuesta.status !== 401 || typeof respuesta.clone !== "function") return Promise.resolve(false);
+    return respuesta.clone().json().then(function(datos) {
+      var error = String(datos && datos.error || "");
+      return /(?:auth(?:entication)? token|token).*(?:expired|invalid|malformed|revoked)|(?:expired|invalid|malformed|revoked).*(?:auth(?:entication)? token|token)/i.test(error);
+    }).catch(function() { return false; });
+  }
+  function fetchAutenticado(url, opciones) {
+    opciones = opciones || {};
+    function pedir(actual, reintentado) {
+      var solicitud = Object.assign({}, opciones);
+      return fetch(mxFirebaseUrlConToken(url, actual), solicitud).then(function(respuesta) {
+        if (reintentado || respuesta.status !== 401) return respuesta;
+        return tokenRechazado(respuesta).then(function(caducado) {
+          return caducado ? token(actual).then(function(nuevo) { return pedir(nuevo, true); }) : respuesta;
+        });
+      });
+    }
+    return token().then(function(actual) { return pedir(actual, false); });
+  }
+  return { entrar:entrar, token:token, fetch:fetchAutenticado, salir:limpiar };
 }
+
+function mxCrearAuthAnonima() {
+  var idToken = "", refreshToken = "", uid = "", expira = 0, renovacion = null, revision = 0;
+  var almacenamiento = null, claveAlmacenamiento = "mxp_firebase_anon_refresh";
+  if (typeof window !== "undefined") {
+    try { almacenamiento = window.sessionStorage; } catch (err) {
+      if (typeof console !== "undefined") console.warn("No se pudo acceder al almacenamiento de sesión Firebase:", err);
+    }
+  }
+  if (almacenamiento) {
+    try { refreshToken = almacenamiento.getItem(claveAlmacenamiento) || ""; } catch (err) {
+      if (typeof console !== "undefined") console.warn("No se pudo recuperar la sesión anónima de Firebase:", err);
+    }
+  }
+  function limpiar() {
+    idToken = ""; refreshToken = ""; uid = ""; expira = 0; renovacion = null; revision++;
+    if (almacenamiento) {
+      try { almacenamiento.removeItem(claveAlmacenamiento); } catch (err) {
+        if (typeof console !== "undefined") console.warn("No se pudo borrar la sesión anónima de Firebase:", err);
+      }
+    }
+  }
+  function leerRespuesta(res) {
+    return res.json().then(function(data) {
+      if (!res.ok) {
+        var detalle = data && data.error;
+        var mensaje = detalle && detalle.message ? detalle.message : "Error de autenticación anónima.";
+        if (detalle && detalle.message === "OPERATION_NOT_ALLOWED")
+          mensaje = "Firebase Authentication no permite acceso anónimo; activa el proveedor Anónimo en Firebase.";
+        var error = new Error(mensaje);
+        error.code = detalle && detalle.message;
+        error.status = res.status;
+        throw error;
+      }
+      return data;
+    });
+  }
+  function guardar(id, refresh, usuario, segundos) {
+    var duracion = Number(segundos);
+    if (!id || !refresh || !usuario || !Number.isFinite(duracion) || duracion <= 0)
+      throw new Error("Respuesta de autenticación anónima incompleta.");
+    idToken = id; refreshToken = refresh; uid = usuario; expira = Date.now() + duracion * 1000;
+    if (almacenamiento) {
+      try { almacenamiento.setItem(claveAlmacenamiento, refresh); } catch (err) {
+        if (typeof console !== "undefined") console.warn("No se pudo conservar la sesión anónima de Firebase:", err);
+      }
+    }
+  }
+  function crearSesion() {
+    if (!FB_API_KEY) return Promise.reject(new Error("Falta configurar la Web API Key de Firebase."));
+    var intento = revision;
+    return fetch("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + encodeURIComponent(FB_API_KEY), {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({returnSecureToken:true})
+    }).then(leerRespuesta).then(function(data) {
+      if (revision !== intento) throw new Error("La sesión anónima cambió durante el inicio de sesión.");
+      guardar(data.idToken, data.refreshToken, data.localId, data.expiresIn);
+      return idToken;
+    });
+  }
+  function token(rechazado) {
+    if (!FB_API_KEY) return Promise.reject(new Error("Falta configurar la Web API Key de Firebase."));
+    if (renovacion) return renovacion;
+    if (idToken && idToken !== rechazado && expira > Date.now() + 60000) return Promise.resolve(idToken);
+    if (!refreshToken) {
+      renovacion = crearSesion().finally(function(){ renovacion = null; });
+      return renovacion;
+    }
+    var usado = refreshToken, intento = revision;
+    renovacion = fetch("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(FB_API_KEY), {
+      method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"},
+      body:"grant_type=refresh_token&refresh_token=" + encodeURIComponent(usado)
+    }).then(leerRespuesta).then(function(data) {
+      if (revision !== intento || refreshToken !== usado) throw new Error("La sesión anónima cambió durante la renovación.");
+      if (uid && data.user_id !== uid) { limpiar(); throw new Error("La sesión renovada no coincide con el usuario anónimo."); }
+      guardar(data.id_token, data.refresh_token || usado, data.user_id, data.expires_in);
+      return idToken;
+    }).catch(function(err) {
+      if (revision === intento && refreshToken === usado &&
+          /INVALID_REFRESH_TOKEN|TOKEN_EXPIRED|USER_DISABLED/.test(String(err.code || err.message))) limpiar();
+      throw err;
+    }).finally(function(){ if (revision === intento) renovacion = null; });
+    return renovacion;
+  }
+  function fetchAutenticado(url, opciones) {
+    opciones = opciones || {};
+    function pedir(actual, reintentado) {
+      var solicitud = Object.assign({}, opciones);
+      return fetch(mxFirebaseUrlConToken(url, actual), solicitud).then(function(respuesta) {
+        if (reintentado || respuesta.status !== 401 || typeof respuesta.clone !== "function") return respuesta;
+        return respuesta.clone().json().then(function(datos) {
+          var error = String(datos && datos.error || "");
+          return /(?:auth(?:entication)? token|token).*(?:expired|invalid|malformed|revoked)|(?:expired|invalid|malformed|revoked).*(?:auth(?:entication)? token|token)/i.test(error);
+        }).catch(function() { return false; }).then(function(caducado) {
+          return caducado ? token(actual).then(function(nuevo) { return pedir(nuevo, true); }) : respuesta;
+        });
+      });
+    }
+    return token().then(function(actual) { return pedir(actual, false); });
+  }
+  return {token:token, fetch:fetchAutenticado, salir:limpiar};
+}
+
+var mxAuthAnonimo = mxCrearAuthAnonima();

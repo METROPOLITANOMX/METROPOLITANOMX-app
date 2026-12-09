@@ -1,10 +1,23 @@
 var mxMonitor = (function() {
   function copiar(valor) { return JSON.parse(JSON.stringify(valor)); }
+  function fetchMonitor(url, opciones) {
+    opciones = opciones || {};
+    if (typeof mxDemoDireccionSolicitada !== "undefined" && mxDemoDireccionSolicitada)
+      return fetch(url, opciones);
+    var auth = typeof adminAuth !== "undefined" ? adminAuth :
+      (typeof _radioAuth !== "undefined" && (typeof _radioAutenticado === "undefined" || _radioAutenticado) ? _radioAuth : null);
+    if (auth) return auth.fetch(url, opciones);
+    if ((typeof adminAuth !== "undefined" || typeof _radioAuth !== "undefined") &&
+        String(opciones.method || "GET").toUpperCase() !== "GET" &&
+        String(opciones.method || "GET").toUpperCase() !== "HEAD")
+      return Promise.reject(new Error("Inicia sesión con la cuenta Firebase administradora antes de modificar la sala."));
+    return fetch(url, opciones);
+  }
 
   function transaccion(url, modificar, intento) {
     intento = intento || 0;
     if (intento >= 15) return Promise.reject(new Error("Demasiados cambios simultáneos; inténtalo de nuevo"));
-    return fetch(url, { headers: { "X-Firebase-ETag": "true" }, cache: "no-store" }).then(function(res) {
+    return fetchMonitor(url, { headers: { "X-Firebase-ETag": "true" }, cache: "no-store" }).then(function(res) {
       if (!res.ok) throw new Error("Lectura Firebase: HTTP " + res.status);
       var etag = res.headers.get("ETag");
       if (!etag) throw new Error("Firebase no devolvió ETag");
@@ -25,7 +38,7 @@ var mxMonitor = (function() {
             actual.revisionClasificacion = (Number(previo && previo.revisionClasificacion) || 0) + 1;
           }
         });
-        return fetch(url, {
+        return fetchMonitor(url, {
           method: "PUT", headers: { "if-match": etag },
           body: JSON.stringify(sala)
         }).then(function(r) {
@@ -165,7 +178,7 @@ var mxMonitor = (function() {
         return { dorsal:p.dorsal || "", ts:p.invalidacionTs };
       }).then(function(res) {
         if (!res.cambiado) return;
-        return fetch(base + "/sala/avisosMaximos/" + encodeURIComponent(id) + ".json", {
+        return fetchMonitor(base + "/sala/avisosMaximos/" + encodeURIComponent(id) + ".json", {
           method:"PUT", body:JSON.stringify({ dorsal:res.resultado.dorsal, ts:res.resultado.ts })
         }).then(function(r) { if (!r.ok) throw new Error("Aviso de tiempo máximo: HTTP " + r.status); });
       }).catch(function(err) { vigilanciaAmistosa[id] = Date.now() + 5000; onError(err); })
@@ -387,7 +400,7 @@ var mxMonitor = (function() {
       return {resultado:r,pilotoId:paso.pilotoResuelto};
     }).then(function(res){
       if(!res.cambiado||!diaUrl)return res;
-      return fetch(diaUrl,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(res.sala)}).then(function(r){
+      return fetchMonitor(diaUrl,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(res.sala)}).then(function(r){
         if(!r.ok)throw new Error("No se pudo actualizar la copia diaria del resultado amistoso: HTTP "+r.status);
         return res;
       });
@@ -546,7 +559,7 @@ var mxMonitor = (function() {
       .map(function(item) { return eventosEnCola[item.clave]; }));
   }
   function reemplazarManga(base, datos) {
-    return fetch(base + "/sala.json", {cache:"no-store"}).then(function(r) {
+    return fetchMonitor(base + "/sala.json", {cache:"no-store"}).then(function(r) {
       if (!r.ok) throw new Error("No se pudo consultar la manga anterior: HTTP " + r.status);
       return r.json();
     }).then(function(sala) {
@@ -898,7 +911,7 @@ var mxMonitor = (function() {
   }
 
   function guardarClasificacion(base, id) {
-    return fetch(base + "/sala.json", {cache:"no-store"}).then(function(r) {
+    return fetchMonitor(base + "/sala.json", {cache:"no-store"}).then(function(r) {
       if (!r.ok) throw new Error("No se pudo leer la manga: HTTP " + r.status);
       return r.json();
     }).then(function(sala) {
@@ -921,14 +934,14 @@ var mxMonitor = (function() {
       var url = base + "/campeonato/m_" + encodeURIComponent(id) + ".json";
       function escribir(intento) {
         if (intento >= 15) throw new Error("Demasiados cambios simultáneos en la clasificación.");
-        return fetch(url, {headers:{"X-Firebase-ETag":"true"}, cache:"no-store"}).then(function(r) {
+        return fetchMonitor(url, {headers:{"X-Firebase-ETag":"true"}, cache:"no-store"}).then(function(r) {
           if (!r.ok) throw new Error("No se pudo consultar la clasificación: HTTP " + r.status);
           var etag = r.headers.get("ETag");
           if (!etag) throw new Error("Firebase no devolvió ETag para la clasificación.");
           return r.json().then(function(anterior) {
             if (anterior && Number(anterior.revision) > data.revision) throw new Error("La clasificación tiene una revisión más reciente; vuelve a intentarlo.");
             if (anterior && JSON.stringify(anterior) === JSON.stringify(data)) return {id:id, revision:data.revision, provisional:data.provisional};
-            return fetch(url, {method:"PUT", headers:{"if-match":etag, "Content-Type":"application/json"}, body:JSON.stringify(data)}).then(function(res) {
+            return fetchMonitor(url, {method:"PUT", headers:{"if-match":etag, "Content-Type":"application/json"}, body:JSON.stringify(data)}).then(function(res) {
               if (res.status === 412) return escribir(intento + 1);
               if (!res.ok) throw new Error("No se pudo guardar la clasificación: HTTP " + res.status);
               return {id:id, revision:data.revision, provisional:data.provisional};

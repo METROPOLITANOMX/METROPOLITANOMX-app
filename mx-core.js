@@ -570,17 +570,21 @@ function mxRegistrarVisita(rol, nombre, circuito) {
     if (!res.ok) throw new Error("Firebase HTTP "+res.status);
   });
 }
+function mxFetchFirebaseDireccion(url, opciones) {
+  if (typeof mxDirectorFirebaseFetch === "function") return mxDirectorFirebaseFetch(url, opciones);
+  return fetch(url, opciones);
+}
 function mxTransaccionFirebase(url, modificar, intento, signal) {
   intento = intento || 0;
   if (intento >= 15) return Promise.reject(new Error("Demasiados cambios simultáneos; inténtalo de nuevo"));
-  return fetch(url, { headers:{ "X-Firebase-ETag":"true" }, cache:"no-store", signal:signal }).then(function(r) {
+  return mxFetchFirebaseDireccion(url, { headers:{ "X-Firebase-ETag":"true" }, cache:"no-store", signal:signal }).then(function(r) {
     if (!r.ok) throw new Error("Lectura Firebase: HTTP " + r.status);
     var etag = r.headers.get("ETag");
     if (!etag) throw new Error("Firebase no devolvió ETag");
     return r.json().then(function(actual) {
       var nuevo = modificar(actual);
       if (nuevo === undefined) return false;
-      return fetch(url, { method:"PUT", headers:{ "if-match":etag }, body:JSON.stringify(nuevo), signal:signal }).then(function(escritura) {
+      return mxFetchFirebaseDireccion(url, { method:"PUT", headers:{ "if-match":etag }, body:JSON.stringify(nuevo), signal:signal }).then(function(escritura) {
         if (escritura.status === 412) return mxTransaccionFirebase(url, modificar, intento + 1, signal);
         if (!escritura.ok) throw new Error("Escritura Firebase: HTTP " + escritura.status);
         return true;
@@ -608,7 +612,7 @@ function mxInscribirPiloto(base, id, nombre, dorsal) {
     if (agotado) throw new Error("Sin respuesta de Firebase al inscribir al piloto. Comprueba la conexión y vuelve a intentarlo.");
     if (n >= 15) throw new Error("No se pudo inscribir al piloto por cambios simultáneos.");
     fijarPlazo("lectura");
-    return fetch(url, { headers:{ "X-Firebase-ETag":"true" }, cache:"no-store", signal:controller ? controller.signal : undefined }).then(function(r) {
+    return mxFetchFirebaseDireccion(url, { headers:{ "X-Firebase-ETag":"true" }, cache:"no-store", signal:controller ? controller.signal : undefined }).then(function(r) {
       if (!r.ok) throw new Error("Lectura del piloto: HTTP " + r.status);
       var etag = r.headers.get("ETag");
       if (!etag) throw new Error("Firebase no devolvió ETag para la inscripción.");
@@ -617,7 +621,7 @@ function mxInscribirPiloto(base, id, nombre, dorsal) {
         var valor = Object.assign({ vueltas:0, ultimaMs:0, mejorMs:0, tsUltimoPaso:0, sensorOk:false, eliminado:false }, ex || {},
           { nombre:nombre, dorsal:dorsal, enPista:true, tsActivo:ahoraSrv() });
         fijarPlazo("escritura");
-        return fetch(url, { method:"PUT", headers:{ "if-match":etag }, body:JSON.stringify(valor), signal:controller ? controller.signal : undefined }).then(function(res) {
+        return mxFetchFirebaseDireccion(url, { method:"PUT", headers:{ "if-match":etag }, body:JSON.stringify(valor), signal:controller ? controller.signal : undefined }).then(function(res) {
           if (res.status === 412) return intentar(n + 1);
           if (!res.ok) throw new Error("Inscripción del piloto: HTTP " + res.status);
           return valor;

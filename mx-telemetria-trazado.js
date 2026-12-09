@@ -70,6 +70,7 @@ var mxTrazadoGps = (function() {
     vuelo=null;
   }
   function recibir(m,ts) {
+    if(document.visibilityState!=="visible"){perdida();return;}
     ultimaDirecta=Date.now();gpsDisponible=coordenadas(m);actualizarControles();
     if(!gpsDisponible){armado=false;if(aprendiendo){interrumpido=true;aprendiendo=false;estado("Se perdió la posición GPS. Vuelve a empezar el aprendizaje.");}actualizarControles();return;}
     if(aprendiendo) {
@@ -209,7 +210,18 @@ var mxTrazadoGps = (function() {
   });
   canvas.addEventListener("pointerup",function(){arrastre=null;});
   canvas.addEventListener("pointercancel",function(){arrastre=null;});
-  setInterval(function(){if(gpsDisponible && Date.now()-ultimaDirecta>5000)perdida();},1000);
+  var temporizadorPerdida=null;
+  function iniciarMonitorPerdida() {
+    if(temporizadorPerdida)return;
+    temporizadorPerdida=setInterval(function(){if(gpsDisponible && Date.now()-ultimaDirecta>5000)perdida();},1000);
+  }
+  function detenerMonitorPerdida() {
+    if(temporizadorPerdida)clearInterval(temporizadorPerdida);
+    temporizadorPerdida=null;
+  }
+  window.addEventListener("pagehide",detenerMonitorPerdida);
+  window.addEventListener("pageshow",function(ev){if(ev.persisted)iniciarMonitorPerdida();});
+  iniciarMonitorPerdida();
   recargarLocal();actualizarControles();dibujar();
   return {
     muestra:recibir,perdida:perdida,abrir:abrir,alternar:alternar,publicar:publicar,
