@@ -66,7 +66,10 @@ test("salida amistosa usa el primer paso como base y no como vuelta", async () =
   const sala = { estado:"EN_CURSO", tsInicio:1000, inicioCrono:0, esperarPrimerPaso:true, heatId:"h", minLapSec:5 };
   const escrituras = [], ctx = {
     uid:"ana", amistosaCache:{ hostUid:"ana", pilotos:{ana:p}, sala }, _amLockVta:{},sincronizarHistorialAmistosoLocal(){},
-    usarSalaAmistosa:() => true, ahoraSrv:() => 10000, rutaSalaAmistosa:() => "/amistosa", mxMonitor:{ maximoVuelta:s => s.maxLapSec == null ? 60000 : s.maxLapSec * 1000 },
+    usarSalaAmistosa:() => true, ahoraSrv:() => 10000, rutaSalaAmistosa:() => "/amistosa", mxMonitor:{
+      maximoVuelta:s => s.maxLapSec == null ? 60000 : s.maxLapSec * 1000,
+      minimoVuelta:(s, solicitado, manual) => Math.max(900, (Number(s.minLapSec) > 0 ? Number(s.minLapSec) : manual ? 4 : 5) * 1000, solicitado || 0)
+    },
     escribirSalaAmistosa:(url, metodo, datos) => { escrituras.push({url,metodo,datos}); return Promise.resolve(); },
     pintarSalaUI(){}, renderSalaAmistosa(){}, mostrarErrorSalaAmistosa(err){ throw err; },
     difVozAmistosa:() => "", fmt:String, fmtVoz:String, alert(){}, document:{getElementById:() => ({})}
@@ -94,6 +97,7 @@ test("una sesión anterior sin monitor espera el primer paso real antes de conta
   const ctx={
     uid:"ana",rootCache:{sala,pilotos:{ana:p}},_lockVtaLocal:{},_soloIndividual:null,FB:"/circuito",
     usarSalaAmistosa:()=>false,asegurarPilotoLocal:()=>p,esPilotoActivo:()=>true,ahoraSrv:()=>10000,
+    mxMonitor:{minimoVuelta:(s,solicitado,manual)=>Math.max(900,(Number(s.minLapSec)>0?Number(s.minLapSec):manual?4000:5000),solicitado||0),maximoVuelta:s=>s.maxLapSec==null?60000:Number(s.maxLapSec)*1000},
     document:{getElementById:id=>elementos[id] ||= {}},
     fetch:(url,opts)=>{escrituras.push(JSON.parse(opts.body));return Promise.resolve({ok:true});}
   };
@@ -105,6 +109,25 @@ test("una sesión anterior sin monitor espera el primer paso real antes de conta
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(p.tsUltimoPaso,10000);assert.equal(p.vueltas,0);
   assert.equal(escrituras[0].tsUltimoPaso,10000);
+});
+test("el cronometraje legado del piloto reinicia al superar el máximo sin contar la vuelta",async()=>{
+  const p={nombre:"Ana",tsUltimoPaso:1000,vueltas:3},sala={estado:"EN_CURSO",tsInicio:1000,minLapSec:5,maxLapSec:10};
+  const escrituras=[],ctx={
+    uid:"ana",rootCache:{sala,pilotos:{ana:p}},_lockVtaLocal:{},_soloIndividual:null,FB:"/circuito",
+    usarSalaAmistosa:()=>false,asegurarPilotoLocal:()=>p,esPilotoActivo:()=>true,ahoraSrv:()=>12001,
+    mxMonitor:{
+      minimoVuelta:(s,solicitado,manual)=>Math.max(900,(Number(s.minLapSec)>0?Number(s.minLapSec):manual?4000:5000),solicitado||0),
+      maximoVuelta:s=>s.maxLapSec==null?60000:Number(s.maxLapSec)*1000
+    },
+    document:{getElementById:()=>({textContent:""})},
+    fetch:(url,opts)=>{escrituras.push(JSON.parse(opts.body));return Promise.resolve({ok:true});}
+  };
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function registrarVuelta("),codigo.indexOf("function sumarVueltaManual")),ctx);
+  ctx.registrarVuelta("ana",12001,false,true);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(p.vueltas,3);assert.equal(p.tsUltimoPaso,12001);assert.equal(escrituras[0].vueltas,undefined);
+  assert.equal(escrituras[0].vueltaInvalidada,false);assert.equal(escrituras[0].invalidacionTs,11000);
 });
 
 test("reloj en pista avanza por reloj monotónico y respeta espera, vuelta anulada y parada", () => {
@@ -248,7 +271,7 @@ test("una vuelta amistosa fallida revierte el estado local y puede reintentarse"
   const ctx={
     uid:"ana",amistosaCache:{hostUid:"ana",pilotos:{ana:p},sala},_amLockVta:{},
     usarSalaAmistosa:()=>true,ahoraSrv:()=>16000,rutaSalaAmistosa:()=>"/room",
-    mxMonitor:{maximoVuelta:()=>60000},escribirSalaAmistosa:async (url,method,datos)=>{
+    mxMonitor:{maximoVuelta:()=>60000,minimoVuelta:(s,solicitado,manual)=>Math.max(900,(Number(s.minLapSec)>0?Number(s.minLapSec):manual?4000:5000),solicitado||0)},escribirSalaAmistosa:async (url,method,datos)=>{
       escritos.push({url,method,datos});if(fallo)throw new Error("offline");
     },
     difVozAmistosa:()=>"",fmt:String,fmtVoz:String,pintarSalaUI(){},renderSalaAmistosa(){},

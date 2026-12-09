@@ -3086,7 +3086,7 @@ function iniciarWarmupAmistosa() {
   }
   var ah = ahoraSrv(), sala = Object.assign({}, amistosaCache.sala || {});
   sala.estado = "WARMUP"; sala.salidaAt = ah + 3500; sala.tsInicio = sala.salidaAt + 180000; sala.tsCuenta = 0;
-  sala.warmupMonitor = mxMonitor.crear(sala.salidaAt, 0, "ENTRENAMIENTO", amistosaCache.pilotos, sala.excluidos, amistosaCache.garaje, false);
+  sala.warmupMonitor = mxMonitor.crear(sala.salidaAt, 0, "ENTRENAMIENTO", amistosaCache.pilotos, sala.excluidos, amistosaCache.garaje, false, sala);
   sala.heatId = String(ah); sala.diaKey = claveDiaAmistosa(ah); sala.resultadoId = ""; sala.resultadoGuardado = null;
   sala.ultPasoTs = 0; sala.ultPasoTxt = ""; sala.ruleta = null; sala.cierreTs = null;
   reiniciarDatosMangaAmistosa(sala).then(function() {
@@ -3152,6 +3152,8 @@ function construirResultadoAmistoso(motivo) {
     heatId:String(sala.heatId||sala.tsInicio||""),diaKey:sala.diaKey||"",
     etiqueta: "Amistosa", circuitoId: circId, circuito: circNom, sala: amistosaId,
     modo: sala.modoJuego || "NORMAL", duracionMin: Number(sala.duracionMin) || 0,
+    minLapSec: Number(sala.minLapSec) > 0 ? Number(sala.minLapSec) : 5,
+    maxLapSec: mxMonitor.maximoVuelta(sala) / 1000,
     inicio: inicioResultado,corte:corteResultado,esperarPrimerPaso:!!sala.esperarPrimerPaso,
     final: ahoraSrv(), motivo: motivo || "Finalizada",pilotos:JSON.parse(JSON.stringify(amistosaCache.pilotos||{})),
     res: pilots.map(function(p) {
@@ -3300,7 +3302,7 @@ function registrarVueltaAmistosa(pUid, evTs, esManual) {
   if (finNatural && finSala) finSala = Math.min(finNatural, finSala);
   if (!p || (p.eliminado && esManual)) return;
   if (uid !== amistosaCache.hostUid && !esManual) return;
-  var state = sala.estado || "ESPERA", minMs = esManual ? minimoManualP(sala) : Math.max(900, (Number(sala.minLapSec) || 5) * 1000);
+  var state = sala.estado || "ESPERA", minMs = mxMonitor.minimoVuelta(sala, esManual ? 900 : 900, esManual);
   if (state === "WARMUP" || state === "ESPERA" || state === "TEST" || state === "VALLA_MX" && ah < Number(sala.tsInicio || 0)) {
     if (!esManual) {
       p.sensorOk = true;
@@ -3341,23 +3343,25 @@ function registrarVueltaAmistosa(pUid, evTs, esManual) {
     return;
   }
   var maximo = mxMonitor.maximoVuelta(sala);
-  if (ult && ((maximo && ah - ult > maximo) || (p.vueltaInvalidada && ah > Number(p.invalidacionTs || 0))) &&
-      !(finSala && ah >= finSala)) {
+  if (ult && ((maximo && ah - ult > maximo) ||
+      (p.vueltaInvalidada && ah > Number(p.invalidacionTs || 0) && !(finSala && ah >= finSala)))) {
     if (esManual) { alert("La vuelta está anulada: espera un paso real por meta."); return; }
     var anteriorReinicio = Object.assign({}, p), invalidacionTs = p.vueltaInvalidada ? Number(p.invalidacionTs) : (ult + maximo);
-    Object.assign(p, { tsUltimoPaso:ah, vueltaInvalidada:false, invalidacionTs:invalidacionTs });
+    Object.assign(p, { tsUltimoPaso:ah, vueltaInvalidada:false, invalidacionTs:invalidacionTs, baseManual:false });
     var reinicio = {};
     reinicio["pilotos/" + pUid + "/tsUltimoPaso"] = ah;
     reinicio["pilotos/" + pUid + "/vueltaInvalidada"] = false;
     reinicio["pilotos/" + pUid + "/invalidacionTs"] = invalidacionTs;
+    reinicio["pilotos/" + pUid + "/baseManual"] = false;
     reinicio["sala/avisosMaximos/" + pUid] = { dorsal:p.dorsal || "", ts:invalidacionTs };
     return escribirSalaAmistosa(rutaSalaAmistosa() + ".json", "PATCH", reinicio).then(function(){ pintarSalaUI(); }).catch(function(err) {
       Object.assign(p, anteriorReinicio); throw err;
     });
     return;
   }
-  if (ult && ah - ult < minMs) return;
-  var lap = ah - (ult || Number(sala.tsInicio || 0) || ah);
+  var lap = ah - ult;
+  if (ult && lap < minMs) return;
+  if (!ult) lap = ah - (Number(sala.tsInicio || 0) || ah);
   if (lap < (esManual ? 900 : 1500)) return;
   var vueltas = Number(p.vueltas || 0) + 1, mejor = (!p.mejorMs || lap < Number(p.mejorMs)) ? lap : Number(p.mejorMs);
   var lockKey = pUid + "_" + heat + "_v" + vueltas;
@@ -3436,7 +3440,7 @@ function cmdSalaAmistosa(est) {
   var pay = { estado: est, tsInicio: 0, tsCuenta: 0, salidaAt: null, ruleta: null };
   if (est === "WARMUP") {
     pay.salidaAt = ahCmd + 3500; pay.tsInicio = pay.salidaAt + 180000;
-    pay.warmupMonitor = mxMonitor.crear(pay.salidaAt, 0, "ENTRENAMIENTO", rootCache.pilotos, (rootCache.sala || {}).excluidos, rootCache.garaje, false);
+    pay.warmupMonitor = mxMonitor.crear(pay.salidaAt, 0, "ENTRENAMIENTO", rootCache.pilotos, (rootCache.sala || {}).excluidos, rootCache.garaje, false, rootCache.sala || {});
     mxHablar("Atencion pilotos, el warm up comienza en unos segundos", vozP);
   }
   if (est === "SALIDA_30") {
@@ -3452,7 +3456,7 @@ function cmdSalaAmistosa(est) {
   if (est === "SALIDA_30" || est === "VALLA_MX") {
     var salaActual = rootCache.sala || {};
     if ((salaActual.modoDet || "TODO") === "TODO" || salaActual.modoDet === "RADAR") pay.modoDet = "HIBRIDO";
-    pay.monitor = mxMonitor.crear(pay.tsInicio, Number(salaActual.duracionMin) || 0, salaActual.modoJuego || "NORMAL", rootCache.pilotos, salaActual.excluidos, rootCache.garaje, true);
+    pay.monitor = mxMonitor.crear(pay.tsInicio, Number(salaActual.duracionMin) || 0, salaActual.modoJuego || "NORMAL", rootCache.pilotos, salaActual.excluidos, rootCache.garaje, true, salaActual);
     pay.monitor.pasosIdentificados = true;
     pay.monitor.holeshotAutomatico = est === "VALLA_MX";
     Object.keys(pay.monitor.participantes || {}).forEach(function(id){
@@ -4008,7 +4012,7 @@ function registrarVuelta(pUid, evTs, esManual, identificable) {
   var s = rootCache.sala || {}, st = s.estado || "ESPERA", dirOn = (s.dirTs && Math.abs(ah - Number(s.dirTs)) < 30000);
   if (s.excluidos && s.excluidos[pUid]) { if (esManual) document.getElementById("lblDeltaVivo").textContent = "⚠️ Dirección ha retirado al piloto de la lista."; return; }
   if (st === "RADAR") return;
-  var minMs = esManual ? minimoManualP(s) : (Number(s.minLapSec || 5)) * 1000;
+  var minMs = mxMonitor.minimoVuelta(s,900,esManual);
   if (s.monitor && Number(s.tsInicio) === Number(s.monitor.inicio) &&
       (st === "EN_CURSO" || st === "FINISHED" || ((st === "SALIDA_30" || st === "VALLA_MX") && ah >= Number(s.tsInicio)))) {
     mxMonitor.registrar(FB, s.monitor.id, pUid, p, ah, minMs, esManual, identificable).then(function(res) {
@@ -4070,10 +4074,24 @@ function registrarVuelta(pUid, evTs, esManual, identificable) {
       });
     return;
   }
-  if (ult && (ah - ult) < minMs) return;
+  var baseT = ult, lap = ah - baseT, maximo = mxMonitor.maximoVuelta(s);
+  if (ult && maximo && lap > maximo) {
+    if (esManual) {
+      document.getElementById("lblDeltaVivo").textContent = "La vuelta supera el tiempo máximo y no se ha registrado.";
+      return;
+    }
+    var anteriorMaximo=Object.assign({},p);
+    _lockVtaLocal[pUid]=ah;
+    p.tsUltimoPaso=ah;p.vueltaInvalidada=false;p.invalidacionTs=ult+maximo;p.baseManual=false;
+    fetch(FB+"/pilotos/"+encodeURIComponent(pUid)+".json",{method:"PATCH",body:JSON.stringify({
+      tsUltimoPaso:ah,vueltaInvalidada:false,invalidacionTs:p.invalidacionTs,baseManual:false
+    })}).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);})
+      .then(function(){if(pUid===uid)document.getElementById("lblDeltaVivo").textContent="Tiempo máximo superado; crono reiniciado sin contar vuelta.";})
+      .catch(function(err){Object.assign(p,anteriorMaximo);if(_lockVtaLocal[pUid]===ah)delete _lockVtaLocal[pUid];console.error("No se pudo reiniciar el crono tras el tiempo máximo:",err);document.getElementById("lblDeltaVivo").textContent="❌ No se pudo reiniciar el crono: "+err.message;});
+    return;
+  }
+  if (ult && lap < minMs) return;
   _lockVtaLocal[pUid] = ah;
-
-  var baseT = ult, lap = ah - baseT;
   if (lap < (esManual ? 900 : 1500)) {
     p.tsUltimoPaso = ah;
     fetch(FB + "/pilotos/" + pUid + ".json", { method: "PATCH", body: JSON.stringify({ tsUltimoPaso: ah, enPista: true, tsActivo: ah }) }).catch(function(){});
@@ -4115,10 +4133,7 @@ function registrarVuelta(pUid, evTs, esManual, identificable) {
     }).catch(function(){});
   }
 }
-function minimoManualP(sala) {
-  var valor=Number(sala && sala.minLapSec);
-  return (Number.isFinite(valor) && valor>0 ? valor : 4)*1000;
-}
+function minimoManualP(sala) { return mxMonitor.minimoVuelta(sala,900,true); }
 function registrarPasoGpsIndividual() {
   var s=_soloIndividual, ahora=performance.now();
   if(!s || !s.metaGps || s.modoSolo!=="LIBRE" || s.fase!=="en_curso" || s.pausado ||

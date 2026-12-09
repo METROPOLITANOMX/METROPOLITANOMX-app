@@ -256,7 +256,7 @@ function cmdSala(est, limpiar) {
   var anuncio = "", beepAnuncio = false, urgenteAnuncio = false;
   if (est === "WARMUP") {
     pay.salidaAt = ahCmd + 3500; pay.tsInicio = pay.salidaAt + 180000;
-    pay.warmupMonitor = mxMonitor.crear(pay.salidaAt, 0, "ENTRENAMIENTO", rootCache.pilotos, salaActual.excluidos, rootCache.garaje, false);
+    pay.warmupMonitor = mxMonitor.crear(pay.salidaAt, 0, "ENTRENAMIENTO", rootCache.pilotos, salaActual.excluidos, rootCache.garaje, false, salaActual);
     pay.audioPlan=crearAudioPlanSalida("warmup_"+pay.tsInicio,"WARMUP",pay.tsInicio);
     anuncio = "Atencion pilotos, el warm up comienza en unos segundos"; beepAnuncio = true; urgenteAnuncio = true;
   }
@@ -277,7 +277,7 @@ function cmdSala(est, limpiar) {
     if ((salaActual.modoDet || "TODO") === "TODO" || salaActual.modoDet === "RADAR") pay.modoDet = "HIBRIDO";
     pay.modoJuego = document.getElementById("selJuego").value;
     pay.duracionMin = Number(document.getElementById("selDur").value) || 0;
-    pay.monitor = mxMonitor.crear(pay.tsInicio, pay.duracionMin, pay.modoJuego, rootCache.pilotos, salaActual.excluidos, rootCache.garaje, true);
+    pay.monitor = mxMonitor.crear(pay.tsInicio, pay.duracionMin, pay.modoJuego, rootCache.pilotos, salaActual.excluidos, rootCache.garaje, true, salaActual);
     pay.monitor.requiereConfirmacionDireccion = true;
     pay.monitor.pasosIdentificados = true;
     pay.monitor.holeshotAutomatico = est === "VALLA_MX";
@@ -638,7 +638,7 @@ function registrarVueltaDir(pUid, evTs, esManual, identificable) {
   var participante = rootCache.sala && rootCache.sala.monitor && (rootCache.sala.monitor.participantes || {})[pUid];
   var p = (rootCache.pilotos || {})[pUid] || (!esManual && participante); if (!p) return;
   if (!esPilotoActivo(p, true) && (esManual || !participante)) { if (esManual) alert("El piloto debe estar conectado para registrar vueltas."); return; }
-  var s = rootCache.sala || {}, ah = Number(evTs || ahoraSrv()), st = s.estado || "ESPERA", minMs = esManual ? 900 : (Number(s.minLapSec || 5)) * 1000;
+  var s = rootCache.sala || {}, ah = Number(evTs || ahoraSrv()), st = s.estado || "ESPERA", minMs = mxMonitor.minimoVuelta(s,900,esManual);
   if (s.excluidos && s.excluidos[pUid]) { if (esManual) alert("El piloto no está en la lista de manga."); return; }
   if (st === "RADAR") return;
   if (s.monitor && Number(s.tsInicio) === Number(s.monitor.inicio) &&
@@ -681,9 +681,24 @@ function registrarVueltaDir(pUid, evTs, esManual, identificable) {
       });
     return;
   }
-  if (ult && (ah - ult) < minMs) return;
+  var baseT = ult, lap = ah - baseT, maximo = mxMonitor.maximoVuelta(s);
+  if (ult && maximo && lap > maximo) {
+    if (esManual) { alert("La vuelta supera el tiempo máximo y no se ha registrado."); return; }
+    var estadoMaximoPrevio = { tsUltimoPaso:p.tsUltimoPaso, vueltaInvalidada:p.vueltaInvalidada, invalidacionTs:p.invalidacionTs, baseManual:p.baseManual };
+    _lockVtaD[pUid] = ah;
+    p.tsUltimoPaso = ah; p.vueltaInvalidada = false; p.invalidacionTs = ult + maximo; p.baseManual = false;
+    fetchCarreraFirebase(FB + "/pilotos/" + encodeURIComponent(pUid) + ".json", { method:"PATCH", body:JSON.stringify({
+      tsUltimoPaso:ah,vueltaInvalidada:false,invalidacionTs:p.invalidacionTs,baseManual:false
+    }) }).then(function(res){if(!res.ok)throw new Error("Firebase HTTP "+res.status);})
+      .catch(function(err){
+        Object.keys(estadoMaximoPrevio).forEach(function(k){p[k]=estadoMaximoPrevio[k];});
+        if(_lockVtaD[pUid]===ah)delete _lockVtaD[pUid];
+        errorMonitorDir(err);
+      });
+    return;
+  }
+  if (ult && lap < minMs) return;
   _lockVtaD[pUid] = ah;
-  var baseT = ult, lap = ah - baseT;
   if (lap < (esManual ? 900 : 1500)) {
     p.tsUltimoPaso = ah;
     fetchCarreraFirebase(FB + "/pilotos/" + encodeURIComponent(pUid) + ".json", { method: "PATCH", body: JSON.stringify({ tsUltimoPaso: ah }) })

@@ -121,6 +121,13 @@ test("el paso manual usa el mínimo configurado sin alterar la sesión oficial",
   e.state.ahora=inicio+7000;
   assert.equal((await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,900,true)).cambiado,true);
 });
+test("el mínimo configurado también limita los pasos automáticos",async()=>{
+  const e=crearFirebase(),{inicio,id,p}=iniciar(e);
+  e.state.sala.minLapSec=7;e.state.ahora=inicio+6999;
+  assert.equal((await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,5000,false)).cambiado,false);
+  e.state.ahora=inicio+7000;
+  assert.equal((await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,5000,false)).cambiado,true);
+});
 test("un piloto inscrito sin señal conserva sus tiempos y registra pasos de antena",async()=>{
   const e=crearFirebase(),{inicio,id,p}=iniciar(e,"NORMAL");
   p.enPista=false;p.tsActivo=0;e.state.ahora=inicio+6234;
@@ -177,6 +184,7 @@ test("sustituir una manga archiva su monitor y aplica pasos tardíos identificad
   nueva.esperarPrimerPaso=false;nueva.inicioCrono=nueva.inicio;
   const reemplazo=await e.monitor.reemplazarManga("/circuito",{estado:"VALLA_MX",monitor:nueva});
   assert.equal(reemplazo.sala.monitorHistorial[id].participantes.ana.vueltas,2);
+  e.state.sala.minLapSec=10;e.state.sala.maxLapSec=1;
   const tardio=await e.monitor.registrarEvento("/circuito",id,{antId:"ant_2",ts:inicio+7500,sesionMonitor:id,pilotoUid:"ana"},"ana",p,2000,false);
   assert.equal(tardio.resultado.revisionTardia,true);
   assert.equal(tardio.resultado.archivo,true);
@@ -591,6 +599,13 @@ test("tiempo máximo respeta límite exacto, invalida sin sumar y reinicia al si
   e.state.ahora += 7000;
   await e.monitor.registrar("/circuito", id, "ana", p, e.state.ahora, 5000);
   assert.equal(e.state.sala.monitor.participantes.ana.ultimaMs, 7000);
+});
+test("un paso manual que supera el tiempo máximo no cuenta ni reinicia la base",async()=>{
+  const e=crearFirebase(),{inicio,id,p}=iniciar(e);
+  e.state.sala.maxLapSec=10;e.state.ahora=inicio+10001;
+  assert.equal((await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,5000,true)).cambiado,false);
+  const piloto=e.state.sala.monitor.participantes.ana;
+  assert.equal(piloto.vueltas,0);assert.equal(piloto.tsUltimoPaso,inicio);
 });
 
 test("un paso tardío invalida aunque no se haya ejecutado el vigilante y 0 desactiva el límite", async () => {

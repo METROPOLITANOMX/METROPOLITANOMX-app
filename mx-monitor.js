@@ -93,7 +93,12 @@ var mxMonitor = (function() {
       rachaLimpia:Number(piloto.rachaLimpia) || 0};
   }
 
-  function crear(inicio, duracion, modo, pilotos, excluidos, garaje, salidaSincronizada) {
+  function crear(inicio, duracion, modo, pilotos, excluidos, garaje, salidaSincronizada, configuracionVuelta) {
+    configuracionVuelta = configuracionVuelta || {};
+    var minLapSec = Number(configuracionVuelta.minLapSec);
+    if (!Number.isFinite(minLapSec) || minLapSec <= 0) minLapSec = 0;
+    var maxLapSec = configuracionVuelta.maxLapSec == null ? 60 : Number(configuracionVuelta.maxLapSec);
+    maximoVuelta({maxLapSec:maxLapSec});
     var participantes = {};
     Object.keys(pilotos || {}).forEach(function(id) {
       var p = pilotos[id];
@@ -106,6 +111,7 @@ var mxMonitor = (function() {
     });
     return { id: String(inicio) + "_" + Math.random().toString(36).slice(2, 8),
       inicio: inicio, duracionMin: duracion, modo: modo, estado: "ACTIVO",
+      minLapSec: minLapSec, maxLapSec: maxLapSec,
       esperarPrimerPaso: true, inicioCrono: 0,
       salidaSincronizada: !!salidaSincronizada,
       holeshotAsignado: false, participantes: participantes, creado: ahoraSrv() };
@@ -123,22 +129,40 @@ var mxMonitor = (function() {
     if (!Number.isFinite(valor) || valor < 0) throw new Error("Tiempo máximo de vuelta inválido");
     return valor * 1000;
   }
+  function minimoVuelta(s, minMs, esManual) {
+    var valor = Number(s && s.minLapSec), solicitado = Number(minMs);
+    var configurado = Number.isFinite(valor) && valor > 0 ? valor * 1000 : (esManual ? 4000 : 5000);
+    return Math.max(900, configurado, Number.isFinite(solicitado) && solicitado > 0 ? solicitado : 0);
+  }
+  function actualizarLimitesMonitor(s, m) {
+    if (!s || !m || !s.monitor || s.monitor.id !== m.id) return;
+    if (Number.isFinite(Number(s.minLapSec)) && Number(s.minLapSec) > 0) m.minLapSec = Number(s.minLapSec);
+    if (s.maxLapSec != null) m.maxLapSec = Number(s.maxLapSec);
+  }
+  function minimoMonitor(s, m, minMs, esManual) {
+    var usarMonitor = m && Object.prototype.hasOwnProperty.call(m,"minLapSec");
+    return minimoVuelta(usarMonitor ? m : s, usarMonitor ? 0 : minMs, esManual);
+  }
+  function maximoMonitor(s, m) {
+    return maximoVuelta(m && m.maxLapSec != null ? m : s);
+  }
   function baseVuelta(m, p) {
     return Number(p.tsUltimoPaso) || 0;
   }
   function caducada(s, p, ahora) {
-    var m = s.monitor, base = m && baseVuelta(m, p), maximo = maximoVuelta(s);
+    var m = s.monitor, base = m && baseVuelta(m, p), maximo = maximoMonitor(s, m);
     return !!(m && m.estado === "ACTIVO" && p.situacion === "ACTIVO" && !p.detencionTs && base && maximo && ahora > base + maximo && (!limite(m) || ahora < limite(m)));
   }
   function invalidarCaducadas(base, id) {
     return transaccion(base + "/sala.json", function(s) {
       if (!vigente(s, id)) return null;
       var m = s.monitor, ahora = ahoraSrv(), cambios = [];
+      actualizarLimitesMonitor(s,m);
       Object.keys(m.participantes || {}).forEach(function(pid) {
         var p = m.participantes[pid];
         if (p && !p.vueltaInvalidada && !(s.excluidos && s.excluidos[pid]) && caducada(s, p, ahora)) {
           p.vueltaInvalidada = true;
-          p.invalidacionTs = baseVuelta(m, p) + maximoVuelta(s);
+          p.invalidacionTs = baseVuelta(m, p) + maximoMonitor(s, m);
           p.revision = (Number(p.revision) || 0) + 1;
           cambios.push(pid);
         }
@@ -193,7 +217,7 @@ var mxMonitor = (function() {
     s.megafonia = { id: "hs_" + m.id, ts: ahoraSrv(), texto: "¡Holeshot para el dorsal " + p.dorsal + ", " + p.nombre + "!", beep: true, urgente: true };
   }
 
-  function insertarPasoHistorico(p, ts, minMs) {
+  function insertarPasoHistorico(s, p, ts, minMs, m) {
     var tiempos=Array.isArray(p.tiempos)?p.tiempos.slice():[], indice=tiempos.findIndex(function(t){return t&&Number(t.ts)>ts;});
     if(indice<0||!tiempos.length||tiempos.some(function(t){return t&&Number(t.ts)===ts;}))return null;
     var siguiente=tiempos[indice], anterior=indice?tiempos[indice-1]:null;
@@ -201,7 +225,8 @@ var mxMonitor = (function() {
     var base=anterior?Number(anterior.ts):(Number(siguiente.ts)-Number(siguiente.ms));
     if(!base||ts<=base||ts>=Number(siguiente.ts))return null;
     var primera=ts-base,segunda=Number(siguiente.ts)-ts;
-    if(primera<minMs||segunda<minMs)return null;
+    var minimo=minimoMonitor(s,m,minMs,false), maximo=maximoMonitor(s,m);
+    if(primera<minimo||segunda<minimo||(maximo&&(primera>maximo||segunda>maximo)))return null;
     var siguientes=Object.assign({},siguiente,{ms:segunda,revisionTardia:true});
     tiempos.splice(indice,1,{ms:primera,ts:ts,revisionTardia:true},siguientes);
     p.tiempos=tiempos;p.vueltas=(Number(p.vueltas)||0)+1;
@@ -251,6 +276,7 @@ var mxMonitor = (function() {
 
   function aplicarPaso(s, id, pilotoId, piloto, ts, minMs, esManual, identificable, historico, monitorArchivo) {
       var m = monitorArchivo || s.monitor;
+      actualizarLimitesMonitor(s,m);
       if ((!historico && !vigente(s, id)) || (historico && (!m || m.id !== id)) || (!historico && s.excluidos && s.excluidos[pilotoId]) || (!historico && !(m.participantes || {})[pilotoId] && !esPilotoActivo(piloto, true))) return null;
       var fin = limite(m);
       if (ts < Number(m.inicio) || (historico && m.fin && ts > Number(m.fin)) || (fin && ts >= fin)) return null;
@@ -282,7 +308,7 @@ var mxMonitor = (function() {
       }
       var anterior = Number(p.tsUltimoPaso) || Number(m.inicio);
       if (ts <= anterior) return null;
-      var maximo = maximoVuelta(s), vencida = maximo && ts - anterior > maximo;
+      var minimo = minimoMonitor(s,m,minMs,esManual), maximo = maximoMonitor(s,m), vencida = maximo && ts - anterior > maximo;
       if (vencida) {
         if (esManual) return null;
         if (!p.vueltaInvalidada) p.invalidacionTs = anterior + maximo;
@@ -292,7 +318,7 @@ var mxMonitor = (function() {
         if (!historico) { s.ultPasoTs = ts; s.ultPasoTxt = p.nombre + " #" + p.dorsal + " (vuelta reiniciada)"; }
         return { piloto: copiar(p), reinicio: true };
       }
-      if (ts - anterior < minMs) return null;
+      if (ts - anterior < minimo) return null;
       p.vueltaInvalidada = false;
       var lap = ts - anterior, manual = !!esManual || !!p.baseManual, mejorAnterior = Number(p.mejorMs) || 0;
       p.vueltas = (Number(p.vueltas) || 0) + 1;
@@ -317,7 +343,6 @@ var mxMonitor = (function() {
   }
   function registrar(base, id, pilotoId, piloto, ts, minMs, esManual, identificable) {
     return transaccion(base + "/sala.json", function(s) {
-      if(esManual)minMs=Math.max(minMs,(Number(s.minLapSec)>0?Number(s.minLapSec):4)*1000);
       return aplicarPaso(s, id, pilotoId, piloto, ts, minMs, esManual, identificable, false);
     });
   }
@@ -392,9 +417,9 @@ var mxMonitor = (function() {
         var p=r.pilotos&&r.pilotos[pilotoId];
         if(!p)throw new Error("Selecciona un participante de esa manga");
         if(paso.pilotoId&&paso.pilotoId!==pilotoId)throw new Error("El paso está identificado para otro piloto");
-        var ts=Number(paso.ts), anterior=Number(p.tsUltimoPaso)||0, minimo=Math.max(900,Number(minMs)||5000);
+        var ts=Number(paso.ts), anterior=Number(p.tsUltimoPaso)||0, minimo=minimoVuelta(r,minMs,false), maximo=maximoVuelta(r);
         if(anterior&&ts<=anterior) {
-          var corregido=insertarPasoHistorico(p,ts,minimo);
+          var corregido=insertarPasoHistorico(r,p,ts,minimo);
           if(!corregido)throw new Error("El paso antiguo no puede insertarse sin producir tiempos inválidos; conserva la revisión para corregirla manualmente");
         }
         else if(!anterior){p.tsUltimoPaso=ts;}
@@ -403,6 +428,7 @@ var mxMonitor = (function() {
           if(!anterior||ts<=anterior)throw new Error("El paso es anterior al último tiempo guardado; requiere corrección manual");
           var lap=ts-anterior;
           if(lap<minimo)throw new Error("El paso está dentro del antirrebote y no suma una vuelta");
+          if(maximo&&lap>maximo)throw new Error("El paso supera el tiempo máximo de vuelta y no suma una vuelta");
           p.vueltas=(Number(p.vueltas)||0)+1;p.ultimaMs=lap;p.tsUltimoPaso=ts;
           p.mejorMs=!p.mejorMs||lap<Number(p.mejorMs)?lap:Number(p.mejorMs);
           p.tiempos=(Array.isArray(p.tiempos)?p.tiempos:[]).concat([{ms:lap,ts:ts,revisionTardia:true}]);
@@ -434,6 +460,7 @@ var mxMonitor = (function() {
       var archivo=s.monitor&&s.monitor.id===id?null:(s.monitorHistorial||{})[id];
       var monitor=archivo||s.monitor;
       if (!monitor || monitor.id !== id || (monitor.estado !== "ACTIVO" && monitor.estado !== "FINALIZADO")) return null;
+      actualizarLimitesMonitor(s,monitor);
       if (monitor.descartado) return null;
       var clave = String(ev.antId || "") + "_" + Number(ev.ts);
       if (monitor.pasosResueltos && monitor.pasosResueltos[clave]) {
@@ -467,7 +494,7 @@ var mxMonitor = (function() {
         var pilotoFinal = ev.pilotoUid && (monitor.participantes || {})[ev.pilotoUid];
         if (pilotoFinal && pasoHistoricoValido(s, monitor, pilotoFinal, Number(ev.ts))) {
           var vueltaFinal = Number(pilotoFinal.tsUltimoPaso) >= Number(ev.ts) ?
-            (monitor.modo === "RACHA" ? null : insertarPasoHistorico(pilotoFinal,Number(ev.ts),minMs)) :
+            (monitor.modo === "RACHA" ? null : insertarPasoHistorico(s,pilotoFinal,Number(ev.ts),minMs,monitor)) :
             aplicarPaso(s,id,ev.pilotoUid,pilotoFinal,Number(ev.ts),minMs,false,true,true,monitor);
           if (vueltaFinal) {
             registrarPasoPublicado(monitor, clave, ev, ev.pilotoUid, pilotoFinal, vueltaFinal);
@@ -482,7 +509,7 @@ var mxMonitor = (function() {
       if (!pilotoId || (!piloto && !(monitor.participantes || {})[pilotoId])) return ignorarPaso("Paso sin piloto registrado.");
       var registrado = (monitor.participantes || {})[pilotoId];
       var res = monitor.modo !== "RACHA" && ev.sesionMonitor === id && registrado && !(s.excluidos && s.excluidos[pilotoId]) && Number(registrado.tsUltimoPaso) > Number(ev.ts) && pasoHistoricoValido(s, monitor, registrado, Number(ev.ts)) ?
-        insertarPasoHistorico(registrado,Number(ev.ts),minMs) :
+        insertarPasoHistorico(s,registrado,Number(ev.ts),minMs,monitor) :
         aplicarPaso(s, id, pilotoId, piloto, Number(ev.ts), minMs, false, true, false);
       if (res) {
         registrarPasoPublicado(monitor, clave, ev, pilotoId, registrado || piloto, res);
@@ -491,7 +518,7 @@ var mxMonitor = (function() {
       } else {
         var anterior = Number(registrado && registrado.tsUltimoPaso) || 0;
         var motivo = motivoPasoNoContado(monitor, registrado || piloto, Number(ev.ts));
-        if (anterior && Number(ev.ts) > anterior && Number(ev.ts) - anterior < minMs)
+        if (anterior && Number(ev.ts) > anterior && Number(ev.ts) - anterior < minimoMonitor(s,monitor,minMs,false))
           motivo = "Paso dentro del antirrebote; no suma vuelta.";
         var pasoNoContado = registrarPasoPublicado(monitor, clave, ev, pilotoId, registrado || piloto, null, motivo);
         res = {ignorado:true, paso:pasoNoContado, pilotosDepurados:depuracion};
@@ -547,8 +574,8 @@ var mxMonitor = (function() {
     lista.forEach(function(ev) {
       var id = ev.pilotoId, p = id && (m.participantes || {})[id], ts = Number(ev.ts), resultado = null;
       if (!(m.pasosResueltos || {})[ev.id] && p && (archivo || m.estado === "FINALIZADO" || !(s.excluidos && s.excluidos[id])) && Number.isSafeInteger(ts) && ts > 0 && pasoHistoricoValido(s, m, p, ts)) {
-        var minimo = (Number(s.minLapSec) || 5) * 1000;
-        if (Number(p.tsUltimoPaso) >= ts) resultado = m.modo === "RACHA" ? null : insertarPasoHistorico(p, ts, minimo);
+        var minimo = minimoMonitor(s,m,0,false);
+        if (Number(p.tsUltimoPaso) >= ts) resultado = m.modo === "RACHA" ? null : insertarPasoHistorico(s, p, ts, minimo,m);
         else resultado = aplicarPaso(s, m.id, id, p, ts, minimo, false, true, !!archivo || m.estado === "FINALIZADO", m);
       }
       if (resultado) afectados[id] = true;
@@ -997,5 +1024,5 @@ var mxMonitor = (function() {
     }).finally(function() { estado.pendiente = false; });
   }
 
-  return { crear: crear, registrar: registrar, registrarWarmup:registrarWarmup, esperarCierre:esperarCierre, solicitarCierreDireccion:solicitarCierreDireccion, esperarCola:esperarCola, anularSalida:anularSalida, configurarAutoManga:configurarAutoManga, avisarAutoManga:avisarAutoManga, detenerEntrenamiento:detenerEntrenamiento, marcarIncidente:marcarIncidente, marcarIncidenteAmistoso:marcarIncidenteAmistoso, marcarCaida:marcarCaida, marcarCaidaPiloto:marcarCaidaPiloto, ajustarVueltaModo:ajustarVueltaModo, solicitarCierreAmistoso:solicitarCierreAmistoso, encolarPasoAmistoso:encolarPasoAmistoso, resolverPasoAmistoso:resolverPasoAmistoso, registrarEvento: registrarEvento, registrarEventoConReintento:registrarEventoConReintento, pendientes: pendientes, depurarPasosAntiguos:depurarPasosAntiguos, prepararReloj:prepararReloj, reemplazarManga:reemplazarManga, invalidarCaducadas: invalidarCaducadas, vigilar: vigilar, vigilarAmistosa: vigilarAmistosa, caducada: caducada, maximoVuelta: maximoVuelta, holeshotManual: holeshotManual, finalizar: finalizar, confirmarCierre:confirmarCierre, marcarInicio: marcarInicio, unirse: unirse, fijarSetup:fijarSetup, ajustar: ajustar, excluirPiloto: excluirPiloto, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto, guardarClasificacion:guardarClasificacion, guardarClasificacionAutomatica:guardarClasificacionAutomatica };
+  return { crear: crear, registrar: registrar, registrarWarmup:registrarWarmup, esperarCierre:esperarCierre, solicitarCierreDireccion:solicitarCierreDireccion, esperarCola:esperarCola, anularSalida:anularSalida, configurarAutoManga:configurarAutoManga, avisarAutoManga:avisarAutoManga, detenerEntrenamiento:detenerEntrenamiento, marcarIncidente:marcarIncidente, marcarIncidenteAmistoso:marcarIncidenteAmistoso, marcarCaida:marcarCaida, marcarCaidaPiloto:marcarCaidaPiloto, ajustarVueltaModo:ajustarVueltaModo, solicitarCierreAmistoso:solicitarCierreAmistoso, encolarPasoAmistoso:encolarPasoAmistoso, resolverPasoAmistoso:resolverPasoAmistoso, registrarEvento: registrarEvento, registrarEventoConReintento:registrarEventoConReintento, pendientes: pendientes, depurarPasosAntiguos:depurarPasosAntiguos, prepararReloj:prepararReloj, reemplazarManga:reemplazarManga, invalidarCaducadas: invalidarCaducadas, vigilar: vigilar, vigilarAmistosa: vigilarAmistosa, caducada: caducada, minimoVuelta:minimoVuelta, maximoVuelta: maximoVuelta, holeshotManual: holeshotManual, finalizar: finalizar, confirmarCierre:confirmarCierre, marcarInicio: marcarInicio, unirse: unirse, fijarSetup:fijarSetup, ajustar: ajustar, excluirPiloto: excluirPiloto, descartar: descartar, lista: lista, inicioCrono: inicioCrono, limite: limite, proyectar: proyectar, limpiarPiloto: limpiarPiloto, guardarClasificacion:guardarClasificacion, guardarClasificacionAutomatica:guardarClasificacionAutomatica };
 })();
