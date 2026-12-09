@@ -107,6 +107,12 @@ var mxTelemetriaBLE = (function() {
     if(error)estado.dataset.error="true";else delete estado.dataset.error;
   }
   function vmaxUrl() {return FB_ROOT+"/telemetriaTrazadas/vmaxRecords/"+encodeURIComponent(uid)+".json";}
+  function vmaxJson(opciones) {
+    return mxAuthAnonimo.fetch(vmaxUrl(),opciones).then(function(respuesta) {
+      if(!respuesta.ok)throw new Error("Firebase HTTP "+respuesta.status);
+      return respuesta.json();
+    });
+  }
   function vmaxValido(valor) {return typeof valor==="number"&&Number.isFinite(valor)&&valor>=0&&valor<=400;}
   function pintarVmax() {
     var record=document.getElementById("bleVmaxRecord"), sesion=document.getElementById("bleVmaxSession");
@@ -141,10 +147,8 @@ var mxTelemetriaBLE = (function() {
        typeof modoDemo!=="undefined"&&modoDemo)return;
     var record=vmaxRecord;
     vmaxUltimoEnvio=Date.now();
-    mxAuthAnonimo.token().then(function(token) {
-      return fbJson(mxFirebaseUrlConToken(vmaxUrl(),token),{
-        method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(record),cache:"no-store"
-      });
+    vmaxJson({
+      method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(record),cache:"no-store"
     }).then(function() {
       vmaxRemotoMax=record;
       pintarVmaxEstado("Récord V-MAX sincronizado en Firebase.");
@@ -158,9 +162,7 @@ var mxTelemetriaBLE = (function() {
     if(vmaxRemotoListo||vmaxRemotoCargando||Date.now()<vmaxReintento||
        typeof modoDemo!=="undefined"&&modoDemo)return;
     vmaxRemotoCargando=true;
-    mxAuthAnonimo.token().then(function(token) {
-      return fbJson(mxFirebaseUrlConToken(vmaxUrl(),token),{cache:"no-store"});
-    }).then(function(valorRemoto) {
+    vmaxJson({cache:"no-store"}).then(function(valorRemoto) {
       vmaxRemotoListo=true;
       vmaxRemotoCargando=false;
       vmaxRemotoMax=vmaxValido(valorRemoto)?valorRemoto:0;
