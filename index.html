@@ -17,20 +17,20 @@
 <meta name="twitter:title" content="METROPOLITANO MX — Cronometraje y Telemetría RC">
 <meta name="twitter:description" content="Cronómetro por cámara, Radar de velocidad y Dirección de carrera para Losi Promoto-MX y Supermoto. ¡Prueba 1 mes gratis!">
 <meta name="twitter:image" content="https://metropolitanomx.github.io/METROPOLITANOMX-app/logo.png">
-<link rel="stylesheet" href="mx.css?v=202612151500">
+<link rel="stylesheet" href="mx.css?v=202612151600">
 <style>
   body{
     min-height:100vh;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;padding:58px 16px 22px
   }
   .portada-logo{display:block;width:calc(100% + 32px);max-width:none;height:auto;flex:none}
   .top-bar{position:fixed;top:8px;left:10px;right:10px;display:flex;justify-content:flex-end;align-items:center;z-index:20}
-  .top-access{display:flex;justify-content:space-between;align-items:center;min-height:36px;margin-bottom:1px}
+  .top-access{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));justify-content:space-between;align-items:center;min-height:36px;margin-bottom:1px}
   .auth-tabs{justify-content:center}
   .auth-tabs #tReg{flex:0 1 50%}
   button{width:100%;padding:13px;font-size:16px;border-radius:12px}
   .btn-mini{background:linear-gradient(180deg,#262a33,#16181e);color:#ccc;border:1px solid #3c4250;padding:7px 11px;border-radius:9px;font-size:14px;width:auto;box-shadow:0 3px 0 #000}
-  .box{width:100%;max-width:390px;display:flex;flex-direction:column;gap:9px;animation:fadeUp 0.25s ease}
-  #menu{max-width:500px;display:none}
+  .box{width:100%;max-width:none;display:flex;flex-direction:column;gap:9px;animation:fadeUp 0.25s ease}
+  #menu{max-width:none;display:none}
   @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
   .b-pil{background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;font-size:20px;padding:16px;box-shadow:0 3px 4px rgba(0,0,0,.4)}
   .b-afi{background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;padding:14px;box-shadow:0 3px 4px rgba(0,0,0,.4)}
@@ -39,8 +39,18 @@
   .banner{background:linear-gradient(180deg,rgba(26,29,36,0.95),rgba(14,16,20,0.97));border:1px solid #353b47;border-radius:10px;padding:9px;font-size:14px;color:#3bc9db;box-shadow:0 3px 10px rgba(0,0,0,0.5)}
   .circ-pill{background:linear-gradient(180deg,rgba(28,31,38,0.95),rgba(15,17,22,0.97));border:1px solid #3e4554;border-radius:11px;padding:6px 10px;display:flex;align-items:center;gap:8px}
   .circ-pill select{margin:0;padding:6px 8px;font-size:14px;border:none;background:transparent;box-shadow:none;color:#ffc107;font-weight:bold}
-  .card{display:none;width:100%;max-width:390px;padding:18px;border-radius:15px;animation:fadeUp 0.2s ease}
+  .card{display:none;width:100%;max-width:none;padding:18px;border-radius:15px;animation:fadeUp 0.2s ease}
   #pAuth #titAuth{padding-top:24px}
+  .top-access{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .top-access button{width:100%;min-height:46px}
+  .demo-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;max-width:none;margin:8px 0}
+  .demo-actions button{min-height:44px;font-size:clamp(12px,2vw,16px);padding:10px}
+  .auth-secondary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+  .auth-secondary-grid .tabs{margin:0}
+  .auth-secondary-grid .auth-tabs #tReg{flex:1 1 100%}
+  .auth-secondary-grid #tReg,.auth-secondary-grid>button,.auth-secondary-grid>a{width:100%;min-height:46px;margin:0;padding:10px 8px;font-size:14px}
+  .auth-secondary-grid>a{display:flex;align-items:center;justify-content:center;border:1px solid #536373;border-radius:12px;background:linear-gradient(180deg,#263440,#151d25);color:#eafaff;text-align:center;text-decoration:none;font-weight:bold}
+  .auth-secondary-grid .btn-volver{grid-column:1/-1}
   .tabs{background:transparent;border:none;padding:0;box-shadow:none;margin-bottom:12px}
   .tab{padding:9px;font-size:14px}
   .tab.act{background:linear-gradient(180deg,#339af0,#1c7ed6);color:#fff;box-shadow:0 3px 0 #0b467a}
@@ -84,15 +94,11 @@ if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION
     <button id="btnReportar" class="btn-mini" style="background:linear-gradient(180deg,#2a191c,#191012);color:#ff8787;border-color:#4a282c" onclick="vibrar();abrir('pRep')">📬 BUZÓN</button>
   </div>
   <img class="portada-logo" src="logo.png" alt="Metropolitano MX">
-  <div id="entradaDemo" class="card" style="display:block;max-width:500px;margin:0 auto 10px">
-    <button type="button" class="b-pil" onclick="location.href='index.html?demo=1'">🎮 PROBAR DEMO INTERACTIVA</button>
-    <button type="button" class="b-pil" onclick="location.href='index.html?demo=direccion'">🏁 DEMO DIRECCIÓN (TORRE DE CONTROL)</button>
-  </div>
   <div id="demoNoDisponible" style="display:none;max-width:500px;text-align:center" role="status">Esta demo aún no está disponible. No se han enviado datos.</div>
   <script>if(demoEntrada!==null && ["1","mx","sm","rally","1_5pista","1_8tt","1_10tt","direccion"].indexOf(demoEntrada)<0) document.getElementById("demoNoDisponible").style.display="block";</script>
   <div id="menu" class="box">
     <div class="top-access">
-      <button id="btnTopDir" class="btn-mini" onclick="vibrar();abrirDirModal()">🏁 DIRECCION</button>
+      <button id="btnTopDir" class="btn-mini" onclick="vibrar();abrirDirModal()">🏁 DIRECCIÓN</button>
       <button id="btnTopAnt" class="btn-mini" onclick="vibrar();irAntenas()">📡 ANTENAS</button>
     </div>
     <div id="banAcceso" class="banner" style="display:none;border-color:#ff4d5e;color:#ff8787;font-weight:bold"></div>
@@ -105,9 +111,13 @@ if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION
     <div id="presenciaIdx" class="banner" style="font-size:14px"></div>
     <button id="btnVivo" class="b-vivo btn-shine" style="display:none" onclick="vibrar();location.href='vivo.html'">🔴 EN VIVO — METROPOLITANO</button>
 
-    <button id="btnPiloto" class="b-pil btn-shine" onclick="vibrar(25);abrirAuth('PILOTO')">🏍️ PILOTO PROMOTO</button>
+    <button id="btnPiloto" class="b-pil btn-shine" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#07160d;border-color:#00e676" onclick="vibrar(25);abrirAuth('PILOTO')">🏍️ PILOTO PROMOTO</button>
     <button id="btnAfi" class="b-afi" onclick="vibrar();abrirAuth('AFICIONADO')">🎟️ CLUB AFICIONADOS (EN VIVO)</button>
     <button id="btnGlobal" class="b-glo" onclick="vibrar();abrirGlobal('MUN')">🌍 RANKING Y PADDOCK MUNDIAL</button>
+  </div>
+  <div id="entradaDemo" class="card demo-actions" style="display:block;margin:0 auto 10px">
+    <button type="button" class="b-pil" onclick="location.href='index.html?demo=1'">🎮 PROBAR DEMO INTERACTIVA</button>
+    <button type="button" class="b-pil" onclick="location.href='index.html?demo=direccion'">🏁 DEMO DIRECCIÓN (TORRE DE CONTROL)</button>
   </div>
 
   <div id="boxCodInst" class="card" style="border-color:#ffc107">
@@ -129,7 +139,6 @@ if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION
         <option value="METROPOLITANO">🏁 METROPOLITANO CIRCUIT (MADRID)</option>
       </select>
     </div>
-    <button type="button" onclick="cargarListaCircuitos(true)">🔄 Actualizar circuitos</button>
     <div id="banGps" class="banner" style="display:none;border-color:#20c997;color:#20c997;margin:8px 0"></div>
     <form novalidate onsubmit="event.preventDefault();vibrar(25);procesarAuth()">
       <input id="aNom" type="text" autocomplete="username" placeholder="Nombre (ej. Carlos22)">
@@ -148,14 +157,15 @@ if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION
       <label class="chk-inline"><input id="chkRecClv" type="checkbox"> <span id="lblRecClv">Recordar usuario y contraseña</span></label>
       <button id="bEntrar" type="submit" class="b-pil btn-shine" style="padding:13px;font-size:17px">ENTRAR</button>
     </form>
-    <div class="tabs auth-tabs">
-      <button id="tReg" class="tab" onclick="vibrar();modoAuth('REG')">CREAR CUENTA NUEVA</button>
+    <div class="auth-secondary-grid">
+      <div class="tabs auth-tabs">
+        <button id="tReg" class="tab" onclick="vibrar();modoAuth('REG')">CREAR CUENTA NUEVA</button>
+      </div>
+      <button type="button" onclick="cargarListaCircuitos(true)">🔄 ACTUALIZAR CIRCUITOS</button>
+      <a id="lnkOtraPista" href="#" onclick="abrir('pCirc');return false">🌍 CREAR CIRCUITO LOCAL</a>
+      <a id="lnkOlv" href="#" onclick="abrir('pRec');return false">¿OLVIDASTE TU CLAVE?</a>
+      <button class="btn-volver" style="background:#2b2b2b;color:#fff" onclick="vibrar();if(registroDesdeDemo)location.href='index.html';else abrir('menu')">VOLVER</button>
     </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:9px;font-size:14px">
-      <a id="lnkOlv" href="#" onclick="abrir('pRec');return false" style="color:#0dcaf0">¿Olvidaste tu clave?</a>
-      <a id="lnkOtraPista" href="#" onclick="abrir('pCirc');return false" style="color:#ffc107">🌍 Crear circuito local</a>
-    </div>
-    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:10px;padding:11px;font-size:15px" onclick="vibrar();if(registroDesdeDemo)location.href='index.html';else abrir('menu')">VOLVER</button>
     <div id="mAuth" class="msg"></div>
   </div>
 
@@ -318,7 +328,7 @@ if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION
 
 <script>
 if (demoEntrada === null) {
-  ["mx-auth.js?v=202612140900","mx-core.js?v=202612151200","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-telemetria-visual.js?v=202612071900","mx-telemetria-vueltas.js?v=202612071900","mx-index.js?v=202612151500"].forEach(function(src){
+  ["mx-auth.js?v=202612140900","mx-core.js?v=202612151200","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-telemetria-visual.js?v=202612071900","mx-telemetria-vueltas.js?v=202612071900","mx-index.js?v=202612151600"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
 }

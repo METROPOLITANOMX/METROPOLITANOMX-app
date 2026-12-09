@@ -27,7 +27,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612151400">
+<link rel="stylesheet" href="mx.css?v=202612151600">
 <script src="mx-demo.js?v=202612151200"></script>
 <script type="module">
 if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js").catch(function(err){
@@ -575,6 +575,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
   <div id="sec_garaje" style="display:none"><button type="button" onclick="mxTelemetriaBLE.conectar()">📡 TELEMETRÍA BLE · <span class="ble-estado">Desconectado</span></button><button type="button" onclick="abrirConfigIngenieroP()">🎙️ Configurar Ingeniero</button>
     <div id="bleAvisoGar" role="status" aria-live="polite"></div>
     <div id="bleGuardadoGar" role="status" aria-live="polite"></div>
+    <div id="slotGaraje"></div>
     <details id="parqueBateriasP" class="card"><summary>🔋 Mis Baterías LiPo</summary>
       <div id="listaBateriasP" aria-live="polite"></div>
       <label for="nombreBateriaP">Nombre del pack</label><input id="nombreBateriaP" maxlength="40" placeholder="LiPo #2">
@@ -583,7 +584,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
       <button type="button" onclick="guardarBateriaParqueP(false)">➕ Añadir pack</button>
       <button type="button" onclick="guardarBateriaParqueP(true)">💾 Actualizar pack montado</button>
       <p>Estadísticas de vueltas registradas en este dispositivo; la detección BLE es orientativa y puede omitir incidentes.</p>
-    </details><div id="slotGaraje"></div>
+    </details>
     <details id="sesionGarajeP" class="card"><summary>Cuenta</summary>
       <button type="button" onclick="cerrarSesionPilotoP()">Cerrar sesión</button>
     </details>
