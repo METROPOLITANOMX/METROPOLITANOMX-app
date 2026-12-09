@@ -1,13 +1,17 @@
-var FB_BASE = "https://metropolitano2-fb8ff-default-rtdb.europe-west1.firebasedatabase.app/";
-var FB_ROOT = FB_BASE + "mx_pro";
-var FB_API_KEY = "AIzaSyBPS5h0t4uX7ENX6xhqI6G5sbDxS0_Ewlc";
-var FB_PROJECT_ID = "metropolitano2-fb8ff";
-var FB_CONFIG = {
-  apiKey: FB_API_KEY,
-  authDomain: FB_PROJECT_ID + ".firebaseapp.com",
-  databaseURL: FB_BASE,
-  projectId: FB_PROJECT_ID
+var firebaseConfig = {
+  apiKey: "AIzaSyA1En3fNJ2lhlc8LYGLwf5eKg59h1DZu1E",
+  authDomain: "metropolitano2-fb8ff.firebaseapp.com",
+  databaseURL: "https://metropolitano2-fb8ff-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "metropolitano2-fb8ff",
+  storageBucket: "metropolitano2-fb8ff.firebasestorage.app",
+  messagingSenderId: "141391489933",
+  appId: "1:141391489933:web:002197e222966640632bc4"
 };
+var FB_BASE = firebaseConfig.databaseURL + "/";
+var FB_ROOT = FB_BASE + "mx_pro";
+var FB_API_KEY = firebaseConfig.apiKey;
+var FB_PROJECT_ID = firebaseConfig.projectId;
+var FB_CONFIG = firebaseConfig;
 var MX_ADMIN_UID = "plZA9Y4KeVYRESDbrzdqbon6GSC3";
 var _offSrv = 0;
 var _mxRelojConectado = false, _mxRelojOffsetRecibido = false;
@@ -86,7 +90,7 @@ if (typeof mxRelojRequerido !== "undefined" && mxRelojRequerido && !(typeof modo
     console.error("No se pudo cargar el SDK de Firebase para sincronizar el reloj.");
   } else {
     try {
-      var _mxRelojApp = firebase.initializeApp(FB_CONFIG, "mx-reloj");
+      var _mxRelojApp = firebase.initializeApp(firebaseConfig, "mx-reloj");
       var _mxRelojDb = _mxRelojApp.database();
       _mxRelojDb.ref(".info/connected").on("value", function(snapshot) {
         _mxRelojConectado = snapshot.val() === true;
