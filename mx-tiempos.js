@@ -422,10 +422,18 @@
           velKmh: Number((((cm.metros || 200) / (mej / 1000)) * 3.6).toFixed(1)),
           regPct: regM, setupTxt: mxGar._setupTxt(mAct), ts: ahoraSrv()
         };
-      mxTransaccionFirebase(FB_ROOT + "/rankingMundial/" + encodeURIComponent(mAct.disc || "MX") + "/" + _s.cfg.uid + "_" + _s.cfg.circId + ".json", function(actual) {
-        if (actual && Number(actual.mejorMs) > 0 && Number(actual.mejorMs) <= Number(registroMundial.mejorMs)) return;
-        return registroMundial;
-      }).catch(function(err){ console.error("No se pudo actualizar el récord mundial:", err); });
+      var disc=String(mAct.disc||"MX"), categoriaId=mxCategoriaId(disc), claveRegistro=_s.cfg.uid+"_"+_s.cfg.circId;
+      var rutas=[
+        FB_ROOT + "/rankingMundial/" + encodeURIComponent(disc) + "/" + claveRegistro + ".json",
+        FB_ROOT + "/rankingMundial/" + encodeURIComponent(categoriaId) + "/" + claveRegistro + ".json",
+        FB_ROOT + "/circuitos/" + encodeURIComponent(_s.cfg.circId) + "/records/" + encodeURIComponent(categoriaId) + "/" + encodeURIComponent(_s.cfg.uid) + ".json"
+      ].filter(function(ruta,indice,array){return array.indexOf(ruta)===indice;});
+      Promise.all(rutas.map(function(ruta){
+        return mxTransaccionFirebase(ruta,function(actual){
+          if(actual && Number(actual.mejorMs)>0 && Number(actual.mejorMs)<=Number(registroMundial.mejorMs))return;
+          return registroMundial;
+        });
+      })).catch(function(err){ console.error("No se pudo actualizar el récord mundial por categoría:", err); });
     },
     sincronizarTandaLocal: function(meta, valores, desdeNube) {
       return instalarTandaLocal(meta,valores,desdeNube);
@@ -677,7 +685,7 @@
       var ta = document.getElementById("txtBackupJson");
       if (modo === "EXPORT") {
         var categorias={};
-        if(!_s.cfg.demo)["MX","SM","PISTA_1_5","RALLY","TT_1_8","TT_1_10","SIN_CLASIFICAR"].forEach(function(disc){
+        if(!_s.cfg.demo)["MX","SM","PISTA_1_5","RALLY","TT_1_8","TT_1_10","TOURING_1_10","CRAWLER_1_10","GT_1_8","DRIFT_1_10","SIN_CLASIFICAR"].forEach(function(disc){
           var texto=localStorage.getItem(mxGar.claveHistorial(disc));if(texto)categorias[disc]=JSON.parse(texto);
         });
         ta.value = JSON.stringify({ v: 2, uid: _s.cfg.uid, nombre: _s.cfg.getNom(), fecha: new Date().toISOString(), motosGar: _s.motos, histDias: _s.hist, histCategorias:categorias });
@@ -703,7 +711,7 @@
         if (!Array.isArray(obj.motosGar) && !Array.isArray(obj.histDias)) throw new Error("Formato invalido");
         var categorias=obj.histCategorias && typeof obj.histCategorias==="object" ? obj.histCategorias : mxGar.separarHistorialCategorias(obj.histDias||[]);
         Object.keys(categorias).forEach(function(disc){
-          if(["MX","SM","PISTA_1_5","RALLY","TT_1_8","TT_1_10","SIN_CLASIFICAR"].indexOf(disc)<0 || !Array.isArray(categorias[disc]))throw new Error("Historial de categoría no válido: "+disc);
+          if((disc!=="SIN_CLASIFICAR"&&!mxCategoriaMeta(disc)) || !Array.isArray(categorias[disc]))throw new Error("Historial de categoría no válido: "+disc);
         });
         if(!confirm("La copia sustituirá el garaje y los historiales incluidos en este dispositivo. ¿Continuar?"))return;
         var motosPrevias=_s.motos, idxPrevio=_s.idx, histPrevio=_s.hist, claves={};
@@ -719,9 +727,9 @@
           }
           if(_s.cfg.demo){if(Array.isArray(obj.histDias)){_s.hist=obj.histDias;guardarClave(mxGar.claveHistorial(),JSON.stringify(_s.hist));}}
           else {
-            Object.keys(categorias).forEach(function(disc){guardarClave(mxGar.claveHistorial(disc),JSON.stringify(categorias[disc]));});
+            Object.keys(categorias).forEach(function(disc){guardarClave(mxGar.claveHistorial(disc==="SIN_CLASIFICAR"?disc:mxCategoriaDisc(disc)),JSON.stringify(categorias[disc]));});
             _s.hist=JSON.parse(localStorage.getItem(mxGar.claveHistorial())||"[]");
-            guardarClave("mxp_categoria_"+_s.cfg.uid,(_s.motos[_s.idx]||{}).disc||"MX");
+            guardarClave("mxp_categoria_"+_s.cfg.uid,mxCategoriaId((_s.motos[_s.idx]||{}).disc||"MX"));
           }
         } catch(errorAlGuardar) {
           _s.motos=motosPrevias;_s.idx=idxPrevio;_s.hist=histPrevio;

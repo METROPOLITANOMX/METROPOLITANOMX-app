@@ -849,8 +849,16 @@ function cambiarCircuitoIdx(val) {
 function cargarListaCircuitos(forzar) {
   mxFirebaseCache.leer(FB_ROOT + "/circuitos_lista.json",forzar===true).then(function(ls) {
     var s = document.getElementById("selCircuitoIdx"); if (!s) return;
+    var selectorCategoria=document.getElementById("registroCategoria"), categoria=selectorCategoria&&selectorCategoria.value ||
+      localStorage.getItem("mxp_categoria_"+(localStorage.getItem("mxp_uid")||""));
+    var categoriaId=categoria?mxCategoriaId(categoria):"";
     var h = '<option value="METROPOLITANO">🏁 METROPOLITANO CIRCUIT (MADRID)</option>';
-    if (ls) Object.keys(ls).forEach(function(k){ if (k !== "METROPOLITANO" && ls[k] && ls[k].nombre) h += '<option value="' + esc(k) + '">🌍 ' + esc(ls[k].nombre) + ' (' + esc(ls[k].pais || "") + ')</option>'; });
+    if (ls) Object.keys(ls).forEach(function(k){
+      var info=ls[k], categorias=info && info.categorias;
+      var listaCategorias=Array.isArray(categorias)?categorias:categorias&&typeof categorias==="object"?Object.keys(categorias).filter(function(id){return categorias[id]===true;}):[];
+      var admite=!categoriaId || !categorias || listaCategorias.some(function(id){return mxCategoriaId(id)===categoriaId;});
+      if (k !== "METROPOLITANO" && info && info.nombre && admite) h += '<option value="' + esc(k) + '">🌍 ' + esc(info.nombre) + ' (' + esc(info.pais || "") + ')</option>';
+    });
     s.innerHTML = h; if (circAct) s.value = circAct;
     if (s.selectedIndex < 0) { circAct = "METROPOLITANO"; circNom = "METROPOLITANO CIRCUIT"; localStorage.setItem("mxp_circ_id", circAct); localStorage.setItem("mxp_circ_nom", circNom); s.value = circAct; }
     else { circNom = limpiarIcono(s.options[s.selectedIndex].text); localStorage.setItem("mxp_circ_nom", circNom); }
@@ -862,10 +870,16 @@ function guardarNuevoCircuito() {
   var nom = document.getElementById("cNom").value.trim().slice(0, 50), pais = document.getElementById("cPais").value.trim().slice(0, 50);
   var sup = document.getElementById("cSup").value, fac = Number(document.getElementById("cTrazado").value) || 1, mts = Number(document.getElementById("cMetros").value) || 0, msg = document.getElementById("mCirc");
   if (!nom || !pais) { msg.style.color = "#ff4d5e"; msg.textContent = "Escribe nombre y pais"; return; }
+  var categorias=Array.prototype.map.call(document.querySelectorAll(".categoriaCircuitoNueva:checked"),function(el){return mxCategoriaId(el.value);});
+  if(!categorias.length){msg.style.color="#ff4d5e";msg.textContent="Selecciona al menos una categoría para el circuito.";return;}
   var cid = nom.toUpperCase().replace(/[^A-Z0-9]/g, "_").slice(0, 22) + "_" + Math.floor(10 + Math.random() * 89);
-  fbJson(FB_ROOT + "/circuitos_lista/" + cid + ".json", { method: "PUT", body: JSON.stringify({ nombre: nom, pais: pais, sup: sup, metros: mts, factor: fac, ts: ahoraSrv() }) })
+  var admite={};categorias.forEach(function(id){admite[id]=true;});
+  var cambios={};
+  cambios["circuitos_lista/"+cid]={nombre:nom,pais:pais,sup:sup,metros:mts,factor:fac,categorias:categorias,ts:ahoraSrv()};
+  cambios["circuitos/"+cid+"/categorias"]=admite;
+  fbJson(FB_ROOT + ".json", { method: "PATCH", body: JSON.stringify(cambios) })
     .then(function(){ circAct = cid; circNom = nom; localStorage.setItem("mxp_circ_id", cid); localStorage.setItem("mxp_circ_nom", nom); msg.textContent = ""; cargarListaCircuitos(true); actualizarEstadoSala(); if (localStorage.getItem("mxp_uid")) location.href = "piloto.html"; else abrir("menu"); })
-    .catch(function(){ msg.style.color = "#ff4d5e"; msg.textContent = "Error al guardar"; });
+    .catch(function(err){ console.error("No se pudo crear el circuito y guardar sus categorías:",err);msg.style.color = "#ff4d5e"; msg.textContent = "No se pudo crear el circuito: "+err.message; });
 }
 
 function actualizarEstadoSala() {
@@ -915,14 +929,16 @@ window.addEventListener("pageshow",function(ev){
 
 function cargarMundial(forzar) {
   var consulta=++_mundialConsulta, fil = document.getElementById("filSupMun").value, ord = document.getElementById("ordMun").value, bx = document.getElementById("listaMundial");
+  var categoriaId=mxCategoriaId(fil), disciplina=mxCategoriaDisc(fil);
   bx.innerHTML = "<div style='padding:10px;color:#888'>Cargando...</div>";
   Promise.all([
-    mxFirebaseCache.leer(FB_ROOT + "/rankingMundial/"+encodeURIComponent(fil)+".json",forzar===true),
-    (fil==="MX" || fil==="SM") ? mxFirebaseCache.leer(FB_ROOT + "/mundial.json",forzar===true) : Promise.resolve(null)
+    mxFirebaseCache.leer(FB_ROOT + "/rankingMundial/"+encodeURIComponent(categoriaId)+".json",forzar===true),
+    categoriaId!==disc ? mxFirebaseCache.leer(FB_ROOT + "/rankingMundial/"+encodeURIComponent(disc)+".json",forzar===true) : Promise.resolve(null),
+    (disc==="MX" || disc==="SM") ? mxFirebaseCache.leer(FB_ROOT + "/mundial.json",forzar===true) : Promise.resolve(null)
   ]).then(function(datos) {
     if(consulta!==_mundialConsulta)return;
-    var m=datos[0]||{}, anteriores=datos[1]||{};
-    var arr = Object.keys(m).map(function(k){ return m[k]; }).filter(function(x){ return x && x.mejorMs && x.disc===fil; });
+    var m=Object.assign({},datos[1]||{},datos[0]||{}), anteriores=datos[2]||{};
+    var arr = Object.keys(m).map(function(k){ return m[k]; }).filter(function(x){ return x && x.mejorMs && mxCategoriaDisc(x.disc)===disc; });
     if (ord === "TEO") arr.sort(function(a, b){ return (a.teorico200Ms || 9e9) - (b.teorico200Ms || 9e9) || ((b.regPct || 0) - (a.regPct || 0)) || (a.mejorMs - b.mejorMs); });
     else arr.sort(function(a, b){ return (b.regPct || 0) - (a.regPct || 0) || (a.mejorMs - b.mejorMs); });
     var mejorMundial = arr.reduce(function(b, x){ return !b || Number(x.mejorMs) < b ? Number(x.mejorMs) : b; }, 0);
@@ -930,7 +946,7 @@ function cargarMundial(forzar) {
       var teoTxt = x.teorico200Ms ? (" • 🏁 <b>200m Teo: " + fmt(x.teorico200Ms) + "</b> (" + (x.velKmh || "--") + " km/h)") : "";
       return "<div class='fila-mun'><b>" + (i + 1) + "º " + mxPlacaTv(x.dorsal, { colores:x.colores }) + esc(x.nombre) + "</b> <span style='color:#0dcaf0'>(" + esc(x.circuito || "Global") + ")</span><br><span class='" + (Number(x.mejorMs) === mejorMundial ? "tv-vr" : "tv-rp") + "'>VR: " + fmt(x.mejorMs) + "</span> • Reg: <b>" + (x.regPct || 100) + "%</b> • " + esc(x.disc || "MX") + teoTxt + "<div style='font-size:10px;color:#aaa'>Setup: " + esc(x.setupTxt || "Serie") + "</div></div>";
     }).join("") || "<div style='color:#888;padding:10px'>Sin registros.</div>");
-    var historicos=Object.keys(anteriores).map(function(k){return anteriores[k];}).filter(function(x){return x && x.mejorMs && (x.disc||"MX")===fil;});
+    var historicos=Object.keys(anteriores).map(function(k){return anteriores[k];}).filter(function(x){return x && x.mejorMs && mxCategoriaDisc(x.disc||"MX")===disc;});
     if(historicos.length)bx.innerHTML+="<h4>Registros anteriores · categoría no verificada</h4><p>Se conservan aparte porque los datos antiguos podían mezclar categorías.</p>"+historicos.map(function(x){
       return "<div class='fila-mun'><b>"+esc(x.nombre||"Piloto")+"</b> · "+esc(x.circuito||"Global")+" · "+fmt(x.mejorMs)+"</div>";
     }).join("");
@@ -976,7 +992,9 @@ function cargarPaddock(forzar) {
   mxFirebaseCache.leer(FB_ROOT + "/paddock.json",forzar===true).then(function(pd) {
     if(consulta!==_paddockConsulta)return;
     if (!pd) { bx.innerHTML = "<div style='color:#888;padding:10px'>Aun no hay motos en el Paddock.</div>"; return; }
-    var arr = Object.keys(pd).map(function(k){ return Object.assign({ id: k }, pd[k]); }).filter(function(x){ return x && x.modelo && (fil === "TODOS" || (x.disc || "MX") === fil); });
+    var arr = Object.keys(pd).map(function(k){ return Object.assign({ id: k }, pd[k]); }).filter(function(x){
+      return x && x.modelo && (fil === "TODOS" || mxCategoriaId(x.disc||"MX")===mxCategoriaId(fil));
+    });
     arr.sort(function(a, b){ return (Number(b.likes || 0) - Number(a.likes || 0)) || (Number(b.ts || 0) - Number(a.ts || 0)); });
     arr=arr.slice(0,30);
     return Promise.all(arr.map(function(x){return mxFirebaseCache.leer(FB_ROOT+"/paddock_fotos/"+encodeURIComponent(x.id)+".json",forzar===true);})).then(function(fotos){

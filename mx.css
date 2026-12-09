@@ -2131,3 +2131,25 @@ body.piloto-hud .tabs #tBle .ble-acceso-estado{font-size:8px;white-space:nowrap}
 }
 #departamentoTelemetria .ble-connection-status .ble-estado{color:#00e676}
 #departamentoTelemetria #bleAlias{color:#eafaff}
+#disciplinaControlsP{display:grid;gap:8px;margin-top:8px}
+#disciplinaControlsP>[hidden]{display:none!important}
+#disciplinaControlsP .box-sub{margin:0}
+#disciplinaControlsP select{max-width:100%;margin:5px 0}
+.setup-compare-grid{display:grid;gap:5px;margin-top:8px}
+.setup-compare-grid>div{
+  display:grid;
+  grid-template-columns:minmax(90px,1fr) repeat(2,minmax(0,1.3fr));
+  gap:8px;
+  align-items:center;
+  padding:7px;
+  border:1px solid #35414a;
+  border-radius:6px;
+  background:#10171d;
+}
+.setup-compare-grid>div>b{color:#00e5ff}
+.setup-compare-grid>div>span{overflow-wrap:anywhere}
+#consejoTecnicoP{border-color:#00b878;color:#d7f5e7}
+@media(max-width:600px){
+  .setup-compare-grid>div{grid-template-columns:1fr 1fr}
+  .setup-compare-grid>div>b{grid-column:1/-1}
+}

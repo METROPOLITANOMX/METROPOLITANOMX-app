@@ -1089,19 +1089,20 @@ window.mxRadioTallerCambio = function(pausa){ return _radioMicroP.taller(pausa);
 window.mxRadioMicroActivo = function(){ return _radioMicroP.escuchando(); };
 function propulsionNitroRadioP() {
   var moto=mxGar._s.motos[mxGar._s.idx]||{}, disc=String(moto.disc||"").toUpperCase();
-  if(disc!=="TT_1_8" && disc!=="TT_1_10")return false;
+  if(disc!=="TT_1_8" && disc!=="GT_1_8")return false;
   var selector=document.getElementById("setup_propulsion");
   return (selector && selector.value || moto.setup && moto.setup.ficha && moto.setup.ficha.propulsion)==="NITRO";
 }
 window.mxRadioActualizarPropulsion=function(){
-  if(propulsionNitroRadioP())_radioMicroP.apagar("Nitro: escucha continua desactivada. Usa el micrófono manual en boxes.");
+  if(propulsionNitroRadioP())_radioMicroP.apagar("Nitro: Wake Word desactivada para evitar activaciones por el escape. Pulsa el botón del Ingeniero para hablar manualmente, también en pista.");
 };
 if (_mxSpeechActive) _radioMicroP.voz(true);
+window.mxRadioActualizarPropulsion();
 window.addEventListener("pagehide", function(){ _radioFeedP.cerrar(); });
 
 function toggleMicroRadioP() {
   if(propulsionNitroRadioP()){
-    _radioMicroP.apagar("Nitro: escucha continua desactivada. Usa el micrófono manual en boxes.");
+    _radioMicroP.apagar("Nitro: Wake Word desactivada. Pulsa el botón del Ingeniero para hablar manualmente, también en pista.");
     return;
   }
   mxIngeniero.cancelarCharla(); desbloquearAudioP(false); _radioMicroP.alternar();

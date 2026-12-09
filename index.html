@@ -17,7 +17,7 @@
 <meta name="twitter:title" content="METROPOLITANO MX — Cronometraje y Telemetría RC">
 <meta name="twitter:description" content="Cronómetro por cámara, Radar de velocidad y Dirección de carrera para Losi Promoto-MX y Supermoto. ¡Prueba 1 mes gratis!">
 <meta name="twitter:image" content="https://metropolitanomx.github.io/METROPOLITANOMX-app/logo.png">
-<link rel="stylesheet" href="mx.css?v=202612120100">
+<link rel="stylesheet" href="mx.css?v=202612151200">
 <style>
   body{
     min-height:100vh;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;padding:58px 16px 22px
@@ -56,7 +56,7 @@
 <noscript><style>#mxSplash{display:none}</style></noscript>
 <script>
 var demoEntrada = new URLSearchParams(location.search).get("demo");
-if (["1","mx","sm","rally","1_5pista","1_8tt","1_10tt"].indexOf(demoEntrada) >= 0) location.replace("piloto.html?demo=" + demoEntrada);
+if (["1","mx","sm","rally","1_5pista","1_8tt","1_10tt","1_10touring","1_10crawler","1_8gt","1_10drift"].indexOf(demoEntrada) >= 0) location.replace("piloto.html?demo=" + demoEntrada);
 if (demoEntrada === "direccion") location.replace("director.html?demo=direccion");
 if (demoEntrada !== null) document.documentElement.classList.add("mx-demo-entrada");
 if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElement.classList.add("mx-restricted-install");
@@ -135,10 +135,13 @@ if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION
       <input id="aClv" type="password" autocomplete="current-password" placeholder="Contrasena">
       <input id="aPin" type="text" placeholder="PIN recuperacion (4 numeros)" maxlength="4" inputmode="numeric" style="display:none">
       <label id="registroCategoriaLabel" for="registroCategoria" style="display:none">Categoría inicial
-        <select id="registroCategoria">
-          <option value="">Selecciona tu categoría</option><option value="MX">🏍️ MX (Motocross)</option>
-          <option value="SM">🏁 SM (Supermoto)</option><option value="PISTA_1_5">🔥 1/5 PISTA (Superbike)</option>
-          <option value="RALLY">🚗 RC RALLY</option><option value="TT_1_8">🏎️ 1/8 TT</option><option value="TT_1_10">⚡ 1/10 TT</option>
+        <select id="registroCategoria" required onchange="cargarListaCircuitos()">
+          <option value="">Selecciona tu categoría</option>
+          <option value="mx">🏍️ MX (Motocross)</option><option value="sm">🏁 SM (Supermoto)</option>
+          <option value="1_5pista">🔥 1/5 PISTA (Superbike)</option><option value="rally">🚗 RC RALLY</option>
+          <option value="1_8tt">🏜️ 1/8 TT (Buggy / Truggy)</option><option value="1_10tt">⚡ 1/10 TT (Buggy 2WD / 4WD)</option>
+          <option value="1_10touring">🏁 1/10 TOURING</option><option value="1_10crawler">🧗 1/10 CRAWLER (Escala 4x4)</option>
+          <option value="1_8gt">🏎️ 1/8 GT (On-Road)</option><option value="1_10drift">💨 1/10 DRIFT (RWD)</option>
         </select>
       </label>
       <label class="chk-inline"><input id="chkRecClv" type="checkbox"> <span id="lblRecClv">Recordar usuario y contraseña</span></label>
@@ -191,6 +194,21 @@ if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION
       <option value="0.94">💨 Trazado Rapido / Rectas largas (x0.94)</option>
       <option value="1.08">⛰️ Trazado Tecnico / Supercross (x1.08)</option>
     </select>
+    <fieldset style="border:1px solid #3e4554;border-radius:9px;padding:8px;text-align:left">
+      <legend style="color:#ffc107">Categorías admitidas</legend>
+      <div class="grid2">
+        <label><input class="categoriaCircuitoNueva" type="checkbox" value="mx" checked> 🏍️ MX</label>
+        <label><input class="categoriaCircuitoNueva" type="checkbox" value="sm" checked> 🏁 SM</label>
+        <label><input class="categoriaCircuitoNueva" type="checkbox" value="1_5pista"> 🔥 1/5 Pista</label>
+        <label><input class="categoriaCircuitoNueva" type="checkbox" value="rally"> 🚗 Rally</label>
+        <label><input class="categoriaCircuitoNueva" type="checkbox" value="1_8tt"> 🏜️ 1/8 TT</label>
+        <label><input class="categoriaCircuitoNueva" type="checkbox" value="1_10tt"> ⚡ 1/10 TT</label>
+        <label><input class="categoriaCircuitoNueva" type="checkbox" value="1_10touring"> 🏁 Touring</label>
+        <label><input class="categoriaCircuitoNueva" type="checkbox" value="1_10crawler"> 🧗 Crawler</label>
+        <label><input class="categoriaCircuitoNueva" type="checkbox" value="1_8gt"> 🏎️ 1/8 GT</label>
+        <label><input class="categoriaCircuitoNueva" type="checkbox" value="1_10drift"> 💨 Drift</label>
+      </div>
+    </fieldset>
     <input id="cMetros" type="number" placeholder="Cuerda en metros (ej. 180) para comparar mundial" inputmode="numeric">
     <button id="btnCircSave" class="b-afi" style="padding:13px" onclick="vibrar();guardarNuevoCircuito()">CREAR Y ACTIVAR CIRCUITO</button>
     <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:15px" onclick="vibrar();abrir('pAuth')">VOLVER</button>
@@ -204,7 +222,7 @@ if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION
     </div>
     <div id="subGMun">
       <div class="grid2">
-        <select id="filSupMun" onchange="cargarMundial()"><option value="MX">🏍️ MX Tierra</option><option value="SM">🏁 SM Asfalto</option><option value="PISTA_1_5">🔥 1/5 PISTA</option><option value="RALLY">🚗 RALLY</option><option value="TT_1_8">🏎️ 1/8 TT</option><option value="TT_1_10">⚡ 1/10 TT</option></select>
+        <select id="filSupMun" onchange="cargarMundial()"><option value="mx">🏍️ MX Tierra</option><option value="sm">🏁 SM Asfalto</option><option value="1_5pista">🔥 1/5 PISTA</option><option value="rally">🚗 RALLY</option><option value="1_8tt">🏜️ 1/8 TT</option><option value="1_10tt">⚡ 1/10 TT</option><option value="1_10touring">🏁 1/10 TOURING</option><option value="1_10crawler">🧗 1/10 CRAWLER</option><option value="1_8gt">🏎️ 1/8 GT</option><option value="1_10drift">💨 1/10 DRIFT</option></select>
         <select id="ordMun" onchange="cargarMundial()"><option value="TEO">🏁 Teorico 200m</option><option value="REG">📊 Regularidad + VR</option></select>
       </div>
       <button type="button" onclick="cargarMundial(true)">🔄 Actualizar ranking</button>
@@ -212,7 +230,7 @@ if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION
       <div id="listaMundial" class="list-scroll">Cargando...</div>
     </div>
     <div id="subGPad" style="display:none">
-      <select id="filSupPad" onchange="cargarPaddock()"><option value="TODOS">🌐 Todas las disciplinas</option><option value="MX">🏍️ MX Tierra</option><option value="SM">🏁 SM Supermoto</option><option value="MIXTO">🔀 Mixto</option></select>
+      <select id="filSupPad" onchange="cargarPaddock()"><option value="TODOS">🌐 Todas las disciplinas</option><option value="mx">🏍️ MX Tierra</option><option value="sm">🏁 SM Supermoto</option><option value="1_5pista">🔥 1/5 PISTA</option><option value="rally">🚗 Rally</option><option value="1_8tt">🏜️ 1/8 TT</option><option value="1_10tt">⚡ 1/10 TT</option><option value="1_10touring">🏁 Touring</option><option value="1_10crawler">🧗 Crawler</option><option value="1_8gt">🏎️ 1/8 GT</option><option value="1_10drift">💨 Drift</option><option value="MIXTO">🔀 Mixto</option></select>
       <button type="button" onclick="cargarPaddock(true)">🔄 Actualizar paddock</button>
       <div id="listaPaddock" class="list-scroll">Cargando motos...</div>
     </div>
@@ -299,7 +317,7 @@ if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION
 
 <script>
 if (demoEntrada === null) {
-  ["mx-auth.js?v=202612140900","mx-core.js?v=202612140900","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-telemetria-visual.js?v=202612071900","mx-telemetria-vueltas.js?v=202612071900","mx-index.js?v=202612121501"].forEach(function(src){
+  ["mx-auth.js?v=202612140900","mx-core.js?v=202612151200","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-telemetria-visual.js?v=202612071900","mx-telemetria-vueltas.js?v=202612071900","mx-index.js?v=202612151200"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
 }

@@ -14,6 +14,30 @@ var FB_PROJECT_ID = firebaseConfig.projectId;
 var FB_CONFIG = firebaseConfig;
 var MX_ADMIN_EMAIL = "richibikergsx@gmail.com";
 var MX_ADMIN_UID = "plZA9Y4KeVYRESDbrzdqbon6GSC3";
+var CATEGORIAS_RC = [
+  {id:"mx",nombre:"MX (Motocross)",icono:"🏍️",tipo:"moto",disc:"MX"},
+  {id:"sm",nombre:"SM (Supermoto)",icono:"🏁",tipo:"moto",disc:"SM"},
+  {id:"1_5pista",nombre:"1/5 PISTA (Superbike)",icono:"🔥",tipo:"moto",disc:"PISTA_1_5"},
+  {id:"rally",nombre:"RC RALLY",icono:"🚗",tipo:"coche",disc:"RALLY"},
+  {id:"1_8tt",nombre:"1/8 TT (Buggy / Truggy)",icono:"🏜️",tipo:"coche",disc:"TT_1_8"},
+  {id:"1_10tt",nombre:"1/10 TT (Buggy 2WD / 4WD)",icono:"⚡",tipo:"coche",disc:"TT_1_10"},
+  {id:"1_10touring",nombre:"1/10 TOURING",icono:"🏁",tipo:"coche",disc:"TOURING_1_10"},
+  {id:"1_10crawler",nombre:"1/10 CRAWLER (Escala 4x4)",icono:"🧗",tipo:"coche",disc:"CRAWLER_1_10"},
+  {id:"1_8gt",nombre:"1/8 GT (On-Road)",icono:"🏎️",tipo:"coche",disc:"GT_1_8"},
+  {id:"1_10drift",nombre:"1/10 DRIFT (RWD)",icono:"💨",tipo:"coche",disc:"DRIFT_1_10"}
+];
+function mxCategoriaMeta(valor) {
+  var clave=String(valor||"").trim().toLowerCase();
+  return CATEGORIAS_RC.find(function(c){return c.id===clave||c.disc.toLowerCase()===clave;})||null;
+}
+function mxCategoriaId(valor) {
+  var categoria=mxCategoriaMeta(valor);
+  return categoria?categoria.id:String(valor||"").trim().toLowerCase();
+}
+function mxCategoriaDisc(valor) {
+  var categoria=mxCategoriaMeta(valor);
+  return categoria?categoria.disc:String(valor||"MX").trim().toUpperCase();
+}
 if (typeof mxAuthAnonimo !== "undefined" && !(typeof modoDemo !== "undefined" && modoDemo)) {
   mxAuthAnonimo.token().catch(function(err) {
     console.error("No se pudo iniciar la sesión anónima de Firebase:", err);
@@ -322,19 +346,23 @@ var MX_FICHA_PISTA = [
   ]}
 ];
 function mxFichaGrupos(disc) {
-  disc=String(disc||"MX").toUpperCase();
+  disc=mxCategoriaDisc(disc);
   if(disc==="RALLY")return MX_FICHA_RALLY;
   if(disc==="PISTA_1_5")return MX_FICHA_PISTA;
   if(disc==="TT_1_8" || disc==="TT_1_10")return mxFichaGruposTT(disc);
+  if(disc==="TOURING_1_10")return mxFichaGruposTouring();
+  if(disc==="CRAWLER_1_10")return mxFichaGruposCrawler();
+  if(disc==="GT_1_8")return mxFichaGruposGT();
+  if(disc==="DRIFT_1_10")return mxFichaGruposDrift();
   return MX_FICHA_PROMOTO;
 }
 function mxFichaGruposTT(disc) {
   var octavo=disc==="TT_1_8";
-  return [
+  var grupos=[
     {titulo:"Categoría y vehículo",campos:[
       {key:"disc",id:"gDisc",label:"Categoría",opciones:[[disc,octavo?"1/8 TT":"1/10 TT"]]},
       {key:"chasis",label:"Chasis",opciones:octavo?["Mugen MBX8/MBX8R","Kyosho Inferno MP10","Team Associated RC8B4","Sworkz S35-4","TLR 8IGHT-X","HB Racing D8","Otro"]:["Team Associated B6/B7 (2WD)","Team Associated B74 (4WD)","TLR 22 / 22X-4","Xray XB2 / XB4","Schumacher Cougar / CAT","Yokomo SO / MO","Otro"]},
-      {key:"propulsion",label:"Propulsión",opciones:[["ELECTRICO","⚡ Eléctrico"],["NITRO","⛽ Nitro"]],defecto:"ELECTRICO"},
+      {key:"propulsion",label:"Propulsión",opciones:octavo?[["ELECTRICO","⚡ Eléctrico"],["NITRO","⛽ Nitro"]]:[["ELECTRICO","⚡ Eléctrico"]],defecto:"ELECTRICO"},
       {key:"terreno",label:"Superficie",opciones:["Tierra suelta","Tierra compacta","Astro","Moqueta"]},
       {key:"clima",label:"Temperatura / clima"}
     ]},
@@ -369,9 +397,127 @@ function mxFichaGruposTT(disc) {
       {key:"motorGlow",label:octavo?"Motor Glow .21":"Motor Glow .12"},
       {key:"bujia",label:"Bujía",opciones:["3","4","5","6"]},
       {key:"venturi",label:"Venturi (mm)"}, {key:"embrague",label:"Embrague / muelles"},
-      {key:"depositoMin",label:"Repostajes · minutos por depósito"}
+      {key:"depositoMin",label:"Repostajes · minutos por depósito"},
+      {key:"temperaturaCulataObjetivo",label:"Temperatura objetivo de culata (°C)"}
     ]},
     {titulo:"Notas",campos:[{key:"notas",label:"Notas técnicas y sensaciones",tipo:"textarea",max:600}]}
+  ];
+  return octavo?grupos:grupos.filter(function(grupo){return grupo.propulsion!=="NITRO";});
+}
+function mxFichaGruposTouring() {
+  return [
+    {titulo:"Categoría, chasis y condiciones",campos:[
+      {key:"disc",id:"gDisc",label:"Categoría",opciones:[["TOURING_1_10","1/10 Touring"]]},
+      {key:"chasis",label:"Chasis",opciones:["Xray T4/T5/T6","Awesomatix A800","Yokomo BD","Mugen MTC","Tamiya TRF","Otro"]},
+      {key:"terreno",label:"Superficie",opciones:["Asfalto","Moqueta","Tierra compacta"]},
+      {key:"clima",label:"Temperatura de pista (°C)"}
+    ]},
+    {titulo:"Geometría y suspensión",campos:[
+      {key:"camberDel",label:"Camber delantero (°)"},{key:"camberTras",label:"Camber trasero (°)"},
+      {key:"toeDel",label:"Toe delantero (°)"},{key:"toeTras",label:"Toe trasero (°)"},
+      {key:"caster",label:"Caster (°)"},{key:"alturaSuelo",label:"Altura al suelo (mm)"},
+      {key:"droop",label:"Droop (mm)"},{key:"muelleDel",label:"Muelle delantero"},
+      {key:"muelleTras",label:"Muelle trasero"},{key:"aceiteDel",label:"Aceite amortiguador delantero"},
+      {key:"aceiteTras",label:"Aceite amortiguador trasero"}
+    ]},
+    {titulo:"Transmisión, neumáticos y electrónica",campos:[
+      {key:"diferencialCentral",label:"Diferencial / spool"},
+      {key:"pinon",label:"Piñón"},{key:"corona",label:"Corona"},
+      {key:"neumaticos",label:"Neumático / compuesto"},
+      {key:"motor",label:"Motor eléctrico · T / KV"},{key:"escPunch",label:"ESC · punch"},
+      {key:"escTiming",label:"ESC · timing"},{key:"bateria",label:"LiPo · celdas / capacidad"},
+      {key:"notas",label:"Notas técnicas",tipo:"textarea",max:600}
+    ]}
+  ];
+}
+function mxFichaGruposCrawler() {
+  return [
+    {titulo:"Categoría, chasis y terreno",campos:[
+      {key:"disc",id:"gDisc",label:"Categoría",opciones:[["CRAWLER_1_10","1/10 Crawler"]]},
+      {key:"chasis",label:"Chasis",opciones:["Axial SCX10 III","Traxxas TRX-4","Element Enduro","Vanquish VS4-10","Otro"]},
+      {key:"terreno",label:"Superficie",opciones:["Roca","Tierra","Astroturf","Mixto"]},
+      {key:"traccion",label:"Tracción",opciones:["4x4 permanente","4x4 seleccionable"]},
+      {key:"clima",label:"Condiciones del terreno"}
+    ]},
+    {titulo:"Ejes, dirección y suspensión",campos:[
+      {key:"relacion",label:"Relación de transmisión / reductora"},
+      {key:"diferencialDel",label:"Diferencial delantero / bloqueo"},
+      {key:"diferencialTras",label:"Diferencial trasero / bloqueo"},
+      {key:"servoDireccion",label:"Servo de dirección · kg·cm"},
+      {key:"muelleDel",label:"Muelle delantero"},{key:"muelleTras",label:"Muelle trasero"},
+      {key:"alturaSuelo",label:"Altura libre (mm)"},{key:"wheelbase",label:"Distancia entre ejes (mm)"},
+      {key:"neumaticos",label:"Neumáticos / compuesto / insertos"},
+      {key:"lastre",label:"Lastre y posición"}
+    ]},
+    {titulo:"Motor, ESC y equipo",campos:[
+      {key:"motor",label:"Motor eléctrico · vueltas / KV"},
+      {key:"escPunch",label:"ESC · entrega a baja velocidad"},
+      {key:"escBec",label:"BEC · voltaje / amperaje"},
+      {key:"bateria",label:"LiPo · celdas / capacidad"},
+      {key:"winch",label:"Winch · capacidad / línea"},
+      {key:"notas",label:"Notas técnicas",tipo:"textarea",max:600}
+    ]}
+  ];
+}
+function mxFichaGruposGT() {
+  return [
+    {titulo:"Categoría, chasis y condiciones",campos:[
+      {key:"disc",id:"gDisc",label:"Categoría",opciones:[["GT_1_8","1/8 GT On-Road"]]},
+      {key:"chasis",label:"Chasis",opciones:["Mugen MRX","Serpent 990","Kyosho Inferno GT","Xray GTX","Otro"]},
+      {key:"terreno",label:"Superficie",opciones:["Asfalto","Moqueta"]},
+      {key:"propulsion",label:"Motorización",opciones:[["ELECTRICO","⚡ Eléctrico"],["NITRO","⛽ Nitro"]],defecto:"NITRO"},
+      {key:"clima",label:"Temperatura de pista (°C)"}
+    ]},
+    {titulo:"Geometría, suspensión y frenos",campos:[
+      {key:"camberDel",label:"Camber delantero (°)"},{key:"camberTras",label:"Camber trasero (°)"},
+      {key:"toeDel",label:"Toe delantero (°)"},{key:"toeTras",label:"Toe trasero (°)"},
+      {key:"caster",label:"Caster (°)"},{key:"alturaSuelo",label:"Altura al suelo (mm)"},
+      {key:"diferencialDel",label:"Diferencial delantero · cSt"},
+      {key:"diferencialCentral",label:"Diferencial central · cSt"},
+      {key:"diferencialTras",label:"Diferencial trasero · cSt"},
+      {key:"muelleDel",label:"Muelle delantero"},{key:"muelleTras",label:"Muelle trasero"},
+      {key:"frenoDel",label:"Freno delantero / reparto"},
+      {key:"neumaticos",label:"Neumáticos y compuesto"}
+    ]},
+    {titulo:"Propulsión eléctrica",propulsion:"ELECTRICO",campos:[
+      {key:"motor",label:"Motor eléctrico · KV / T"},{key:"escPunch",label:"ESC · punch"},
+      {key:"escTiming",label:"ESC · timing / boost"},{key:"bateria",label:"LiPo · celdas / capacidad"}
+    ]},
+    {titulo:"Motor Glow",propulsion:"NITRO",campos:[
+      {key:"motorGlow",label:"Motor Glow .21"},
+      {key:"bujia",label:"Bujía",opciones:["3","4","5","6"]},
+      {key:"venturi",label:"Venturi (mm)"},{key:"embrague",label:"Embrague / muelles"},
+      {key:"depositoMin",label:"Autonomía estimada · minutos por depósito"},
+      {key:"temperaturaCulataObjetivo",label:"Temperatura objetivo de culata (°C)"},
+      {key:"notas",label:"Notas de carburación y pista",tipo:"textarea",max:600}
+    ]}
+  ];
+}
+function mxFichaGruposDrift() {
+  return [
+    {titulo:"Categoría, chasis y superficie",campos:[
+      {key:"disc",id:"gDisc",label:"Categoría",opciones:[["DRIFT_1_10","1/10 Drift RWD"]]},
+      {key:"chasis",label:"Chasis RWD",opciones:["Yokomo RD2.0","Yokomo YD-2","MST RMX","Reve D RDX","Otro"]},
+      {key:"terreno",label:"Superficie",opciones:["Asfalto","Moqueta","Tierra compacta"]},
+      {key:"propulsion",label:"Motorización",opciones:[["ELECTRICO","⚡ Eléctrico"]],defecto:"ELECTRICO"},
+      {key:"estiloDrift",label:"Rol",opciones:["LEAD","CHASE"],defecto:"LEAD"}
+    ]},
+    {titulo:"Geometría y control",campos:[
+      {key:"camberDel",label:"Camber delantero (°)"},{key:"camberTras",label:"Camber trasero (°)"},
+      {key:"toeDel",label:"Toe delantero (°)"},{key:"caster",label:"Caster (°)"},
+      {key:"ackerman",label:"Ackermann / ángulo de dirección"},
+      {key:"anguloDireccion",label:"Ángulo máximo de dirección (°)"},
+      {key:"alturaSuelo",label:"Altura al suelo (mm)"},
+      {key:"diferencialTras",label:"Diferencial trasero / spool"},
+      {key:"neumaticos",label:"Neumáticos homologados / compuesto"}
+    ]},
+    {titulo:"Electrónica y transmisión",campos:[
+      {key:"motor",label:"Motor eléctrico · KV / T"},{key:"escPunch",label:"ESC · punch"},
+      {key:"escTiming",label:"ESC · timing"},{key:"gyro",label:"Giroscopio · ganancia (%)",tipo:"porcentaje"},
+      {key:"pinon",label:"Piñón"},{key:"corona",label:"Corona"},
+      {key:"bateria",label:"LiPo · celdas / capacidad"},
+      {key:"notas",label:"Notas técnicas",tipo:"textarea",max:600}
+    ]}
   ];
 }
 function mxFichaSeleccionar(disc) { MX_FICHA_GRUPOS=mxFichaGrupos(disc); }
@@ -1348,7 +1494,7 @@ function ordenarPilotos(pAll, salaObj, exigirUbicacion) {
 }
 function mxCategoriaParticipante(p, garaje) {
   var disc=String(p && p.moto_snapshot && p.moto_snapshot.disc || p && p.disc || garaje && garaje.disc || "").toUpperCase();
-  return ["MX","SM","PISTA_1_5","RALLY","TT_1_8","TT_1_10"].indexOf(disc)>=0 ? disc : "SIN_CLASIFICAR";
+  return CATEGORIAS_RC.some(function(c){return c.disc===disc;}) ? disc : "SIN_CLASIFICAR";
 }
 function calcularCampeonato(campObj, categoria) {
   var mp = {}, mKeys = Object.keys(campObj || {}).sort().filter(function(k) {

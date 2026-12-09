@@ -651,22 +651,145 @@ function guardarPreciosLicenciaAdmin() {
   });
 }
 function cargarConfiguracionGeminiAdmin() {
+  asegurarPanelGeminiAdmin();
   var msg=document.getElementById("estadoConfiguracionGeminiAdmin");
   var cache="?t="+Date.now();
   Promise.all([
     fbAdminJson(FB_ROOT+"/configuracionGlobal/geminiApiKey.json"+cache),
-    fbAdminJson(FB_ROOT+"/configuracionGlobal/geminiLimiteDiario.json"+cache),
     fbAdminJson(FB_ROOT+"/configuracionGlobal/jefaLimiteDiario.json"+cache)
   ]).then(function(config){
     document.getElementById("geminiApiKeyAdmin").value=typeof config[0]==="string"?config[0]:"";
-    var limite=config[1]==null?15:Number(config[1]);
-    document.getElementById("geminiLimiteDiarioAdmin").value=Number.isInteger(limite)&&limite>=0&&limite<=500?limite:15;
-    var limiteJefa=config[2]==null?15:Number(config[2]);
+    var limiteJefa=config[1]==null?15:Number(config[1]);
     if(!Number.isInteger(limiteJefa)||limiteJefa<0||limiteJefa>500)throw new Error("Límite compartido inválido");
     document.getElementById("jefaLimiteDiarioAdmin").value=limiteJefa;
     msg.style.color="#20c997";msg.textContent="Configuración IA cargada.";
   }).catch(function(err){
     msg.style.color="#ff6b6b";msg.textContent="No se pudo cargar la configuración IA: "+(err.message||"error");
+  });
+  cargarMetricasIAAdmin();
+  cargarCategoriasGeminiAdmin();
+}
+var estadoCategoriasGeminiAdmin={};
+function cuentasRealesGeminiAdmin(cuentas) {
+  if(!cuentas||typeof cuentas!=="object"||Array.isArray(cuentas))throw new Error("Listado de cuentas inválido.");
+  return Object.keys(cuentas).filter(function(id){
+    var cuenta=cuentas[id];
+    return cuenta&&typeof cuenta==="object"&&String(cuenta.rol||"").toUpperCase()!=="DEMO"&&cuenta.demo!==true&&cuenta.esDemo!==true&&
+      !/^demo(?:[_-]|$)/i.test(String(id))&&String(cuenta.nombre||"").trim();
+  }).length;
+}
+function asegurarPanelGeminiAdmin() {
+  var msg=document.getElementById("estadoConfiguracionGeminiAdmin");
+  if(!msg)return;
+  var input=document.getElementById("geminiLimiteDiarioAdmin");
+  if(input) {
+    input.disabled=true;input.readOnly=true;input.type="text";
+    if(input.parentNode&&input.parentNode.firstChild&&input.parentNode.firstChild.nodeType===3)
+      input.parentNode.firstChild.nodeValue="Cuota diaria dinámica por piloto (reparto de 1.500 consultas): ";
+  }
+  if(document.getElementById("panelMetricasGeminiAdmin"))return;
+  msg.insertAdjacentHTML("afterend",
+    '<div id="panelMetricasGeminiAdmin" style="margin-top:10px;padding:10px;border:1px solid #554080;border-radius:8px;background:#171421">'+
+    '<b style="color:#d0bfff">Uso de Gemini</b>'+
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:7px;margin:8px 0">'+
+    '<div style="padding:8px;background:#211c2c;border-radius:6px">Hoy <b id="geminiHoyAdmin">—/1.500</b></div>'+
+    '<div style="padding:8px;background:#211c2c;border-radius:6px">Este mes <b id="geminiMesAdmin">—</b></div>'+
+    '<div style="padding:8px;background:#211c2c;border-radius:6px">Cuentas reales <b id="geminiCuentasAdmin">—</b></div>'+
+    '<div style="padding:8px;background:#211c2c;border-radius:6px">Cuota diaria por piloto <b id="geminiCuotaAdmin">—</b></div></div>'+
+    '<button type="button" id="btnActualizarMetricasGeminiAdmin" style="width:auto;padding:6px 10px;background:#46365e;color:#fff">↻ ACTUALIZAR MÉTRICAS</button>'+
+    '<div id="estadoMetricasGeminiAdmin" class="admin-msg" aria-live="polite"></div>'+
+    '<hr style="border-color:#393144;margin:12px 0"><b style="color:#d0bfff">Categorías de acceso</b>'+
+    '<div id="listaCategoriasGeminiAdmin" style="margin-top:7px"></div>'+
+    '<div id="estadoCategoriasGeminiAdmin" class="admin-msg" aria-live="polite"></div></div>');
+  document.getElementById("btnActualizarMetricasGeminiAdmin").addEventListener("click",cargarMetricasIAAdmin);
+  document.getElementById("listaCategoriasGeminiAdmin").addEventListener("click",function(evento){
+    var boton=evento.target.closest("[data-mx-categoria]");
+    if(boton)cambiarEstadoCategoriaGeminiAdmin(boton.getAttribute("data-mx-categoria"),boton);
+  });
+}
+function fechaAdminIA() {
+  var d=new Date();
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+function cargarMetricasIAAdmin() {
+  asegurarPanelGeminiAdmin();
+  var estado=document.getElementById("estadoMetricasGeminiAdmin");
+  if(!estado)return Promise.resolve();
+  estado.style.color="#0dcaf0";estado.textContent="Actualizando métricas...";
+  var hoy=fechaAdminIA(), mes=hoy.slice(0,7), cache="?t="+Date.now();
+  return Promise.all([
+    fbAdminJson(FB_ROOT+"/cuentas_idx.json"+cache),
+    fbAdminJson(FB_ROOT+"/estadisticasIA.json"+cache)
+  ]).then(function(datos){
+    var total=cuentasRealesGeminiAdmin(datos[0]), estadisticas=datos[1]||{};
+    if(typeof estadisticas!=="object"||Array.isArray(estadisticas))throw new Error("Listado de estadísticas inválido.");
+    var hoyTotal=estadisticas[hoy]==null?0:Number(estadisticas[hoy]);
+    if(!Number.isSafeInteger(hoyTotal)||hoyTotal<0)throw new Error("El contador de hoy no es válido.");
+    var mesTotal=0;
+    Object.keys(estadisticas).forEach(function(fecha){
+      if(fecha.indexOf(mes)===0) {
+        var cantidad=Number(estadisticas[fecha]);
+        if(!Number.isSafeInteger(cantidad)||cantidad<0)throw new Error("Contador inválido en "+fecha+".");
+        mesTotal+=cantidad;
+      }
+    });
+    var cuota=Math.max(1,Math.floor(1500/Math.max(1,total)));
+    document.getElementById("geminiHoyAdmin").textContent=hoyTotal.toLocaleString("es-ES")+"/1.500";
+    document.getElementById("geminiMesAdmin").textContent=mesTotal.toLocaleString("es-ES")+" consultas";
+    document.getElementById("geminiCuentasAdmin").textContent=total.toLocaleString("es-ES");
+    document.getElementById("geminiCuotaAdmin").textContent=cuota.toLocaleString("es-ES")+" consultas";
+    var limite=document.getElementById("geminiLimiteDiarioAdmin");
+    if(limite)limite.value=String(cuota);
+    estado.style.color="#20c997";estado.textContent="Métricas actualizadas.";
+  }).catch(function(err){
+    estado.style.color="#ff6b6b";estado.textContent="No se pudieron cargar las métricas IA: "+(err.message||"error");
+  });
+}
+function pintarCategoriasGeminiAdmin() {
+  var lista=document.getElementById("listaCategoriasGeminiAdmin");
+  if(!lista)return;
+  var categorias=typeof CATEGORIAS_RC!=="undefined"&&Array.isArray(CATEGORIAS_RC)?CATEGORIAS_RC:[];
+  lista.innerHTML=categorias.map(function(categoria){
+    var abierta=estadoCategoriasGeminiAdmin[categoria.id]!==false;
+    return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #302b39">'+
+      '<span>'+esc(categoria.icono||"")+" "+esc(categoria.nombre)+'</span>'+
+      '<button type="button" data-mx-categoria="'+esc(categoria.id)+'" aria-pressed="'+(abierta?"true":"false")+'" style="width:auto;min-width:100px;padding:5px 8px;background:'+(abierta?"#176b48":"#79313a")+';color:#fff">'+
+      (abierta?"🟢 ABIERTA":"🔴 CERRADA")+'</button></div>';
+  }).join("");
+}
+function cargarCategoriasGeminiAdmin() {
+  asegurarPanelGeminiAdmin();
+  var estado=document.getElementById("estadoCategoriasGeminiAdmin");
+  if(!estado)return Promise.resolve();
+  estado.style.color="#0dcaf0";estado.textContent="Cargando categorías...";
+  var categorias=typeof CATEGORIAS_RC!=="undefined"&&Array.isArray(CATEGORIAS_RC)?CATEGORIAS_RC:[];
+  return Promise.all(categorias.map(function(categoria){
+    return fbAdminJson(FB_ROOT+"/configuracionGlobal/estadoCategorias/"+encodeURIComponent(categoria.id)+".json?t="+Date.now())
+      .then(function(abierta){
+        if(abierta!==null&&abierta!==true&&abierta!==false)throw new Error("Estado inválido para "+categoria.nombre+".");
+        estadoCategoriasGeminiAdmin[categoria.id]=abierta!==false;
+      });
+  })).then(function(){
+    pintarCategoriasGeminiAdmin();estado.style.color="#20c997";estado.textContent="Estados de categoría cargados.";
+  }).catch(function(err){
+    pintarCategoriasGeminiAdmin();estado.style.color="#ff6b6b";
+    estado.textContent="No se pudieron cargar los estados de categoría: "+(err.message||"error");
+  });
+}
+function cambiarEstadoCategoriaGeminiAdmin(id,boton) {
+  var categoria=typeof CATEGORIAS_RC!=="undefined"&&Array.isArray(CATEGORIAS_RC)?
+    CATEGORIAS_RC.find(function(c){return c.id===id;}):null;
+  if(!categoria)return;
+  var estado=document.getElementById("estadoCategoriasGeminiAdmin");
+  var anterior=estadoCategoriasGeminiAdmin[id]!==false, siguiente=!anterior;
+  boton.disabled=true;estado.style.color="#0dcaf0";estado.textContent="Guardando "+categoria.nombre+"...";
+  fbAdminJson(FB_ROOT+"/configuracionGlobal/estadoCategorias/"+encodeURIComponent(id)+".json",
+    {method:"PUT",body:JSON.stringify(siguiente)}).then(function(){
+    estadoCategoriasGeminiAdmin[id]=siguiente;pintarCategoriasGeminiAdmin();
+    estado.style.color="#20c997";estado.textContent="Categoría "+categoria.nombre+" "+(siguiente?"abierta.":"cerrada.");
+  }).catch(function(err){
+    estadoCategoriasGeminiAdmin[id]=anterior;pintarCategoriasGeminiAdmin();estado.style.color="#ff6b6b";
+    estado.textContent="No se pudo cambiar "+categoria.nombre+": "+(err.message||"error");
   });
 }
 function alternarVisibilidadClaveGeminiAdmin(boton) {
@@ -678,14 +801,10 @@ var _guardandoConfiguracionGeminiAdmin = false;
 function guardarConfiguracionGeminiAdmin() {
   if (_guardandoConfiguracionGeminiAdmin) return;
   var clave=document.getElementById("geminiApiKeyAdmin").value.trim();
-  var valor=document.getElementById("geminiLimiteDiarioAdmin").value;
-  var limite=Number(valor), msg=document.getElementById("estadoConfiguracionGeminiAdmin");
+  var msg=document.getElementById("estadoConfiguracionGeminiAdmin");
   var valorJefa=document.getElementById("jefaLimiteDiarioAdmin").value, limiteJefa=Number(valorJefa);
   if(clave.length>256) {
     msg.style.color="#ff6b6b";msg.textContent="La clave API no puede superar 256 caracteres.";return;
-  }
-  if(!valor || !Number.isInteger(limite) || limite<0 || limite>500) {
-    msg.style.color="#ff6b6b";msg.textContent="El límite debe ser un entero entre 0 y 500 consultas diarias.";return;
   }
   if(!valorJefa || !Number.isInteger(limiteJefa) || limiteJefa<0 || limiteJefa>500) {
     msg.style.color="#ff6b6b";msg.textContent="El límite compartido debe ser un entero entre 0 y 500.";return;
@@ -695,7 +814,6 @@ function guardarConfiguracionGeminiAdmin() {
   document.getElementById("btnGuardarConfiguracionGeminiAdmin").disabled = true;
   var campos = [
     {nombre:"clave Gemini", ruta:"geminiApiKey", valor:clave},
-    {nombre:"límite por piloto", ruta:"geminiLimiteDiario", valor:limite},
     {nombre:"límite compartido", ruta:"jefaLimiteDiario", valor:limiteJefa}
   ];
   return Promise.all(campos.map(function(campo) {
@@ -709,7 +827,7 @@ function guardarConfiguracionGeminiAdmin() {
     var fallos=resultados.filter(function(r){return r.error;}), guardados=resultados.length-fallos.length;
     if (!fallos.length) { msg.style.color="#20c997";msg.textContent="Configuración IA guardada.";return; }
     msg.style.color="#ff6b6b";
-    msg.textContent=(guardados ? "Guardado parcial ("+guardados+" de 3). " : "No se guardó la configuración IA. ") +
+    msg.textContent=(guardados ? "Guardado parcial ("+guardados+" de 2). " : "No se guardó la configuración IA. ") +
       fallos.map(function(r){return r.nombre+": "+(r.error.message||"error");}).join(" · ");
   }).finally(function() {
     _guardandoConfiguracionGeminiAdmin = false;

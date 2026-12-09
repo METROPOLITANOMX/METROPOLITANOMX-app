@@ -84,7 +84,9 @@ var mxGar = (function() {
   var _fotoCarrusel = null, _timerCarrusel = null, _cuentagotasActivo = false, _timerPintura3D = null;
   var _categoriasCargadas=false, _categoriasCargando=null, _categoriaCola=Promise.resolve();
   var _eliminandoCategoria=false;
-  var modelosCategoria={MX:"Losi Promoto-MX",SM:"Losi Promoto-SM",PISTA_1_5:"RG Evolution",RALLY:"Rally RC",TT_1_8:"Mugen MBX8/MBX8R",TT_1_10:"Team Associated B6/B7 (2WD)"};
+  var modelosCategoria={MX:"Losi Promoto-MX",SM:"Losi Promoto-SM",PISTA_1_5:"RG Evolution",RALLY:"Rally RC",
+    TT_1_8:"Mugen MBX8/MBX8R",TT_1_10:"Team Associated B6/B7 (2WD)",TOURING_1_10:"Xray T4/T5/T6",
+    CRAWLER_1_10:"Axial SCX10 III",GT_1_8:"Mugen MRX",DRIFT_1_10:"Yokomo RD2.0"};
 
   function claveHistorial(disc) {
     return "mxp_hist_"+_s.cfg.uid+(_s.cfg.demo?"":"_"+String(disc || (_s.motos[_s.idx]||{}).disc || "MX").toUpperCase());
@@ -150,7 +152,7 @@ var mxGar = (function() {
     if(_s.cfg.demo || !_categoriasCargadas || !m || !m.mxVehiculoId || !Object.prototype.hasOwnProperty.call(modelosCategoria,m.disc))return Promise.resolve();
     var datos=datosCategoria(m), firma=JSON.stringify(datos), anterior=Number(m.mxSyncCategoriaTs)||0;
     if(firma===m.mxSyncCategoriaFirma)return Promise.resolve();
-    var ruta=FB_ROOT+"/pilotos/"+encodeURIComponent(_s.cfg.uid)+"/categorias/"+m.disc+"/vehiculos/"+m.mxVehiculoId+".json";
+    var ruta=FB_ROOT+"/pilotos/"+encodeURIComponent(_s.cfg.uid)+"/categorias/"+encodeURIComponent(mxCategoriaId(m.disc))+"/vehiculos/"+m.mxVehiculoId+".json";
     var ts=Math.max(Date.now(),anterior+1), conflicto=false;
     return mxTransaccionFirebase(ruta,function(actual){
       if(actual && Number(actual.actualizadoTs)>anterior){conflicto=true;return;}
@@ -180,7 +182,7 @@ var mxGar = (function() {
     };
     var tiempos=JSON.parse(JSON.stringify(valores));
     var clave=encodeURIComponent(limpio.circId+"|"+limpio.id).replace(/\./g,"%2E");
-    var ruta=FB_ROOT+"/pilotos/"+encodeURIComponent(_s.cfg.uid)+"/categorias/"+disc+"/tandas/"+clave+".json";
+    var ruta=FB_ROOT+"/pilotos/"+encodeURIComponent(_s.cfg.uid)+"/categorias/"+encodeURIComponent(mxCategoriaId(disc))+"/tandas/"+clave+".json";
     var conflicto=false;
     _categoriaCola=_categoriaCola.then(function(){
       return mxTransaccionFirebase(ruta,function(actual){
@@ -202,13 +204,43 @@ var mxGar = (function() {
     if(_categoriasCargando)return _categoriasCargando;
     estadoCategorias("Cargando categorías de la cuenta…");
     _categoriasCargando=fbJson(FB_ROOT+"/pilotos/"+encodeURIComponent(_s.cfg.uid)+"/categorias.json?t="+Date.now(),{cache:"no-store"}).then(function(categorias){
+      var moto=_s.motos[_s.idx]||{}, categoriaId=mxCategoriaId(moto.disc||"MX"), disc=mxCategoriaDisc(categoriaId);
+      var nodo=categorias&&(categorias[categoriaId]||categorias[disc]);
+      if(["MX","SM"].indexOf(disc)<0 || nodo&&nodo.vehiculos&&Object.keys(nodo.vehiculos).length)return categorias;
+      return fbJson(FB_ROOT+"/circuitos/"+encodeURIComponent(_s.cfg.circId)+"/garaje/"+encodeURIComponent(_s.cfg.uid)+".json?t="+Date.now(),{cache:"no-store"}).then(function(legacy){
+        if(!legacy || mxCategoriaDisc(legacy.disc||"MX")!==disc || (!legacy.setup&&!legacy.setupTxt))return categorias;
+        var localSetup=migrarReglajesLosi(moto).setup;
+        var remotoSetup=migrarReglajesLosi({disc:disc,setup:legacy.setup||{resumenAnterior:String(legacy.setupTxt).slice(0,600)}}).setup;
+        var fichaLocal=localSetup.ficha||{}, fichaRemota=remotoSetup.ficha||{}, cambio=false;
+        mxFichaGrupos(disc).forEach(function(grupo){grupo.campos.forEach(function(campo){
+          var actual=fichaLocal[campo.key], remoto=fichaRemota[campo.key];
+          if((actual==null||actual===""||actual==="Sin especificar") && remoto!=null&&remoto!==""&&remoto!=="Sin especificar"){
+            fichaLocal[campo.key]=remoto;cambio=true;
+          }
+        });});
+        if(!localSetup.resumenAnterior&&remotoSetup.resumenAnterior){localSetup.resumenAnterior=remotoSetup.resumenAnterior;cambio=true;}
+        if((!moto.modelo||moto.modelo===modelosCategoria[disc])&&legacy.modelo&&moto.modelo!==legacy.modelo){moto.modelo=legacy.modelo;cambio=true;}
+        if((!moto.dorsal||moto.dorsal==="1")&&legacy.dorsal&&moto.dorsal!==legacy.dorsal){moto.dorsal=legacy.dorsal;cambio=true;}
+        moto.setup=localSetup;
+        if(cambio&&!saveMotos())throw new Error("No se pudo guardar localmente el setup antiguo recuperado.");
+        if(cambio)estadoCategorias("Setup antiguo de "+disc+" recuperado sin sobrescribir los valores locales.");
+        return categorias;
+      }).catch(function(err){
+        console.error("No se pudo recuperar el setup raíz antiguo:",err);
+        estadoCategorias("No se pudo recuperar el setup antiguo; se conservaron los datos locales: "+err.message);
+        return categorias;
+      });
+    }).then(function(categorias){
       var cambios=false, conflictos=0;
-      Object.keys(categorias||{}).forEach(function(disc){
+      Object.keys(categorias||{}).sort(function(a,b){
+        return (a===mxCategoriaId(a)?1:0)-(b===mxCategoriaId(b)?1:0);
+      }).forEach(function(categoriaId){
+        var disc=mxCategoriaDisc(categoriaId);
         if(!Object.prototype.hasOwnProperty.call(modelosCategoria,disc))return;
-        var vehiculos=categorias[disc] && categorias[disc].vehiculos || {};
+        var vehiculos=categorias[categoriaId] && categorias[categoriaId].vehiculos || {};
         Object.keys(vehiculos).forEach(function(id){
           var remoto=vehiculos[id];
-          if(!remoto || remoto.disc!==disc || typeof remoto.modelo!=="string" || !remoto.setup)return;
+          if(!remoto || mxCategoriaDisc(remoto.disc||categoriaId)!==disc || typeof remoto.modelo!=="string" || !remoto.setup)return;
           var local=_s.motos.find(function(m){return m.mxVehiculoId===id;});
           var datos={modelo:remoto.modelo,dorsal:remoto.dorsal||"1",disc:disc,colores:remoto.colores||[],setup:remoto.setup};
           if(remoto.bleAlias)datos.bleAlias=String(remoto.bleAlias).slice(0,60);
@@ -230,7 +262,8 @@ var mxGar = (function() {
       });
       if(cambios && !saveMotos())throw new Error("No se pudieron guardar localmente las categorías recuperadas.");
       _categoriasCargadas=true;
-      var activa=String((_s.motos[_s.idx]||{}).disc||"MX"), tandas=categorias && categorias[activa] && categorias[activa].tandas || {};
+      var activa=String((_s.motos[_s.idx]||{}).disc||"MX"), categoriaActiva=mxCategoriaId(activa);
+      var raizActiva=categorias && (categorias[categoriaActiva] || categorias[activa]) || {}, tandas=raizActiva.tandas || {};
       Object.keys(tandas).forEach(function(id){
         var registro=tandas[id], meta=registro && registro.meta;
         if(!meta || !meta.id || !Array.isArray(registro.vueltas) || !meta.moto || meta.moto.disc!==activa)return;
@@ -317,7 +350,8 @@ var mxGar = (function() {
     var destino=document.getElementById("infoDesgasteGar");
     if (!destino) return;
     var disc=String(m.disc||"MX").toUpperCase();
-    if(disc==="RALLY" || disc==="TT_1_8" || disc==="TT_1_10" || disc==="PISTA_1_5")componentesMantenimiento={
+    var meta=mxCategoriaMeta(disc);
+    if(meta&&meta.tipo==="coche")componentesMantenimiento={
       transmision:{nombre:"Transmisión y rodamientos",limite:150},
       direccion:{nombre:"Dirección y rodamientos",limite:300},
       freno:{nombre:"Frenos",limite:200},
@@ -357,7 +391,7 @@ var mxGar = (function() {
             '<button onclick="vibrar();mxGar.nuevaMoto()" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;padding:6px 9px;font-size:10px">+ NUEVA MOTO</button>' +
           '</div>' +
           (_s.cfg.allowEditNom ? '<div><label style="font-size:10px;color:#0dcaf0">NOMBRE EN PARRILLA</label><input id="gNomPil" placeholder="Nombre Piloto"></div>' : '') +
-          (!_s.cfg.galeriaUnificada ? '<label for="categoriaGarajeDir">CATEGORÍA</label><select id="categoriaGarajeDir" onchange="mxGar.cambiarCategoria(this.value)"><option value="MX">MX</option><option value="SM">SM</option><option value="PISTA_1_5">1/5 PISTA</option><option value="RALLY">RALLY</option><option value="TT_1_8">1/8 TT</option><option value="TT_1_10">1/10 TT</option></select>' : '') +
+          (!_s.cfg.galeriaUnificada ? '<label for="categoriaGarajeDir">CATEGORÍA</label><select id="categoriaGarajeDir" onchange="mxGar.cambiarCategoria(this.value)"><option value="mx">🏍️ MX (Motocross)</option><option value="sm">🏁 SM (Supermoto)</option><option value="1_5pista">🔥 1/5 Pista</option><option value="rally">🚗 RC Rally</option><option value="1_8tt">🏜️ 1/8 TT</option><option value="1_10tt">⚡ 1/10 TT</option><option value="1_10touring">🏁 1/10 Touring</option><option value="1_10crawler">🧗 1/10 Crawler</option><option value="1_8gt">🏎️ 1/8 GT</option><option value="1_10drift">💨 1/10 Drift</option></select>' : '') +
           '<select id="selMotoGar" onchange="mxGar.cambiarMoto(this.value)"></select>' +
           (_s.cfg.galeriaUnificada ? '<div id="garajeVisor3D" class="garaje-visor3d" aria-label="Vista de la moto en el taller"></div>' : '') +
           (_s.cfg.galeriaUnificada ? '<div class="garaje-carrusel" role="region" aria-label="Motos guardadas" onscroll="mxGar.desplazarCarrusel()"></div>' : '') +
@@ -605,11 +639,11 @@ var mxGar = (function() {
     var estado=rally?'Demo Rally: Toyota GR Yaris.':location.protocol==="file:"?'Abre la app mediante localhost o HTTPS para cargar los modelos 3D.':
       !mxModelos.terminada()?'Comprobando modelos disponibles…':mxModelos.fallo()?'Algunos modelos no se pudieron comprobar; revisa la conexión.':!items.length?(tt?'Usa MI FOTO REAL; modelo 3D opcional aún no disponible.':'No se encontraron modelos disponibles.'):'La elección se guarda en este dispositivo.';
     if(garaje) {
-      garaje.innerHTML='<label for="modelo3DGar">🏍️ Modelo 3D</label><select id="modelo3DGar" onclick="event.stopPropagation()" onchange="event.stopPropagation();mxGar.cambiarModelo3D(this.value)"'+(rally?' disabled':'')+'>'+opciones+'</select>'+
+      garaje.innerHTML='<label for="modelo3DGar">'+(mxCategoriaMeta(moto.disc).tipo==="coche"?"🚗":"🏍️")+' Modelo 3D</label><select id="modelo3DGar" onclick="event.stopPropagation()" onchange="event.stopPropagation();mxGar.cambiarModelo3D(this.value)"'+(rally?' disabled':'')+'>'+opciones+'</select>'+
         '<div role="status" class="selector-modelo3d-estado">'+esc(estado)+'</div>';
     }
     if(taller) {
-      var actual=mxModelos.seleccion(moto), modelo=mxModelos.buscar(actual), lista=modelosCarrusel3D(moto);
+      var lista=modelosCarrusel3D(moto), actual=lista.length?mxModelos.seleccion(moto):"", modelo=actual?mxModelos.buscar(actual):null;
       if(!rally && !tt && location.protocol!=="file:" && mxModelos.terminada() && !mxModelos.fallo() && !lista.length)
         estado="No se encontraron modelos de moto disponibles.";
       var nombre=modelo?(modelo.nombreCorto || modelo.nombre):"Modelo 3D no disponible";
@@ -633,8 +667,9 @@ var mxGar = (function() {
     if (!detalle || !valoracion) return;
     var ficha = _s.cfg.ingeniero ? mxIngeniero.fichaActual() : (moto.setup && moto.setup.ficha || {});
     var vista = Object.assign({}, moto, {disc:ficha.disc || moto.disc, setup:Object.assign({}, moto.setup, {ficha:Object.assign({}, moto.setup && moto.setup.ficha, ficha)})});
-    detalle.innerHTML = '<b>📋 REGLAJES '+(typeof modoRally!=="undefined" && modoRally?'DEL COCHE':'DE LA MOTO')+'</b><div class="garaje-ficha-reglajes">' + mxFichaHtml(vista,true) + '</div>';
-    valoracion.textContent = (typeof modoRally!=="undefined" && modoRally?"🎙️ Copiloto · ":"🎙️ Ingeniero · ") + (_s.cfg.ingeniero ? mxIngeniero.resumenSetup() : "Valoración no disponible.");
+    var coche=mxCategoriaMeta(moto.disc).tipo==="coche";
+    detalle.innerHTML = '<b>📋 REGLAJES '+(coche?'DEL COCHE':'DE LA MOTO')+'</b><div class="garaje-ficha-reglajes">' + mxFichaHtml(vista,true) + '</div>';
+    valoracion.textContent = (typeof modoRally!=="undefined"&&modoRally?"🎙️ Copiloto · ":"🎙️ Ingeniero · ") + (_s.cfg.ingeniero ? mxIngeniero.resumenSetup() : "Valoración no disponible.");
   }
   function centrarMotoCarrusel() {
     var carrusel = document.querySelector(".garaje-carrusel"), tarjeta = carrusel && carrusel.querySelector(".garaje-ficha-moto.activa");
@@ -788,7 +823,7 @@ var mxGar = (function() {
         if(_s.motos[_s.idx].disc!==moto.disc && !_s.cfg.demo)cargarHistorialActual();
         if(typeof modoRally!=="undefined")modoRally=_s.motos[_s.idx].disc==="RALLY";
         if(typeof modoPistaDemo!=="undefined")modoPistaDemo=_s.motos[_s.idx].disc==="PISTA_1_5";
-        if(!_s.cfg.demo)localStorage.setItem("mxp_categoria_"+_s.cfg.uid,_s.motos[_s.idx].disc);
+        if(!_s.cfg.demo)localStorage.setItem("mxp_categoria_"+_s.cfg.uid,mxCategoriaId(_s.motos[_s.idx].disc));
         self.pintarGaraje();self.subirNube();
         return true;
       }).catch(function(err){
@@ -840,10 +875,11 @@ var mxGar = (function() {
       _s.cfg = cfg || {};
       loadLocal();
       if (Number.isInteger(_s.cfg.motoInicial) && _s.cfg.motoInicial >= 0 && _s.cfg.motoInicial < _s.motos.length) _s.idx = _s.cfg.motoInicial;
-      if(!_s.cfg.demo && _s.cfg.categoriaInicial && Object.prototype.hasOwnProperty.call(modelosCategoria,_s.cfg.categoriaInicial)) {
-        var indice=_s.motos.findIndex(function(m){return m.disc===_s.cfg.categoriaInicial;});
+      if(!_s.cfg.demo && _s.cfg.categoriaInicial && Object.prototype.hasOwnProperty.call(modelosCategoria,mxCategoriaDisc(_s.cfg.categoriaInicial))) {
+        var categoriaInicial=mxCategoriaDisc(_s.cfg.categoriaInicial);
+        var indice=_s.motos.findIndex(function(m){return m.disc===categoriaInicial;});
         if(indice<0) {
-          _s.motos.push(migrarReglajesLosi({modelo:modelosCategoria[_s.cfg.categoriaInicial],dorsal:"1",disc:_s.cfg.categoriaInicial,colores:[],fotos:["","","",""],vtas:0,setup:{ficha:{chasis:modelosCategoria[_s.cfg.categoriaInicial],propulsion:"ELECTRICO"}}}));
+          _s.motos.push(migrarReglajesLosi({modelo:modelosCategoria[categoriaInicial],dorsal:"1",disc:categoriaInicial,colores:[],fotos:["","","",""],vtas:0,setup:{ficha:{chasis:modelosCategoria[categoriaInicial],propulsion:"ELECTRICO"}}}));
           if(!saveMotos())throw new Error("No se pudo guardar la categoría inicial.");
           indice=_s.motos.length-1;
         }
@@ -983,10 +1019,11 @@ var mxGar = (function() {
       _s.idx=indice;
       if(typeof modoRally!=="undefined")modoRally=destino.disc==="RALLY";
       if(typeof modoPistaDemo!=="undefined")modoPistaDemo=destino.disc==="PISTA_1_5";
-      if(cambiaCategoria && !_s.cfg.demo){cargarHistorialActual();localStorage.setItem("mxp_categoria_"+_s.cfg.uid,destino.disc);cargarCategoriasNube();}
+      if(cambiaCategoria && !_s.cfg.demo){cargarHistorialActual();localStorage.setItem("mxp_categoria_"+_s.cfg.uid,mxCategoriaId(destino.disc));cargarCategoriasNube();}
       this.pintarGaraje(); this.subirNube();
     },
     cambiarCategoria: function(disc) {
+      disc=mxCategoriaDisc(disc);
       if(!Object.prototype.hasOwnProperty.call(modelosCategoria,disc))throw new Error("Categoría no válida.");
       if(_s.cfg.puedeCambiarCategoria && !_s.cfg.puedeCambiarCategoria()){
         alert("Detén la sesión antes de cambiar de categoría.");

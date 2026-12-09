@@ -16,10 +16,9 @@ var mxIngeniero = (function() {
   };
   var cfg = null, reconocimiento = null, liberandoReconocimiento = null, timerParcial = null, secuencia = 0, ultima = null, esperandoRadio = false, disciplinaVisual = "";
   var secuenciaCharla = 0;
-  var _geminiApiKey = "", _geminiLimiteDiario = 15, _geminiConfigPromise = Promise.resolve();
+  var _geminiApiKey = "", _geminiConfigPromise = Promise.resolve();
   var _geminiConfigCargada = false, _geminiConfigEnCurso = false, _geminiConfigError = "";
-  var _geminiClaveModelos = "", _geminiModelos = null, _geminiModelo = "", _geminiCargaModelos = null;
-  var _geminiUsosMemoria = {}, _climaCache = null, _climaCacheTs = 0, _climaPeticion = null;
+  var _climaCache = null, _climaCacheTs = 0, _climaPeticion = null;
   var fuentes = [
     ["MX33","https://www.losi.com/product/pro-line-racing-1-4-dunlop-geomax-mx33-cr4-front-tire-mtd-black-promoto-mx/PRO1022910.html"],
     ["MX53","https://www.losi.com/product/losi-dunlop-mx53-front-tire-with-foam-60-shore-promoto-mx/LOS46008.html"],
@@ -79,28 +78,25 @@ var mxIngeniero = (function() {
     }
     _geminiConfigEnCurso=true;
     var cache="?t="+Date.now(), controlador=typeof AbortController==="function"?new AbortController():null, timer;
-    var peticion=Promise.resolve().then(function(){return Promise.all([
-      mxAuthAnonimo.fetch(FB_ROOT+"/configuracionGlobal/geminiApiKey.json"+cache,{cache:"no-store",signal:controlador?controlador.signal:undefined}),
-      fetch(FB_ROOT+"/configuracionGlobal/geminiLimiteDiario.json"+cache,{cache:"no-store",signal:controlador?controlador.signal:undefined})
-    ]);}).then(function(respuestas){
-      if(!respuestas[0].ok)throw new Error("Firebase clave: HTTP "+respuestas[0].status);
-      if(!respuestas[1].ok)throw new Error("Firebase límite: HTTP "+respuestas[1].status);
-      return Promise.all([respuestas[0].json(),respuestas[1].json()]);
+    var peticion=Promise.resolve().then(function(){
+      return mxAuthAnonimo.fetch(FB_ROOT+"/configuracionGlobal/geminiApiKey.json"+cache,
+        {cache:"no-store",signal:controlador?controlador.signal:undefined});
+    }).then(function(respuesta){
+      if(!respuesta.ok)throw new Error("Firebase clave: HTTP "+respuesta.status);
+      return respuesta.json();
     });
     var timeout=new Promise(function(_,reject){timer=setTimeout(function(){
       reject(new Error("Tiempo agotado al cargar configuración IA."));
       if(controlador)controlador.abort();
     },3000);});
-    _geminiConfigPromise=Promise.race([peticion,timeout]).then(function(valores){
-        _geminiApiKey=typeof valores[0]==="string" ? valores[0].trim().slice(0,256) : "";
-        var limite=valores[1]==null?15:Number(valores[1]);
-        _geminiLimiteDiario=Number.isInteger(limite)&&limite>=0&&limite<=500?limite:15;
+    _geminiConfigPromise=Promise.race([peticion,timeout]).then(function(clave){
+        _geminiApiKey=typeof clave==="string" ? clave.trim().slice(0,256) : "";
         _geminiConfigCargada=true;
         _geminiConfigError="";
       })
       .catch(function(err){
-        _geminiApiKey="";_geminiLimiteDiario=15;_geminiConfigCargada=false;
-        _geminiConfigError=err&&(/^Firebase (?:clave|límite): HTTP \d{3}$/.test(err.message)||
+        _geminiApiKey="";_geminiConfigCargada=false;
+        _geminiConfigError=err&&(/^Firebase clave: HTTP \d{3}$/.test(err.message)||
           /Firebase Authentication no permite acceso anónimo/.test(err.message))?err.message:
           err&&err.message==="Tiempo agotado al cargar configuración IA."?"tiempo agotado al leer Firebase":"error de red o respuesta inválida de Firebase";
         console.warn("No se pudo cargar la configuración IA:",_geminiConfigError);
@@ -118,22 +114,87 @@ var mxIngeniero = (function() {
     var d=new Date();
     return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
   }
-  function usoDiarioGemini(uid) {
-    var hoy=fechaLocalGemini(), clave="mx_gemini_uso_"+String(uid||"anon");
-    try {
-      var guardado=JSON.parse(localStorage.getItem(clave)||"null");
-      if(guardado && guardado.fecha===hoy && Number.isInteger(guardado.consultas))return {clave:clave,fecha:hoy,consultas:guardado.consultas};
-    } catch(err) {}
-    var memoria=_geminiUsosMemoria[clave];
-    return {clave:clave,fecha:hoy,consultas:memoria&&memoria.fecha===hoy?memoria.consultas:0};
+  function fetchFirebaseGemini(url, opciones) {
+    if(typeof mxAuthAnonimo==="undefined" || !mxAuthAnonimo || typeof mxAuthAnonimo.fetch!=="function")
+      return Promise.reject(new Error("Firebase cuota: sesión no disponible"));
+    return mxAuthAnonimo.fetch(url,opciones||{}).catch(function(err){
+      throw new Error("Firebase cuota: "+(err&&err.message||"error de red"));
+    });
   }
-  function reservarConsultaGemini() {
-    var uso=usoDiarioGemini(cfg.uid ? cfg.uid() : "");
-    if(uso.consultas>=_geminiLimiteDiario)return false;
-    uso.consultas++;
-    _geminiUsosMemoria[uso.clave]={fecha:uso.fecha,consultas:uso.consultas};
-    try {localStorage.setItem(uso.clave,JSON.stringify({fecha:uso.fecha,consultas:uso.consultas}));} catch(err) {}
-    return true;
+  function realCuentaGemini(uid, cuenta) {
+    return !!(cuenta && typeof cuenta==="object" && String(cuenta.rol||"").toUpperCase()!=="DEMO" &&
+      cuenta.demo!==true && cuenta.esDemo!==true && !/^demo(?:[_-]|$)/i.test(String(uid||"")) &&
+      String(cuenta.nombre||"").trim());
+  }
+  function incrementarContadorGemini(url, limite, intentos) {
+    intentos=intentos||0;
+    if(intentos>=12)return Promise.reject(new Error("Firebase cuota: demasiadas actualizaciones simultáneas"));
+    return fetchFirebaseGemini(url+"?t="+Date.now(),{headers:{"X-Firebase-ETag":"true"},cache:"no-store"}).then(function(res){
+      if(!res.ok)throw new Error("Firebase cuota: HTTP "+res.status);
+      var etag=res.headers&&res.headers.get("ETag");
+      if(!etag)throw new Error("Firebase cuota: falta versión ETag");
+      return res.json().then(function(actual){
+        if(actual===null)actual=0;
+        if(!Number.isSafeInteger(actual)||actual<0)throw new Error("Firebase cuota: contador inválido");
+        if(actual>=limite)return false;
+        return fetchFirebaseGemini(url,{method:"PUT",headers:{"if-match":etag,"Content-Type":"application/json"},
+          body:JSON.stringify(actual+1)}).then(function(escritura){
+          if(escritura.status===412)return incrementarContadorGemini(url,limite,intentos+1);
+          if(!escritura.ok)throw new Error("Firebase cuota: HTTP "+escritura.status);
+          return true;
+        });
+      });
+    });
+  }
+  function categoriaActivaGemini() {
+    var moto=cfg&&cfg.moto&&cfg.moto()||{}, ficha=moto.setup&&moto.setup.ficha||{};
+    var valor=moto.disc||ficha.disc||"MX";
+    var disc=typeof mxCategoriaDisc==="function"?mxCategoriaDisc(valor):String(valor).toUpperCase();
+    var id=typeof mxCategoriaId==="function"?mxCategoriaId(disc):String(disc).toLowerCase();
+    var categoria=typeof CATEGORIAS_RC!=="undefined"&&Array.isArray(CATEGORIAS_RC)?
+      CATEGORIAS_RC.find(function(c){return c.id===id||c.disc===disc;}):null;
+    return categoria||{id:"mx",nombre:"MX (Motocross)",disc:"MX",tipo:"moto"};
+  }
+  function comprobarCategoriaGemini(categoria) {
+    var ruta=FB_ROOT+"/configuracionGlobal/estadoCategorias/"+encodeURIComponent(categoria.id)+".json";
+    return fetchFirebaseGemini(ruta+"?t="+Date.now(),{cache:"no-store"}).then(function(res){
+      if(!res.ok)throw new Error("Firebase categorías: HTTP "+res.status);
+      return res.json();
+    }).then(function(abierta){
+      if(abierta===false)throw new Error("Categoría cerrada: "+categoria.nombre);
+      if(abierta!==null&&abierta!==true)throw new Error("Firebase categorías: estado inválido");
+      return categoria;
+    });
+  }
+  function reservarCuotaGemini() {
+    if(cfg.demo)return Promise.reject(new Error("Modo Demo: Gemini no disponible"));
+    if(typeof navigator==="undefined"||navigator.onLine===false||(cfg.offline&&cfg.offline()))
+      return Promise.reject(new Error("Modo Offline activo"));
+    var categoria=categoriaActivaGemini(), uid=String(cfg.uid&&cfg.uid()||"").trim();
+    if(!uid||/[.#$\[\]\/]/.test(uid))return Promise.reject(new Error("Firebase cuota: cuenta real no identificada"));
+    var fecha=fechaLocalGemini();
+    return comprobarCategoriaGemini(categoria).then(function(){
+      return fetchFirebaseGemini(FB_ROOT+"/cuentas_idx.json?t="+Date.now(),{cache:"no-store"});
+    }).then(function(res){
+      if(!res.ok)throw new Error("Firebase cuentas: HTTP "+res.status);
+      return res.json();
+    }).then(function(cuentas){
+      if(!cuentas||typeof cuentas!=="object"||Array.isArray(cuentas))
+        throw new Error("Firebase cuentas: listado de cuentas inválido");
+      var ids=Object.keys(cuentas).filter(function(id){return realCuentaGemini(id,cuentas[id]);});
+      if(ids.indexOf(uid)<0)throw new Error("Firebase cuentas: esta cuenta no está registrada como cuenta real");
+      var totalCuentasReales=ids.length;
+      var limite=Math.max(1,Math.floor(1500/Math.max(1,totalCuentasReales)));
+      var uidRuta=encodeURIComponent(uid);
+      return incrementarContadorGemini(FB_ROOT+"/cuotasUsuario/"+fecha+"/"+uidRuta+".json",limite).then(function(reservado){
+        if(!reservado)throw new Error("Se ha alcanzado la cuota diaria por piloto ("+limite+").");
+        return incrementarContadorGemini(FB_ROOT+"/estadisticasIA/"+fecha+".json",Number.MAX_SAFE_INTEGER)
+          .then(function(registrado){
+            if(!registrado)throw new Error("Firebase estadísticas: contador diario agotado");
+            return {limite:limite,totalCuentasReales:totalCuentasReales,categoria:categoria};
+          });
+      });
+    });
   }
   function coordenadasGemini() {
     return new Promise(function(resolve){
@@ -184,17 +245,6 @@ var mxIngeniero = (function() {
     if(_climaCache)base.meteorologia=_climaCache;
     return Promise.resolve(base);
   }
-  function opcionesFichaGemini() {
-    var permitidas={}, numericos={barras:"entre -5 y 5 mm",precargaTras:"entre 0 y 20 mm",
-      holguraCadena:"entre 0 y 10 mm",precargaSalva:"entre 0 y 10 vueltas"};
-    MX_FICHA_GRUPOS.forEach(function(g){g.campos.forEach(function(c){
-      if(c.key==="disc")return;
-      if(c.opciones)permitidas[c.key]=c.opciones.map(function(v){return Array.isArray(v)?v[0]:v;});
-      else if(c.tipo==="porcentaje")permitidas[c.key]="entero de 0 a 100";
-      else if(numericos[c.key])permitidas[c.key]=numericos[c.key];
-    });});
-    return permitidas;
-  }
   function extraerRespuestaGemini(texto) {
     var limpio=String(texto||"").replace(/^\s*```(?:json)?\s*/i,"").replace(/\s*```\s*$/,"").trim(), dato;
     var rangos={barras:{min:-5,max:5,sufijo:"mm"},precargaTras:{min:0,max:20,sufijo:"mm"},
@@ -224,87 +274,40 @@ var mxIngeniero = (function() {
     var frases=String(texto||"").match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)/g)||[];
     return frases.map(function(f){return f.trim();}).filter(Boolean).slice(0,maximo).join(" ");
   }
-  function motivoBloqueoGemini(cuotaCompartida) {
+  function motivoBloqueoGemini() {
     if(cfg.demo)return "Modo Demo: Gemini no disponible";
     if(typeof fetch!=="function")return "fetch no disponible";
     if(typeof navigator==="undefined" || navigator.onLine===false)return "sin conexión";
     if(cfg.offline && cfg.offline())return "Modo Offline activo";
-    if(!cuotaCompartida && _geminiConfigCargada && _geminiLimiteDiario<=0)return "límite diario configurado en 0";
-    if(!cuotaCompartida && _geminiConfigCargada && usoDiarioGemini(cfg.uid ? cfg.uid() : "").consultas>=_geminiLimiteDiario)return "límite diario alcanzado";
     return "";
-  }
-  function listarModelosGemini(clave, signal, vigente) {
-    if(_geminiClaveModelos!==clave){_geminiClaveModelos=clave;_geminiModelos=null;_geminiModelo="";}
-    if(_geminiModelos && _geminiModelos.length)return Promise.resolve(_geminiModelos.slice());
-    var modelos=[], tokens=Object.create(null);
-    function pagina(token) {
-      var url="https://generativelanguage.googleapis.com/v1beta/models?key="+encodeURIComponent(clave)+"&pageSize=1000"+
-        (token?"&pageToken="+encodeURIComponent(token):"");
-      return fetch(url,{signal:signal}).then(function(res){
-        if(!res.ok){console.warn("Gemini devolvió un error HTTP:",res.status);throw new Error("HTTP "+res.status);}
-        return res.json();
-      }).then(function(datos){
-        if(!vigente())throw new Error("Timeout Gemini");
-        if(!datos || (datos.models!=null && !Array.isArray(datos.models)))throw new Error("Respuesta inválida de modelos Gemini");
-        (datos.models||[]).forEach(function(modelo){
-          if(modelo && typeof modelo.name==="string" && /^models\/gemini-[a-z0-9._-]+$/i.test(modelo.name) &&
-            Array.isArray(modelo.supportedGenerationMethods) && modelo.supportedGenerationMethods.indexOf("generateContent")>=0 &&
-            modelos.indexOf(modelo.name)<0)modelos.push(modelo.name);
-        });
-        var siguiente=datos.nextPageToken;
-        if(siguiente!=null && siguiente!=="") {
-          if(typeof siguiente!=="string" || tokens[siguiente])throw new Error("Respuesta inválida de modelos Gemini");
-          tokens[siguiente]=true;return pagina(siguiente);
-        }
-        function prioridad(nombre) {
-          var orden=["models/gemini-flash-lite-latest","models/gemini-3.1-flash-lite","models/gemini-3.5-flash-lite",
-            "models/gemini-flash-latest","models/gemini-2.5-flash-lite","models/gemini-2.5-flash","models/gemini-2.0-flash",
-            "models/gemini-2.0-flash-lite"];
-          var i=orden.indexOf(nombre);
-          if(i>=0)return i;
-          return /flash/i.test(nombre)?orden.length:orden.length+1;
-        }
-        modelos.sort(function(a,b){return prioridad(a)-prioridad(b) || a.localeCompare(b);});
-        if(_geminiClaveModelos===clave && _geminiModelos!==null)modelos=_geminiModelos.slice();
-        if(!modelos.length)throw new Error("Gemini sin modelos compatibles");
-        if(_geminiClaveModelos===clave)_geminiModelos=modelos.slice();
-        return modelos;
-      });
-    }
-    return pagina("");
-  }
-  function asegurarModelosGemini(clave) {
-    if(_geminiClaveModelos===clave && _geminiModelos && _geminiModelos.length)return Promise.resolve(_geminiModelos.slice());
-    if(_geminiCargaModelos && _geminiCargaModelos.clave===clave)return _geminiCargaModelos.promesa;
-    var carga={clave:clave,promesa:null}, controlador=typeof AbortController==="function"?new AbortController():null;
-    var timer, agotado=false;
-    _geminiCargaModelos=carga;
-    var peticion=Promise.resolve().then(function(){
-      return listarModelosGemini(clave,controlador?controlador.signal:undefined,function(){return !agotado;});
-    });
-    var timeout=new Promise(function(_,reject){timer=setTimeout(function(){
-      agotado=true;reject(new Error("Timeout Gemini"));if(controlador)controlador.abort();
-    },8000);});
-    carga.promesa=Promise.race([peticion,timeout]).finally(function(){
-      if(timer)clearTimeout(timer);
-      if(_geminiCargaModelos===carga)_geminiCargaModelos=null;
-    });
-    return carga.promesa;
-  }
-  function colaModelosGemini(modelos) {
-    var excluidos=/-(?:exp|preview|tts|image|live)|native-audio|thinking|omni|transcribe|robotics|computer-use|antigravity|deep-research|lyria|nano-banana|customtools|embedding|gemma/i;
-    var estables=modelos.filter(function(m){return !excluidos.test(m);});
-    return estables.length?estables:modelos.slice();
   }
   function especialidadActiva() {
-    var moto=cfg && cfg.moto && cfg.moto() || {}, disc=String(moto.disc || "MX").toUpperCase();
-    if(disc==="RALLY")return "Especialista en coches RC Rally 4WD: suspensión, diferenciales, carrocería, neumáticos de tierra y asfalto y salidas de pista o vuelcos. Usa terminología de coche, no de moto.";
-    if(disc==="PISTA_1_5")return "Especialista en motos RC 1/5 Superbike de asfalto: amortiguador de dirección, shimmy en recta, ángulo de horquilla, contrapesos de llanta, crash bars, freno delantero y compuestos GRP y PMT.";
-    if(disc==="TT_1_8" || disc==="TT_1_10") {
-      var propulsion=moto.setup && moto.setup.ficha && moto.setup.ficha.propulsion || "ELECTRICO";
-      return "Especialista en buggy RC "+(disc==="TT_1_8"?"1/8 TT":"1/10 TT")+" "+(propulsion==="NITRO"?"nitro: motor glow, bujía, venturi, embrague y repostajes":"eléctrico: LiPo, motor y variador ESC")+". Ajusta diferenciales, amortiguadores, geometría, altura, droop, estabilizadoras y neumáticos para tierra, astro o moqueta. No uses reglajes de moto.";
-    }
-    return "";
+    var categoria=categoriaActivaGemini(), moto=cfg && cfg.moto && cfg.moto() || {};
+    var ficha=moto.setup&&moto.setup.ficha||{}, propulsion=String(ficha.propulsion||"ELECTRICO").toUpperCase();
+    var instrucciones={
+      mx:"Trabajas exclusivamente con motos RC de motocross en tierra. Usa vocabulario de moto de cross, trazada en tierra, agarre del neumático de tacos, suspensión delantera y trasera, recepción de saltos, roderas y tracción. Mantén recomendaciones y terminología propias de esta categoría.",
+      sm:"Trabajas exclusivamente con motos RC Supermoto en asfalto. Usa vocabulario de moto de asfalto, trazada, frenada, inclinación, agarre de neumático liso y estabilidad en curva. Mantén recomendaciones y terminología propias de esta categoría.",
+      "1_5pista":"Trabajas exclusivamente con motos RC Superbike escala 1/5 de pista asfaltada. Usa vocabulario de Superbike, geometría de dirección, amortiguador de dirección, shimmy, freno delantero y compuestos de neumático de pista. Mantén recomendaciones y terminología propias de esta categoría.",
+      rally:"Trabajas exclusivamente con coches RC Rally 4WD. Usa vocabulario de coche rally, reparto de tracción, diferenciales, geometría de ruedas, suspensión, carrocería y comportamiento en tramo.",
+      "1_8tt":propulsion==="NITRO"?
+        "Trabajas exclusivamente con buggy/truggy RC 1/8 TT de motor nitro. Usa solo vocabulario de motor glow, carburación, agujas de alta y baja, ralentí, bujía, embrague, temperatura, combustible y repostaje, además de diferenciales, suspensión y neumáticos TT. Limita los consejos a los componentes y procedimientos de esta configuración.":
+        "Trabajas exclusivamente con buggy/truggy RC eléctrico 1/8 TT. Usa vocabulario de batería LiPo, motor eléctrico, variador ESC, transmisión, diferenciales, suspensión y neumáticos TT. Mantén recomendaciones propias de esta categoría.",
+      "1_10tt":"Trabajas exclusivamente con buggy RC eléctrico 1/10 TT. Usa vocabulario de batería LiPo, motor eléctrico, variador ESC, transmisión, diferenciales, suspensión y neumáticos TT. Mantén recomendaciones propias de esta categoría.",
+      "1_10touring":"Trabajas exclusivamente con coches RC Touring 1/10 de pista. Usa vocabulario de touring, geometría de ruedas, caída, convergencia, centro de balanceo, amortiguadores, diferencial, carrocería y neumáticos de asfalto. Mantén recomendaciones propias de esta categoría.",
+      "1_10crawler":"Trabajas exclusivamente con crawlers RC 1/10 de escala. Usa vocabulario de escalada lenta, articulación, recorrido, reductora, bloqueo de diferenciales, centro de gravedad, adherencia y obstáculos. No recomiendes velocidad punta ni la uses como objetivo de rendimiento.",
+      "1_8gt":propulsion==="NITRO"?
+        "Trabajas exclusivamente con coches RC GT 1/8 de motor Nitro. Usa vocabulario de motor Glow, bujía, venturi, embrague, temperatura de culata, combustible y repostaje, además de geometría, diferencial, frenos y neumáticos GT. No menciones ni recomiendes LiPo como fuente de propulsión.":
+        "Trabajas exclusivamente con coches RC GT 1/8 eléctricos de pista asfaltada. Usa vocabulario de motor eléctrico, batería LiPo, variador ESC, aerodinámica, altura, geometría, diferencial, frenos y neumáticos de asfalto.",
+      "1_10drift":"Trabajas exclusivamente con coches RC Drift 1/10 de tracción trasera. Usa vocabulario de ángulo de dirección, contravolante, transferencia de peso, línea de derrape, chasis, electrónica de dirección y neumáticos de drift. Mantén recomendaciones propias de esta categoría."
+    };
+    return "Categoría activa: "+categoria.nombre+". "+(instrucciones[categoria.id]||instrucciones.mx)+
+      " No uses vocabulario, componentes ni recomendaciones de otras categorías.";
+  }
+  function aislarInstruccionesGemini(texto, categoria) {
+    var moto=cfg.moto()||{}, ficha=moto.setup&&moto.setup.ficha||{};
+    var nitro=(categoria.id==="1_8tt"||categoria.id==="1_8gt")&&String(ficha.propulsion||"ELECTRICO").toUpperCase()==="NITRO";
+    if(!nitro)return texto;
+    return texto.replace(/\s*\[ACCION:LIPO\][^;]*(?:;|$)/gi,"").replace(/\bLiPo\b/gi,"batería");
   }
   function consultarIA(textoPregunta, opciones) {
     opciones=opciones||{};
@@ -312,18 +315,21 @@ var mxIngeniero = (function() {
       if(typeof opciones.onFallback==="function")opciones.onFallback(motivo);
       return null;
     }
-    var bloqueo=motivoBloqueoGemini(opciones.cuotaCompartida);
+    var bloqueo=motivoBloqueoGemini();
     if(bloqueo)return Promise.resolve(fallback(bloqueo));
     return asegurarConfigGemini().then(function(){
       if(!_geminiConfigCargada)return fallback(_geminiConfigError||"Firebase no disponible");
       if(!_geminiApiKey)return fallback("sin API key");
-      var motivo=motivoBloqueoGemini(opciones.cuotaCompartida);
+      var motivo=motivoBloqueoGemini();
       if(motivo)return fallback(motivo);
-      if(!opciones.cuotaCompartida && !reservarConsultaGemini())return fallback("límite diario alcanzado");
       return Promise.resolve().then(function(){
         return opciones.antesDeConsultar ? opciones.antesDeConsultar() : undefined;
       }).then(function(){
+        return reservarCuotaGemini();
+      }).then(function(){
       var enPista=Object.prototype.hasOwnProperty.call(opciones,"enPista")?!!opciones.enPista:estadoEnPista();
+      var categoria=categoriaActivaGemini();
+      var instruccionCategoria=especialidadActiva();
       var nombreIng=String((cfg.nombre&&cfg.nombre())||"Ingeniero");
       var datosContexto=Object.prototype.hasOwnProperty.call(opciones,"contexto") ? Promise.resolve(opciones.contexto) : recopilarContextoPista();
       return datosContexto.then(function(contexto){
@@ -331,18 +337,15 @@ var mxIngeniero = (function() {
         contexto.ficha=fichaActual(true);
         contexto.equipo=cfg.contextoEquipo ? cfg.contextoEquipo() : null;
       }
-      var sistema=opciones.sistema||("Eres "+nombreIng+", Ingeniero de Pista de Metropolitano MX, especialista en estrategia de carrera y gestión de manga, análisis de vueltas, sectores, regularidad y gaps con rivales, y reglajes, mantenimiento, desgaste y clima. "+(especialidadActiva()||"Especialista en motos RC Losi Promoto-MX (tierra) y Losi Promoto-SM (supermoto asfalto).")+" Responde en español natural, directo y cercano. "+(enPista?"El piloto está rodando, tiene velocidad GPS positiva o la manga sigue activa: responde obligatoriamente en una o dos frases muy cortas, directas y telegráficas, estilo radio de F1/MotoGP; sin saludos, introducciones ni rodeos.":"El piloto está parado en boxes, sin velocidad GPS positiva ni manga activa: puedes dar una explicación más completa, detallada y analítica sobre reglajes, vueltas, temperaturas y estrategia, usando los datos disponibles. Sin inventar mediciones.")+" Evita asteriscos y listas markdown, optimiza el texto para leerlo por voz. Usa los datos reales de carrera, gaps, vehículo, desgaste y clima adjuntos. Devuelve únicamente un objeto JSON con las propiedades respuesta (texto hablado) y ajustes (objeto opcional con claves de ficha y valores exactamente permitidos). Los valores válidos son: "+JSON.stringify(opcionesFichaGemini())+". No inventes ajustes si no son necesarios.");
+      var sistema=aislarInstruccionesGemini((opciones.sistema||("Eres "+nombreIng+", Ingeniero de competición RC de Metropolitano MX, especializado en la categoría activa. Responde en español natural, directo y cercano. "+(enPista?"El piloto está rodando, tiene velocidad GPS positiva o la manga sigue activa: responde obligatoriamente en una o dos frases muy cortas, directas y telegráficas; sin saludos, introducciones ni rodeos.":"El piloto está parado en boxes, sin velocidad GPS positiva ni manga activa: puedes dar una explicación más completa, detallada y analítica usando los datos disponibles. Sin inventar mediciones.")+" Evita asteriscos y listas markdown, optimiza el texto para leerlo por voz. Usa los datos reales adjuntos pertinentes a la categoría activa. Devuelve únicamente un objeto JSON con la propiedad respuesta y, cuando proceda, ajustes permitidos."))+" "+instruccionCategoria,categoria);
       var hardware=cfg.telemetriaHardware?cfg.telemetriaHardware():null;
       if(hardware){
         hardware.fichaActual=fichaActual();
-        sistema+=" Si hay [TELEMETRÍA HARDWARE REAL], cruza sus datos con la modalidad y el setup para proponer reglajes concretos pertinentes de suspensión, geometría, diferenciales o electrónica. Trata subviraje, sobreviraje, tracción, frenada y recepciones como hipótesis, no diagnósticos seguros: los picos aislados no prueban topes ni rebotes. Señala sensores ausentes, tara, montaje, latencia y precisión cuando afecten a la conclusión; no inventes medidas ni relaciones causales.";
+        sistema+=" Si hay [TELEMETRÍA HARDWARE REAL], interpreta únicamente los sensores y campos pertinentes a la categoría activa. Trata cualquier causa como hipótesis y no como diagnóstico seguro; indica incertidumbre, sensores ausentes, tara, montaje, latencia y precisión cuando afecten a la conclusión. No inventes medidas ni relaciones causales.";
       }
       var clave=_geminiApiKey;
-      return asegurarModelosGemini(clave).then(function(modelos){
-      var cola=colaModelosGemini(modelos);
-      if(_geminiClaveModelos===clave && cola.indexOf(_geminiModelo)>0)cola=[_geminiModelo].concat(cola.filter(function(m){return m!==_geminiModelo;}));
-      var intentos=cola.slice(0,3);
-      if(!intentos.length)throw new Error("Gemini sin modelos compatibles");
+      return Promise.resolve().then(function(){
+      var intentos=["models/gemini-2.5-flash"];
       function pedir(modelo) {
         var controlador=typeof AbortController==="function"?new AbortController():null, signal=controlador?controlador.signal:undefined;
         var timer, agotado=false;
@@ -361,10 +364,6 @@ var mxIngeniero = (function() {
           if(!vigente())throw new Error("Timeout Gemini");
           if(!res.ok) {
             console.warn("Gemini devolvió un error HTTP:",res.status);
-            if(res.status===404 && _geminiClaveModelos===clave) {
-              if(_geminiModelo===modelo)_geminiModelo="";
-              if(_geminiModelos)_geminiModelos=_geminiModelos.filter(function(m){return m!==modelo;});
-            }
             throw new Error("HTTP "+res.status);
           }
           return res.json();
@@ -386,7 +385,6 @@ var mxIngeniero = (function() {
       function intentar(i) {
         var modelo=intentos[i];
         return pedir(modelo).then(function(respuesta){
-          if(_geminiClaveModelos===clave)_geminiModelo=modelo;
           return respuesta;
         },function(err){
           if(i+1>=intentos.length)throw err;
@@ -1127,7 +1125,7 @@ var mxIngeniero = (function() {
       notificarEstadoRadio(desdeRadio,mensajeInterferencias,"⚠️ Radio");
       return;
     }
-    var detalle=/^(?:Modo Demo: Gemini no disponible|Modo Offline activo|sin API key|límite diario (?:alcanzado|configurado en 0)|Firebase (?:clave|límite): HTTP \d{3}|Gemini error HTTP \d{3}|Gemini sin modelos compatibles|Gemini sin respuesta(?: \([A-Z_]{1,40}\))?|tiempo agotado en Gemini|tiempo agotado al leer Firebase|La cuota compartida no está disponible|Firebase límite diario: HTTP \d{3})$/.test(motivo) ? motivo : "servicio de IA no disponible";
+    var detalle=/^(?:Modo Demo: Gemini no disponible|Modo Offline activo|sin API key|límite diario (?:alcanzado|configurado en 0)|Se ha alcanzado la cuota diaria por piloto \(\d+\)\.|Categoría cerrada: .{1,80}|Firebase (?:clave|límite|cuota|cuentas|categorías|estadísticas): .{1,160}|Gemini error HTTP \d{3}|Gemini sin modelos compatibles|Gemini sin respuesta(?: \([A-Z_]{1,40}\))?|tiempo agotado en Gemini|tiempo agotado al leer Firebase|La cuota compartida no está disponible|Firebase límite diario: HTTP \d{3})$/.test(motivo) ? motivo : "servicio de IA no disponible";
     var texto=motivo==="Se ha alcanzado el límite diario de consultas." ? motivo : "No puedo responder ahora: "+detalle+".";
     responder(texto,vozPermitida,false,"nunca",function(){return turno===secuenciaCharla;},motivo==="Se ha alcanzado el límite diario de consultas."?"✨ IA":"⚠️ IA",true);
     notificarEstadoRadio(desdeRadio,texto,"⚠️ IA");
@@ -1162,7 +1160,7 @@ var mxIngeniero = (function() {
         return mxJefa.reservar();
       },
       enPista:enPista,
-      sistema:"Eres "+JSON.stringify(window.mxNombreIngenieroGeminiP())+", especialista de pista de competición. Habla en español con tono directo, cercano y natural de box, sin sermones ni paternalismo. "+(enPista?"El piloto está rodando, tiene velocidad GPS positiva o la manga sigue activa: responde obligatoriamente en una o dos frases muy cortas, directas y telegráficas, estilo radio de F1/MotoGP; sin saludos, confirmaciones, introducciones ni rodeos.":"El piloto está parado en boxes, sin velocidad GPS positiva ni manga activa: puedes dar una explicación más completa, detallada y analítica sobre reglajes, análisis de vueltas, temperaturas y estrategia, usando los datos disponibles y señalando la incertidumbre cuando corresponda.")+" "+(especialidadActiva()||"Especialista en motos RC Losi Promoto. Usa cuando corresponda vocabulario real de paddock: apoyo en curva, recepción de salto, abrir gas, rebote, tracción y frenada. Dominas el volante de inercia electrónico y el giroscopio MS6X, aceite y muelles de horquilla delantera, amortiguador trasero, regulación en milímetros de Lean Bars, tensión de cadena, desarrollo piñón/corona y neumáticos. Adapta tus consejos a la modalidad activa indicada en ficha.disc o equipo.moto.disc: para MX (tierra), prioriza saltos, recepción sin hacer tope, dubbies, roderas, tracción en tierra suelta y mantenimiento de cadena; para SM (asfalto), prioriza frenada apurada, paso rápido por curva, ajuste fino de Lean Bars para inclinar sin rozar, agarre de slicks y estabilidad a alta velocidad.")+" Conversa también sobre cualquier tema general como una persona. Usa los datos disponibles del piloto y la pista cuando sean pertinentes; si faltan, usa conocimiento general sin inventar mediciones ni mencionar errores de telemetría. No afirmes haber realizado acciones. Devuelve únicamente JSON con la propiedad respuesta."+(window.mxInstruccionesAccionesGeminiP||""),
+      sistema:"Eres "+JSON.stringify(window.mxNombreIngenieroGeminiP())+", especialista de competición RC. Habla en español con tono directo, cercano y natural, sin sermones ni paternalismo. "+(enPista?"El piloto está rodando, tiene velocidad GPS positiva o la manga sigue activa: responde obligatoriamente en una o dos frases muy cortas, directas y telegráficas, sin saludos, confirmaciones, introducciones ni rodeos.":"El piloto está parado en boxes, sin velocidad GPS positiva ni manga activa: puedes dar una explicación más completa, detallada y analítica usando los datos disponibles y señalando la incertidumbre cuando corresponda.")+" Conversa también sobre temas generales como una persona. Usa datos pertinentes, no inventes mediciones ni menciones errores de telemetría. No afirmes haber realizado acciones. Devuelve únicamente JSON con la propiedad respuesta."+(window.mxInstruccionesAccionesGeminiP||""),
       onFallback:function(razon){motivo=razon;}
     }).then(function(ia){
       if(turno!==secuenciaCharla)return;
@@ -1295,11 +1293,6 @@ var mxIngeniero = (function() {
     return espera;
   }
   function escuchar() {
-    var moto=cfg.moto()||{}, disc=String(moto.disc||"").toUpperCase();
-    if((disc==="TT_1_8" || disc==="TT_1_10") && moto.setup && moto.setup.ficha && moto.setup.ficha.propulsion==="NITRO" &&
-      cfg.enPista && cfg.enPista() && !(typeof pilotoEnBoxesLocalP==="function" && pilotoEnBoxesLocalP())){
-      estado("Nitro: usa el micrófono manual únicamente en boxes.");return;
-    }
     if(esperandoRadio){estado("Esperando a que se libere el micrófono de radio. También puedes escribir la consulta.");return;}
     var turno=secuencia;
     esperandoRadio=true;

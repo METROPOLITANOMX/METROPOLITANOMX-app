@@ -1,7 +1,7 @@
 var tipoDemo = new URLSearchParams(location.search).get("demo");
 var modoRally = tipoDemo === "rally";
 var modoPistaDemo = tipoDemo === "1_5pista";
-var modoDemo = ["1","mx","sm","rally","1_5pista","1_8tt","1_10tt"].indexOf(tipoDemo)>=0;
+var modoDemo = ["1","mx","sm","rally","1_5pista","1_8tt","1_10tt","1_10touring","1_10crawler","1_8gt","1_10drift"].indexOf(tipoDemo)>=0;
 var mxDemo = null;
 if (modoDemo) {
   (function() {
@@ -56,7 +56,12 @@ if (modoDemo) {
       var texto=String(pregunta||"").toLowerCase();
       if(/clima|lluvia|tiempo meteorol/.test(texto))return "La demo no consulta el clima real. Revisa el parte antes de elegir neumáticos.";
       if(/tiempo|vuelta|ritmo/.test(texto))return "En esta demostración la mejor vuelta de ejemplo es 30,7 segundos. Busca constancia antes de cambiar el reglaje.";
-      if(/bater|lipo/.test(texto))return "Comprueba la batería y la temperatura en boxes. En la demo no se mide la carga.";
+      if(/bater|lipo/.test(texto)){
+        var motoDemo=typeof mxGar!=="undefined"&&mxGar._s&&mxGar._s.motos[mxGar._s.idx]||{};
+        var nitroDemo=motoDemo.setup&&motoDemo.setup.ficha&&String(motoDemo.setup.ficha.propulsion||"").toUpperCase()==="NITRO";
+        return nitroDemo?"En Nitro no se usa LiPo para propulsión: comprueba combustible, bujía y temperatura de culata. En la demo no se mide el depósito.":
+          "Comprueba la batería y la temperatura en boxes. En la demo no se mide la carga.";
+      }
       if(disc==="RALLY")return "En el coche de ejemplo revisa diferenciales, suspensión y neumáticos. Cambia una variable cada vez y compara el comportamiento.";
       if(disc==="PISTA_1_5")return "En la Superbike de ejemplo revisa la dirección y las barras laterales. Ajusta una variable cada vez y comprueba la estabilidad en recta.";
       if(disc==="TT_1_8" || disc==="TT_1_10")return "Para el buggy, revisa diferenciales, suspensión y neumáticos según la superficie. Cambia una variable y compara el comportamiento.";
@@ -64,8 +69,11 @@ if (modoDemo) {
       return "En tierra, prueba cambios pequeños en suspensión y neumáticos. Busca tracción y una recepción estable en los saltos.";
     },preparar:function(){
       var uid="demo99", ahora=Date.now(), fecha=new Date(ahora).toLocaleDateString("es-ES");
+      var categoriaDemo=typeof mxCategoriaMeta==="function"?mxCategoriaMeta(tipoDemo):null;
+      var discDemo=categoriaDemo?categoriaDemo.disc:"MX";
+      var gruposDemo=typeof mxFichaGrupos==="function"?mxFichaGrupos(discDemo):MX_FICHA_GRUPOS;
       var ficha={};
-      MX_FICHA_GRUPOS.forEach(function(g){g.campos.forEach(function(c){
+      gruposDemo.forEach(function(g){g.campos.forEach(function(c){
         if(c.key!=="disc")ficha[c.key]=c.defecto!==undefined?c.defecto:c.opciones&&c.opciones.length?(Array.isArray(c.opciones[0])?c.opciones[0][0]:c.opciones[0]):c.ejemplo||"Serie";
       });});
       ficha.terreno=modoRally?"Tierra":"Tierra Media / Compacta";
@@ -73,7 +81,10 @@ if (modoDemo) {
       var fichaB=Object.assign({},ficha,{ganancia:"55",aceiteDel:"250 cSt",precargaTras:"9 mm",notas:"Ejemplo de ajuste para comparar."});
       var a={version:2,terr:"Tierra media",horq:"200 cSt",amort:"575 cSt",des:"20T / 50T",neum:"Serie",gyro:"50%",ficha:ficha};
       var b={version:2,terr:"Tierra media",horq:"250 cSt",amort:"575 cSt",des:"20T / 50T",neum:"Serie",gyro:"55%",ficha:fichaB};
-      var moto={modelo:"Losi Promoto-MX",dorsal:"99",disc:"MX",colores:[],fotos:["","","",""],vtas:8,setup:a};
+      var modelosDemo={MX:"Losi Promoto-MX",SM:"Losi Promoto-SM",PISTA_1_5:"RG Evolution",RALLY:"Rally RC",
+        TT_1_8:"Mugen MBX8/MBX8R",TT_1_10:"Team Associated B6/B7 (2WD)",TOURING_1_10:"Xray T4/T5/T6",
+        CRAWLER_1_10:"Axial SCX10 III",GT_1_8:"Mugen MRX",DRIFT_1_10:"Yokomo RD2.0"};
+      var moto={modelo:modelosDemo[discDemo]||"Losi Promoto-MX",dorsal:"99",disc:discDemo,colores:[],fotos:["","","",""],vtas:8,setup:a};
       if(tipoDemo==="sm") {
         ficha.terreno="Asfalto Liso";
         ficha.modo="On-Road / Street (2 parpadeos)";
@@ -97,6 +108,18 @@ if (modoDemo) {
         a={version:2,ficha:{chasis:chasis,propulsion:"ELECTRICO",terreno:"Tierra compacta"}};
         b={version:2,ficha:{chasis:chasis,propulsion:"ELECTRICO",terreno:"Tierra compacta",notas:"Ejemplo de ajuste para comparar."}};
         moto={modelo:chasis,dorsal:"99",disc:disc,colores:[],fotos:["","","",""],vtas:8,setup:a};
+      }
+      if(tipoDemo==="1_10touring" || tipoDemo==="1_10crawler" || tipoDemo==="1_8gt" || tipoDemo==="1_10drift") {
+        var configDemo={
+          "1_10touring":{disc:"TOURING_1_10",terreno:"Moqueta",chasis:"Xray T4/T5/T6",propulsion:"ELECTRICO"},
+          "1_10crawler":{disc:"CRAWLER_1_10",terreno:"Tierra",chasis:"Axial SCX10 III",propulsion:"ELECTRICO"},
+          "1_8gt":{disc:"GT_1_8",terreno:"Asfalto",chasis:"Mugen MRX",propulsion:"ELECTRICO"},
+          "1_10drift":{disc:"DRIFT_1_10",terreno:"Asfalto",chasis:"Yokomo RD2.0",propulsion:"ELECTRICO"}
+        }[tipoDemo];
+        var fichaCategoria=Object.assign({},ficha,{disc:configDemo.disc,terreno:configDemo.terreno,chasis:configDemo.chasis,propulsion:configDemo.propulsion});
+        a={version:2,ficha:fichaCategoria};
+        b={version:2,ficha:Object.assign({},fichaCategoria,{notas:"Ejemplo de ajuste para comparar."})};
+        moto={modelo:configDemo.chasis,dorsal:"99",disc:configDemo.disc,colores:[],fotos:["","","",""],vtas:8,setup:a};
       }
       var vueltas=[32500,31800,30900,31500,30700,31100,32900,31300];
       mxDemo.vueltas=vueltas.slice();

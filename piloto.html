@@ -11,7 +11,7 @@
 <script>
 var tipoDemo = new URLSearchParams(location.search).get("demo");
 var modoRally = tipoDemo === "rally";
-var modoDemo = ["1","mx","sm","rally","1_5pista","1_8tt","1_10tt"].indexOf(tipoDemo)>=0;
+var modoDemo = ["1","mx","sm","rally","1_5pista","1_8tt","1_10tt","1_10touring","1_10crawler","1_8gt","1_10drift"].indexOf(tipoDemo)>=0;
 var mxMostrarModelos3D = false;
 var mxAccesoPilotoPermitido = modoDemo;
 if (!modoDemo && tipoDemo === null) {
@@ -27,8 +27,8 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612141800">
-<script src="mx-demo.js?v=202612081340"></script>
+<link rel="stylesheet" href="mx.css?v=202612151200">
+<script src="mx-demo.js?v=202612151200"></script>
 <script type="module">
 if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js").catch(function(err){
   if(typeof errorVisor3DP==="function")errorVisor3DP(err); else console.error("No se pudo cargar model-viewer:",err);
@@ -194,11 +194,13 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
   </div>
   <section id="sec_showroom" class="card showroom" style="display:none">
     <div id="selectorCategoriaDemo" hidden>
-      <label id="categoriaLabel" for="categoriaDemo">+ Añadir / cambiar categoría</label>
-      <select id="categoriaDemo" onchange="mxGar.cambiarCategoria(this.value)">
-        <option value="MX">🏍️ MX</option><option value="SM">🏁 SM</option>
-        <option value="PISTA_1_5">🔥 1/5 PISTA</option><option value="RALLY">🚗 RALLY</option>
-        <option value="TT_1_8">🏎️ 1/8 TT</option><option value="TT_1_10">⚡ 1/10 TT</option>
+      <label id="categoriaLabel" for="categoriaDemo">Categoría + Añadir Categoría</label>
+      <select id="categoriaDemo" onchange="cambiarCategoriaPilotoP(this.value)">
+        <option value="mx">🏍️ MX (Motocross)</option><option value="sm">🏁 SM (Supermoto)</option>
+        <option value="1_5pista">🔥 1/5 PISTA (Superbike)</option><option value="rally">🚗 RC RALLY</option>
+        <option value="1_8tt">🏜️ 1/8 TT (Buggy / Truggy)</option><option value="1_10tt">⚡ 1/10 TT (Buggy 2WD / 4WD)</option>
+        <option value="1_10touring">🏁 1/10 TOURING</option><option value="1_10crawler">🧗 1/10 CRAWLER (Escala 4x4)</option>
+        <option value="1_8gt">🏎️ 1/8 GT (On-Road)</option><option value="1_10drift">💨 1/10 DRIFT (RWD)</option>
       </select>
       <div id="estadoCategoriasP" role="status" aria-live="polite"></div>
       <div id="avisoPrivacidadCategoriasP" hidden>Los reglajes y tandas sincronizados pueden ser leídos o modificados por terceros con las reglas actuales. No guardes información privada en ellos.</div>
@@ -236,6 +238,16 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
     </details>
     <div id="notaRadioP" role="status"></div>
     <div id="showroomSetup" class="box-sub" aria-label="Reglajes activos de la moto"></div>
+    <section class="box-sub" aria-labelledby="tituloSetupPublicoP">
+      <h3 id="tituloSetupPublicoP">🌐 Setup público de la categoría</h3>
+      <button type="button" onclick="publicarSetupCategoriaP()">📤 PUBLICAR MI SETUP</button>
+      <label for="selSetupPublicoP">Comparar con este piloto</label>
+      <select id="selSetupPublicoP"><option value="">Cargando setups públicos...</option></select>
+      <button type="button" onclick="compararSetupPublicoP()">⚖️ Comparar Setup con este Piloto</button>
+      <div id="resultadoComparacionSetupP" role="status" aria-live="polite"></div>
+      <div id="estadoSetupPublicoP" role="status" aria-live="polite"></div>
+    </section>
+    <div id="consejoTecnicoP" class="box-sub" role="status" aria-live="polite"></div>
     <div class="showroom-actions">
       <button class="ingeniero-hablar ingeniero-nombre" onclick="vibrar();mxIngeniero.abrir(true)">🎙️ Hablar con Ingeniero MX</button>
       <button onclick="vibrar();verTab('garaje')">🔧 GARAJE / CAMBIAR MOTO</button>
@@ -370,6 +382,40 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         <div class="ble-mini-valores"><span>GPS <b id="bleMiniSPD">--</b> km/h</span><span>INCL. <b id="bleMiniRoll">--</b> / <b id="bleMiniMax">--</b>°</span><span>🛰️ <b id="bleMiniSats">--</b></span></div>
         <div class="ble-mini-barras"><div><span>GAS <b id="bleMiniGas">--</b></span><progress id="bleMiniGasBar" max="100" value="0"></progress></div><div><span>FRENO TRAS. / DEL. <b id="bleMiniFreno">--</b></span><progress id="bleMiniFrenoBar" max="100" value="0"></progress></div></div>
       </div>
+      <div id="disciplinaControlsP" hidden>
+        <section id="controlesRallyP" class="box-sub" hidden>
+          <b>🚗 TRAMOS CRONOMETRADOS</b>
+          <select id="selTramoRallyP" aria-label="Tramo cronometrado">
+            <option>TC1</option><option>TC2</option><option>TC3</option><option>TC4</option><option>TC5</option>
+            <option>TC6</option><option>TC7</option><option>TC8</option><option>TC9</option><option>TC10</option>
+          </select>
+          <button id="btnTramoRallyP" type="button" onclick="alternarTramoRallyP()">▶️ INICIAR TC</button>
+          <button type="button" onclick="registrarSalidaPistaRallyP()">⚠️ SALIDA DE PISTA</button>
+          <div id="estadoRallyP" role="status" aria-live="polite"></div>
+        </section>
+        <section id="controlesCrawlerP" class="box-sub" hidden>
+          <b>🧗 PUERTAS Y PENALIZACIONES</b>
+          <div id="marcadorCrawlerP" role="status" aria-live="polite">Puertas: 0 · Penalización: 0</div>
+          <div class="grid2">
+            <button type="button" onclick="registrarPenalizacionCrawlerP(10,'TOQUE PUERTA')">🚧 +10 TOQUE PUERTA</button>
+            <button type="button" onclick="registrarPenalizacionCrawlerP(20,'VUELCO / WINCH')">🔄 +20 VUELCO / WINCH</button>
+            <button type="button" onclick="registrarPenalizacionCrawlerP(5,'MARCHA ATRÁS')">⏪ +5 MARCHA ATRÁS</button>
+            <button type="button" onclick="registrarPenalizacionCrawlerP(-5,'PUERTA LIMPIA')">✨ -5 PUERTA LIMPIA</button>
+          </div>
+        </section>
+        <section id="controlesDriftP" class="box-sub" hidden>
+          <b>💨 DRIFT · VALORACIÓN</b>
+          <select id="selRolDriftP" onchange="guardarRolDriftP(this.value)" aria-label="Rol de drift">
+            <option value="LEAD">🔥 LEAD</option><option value="CHASE">⚡ CHASE</option>
+          </select>
+          <label for="selValoracionDriftP">Valoración de la tanda</label>
+          <select id="selValoracionDriftP" onchange="guardarValoracionDriftP(this.value)">
+            <option value="">Sin valorar</option><option value="1">1 · Incompleta</option><option value="2">2 · A mejorar</option>
+            <option value="3">3 · Correcta</option><option value="4">4 · Muy buena</option><option value="5">5 · Excelente</option>
+          </select>
+          <div id="estadoDriftP" role="status" aria-live="polite"></div>
+        </section>
+      </div>
       <div class="pista-ultimas">
         <div id="lblDeltaVivo" style="font-size:14px;font-weight:bold;color:#aaa;margin-top:6px">Ultima: --</div>
         <div style="font-size:14px;font-weight:bold;color:#20c997;margin-top:3px"><span id="lblUltimaVivo">Última: --</span> · <span id="lblMejorVivo">Mejor: --</span></div>
@@ -399,8 +445,10 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
     </div>
     <div id="cardNitroP" class="card" hidden>
       <b>⛽ DEPÓSITO NITRO</b>
+      <div id="nitroSetupResumenP" role="status"></div>
+      <div>Walkie-Talkie manual en pista: pulsa el botón del Ingeniero para hablar; no se activa escucha automática por el ruido del escape.</div>
       <div id="estadoNitroP" role="status" aria-live="polite"></div>
-      <button type="button" onclick="registrarRepostajeNitroP()">⛽ REGISTRAR REPOSTAJE</button>
+      <button type="button" onclick="registrarRepostajeNitroP()">⛽ REPOSTAJE</button>
       <p>Tiempo de uso estimado a partir de los pasos registrados; no mide combustible. Configura los minutos por depósito en la hoja de reglajes.</p>
     </div>
     <div class="card" id="misionLimpiaP" role="status" aria-live="polite">🎯 Misión técnica del día: 5 vueltas seguidas sin caídas notificadas.</div>
@@ -664,10 +712,10 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
     document.write('<script src="vendor/firebase/firebase-app-compat.js"><\/script>');
     document.write('<script src="vendor/firebase/firebase-database-compat.js"><\/script>');
   }
-  ["mx-auth.js?v=202612140900","mx-core.js?v=202612140900","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612140200",
+  ["mx-auth.js?v=202612140900","mx-core.js?v=202612151200","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612151200",
    "mx-radio.js?v=202612121400","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612121700",
-   "mx-garaje.js?v=202612120100","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612121500",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612141600","mx-telemetria-vueltas.js?v=202612110500","mx-piloto.js?v=202612140200","mx-telemetria-trazado.js?v=202612121800","mx-radio-piloto.js?v=202612140400",
+   "mx-garaje.js?v=202612151200","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612151200",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612141600","mx-telemetria-vueltas.js?v=202612110500","mx-piloto.js?v=202612151200","mx-telemetria-trazado.js?v=202612121800","mx-radio-piloto.js?v=202612151200",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612081320"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
