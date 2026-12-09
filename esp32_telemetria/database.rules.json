@@ -1,0 +1,561 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "mx_pro": {
+      ".read": false,
+      ".write": false,
+      "telemetriaEnVivo": {
+      ".read": true,
+      "$uid": {
+        ".write": "newData.val() === null || (newData.hasChildren(['nombre', 'disc', 'circuito', 'ts']) && newData.child('nombre').isString() && newData.child('nombre').val().length <= 40 && newData.child('disc').isString() && newData.child('disc').val().length <= 30 && newData.child('circuito').isString() && newData.child('circuito').val().length <= 100 && newData.child('ts').isNumber() && newData.child('ts').val() >= now - 300000 && newData.child('ts').val() <= now + 300000)",
+        "nombre": { ".validate": true },
+        "disc": { ".validate": true },
+        "circuito": { ".validate": true },
+        "ts": { ".validate": true },
+        "inclinacionMax": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 180" },
+        "muestra": {
+          ".validate": "newData.hasChildren()",
+          "t1": { ".validate": "newData.isNumber() && newData.val() >= -55 && newData.val() <= 300" },
+          "t2": { ".validate": "newData.isNumber() && newData.val() >= -55 && newData.val() <= 300" },
+          "t3": { ".validate": "newData.isNumber() && newData.val() >= -55 && newData.val() <= 300" },
+          "v": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+          "s": { ".validate": "newData.isNumber() && newData.val() >= -100 && newData.val() <= 100" },
+          "g": { ".validate": "newData.isNumber() && newData.val() >= -100 && newData.val() <= 100" },
+          "fb": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+          "roll": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+          "pitch": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+          "yaw": { ".validate": "newData.isNumber() && newData.val() >= -2000 && newData.val() <= 2000" },
+          "gx": { ".validate": "newData.isNumber() && newData.val() >= -20 && newData.val() <= 20" },
+          "gy": { ".validate": "newData.isNumber() && newData.val() >= -20 && newData.val() <= 20" },
+          "gz": { ".validate": "newData.isNumber() && newData.val() >= -40 && newData.val() <= 40" },
+          "rx": { ".validate": "newData.isNumber() && newData.val() >= -4000 && newData.val() <= 4000" },
+          "ry": { ".validate": "newData.isNumber() && newData.val() >= -4000 && newData.val() <= 4000" },
+          "gzCalibrado": { ".validate": "newData.isBoolean()" },
+          "sats": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 255 && newData.val() % 1 === 0" },
+          "spd": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 400" },
+          "lat": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+          "lon": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+          "hdg": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 360" },
+          "$other": { ".validate": false }
+        },
+        "$other": { ".validate": false }
+      }
+      },
+      "telemetriaSesiones": {
+        ".read": true,
+        "$categoria": {
+          "$circuito": {
+            "$uid": {
+              "$sesion": {
+                ".write": true,
+                ".validate": "newData.hasChildren(['uid','disc','circuito','piloto','inicio','fin','sesion']) && newData.child('uid').val() === $uid && newData.child('disc').val() === $categoria && newData.child('circuito').val() === $circuito && newData.child('piloto').isString() && newData.child('piloto').val().length <= 40 && newData.child('sesion').isString() && newData.child('sesion').val().length <= 200 && newData.child('inicio').isNumber() && newData.child('fin').isNumber()"
+              }
+            }
+          }
+        }
+      },
+      "telemetriaIndice": {
+        ".read": true,
+        "$categoria": {
+          "$circuito": {
+            "$uid": {
+              "$vuelta": {
+                ".write": true,
+                ".validate": "newData.hasChildren(['uid','disc','circuito','piloto','inicio','fin','ms','sesion']) && newData.child('uid').val() === $uid && newData.child('disc').val() === $categoria && newData.child('circuito').val() === $circuito && newData.child('piloto').isString() && newData.child('piloto').val().length <= 40 && newData.child('sesion').isString() && newData.child('sesion').val().length <= 200 && newData.child('inicio').isNumber() && newData.child('fin').isNumber() && newData.child('ms').isNumber() && newData.child('ms').val() > 0 && newData.child('fin').val() - newData.child('inicio').val() === newData.child('ms').val()"
+              }
+            }
+          }
+        }
+      },
+      "telemetriaVueltas": {
+        ".read": true,
+        "$categoria": {
+          "$circuito": {
+            "$uid": {
+              "$vuelta": {
+                ".write": true,
+                ".validate": "newData.hasChildren(['uid','disc','circuito','piloto','inicio','fin','ms','sesion','muestras']) && newData.child('uid').val() === $uid && newData.child('disc').val() === $categoria && newData.child('circuito').val() === $circuito && newData.child('piloto').isString() && newData.child('piloto').val().length <= 40 && newData.child('sesion').isString() && newData.child('sesion').val().length <= 200 && newData.child('inicio').isNumber() && newData.child('fin').isNumber() && newData.child('ms').isNumber() && newData.child('ms').val() > 0 && newData.child('fin').val() - newData.child('inicio').val() === newData.child('ms').val()",
+                "muestras": {
+                  "$muestra": {
+                    ".validate": "$muestra.matches(/^(0|[1-9][0-9]{0,5})$/) && newData.child('0').isNumber() && newData.child('0').val() >= 0 && newData.child('0').val() < newData.parent().parent().child('ms').val()",
+                    "$campo": { ".validate": "$campo.matches(/^([0-9]|1[0-3])$/) && newData.isNumber()" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "telemetriaTrazadas": {
+        ".read": true,
+        "$uid": {
+          ".write": true,
+          "$categoria": {
+            "$circuito": {
+              "$vuelta": {
+                "$muestra": {
+                  ".validate": "$muestra.matches(/^(0|[1-9][0-9]{0,5})$/) && newData.child('0').isNumber() && newData.child('0').val() >= -90 && newData.child('0').val() <= 90 && newData.child('1').isNumber() && newData.child('1').val() >= -180 && newData.child('1').val() <= 180",
+                  "$campo": { ".validate": "$campo.matches(/^[01]$/) && newData.isNumber()" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "cuentas": {
+        ".read": false,
+        ".write": false,
+        "$uid": {
+          ".read": true,
+          ".write": "newData.val() === null || (newData.hasChildren(['nombre']) && newData.child('nombre').isString() && newData.child('nombre').val().length <= 40 && (!newData.hasChild('claveHash') || (newData.child('claveHash').isString() && newData.child('claveHash').val().length <= 80)) && (!newData.hasChild('pinHash') || (newData.child('pinHash').isString() && newData.child('pinHash').val().length <= 80)))"
+        }
+      },
+      "cuentas_idx": {
+        ".read": true,
+        ".write": false,
+        "$uid": {
+          ".write": "newData.val() === null || (newData.hasChildren(['nombre']) && newData.child('nombre').isString() && newData.child('nombre').val().length <= 40 && !newData.hasChild('claveHash') && !newData.hasChild('pinHash') && !newData.hasChild('clave') && !newData.hasChild('pin'))"
+        }
+      },
+      "config": {
+        "dirHash": {
+          ".read": "auth != null",
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && newData.isString() && newData.val().length <= 80"
+        },
+        "acceso": {
+          ".read": true,
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && newData.hasChild('modo') && newData.child('modo').isString() && newData.child('modo').val().length <= 20 && (!newData.hasChild('codigo') || (newData.child('codigo').isString() && newData.child('codigo').val().length <= 30))"
+        },
+        "perfiles_camara": {
+          ".read": true,
+          "$pid": {
+            ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && (newData.val() === null || (newData.hasChild('nombre') && newData.child('nombre').isString() && newData.child('nombre').val().length <= 50))"
+          }
+        }
+      },
+      "configuracionGlobal": {
+        ".read": false,
+        ".write": false,
+        "geminiApiKey": {
+          ".read": "auth != null",
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+          ".validate": "newData.isString() && newData.val().length <= 256"
+        },
+        "geminiLimiteDiario": {
+          ".read": true,
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 500 && newData.val() % 1 === 0"
+        },
+        "jefaLimiteDiario": {
+          ".read": true,
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 500 && newData.val() % 1 === 0"
+        },
+        "pushHabilitado": {
+          ".read": true,
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+          ".validate": "newData.isBoolean()"
+        },
+        "fcmVapidKey": {
+          ".read": true,
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+          ".validate": "newData.isString() && newData.val().length <= 512"
+        },
+        "pushEndpointUrl": {
+          ".read": true,
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+          ".validate": "newData.isString() && newData.val().length <= 2048"
+        },
+        "$other": {
+          ".write": false
+        }
+      },
+      "jefaCuotaDiaria": {
+        "$fecha": {
+          ".read": true,
+          ".write": "$fecha.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) && newData.isNumber() && newData.val() % 1 === 0 && ((!data.exists() && newData.val() === 1) || (data.isNumber() && newData.val() === data.val() + 1)) && newData.val() <= (root.child('mx_pro/configuracionGlobal/jefaLimiteDiario').exists() ? root.child('mx_pro/configuracionGlobal/jefaLimiteDiario').val() : 15)"
+        }
+      },
+      "pilotosNotificaciones": {
+        ".read": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+        "$pilotoKey": {
+          ".write": "(auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2') || (newData.exists() && newData.child('control').isString() && newData.child('control').val().matches(/^[a-f0-9]{64}$/) && ((!data.exists() && newData.child('activo').val() === true) || (data.exists() && newData.child('control').val() === data.child('control').val())))",
+          ".validate": "newData.hasChildren(['control', 'piloto', 'updatedAt', 'activo']) && newData.child('piloto').isString() && newData.child('piloto').val().length <= 40 && newData.child('updatedAt').isNumber() && newData.child('activo').isBoolean() && (newData.child('activo').val() === false || (root.child('mx_pro/configuracionGlobal/pushHabilitado').val() === true && root.child('mx_pro/configuracionGlobal/fcmVapidKey').isString() && root.child('mx_pro/configuracionGlobal/fcmVapidKey').val() !== '' && newData.child('endpoint').isString() && newData.child('endpoint').val().matches(/^https:\\/\\/.{1,2039}$/) && newData.child('keys/p256dh').isString() && newData.child('keys/p256dh').val().length <= 512 && newData.child('keys/auth').isString() && newData.child('keys/auth').val().length <= 512))"
+        }
+      },
+      "hotlapSemanal": {
+        ".read": true,
+        "$semana": {
+          "$disciplina": {
+            ".write": "$semana.matches(/^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$/) && ($disciplina === 'MX' || $disciplina === 'SM' || $disciplina === 'PISTA_1_5' || $disciplina === 'RALLY' || $disciplina === 'TT_1_8' || $disciplina === 'TT_1_10') && ((auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && !newData.exists()) || (newData.exists() && newData.child('tiempoMs').isNumber() && (!data.exists() || newData.child('tiempoMs').val() < data.child('tiempoMs').val())))",
+            ".validate": "newData.hasChildren(['piloto', 'pilotoId', 'tiempoMs', 'tiempoTexto', 'moto', 'updatedAt']) && newData.child('piloto').isString() && newData.child('piloto').val().length > 0 && newData.child('piloto').val().length <= 40 && newData.child('pilotoId').isString() && newData.child('pilotoId').val().length > 0 && newData.child('pilotoId').val().length <= 128 && newData.child('tiempoMs').isNumber() && newData.child('tiempoMs').val() > 0 && newData.child('tiempoMs').val() % 1 === 0 && newData.child('tiempoTexto').isString() && newData.child('tiempoTexto').val().length <= 32 && newData.child('moto').isString() && newData.child('moto').val().length <= 100 && newData.child('updatedAt').isNumber() && newData.child('updatedAt').val() >= now - 300000 && newData.child('updatedAt').val() <= now + 300000"
+          }
+        }
+      },
+      "hotlapPushCooldown": {
+        "$pilotoId": {
+          ".read": true,
+          ".write": "newData.isNumber() && newData.val() >= now - 300000 && newData.val() <= now + 300000 && (!data.exists() || newData.val() >= data.val() + 5000)"
+        }
+      },
+      "circuitos_lista": {
+        ".read": true,
+        "$cid": {
+          ".write": "newData.val() === null || (newData.hasChildren(['nombre', 'pais']) && newData.child('nombre').isString() && newData.child('nombre').val().length <= 50 && newData.child('pais').isString() && newData.child('pais').val().length <= 50)"
+        }
+      },
+      "salas": {
+        "$salaId": {
+          "zonaPista": {
+            ".read": true,
+            ".write": "newData.exists()",
+            ".validate": "newData.hasChildren(['top', 'bottom', 'left', 'right']) && newData.child('top').isNumber() && newData.child('bottom').isNumber() && newData.child('left').isNumber() && newData.child('right').isNumber() && newData.child('top').val() >= 0 && newData.child('bottom').val() <= 100 && newData.child('left').val() >= 0 && newData.child('right').val() <= 100 && newData.child('top').val() % 1 === 0 && newData.child('bottom').val() % 1 === 0 && newData.child('left').val() % 1 === 0 && newData.child('right').val() % 1 === 0 && newData.child('top').val() < newData.child('bottom').val() && newData.child('left').val() < newData.child('right').val()",
+            "top": { ".validate": true },
+            "bottom": { ".validate": true },
+            "left": { ".validate": true },
+            "right": { ".validate": true },
+            "$other": { ".validate": false }
+          }
+        }
+      },
+      "circuitos": {
+        "$circId": {
+          ".read": true,
+          "trazadoGps": {
+            ".write": "newData.exists()",
+            ".validate": "newData.hasChildren(['version', 'metrosCuerda', 'puntos', 'meta', 'actualizado', 'autor']) && newData.child('version').val() === 1 && newData.child('metrosCuerda').isNumber() && newData.child('metrosCuerda').val() > 0 && newData.child('metrosCuerda').val() < 100000 && newData.child('actualizado').isNumber() && newData.child('autor').isString() && newData.child('autor').val().length <= 128",
+            "puntos": {
+              ".validate": "newData.hasChildren(['0', '1', '2'])",
+              "$punto": {
+                ".validate": "$punto.matches(/^(0|[1-9][0-9]{0,2})$/) && newData.hasChildren(['lat', 'lon']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lon').isNumber() && newData.child('lon').val() >= -180 && newData.child('lon').val() <= 180 && (!newData.child('pitch').exists() || newData.child('pitch').isNumber()) && (!newData.child('roll').exists() || newData.child('roll').isNumber()) && (!newData.child('gx').exists() || newData.child('gx').isNumber()) && (!newData.child('gy').exists() || newData.child('gy').isNumber()) && (!newData.child('gz').exists() || newData.child('gz').isNumber()) && (!newData.child('rx').exists() || newData.child('rx').isNumber()) && (!newData.child('ry').exists() || newData.child('ry').isNumber()) && (!newData.child('yaw').exists() || newData.child('yaw').isNumber()) && (!newData.child('gzCalibrado').exists() || newData.child('gzCalibrado').isBoolean())",
+                "lat": { ".validate": true },
+                "lon": { ".validate": true },
+                "pitch": { ".validate": true },
+                "roll": { ".validate": true },
+                "gx": { ".validate": true },
+                "gy": { ".validate": true },
+                "gz": { ".validate": true },
+                "rx": { ".validate": true },
+                "ry": { ".validate": true },
+                "yaw": { ".validate": true },
+                "gzCalibrado": { ".validate": true },
+                "$other": { ".validate": false }
+              }
+            },
+            "saltos": {
+              "$salto": {
+                ".validate": "$salto.matches(/^(0|[1-9][0-9]?)$/) && newData.hasChildren(['lat','lon','tiempoAireMs','impactoG','minG']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lon').isNumber() && newData.child('lon').val() >= -180 && newData.child('lon').val() <= 180 && newData.child('tiempoAireMs').isNumber() && newData.child('tiempoAireMs').val() >= 0 && newData.child('tiempoAireMs').val() <= 6000 && newData.child('impactoG').isNumber() && newData.child('minG').isNumber()",
+                "lat": { ".validate": true }, "lon": { ".validate": true },
+                "tiempoAireMs": { ".validate": true }, "impactoG": { ".validate": true }, "minG": { ".validate": true },
+                "$other": { ".validate": false }
+              }
+            },
+            "meta": {
+              ".validate": "newData.hasChildren(['lat', 'lon', 'radio', 'enfriamiento']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lon').isNumber() && newData.child('lon').val() >= -180 && newData.child('lon').val() <= 180 && newData.child('radio').val() === 8 && newData.child('enfriamiento').val() === 10000",
+              "lat": { ".validate": true },
+              "lon": { ".validate": true },
+              "radio": { ".validate": true },
+              "enfriamiento": { ".validate": true },
+              "$other": { ".validate": false }
+            },
+            "version": { ".validate": true },
+            "metrosCuerda": { ".validate": true },
+            "actualizado": { ".validate": true },
+            "autor": { ".validate": true },
+            "$other": { ".validate": false }
+          },
+          "radioControl": {
+            ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+            ".validate": "newData.hasChild('permitir') && newData.child('permitir').isBoolean()"
+          },
+          "sala": {
+            ".write": "(auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2') || (newData.exists() && (root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() !== false || (newData.child('bandera').val() === data.child('bandera').val() && newData.child('banderaTs').val() === data.child('banderaTs').val() && newData.child('zonaBandera').val() === data.child('zonaBandera').val() && newData.child('reportadoPor').val() === data.child('reportadoPor').val()) || (newData.child('bandera').val() === 'CUADROS' && data.child('monitor/estado').val() === 'ACTIVO' && newData.child('monitor/estado').val() === 'FINALIZADO' && newData.child('estado').val() === 'FINISHED')))"
+          },
+          "antenas": {
+            "$antId": {
+              ".write": true
+            }
+          },
+          "pilotos": {
+            "$uid": {
+              ".write": "newData.val() === null || (!newData.hasChild('nombre') || (newData.child('nombre').isString() && newData.child('nombre').val().length <= 40))"
+            }
+          },
+          "garaje": {
+            "$uid": {
+              ".write": "newData.val() === null || (!newData.hasChild('setupTxt') || (newData.child('setupTxt').isString() && newData.child('setupTxt').val().length <= 300))"
+            }
+          },
+          "eventos": {
+            ".write": true
+          },
+          "pasos_crono": {
+            "$pasoId": {
+              ".write": "!data.exists() && newData.hasChildren(['ts', 'antId']) && newData.child('ts').isNumber() && newData.child('antId').isString() && newData.child('antId').val().length <= 40"
+            }
+          },
+          "pasos_lock": {
+            ".write": true
+          },
+          "solo_pilotos": {
+            "$uid": {
+              ".write": "newData.hasChildren(['activo', 'nombre', 'ts']) && newData.child('activo').isBoolean() && newData.child('nombre').isString() && newData.child('nombre').val().length <= 40 && newData.child('ts').isNumber()"
+            }
+          },
+          "salidas_offline": {
+            "$uid": {
+              "$sessionId": {
+                ".write": "!data.exists() && newData.hasChildren(['sessionId', 'fecha', 'vueltas']) && newData.child('sessionId').isString() && newData.child('sessionId').val().length <= 120 && newData.child('fecha').isNumber() && newData.child('vueltas').isNumber() && newData.child('vueltas').val() >= 0 && newData.child('vueltas').val() <= 100000"
+              }
+            }
+          },
+          "campeonato": {
+            ".write": true
+          }
+        }
+      },
+      "fotos_podio": {
+        "$circId": {
+          ".read": true,
+          "$uid": {
+            ".write": "newData.val() === null || (newData.hasChildren(['motoId', 'img', 'autorizada', 'ts']) && newData.child('motoId').isString() && newData.child('motoId').val().length <= 64 && newData.child('img').isString() && newData.child('img').val().length <= 250000 && newData.child('autorizada').val() === true && newData.child('ts').isNumber())"
+          }
+        }
+      },
+      "instalaciones_preparadas": {
+        "$id": {
+          ".write": "$id.matches(/^inst_[a-z0-9_]+$/) && newData.hasChildren(['preparadaRedOficial', 'rol', 'circuito', 'ts']) && newData.child('preparadaRedOficial').val() === true && newData.child('rol').val() === 'DIRECCION' && newData.child('circuito').isString() && newData.child('circuito').val().length <= 100 && newData.child('ts').isNumber()"
+        }
+      },
+      "sectores_circuito": {
+        "$circId": {
+          ".read": true,
+          ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+        }
+      },
+      "amistosas": {
+        "$circId": {
+          ".read": true,
+          "$roomId": {
+            ".read": true,
+            ".write": "(!data.exists() && $roomId.matches(/^[0-9]{4}$/) && newData.hasChildren(['status', 'code', 'circuitId', 'hostUid', 'hostName', 'createdAt', 'sala', 'pilotos', 'garaje']) && newData.child('status').val() === 'ACTIVE' && newData.child('code').val() === $roomId && newData.child('circuitId').val() === $circId && newData.child('hostUid').isString() && newData.child('hostName').isString() && newData.child('hostName').val().length <= 40 && newData.child('createdAt').isNumber() && (root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() !== false || (!newData.child('sala/bandera').exists() && !newData.child('sala/banderaTs').exists() && !newData.child('sala/zonaBandera').exists() && !newData.child('sala/reportadoPor').exists()))) || (data.exists() && newData.child('hostUid').val() === data.child('hostUid').val() && newData.child('code').val() === data.child('code').val() && newData.child('circuitId').val() === data.child('circuitId').val() && newData.child('status').val() === 'FINISHED' && (root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() !== false || (newData.child('sala/bandera').val() === data.child('sala/bandera').val() && newData.child('sala/banderaTs').val() === data.child('sala/banderaTs').val() && newData.child('sala/zonaBandera').val() === data.child('sala/zonaBandera').val() && newData.child('sala/reportadoPor').val() === data.child('sala/reportadoPor').val())))",
+            "sala": {
+              ".write": "(auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2') || (newData.exists() && (root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() !== false || (newData.child('bandera').val() === data.child('bandera').val() && newData.child('banderaTs').val() === data.child('banderaTs').val() && newData.child('zonaBandera').val() === data.child('zonaBandera').val() && newData.child('reportadoPor').val() === data.child('reportadoPor').val())))"
+            },
+            "pilotos": {
+              ".write": true
+            },
+            "garaje": {
+              "$uid": {
+                ".write": true
+              }
+            },
+            "antenas": {
+              "$antId": {
+                ".write": true
+              }
+            },
+            "rolesAntena": {
+              "$antId": {
+                ".write": true
+              }
+            },
+            "eventos": {
+              ".write": true
+            },
+            "pasos_crono": {
+              "$pasoId": {
+                ".write": "!data.exists() && newData.hasChildren(['ts', 'antId']) && newData.child('ts').isNumber() && newData.child('antId').isString() && newData.child('antId').val().length <= 40"
+              }
+            },
+            "resultados": {
+              "$heatId": {
+                ".write": true
+              }
+            },
+            "antenas_img": {
+              "$antId": {
+                ".write": "newData.val() === null || (newData.hasChildren(['ts', 'img']) && newData.child('ts').isNumber() && newData.child('img').isString() && newData.child('img').val().length <= 160000)"
+              }
+            },
+            "foto_finish": {
+              ".write": "newData.val() === null || (newData.hasChildren(['ts', 'img']) && newData.child('ts').isNumber() && newData.child('img').isString() && newData.child('img').val().length <= 140000)"
+            },
+            "warmup_capturas": {
+              "$capId": {
+                ".write": "newData.val() === null || (newData.hasChildren(['ts', 'antId']) && newData.child('ts').isNumber() && newData.child('antId').isString() && (!newData.hasChild('img') || (newData.child('img').isString() && newData.child('img').val().length <= 100000)))"
+              }
+            }
+          }
+        }
+      },
+      "radio": {
+        "$circId": {
+          ".read": true,
+          "eventos": {
+            ".indexOn": ["sesion"],
+            "$evento": {
+              ".write": "(auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && !newData.exists()) || (!data.exists() && newData.exists() && root.child('mx_pro').child('circuitos').child($circId).child('radioControl/permitir').val() === true && (newData.child('sala').val() === 'oficial' || (newData.child('sala').isString() && newData.child('sala').val().matches(/^[0-9]{4}$/) && root.child('mx_pro').child('amistosas').child($circId).child(newData.child('sala').val()).child('status').val() === 'ACTIVE')))",
+              ".validate": "newData.hasChildren(['tipo', 'texto', 'uid', 'nombre', 'dorsal', 'ts', 'sesion', 'sala', 'vuelta']) && (newData.child('tipo').val() === 'aviso' || newData.child('tipo').val() === 'revision' || newData.child('tipo').val() === 'boxes' || (newData.child('tipo').val() === 'pique' && newData.child('sala').val() !== 'oficial')) && newData.child('texto').isString() && newData.child('texto').val().length <= 160 && newData.child('uid').isString() && newData.child('uid').val().length <= 80 && newData.child('nombre').isString() && newData.child('nombre').val().length <= 40 && newData.child('dorsal').isString() && newData.child('dorsal').val().length <= 20 && newData.child('sesion').isString() && newData.child('sesion').val().length <= 120 && newData.child('vuelta').isNumber() && newData.child('vuelta').val() >= 0 && newData.child('vuelta').val() <= 100000 && newData.child('ts').isNumber() && newData.child('ts').val() >= now - 15000 && newData.child('ts').val() <= now + 5000",
+              "tipo": {}, "texto": {}, "uid": {}, "nombre": {}, "dorsal": {}, "ts": {}, "sesion": {}, "sala": {}, "vuelta": {},
+              "$other": { ".validate": false }
+            }
+          }
+        }
+      },
+      "resultados_dia_amistosas": {
+        "$circId": {
+          ".read": true,
+          "$day": {
+            ".read": true,
+            ".write": "newData.val() === null",
+            "$resultId": {
+              ".write": "newData.val() === null || (newData.hasChildren(['id', 'etiqueta', 'circuitoId', 'sala', 'final']) && newData.child('etiqueta').val() === 'Amistosa' && newData.child('circuitoId').val() === $circId && newData.child('sala').isString() && newData.child('final').isNumber() && (!newData.child('res').exists() || newData.child('res').hasChildren()))"
+            }
+          }
+        }
+      },
+      "antenas_img": {
+        "$circId": {
+          ".read": true,
+          "$antId": {
+            ".write": "newData.val() === null || (newData.hasChildren(['ts', 'img']) && newData.child('img').isString() && newData.child('img').val().length <= 160000)"
+          }
+        }
+      },
+      "warmup_capturas": {
+        "$circId": {
+          ".read": true,
+          ".write": "newData.val() === null",
+          "$capId": {
+            ".write": "newData.val() === null || (newData.hasChildren(['ts', 'antId']) && (!newData.hasChild('img') || (newData.child('img').isString() && newData.child('img').val().length <= 100000)))"
+          }
+        }
+      },
+      "foto_finish": {
+        "$circId": {
+          ".read": true,
+          ".write": "newData.val() === null || (newData.hasChildren(['ts', 'img']) && newData.child('img').isString() && newData.child('img').val().length <= 140000)"
+        }
+      },
+      "mundial": {
+        ".read": true,
+        ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && !newData.exists()",
+        "$id": {
+          ".write": "newData.hasChildren(['nombre', 'mejorMs']) && newData.child('nombre').isString() && newData.child('nombre').val().length <= 40"
+        }
+      },
+      "rankingMundial": {
+        ".read": true,
+        "$categoria": {
+          "$id": {
+            ".write": "($categoria === 'MX' || $categoria === 'SM' || $categoria === 'PISTA_1_5' || $categoria === 'RALLY' || $categoria === 'TT_1_8' || $categoria === 'TT_1_10') && newData.hasChildren(['nombre', 'mejorMs', 'disc']) && newData.child('nombre').isString() && newData.child('nombre').val().length <= 40 && newData.child('mejorMs').isNumber() && newData.child('mejorMs').val() > 0 && newData.child('disc').val() === $categoria"
+          }
+        }
+      },
+      "pilotos": {
+        "$uid": {
+          "categorias": {
+            ".read": true,
+            "$categoria": {
+              "vehiculos": {
+                "$vehiculo": {
+                  ".write": "($categoria === 'MX' || $categoria === 'SM' || $categoria === 'PISTA_1_5' || $categoria === 'RALLY' || $categoria === 'TT_1_8' || $categoria === 'TT_1_10') && newData.hasChildren(['modelo', 'dorsal', 'disc', 'setup', 'actualizadoTs']) && newData.child('disc').val() === $categoria && newData.child('modelo').isString() && newData.child('modelo').val().length <= 60 && newData.child('dorsal').isString() && newData.child('dorsal').val().length <= 20 && newData.child('actualizadoTs').isNumber()"
+                }
+              },
+              "tandas": {
+                "$tanda": {
+                  ".write": "($categoria === 'MX' || $categoria === 'SM' || $categoria === 'PISTA_1_5' || $categoria === 'RALLY' || $categoria === 'TT_1_8' || $categoria === 'TT_1_10') && newData.hasChildren(['meta', 'actualizadoTs']) && newData.child('meta/moto/disc').val() === $categoria && newData.child('meta/id').isString() && newData.child('meta/id').val().length <= 200 && newData.child('actualizadoTs').isNumber()"
+                }
+              }
+            }
+          }
+        }
+      },
+      "paddock": {
+        ".read": true,
+        "$id": {
+          ".write": "newData.hasChildren(['modelo', 'piloto']) && newData.child('modelo').isString() && newData.child('modelo').val().length <= 60"
+        }
+      },
+      "paddock_fotos": {
+        ".read": true,
+        "$id": {
+          ".write": "newData.val() === null || (newData.hasChild('img') && newData.child('img').isString() && newData.child('img').val().length <= 220000)"
+        }
+      },
+      "reportes": {
+        ".read": true,
+        "$idR": {
+          ".write": "newData.val() === null || (newData.hasChildren(['texto', 'ts']) && newData.child('texto').isString() && newData.child('texto').val().length <= 400)"
+        }
+      },
+      "visitas": {
+        ".read": true,
+        "$idV": {
+          ".write": "newData.hasChildren(['ts', 'rol']) && (!newData.hasChild('nom') || (newData.child('nom').isString() && newData.child('nom').val().length <= 40))"
+        }
+      }
+    },
+    "config_comunidad": {
+      ".read": true,
+      ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+      "bote_objetivo": { ".validate": "newData.isNumber() && newData.val() >= 0.5 && newData.val() <= 10000000" },
+      "bote_actual": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+      "precio_piloto_mensual": { ".validate": "newData.isNumber() && newData.val() >= 0.01 && newData.val() <= 9999.99" },
+      "precio_piloto_anual": { ".validate": "newData.isNumber() && newData.val() >= 0.01 && newData.val() <= 9999.99" },
+      "precio_direccion_mensual": { ".validate": "newData.isNumber() && newData.val() >= 0.01 && newData.val() <= 9999.99" },
+      "precio_direccion_anual": { ".validate": "newData.isNumber() && newData.val() >= 0.01 && newData.val() <= 9999.99" }
+    },
+    "codigos_acceso": {
+      ".read": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+      ".write": false,
+      "$codigo": {
+        ".read": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+        ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+        "activo": {
+          ".read": true
+        },
+        "caducidad": {
+          ".read": true
+        },
+        "dispositivos": {
+          ".read": true,
+          ".write": "data.parent().child('activo').val() === true && newData.child('0').isString() && !newData.child('2').exists() && ((!data.exists() && !newData.child('1').exists()) || (data.child('0').val() === newData.child('0').val() && newData.child('1').isString()))",
+          "$deviceIndex": {
+            ".read": true,
+            ".write": "data.parent().parent().child('activo').val() === true && !data.exists() && newData.isString() && newData.val().length <= 100 && data.parent().parent().child('dispositivosPlazas').child($deviceIndex).val() === true",
+            ".validate": "(auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && newData.val() === data.val()) || ($deviceIndex.matches(/^(0|[1-9][0-9]?)$/) && newData.isString() && newData.val().length <= 100)"
+          }
+        },
+        "dispositivosMax": {
+          ".read": true,
+          ".validate": "(auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' && newData.val() === data.val()) || (newData.isNumber() && newData.val() >= 1 && newData.val() <= 100)"
+        },
+        "roles_dispositivo": {
+          "$deviceId": {
+            ".read": true,
+            ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+            ".validate": "newData.hasChildren(['perfil']) && (newData.child('perfil').val() === 'PILOTO' || newData.child('perfil').val() === 'DIRECCION' || newData.child('perfil').val() === 'ANTENA')"
+          }
+        }
+      }
+    },
+    "pruebas_gratuitas": {
+      ".read": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+      ".write": false,
+      "$deviceId": {
+        ".read": true,
+        ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' ? newData.val() === null : (!data.exists() && newData.hasChildren(['fecha_inicio', 'fecha_fin', 'usada']) && newData.child('fecha_inicio').isNumber() && newData.child('fecha_fin').isNumber() && newData.child('fecha_fin').val() === newData.child('fecha_inicio').val() + 2592000000 && newData.child('usada').val() === true)"
+      }
+    },
+    "solicitudes_pago": {
+      ".read": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2'",
+      ".write": false,
+      "$pushId": {
+        ".write": "auth != null && auth.uid === 'CqjwKHGExpVeTMwtNl72LyRFyhd2' || (!data.exists() && newData.hasChildren(['nombre', 'whatsapp', 'plan', 'estado', 'codigo_asignado', 'fecha']) && newData.child('nombre').isString() && newData.child('nombre').val().length > 0 && newData.child('nombre').val().length <= 80 && newData.child('whatsapp').isString() && newData.child('whatsapp').val().length <= 30 && (newData.child('plan').val() === 'piloto' || newData.child('plan').val() === 'direccion') && newData.child('estado').val() === 'pendiente' && newData.child('codigo_asignado').val() === '' && newData.child('fecha').isNumber() && (!newData.hasChild('periodicidad') || (newData.child('importe_calculado').isNumber() && newData.child('importe_calculado').val() >= 0.5 && newData.child('importe_calculado').val() <= 10000 && newData.child('importe').val() === newData.child('importe_calculado').val() && ((newData.child('periodicidad').val() === 'mensual' && newData.child('dias').val() === 30 && ((newData.child('plan').val() === 'piloto' && newData.child('aporte_mensual').val() === 5) || (newData.child('plan').val() === 'direccion' && newData.child('aporte_mensual').val() === 15))) || (newData.child('periodicidad').val() === 'anual' && newData.child('dias').val() === 365 && ((newData.child('plan').val() === 'piloto' && newData.child('aporte_mensual').val() === 4.17) || (newData.child('plan').val() === 'direccion' && newData.child('aporte_mensual').val() === 10)))))) && (!newData.hasChild('codigo_renovacion') || (newData.child('codigo_renovacion').isString() && newData.child('codigo_renovacion').val().length <= 100 && newData.child('codigo_renovacion').val().matches(/^[A-Z0-9_-]+$/))))"
+      }
+    }
+  }
+}

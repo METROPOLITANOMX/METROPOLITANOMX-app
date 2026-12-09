@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#090a0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Metropolitano MX Pro</title>
+<meta property="og:title" content="METROPOLITANO MX — Cronometraje y Telemetría RC">
+<meta property="og:description" content="Cronómetro por cámara, Radar de velocidad y Dirección de carrera para Losi Promoto-MX y Supermoto. ¡Prueba 1 mes gratis!">
+<meta property="og:image" content="https://metropolitanomx.github.io/METROPOLITANOMX-app/logo.png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="METROPOLITANO MX — Cronometraje y Telemetría RC">
+<meta name="twitter:description" content="Cronómetro por cámara, Radar de velocidad y Dirección de carrera para Losi Promoto-MX y Supermoto. ¡Prueba 1 mes gratis!">
+<meta name="twitter:image" content="https://metropolitanomx.github.io/METROPOLITANOMX-app/logo.png">
+<link rel="stylesheet" href="mx.css?v=202612120100">
+<style>
+  body{
+    min-height:100vh;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;padding:58px 16px 22px
+  }
+  .portada-logo{display:block;width:calc(100% + 32px);max-width:none;height:auto;flex:none}
+  .top-bar{position:fixed;top:8px;left:10px;right:10px;display:flex;justify-content:center;align-items:center;z-index:20}
+  .top-access{display:flex;justify-content:space-between;align-items:center;min-height:36px;margin-bottom:1px}
+  .auth-tabs{justify-content:center}
+  .auth-tabs #tReg{flex:0 1 50%}
+  button{width:100%;padding:13px;font-size:16px;border-radius:12px}
+  .btn-mini{background:linear-gradient(180deg,#262a33,#16181e);color:#ccc;border:1px solid #3c4250;padding:7px 11px;border-radius:9px;font-size:14px;width:auto;box-shadow:0 3px 0 #000}
+  .box{width:100%;max-width:390px;display:flex;flex-direction:column;gap:9px;animation:fadeUp 0.25s ease}
+  #menu{max-width:500px;display:none}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  .b-pil{background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;font-size:20px;padding:16px;box-shadow:0 3px 4px rgba(0,0,0,.4)}
+  .b-afi{background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;padding:14px;box-shadow:0 3px 4px rgba(0,0,0,.4)}
+  .b-glo{background:linear-gradient(180deg,#253244,#151d28);color:#3bc9db;border:1px solid #0dcaf0;padding:12px;font-size:15px;box-shadow:0 4px 0 #083d4c}
+  .b-vivo{display:block;background:linear-gradient(180deg,#ff5c6c,#c92a2a);color:#fff;box-shadow:0 3px 4px rgba(0,0,0,.4)}
+  .banner{background:linear-gradient(180deg,rgba(26,29,36,0.95),rgba(14,16,20,0.97));border:1px solid #353b47;border-radius:10px;padding:9px;font-size:14px;color:#3bc9db;box-shadow:0 3px 10px rgba(0,0,0,0.5)}
+  .circ-pill{background:linear-gradient(180deg,rgba(28,31,38,0.95),rgba(15,17,22,0.97));border:1px solid #3e4554;border-radius:11px;padding:6px 10px;display:flex;align-items:center;gap:8px}
+  .circ-pill select{margin:0;padding:6px 8px;font-size:14px;border:none;background:transparent;box-shadow:none;color:#ffc107;font-weight:bold}
+  .card{display:none;width:100%;max-width:390px;padding:18px;border-radius:15px;animation:fadeUp 0.2s ease}
+  .tabs{background:transparent;border:none;padding:0;box-shadow:none;margin-bottom:12px}
+  .tab{padding:9px;font-size:14px}
+  .tab.act{background:linear-gradient(180deg,#339af0,#1c7ed6);color:#fff;box-shadow:0 3px 0 #0b467a}
+  .msg{font-size:15px;font-weight:bold;margin-top:8px;text-align:center}
+  .list-scroll{max-height:52vh;overflow-y:auto;border:1px solid #2a2f3a;border-radius:9px;background:#0c0e12;padding:6px;font-size:14px}
+  .fila-mun{padding:8px;border-bottom:1px solid #242832;text-align:left}
+  .pad-card{background:#151820;border:1px solid #323746;border-radius:10px;padding:8px;margin-bottom:8px;text-align:left}
+  .pad-card img{width:100%;height:150px;object-fit:contain;background:#000;border-radius:7px;margin-bottom:6px;display:block}
+  html.mx-restricted-install #btnTopDir,html.mx-restricted-install #btnTopAnt{display:none!important}
+  html.mx-antenna-only .top-bar,html.mx-antenna-only #btnTopDir,html.mx-antenna-only #banAcceso,html.mx-antenna-only #banHotlap,
+  html.mx-antenna-only #btnVivo,html.mx-antenna-only #btnPiloto,html.mx-antenna-only #btnAfi,html.mx-antenna-only #btnGlobal{display:none!important}
+  html.mx-demo-entrada .top-bar{display:none}
+</style>
+<noscript><style>#mxSplash{display:none}</style></noscript>
+<script>
+var demoEntrada = new URLSearchParams(location.search).get("demo");
+if (["1","mx","sm","rally","1_5pista","1_8tt","1_10tt"].indexOf(demoEntrada) >= 0) location.replace("piloto.html?demo=" + demoEntrada);
+if (demoEntrada === "direccion") location.replace("director.html?demo=direccion");
+if (demoEntrada !== null) document.documentElement.classList.add("mx-demo-entrada");
+if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION") document.documentElement.classList.add("mx-restricted-install");
+</script>
+</head>
+<body>
+  <div id="mxSplash" class="mx-splash" role="status" aria-label="Inicializando telemetría MXPRO">
+    <div class="mx-splash-content">
+      <img src="logo.png" alt="">
+      <strong>METROPOLITANO MX</strong>
+      <div class="mx-splash-progress"><span></span></div>
+      <small>INICIALIZANDO TELEMETRÍA MXPRO...</small>
+    </div>
+  </div>
+  <script>
+    setTimeout(function() {
+      var splash = document.getElementById("mxSplash");
+      if (!splash) return;
+      splash.classList.add("mx-splash-out");
+      setTimeout(function(){ splash.remove(); }, 600);
+    }, 1500);
+  </script>
+  <div class="top-bar">
+    <button id="btnReportar" class="btn-mini" style="background:linear-gradient(180deg,#2a191c,#191012);color:#ff8787;border-color:#4a282c" onclick="vibrar();abrir('pRep')">📬 BUZÓN</button>
+  </div>
+  <img class="portada-logo" src="logo.png" alt="Metropolitano MX">
+  <div id="entradaDemo" class="card" style="display:block;max-width:500px;margin:0 auto 10px">
+    <button type="button" class="b-pil" onclick="location.href='index.html?demo=1'">🎮 PROBAR DEMO INTERACTIVA</button>
+    <button type="button" class="b-pil" onclick="location.href='index.html?demo=direccion'">🏁 DEMO DIRECCIÓN (TORRE DE CONTROL)</button>
+  </div>
+  <div id="demoNoDisponible" style="display:none;max-width:500px;text-align:center" role="status">Esta demo aún no está disponible. No se han enviado datos.</div>
+  <script>if(demoEntrada!==null && ["1","mx","sm","rally","1_5pista","1_8tt","1_10tt","direccion"].indexOf(demoEntrada)<0) document.getElementById("demoNoDisponible").style.display="block";</script>
+  <div id="menu" class="box">
+    <div class="top-access">
+      <button id="btnTopDir" class="btn-mini" onclick="vibrar();abrirDirModal()">🏁 DIRECCION</button>
+      <button id="btnTopAnt" class="btn-mini" onclick="vibrar();irAntenas()">📡 ANTENAS</button>
+    </div>
+    <div id="banAcceso" class="banner" style="display:none;border-color:#ff4d5e;color:#ff8787;font-weight:bold"></div>
+    <div id="avisoCaducidad" class="banner" style="display:none;border-color:#ffc107;color:#ffc107">
+      <span id="textoCaducidad"></span>
+      <button onclick="vibrar();mostrarSolicitudPago(true)" style="width:auto;margin-left:6px;padding:5px 9px;background:#ffc107;color:#000">RENOVAR</button>
+    </div>
+    <div class="banner"><span id="hudCircuito">METROPOLITANO CIRCUIT</span> · <span id="hudConexion" role="status" aria-live="polite">COMPROBANDO CONEXIÓN</span></div>
+    <div id="banHotlap" class="banner">👑 HOTLAP SEMANAL: Cargando...</div>
+    <div id="presenciaIdx" class="banner" style="font-size:14px"></div>
+    <button id="btnVivo" class="b-vivo btn-shine" style="display:none" onclick="vibrar();location.href='vivo.html'">🔴 EN VIVO — METROPOLITANO</button>
+
+    <button id="btnPiloto" class="b-pil btn-shine" onclick="vibrar(25);abrirAuth('PILOTO')">🏍️ PILOTO PROMOTO</button>
+    <button id="btnAfi" class="b-afi" onclick="vibrar();abrirAuth('AFICIONADO')">🎟️ CLUB AFICIONADOS (EN VIVO)</button>
+    <button id="btnGlobal" class="b-glo" onclick="vibrar();abrirGlobal('MUN')">🌍 RANKING Y PADDOCK MUNDIAL</button>
+  </div>
+
+  <div id="boxCodInst" class="card" style="border-color:#ffc107">
+    <h3 id="lblCodInst" style="font-size:18px;color:#ffc107;text-align:center;margin:0 0 8px">🔑 ACTIVAR METROPOLITANO MX</h3>
+    <div style="font-size:14px;color:#bbb;text-align:center;margin-bottom:8px">Introduce el código personal completo que te dio el administrador (por ejemplo, DIRECCION-NOMBRE o PILOTO-NOMBRE). La palabra DIRECCION por sí sola no es un código.</div>
+    <input id="inpCodInst" placeholder="PILOTO-... o DIRECCION-..." style="margin:0">
+    <button onclick="vibrar();desbloquearInstalacion()" style="margin-top:6px;background:#ffc107;color:#000;padding:10px;font-size:14px">ACTIVAR APP</button>
+    <div id="msgCodInst" class="msg"></div>
+    <button id="btnPruebaMes" onclick="vibrar();activarPruebaGratuita()" style="margin-top:7px;background:#20c997;color:#000;padding:11px">🎁 PROBAR GRATIS 1 MES</button>
+    <div id="msgPruebaMes" class="msg"></div>
+    <button onclick="vibrar();mostrarSolicitudPago()" style="margin-top:7px;background:linear-gradient(180deg,#ff922b,#e8590c);color:#fff;padding:12px;font-size:15px">Solicitar suscripción</button>
+  </div>
+
+  <div id="pAuth" class="card">
+    <h3 id="titAuth" style="color:#ffc107;margin:0 0 10px;text-align:center">ACCESO PILOTO</h3>
+    <div class="circ-pill">
+      <span id="lblCircTit" style="font-size:14px;color:#888;font-weight:bold;white-space:nowrap">PISTA:</span>
+      <select id="selCircuitoIdx" onchange="cambiarCircuitoIdx(this.value)">
+        <option value="METROPOLITANO">🏁 METROPOLITANO CIRCUIT (MADRID)</option>
+      </select>
+    </div>
+    <button type="button" onclick="cargarListaCircuitos(true)">🔄 Actualizar circuitos</button>
+    <div id="banGps" class="banner" style="display:none;border-color:#20c997;color:#20c997;margin:8px 0"></div>
+    <form onsubmit="event.preventDefault();vibrar(25);procesarAuth()">
+      <input id="aNom" type="text" autocomplete="username" placeholder="Nombre (ej. Carlos22)">
+      <input id="aClv" type="password" autocomplete="current-password" placeholder="Contrasena">
+      <input id="aPin" type="text" placeholder="PIN recuperacion (4 numeros)" maxlength="4" inputmode="numeric" style="display:none">
+      <label id="registroCategoriaLabel" for="registroCategoria" style="display:none">Categoría inicial
+        <select id="registroCategoria">
+          <option value="">Selecciona tu categoría</option><option value="MX">🏍️ MX (Motocross)</option>
+          <option value="SM">🏁 SM (Supermoto)</option><option value="PISTA_1_5">🔥 1/5 PISTA (Superbike)</option>
+          <option value="RALLY">🚗 RC RALLY</option><option value="TT_1_8">🏎️ 1/8 TT</option><option value="TT_1_10">⚡ 1/10 TT</option>
+        </select>
+      </label>
+      <label class="chk-inline"><input id="chkRecClv" type="checkbox"> <span id="lblRecClv">Recordar usuario y contraseña</span></label>
+      <button id="bEntrar" type="submit" class="b-pil btn-shine" style="padding:13px;font-size:17px">ENTRAR</button>
+    </form>
+    <div class="tabs auth-tabs">
+      <button id="tReg" class="tab" onclick="vibrar();modoAuth('REG')">CREAR CUENTA NUEVA</button>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:9px;font-size:14px">
+      <a id="lnkOlv" href="#" onclick="abrir('pRec');return false" style="color:#0dcaf0">¿Olvidaste tu clave?</a>
+      <a id="lnkOtraPista" href="#" onclick="abrir('pCirc');return false" style="color:#ffc107">🌍 Crear circuito local</a>
+    </div>
+    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:10px;padding:11px;font-size:15px" onclick="vibrar();if(registroDesdeDemo)location.href='index.html';else abrir('menu')">VOLVER</button>
+    <div id="mAuth" class="msg"></div>
+  </div>
+
+  <div id="pRec" class="card">
+    <h3 id="titRec" style="color:#0dcaf0;margin:0 0 10px;text-align:center">RECUPERAR ACCESO</h3>
+    <input id="rNom" type="text" placeholder="Tu Nombre de piloto (obligatorio)">
+    <input id="rPin" type="text" placeholder="Tu PIN de 4 numeros" maxlength="4" inputmode="numeric">
+    <input id="rClv" type="password" placeholder="Nueva Contrasena">
+    <button id="btnRecOk" class="b-afi" style="padding:13px" onclick="vibrar();recuperarClave()">RESTABLECER Y ENTRAR</button>
+    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:15px" onclick="vibrar();abrir('pAuth')">VOLVER</button>
+    <div id="mRec" class="msg"></div>
+  </div>
+
+  <div id="pDir" class="card">
+    <h3 id="titDir" style="color:#0dcaf0;margin:0 0 10px;text-align:center">ACCESO DIRECCION</h3>
+    <form onsubmit="event.preventDefault();vibrar();entrarDir()">
+      <input id="dClv" type="password" autocomplete="current-password" placeholder="Clave de Direccion">
+      <label class="chk-inline"><input id="chkRecDir" type="checkbox"> <span id="lblRecDir">Recordar clave en este movil</span></label>
+      <button id="btnDirOk" type="submit" style="background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000;padding:13px;box-shadow:0 4px 0 #087990">ENTRAR A CONTROL</button>
+    </form>
+    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:15px" onclick="vibrar();abrir('menu')">VOLVER</button>
+    <div id="mDir" class="msg"></div>
+  </div>
+
+  <div id="pCirc" class="card">
+    <h3 id="titCirc" style="color:#ffc107;margin:0 0 6px;text-align:center">🌍 CREAR CIRCUITO LOCAL</h3>
+    <div id="subCirc" style="font-size:14px;color:#aaa;margin-bottom:10px;text-align:center">Metropolitano es exclusivo para Madrid. Crea tu circuito local para rodar y competir en el Ranking Mundial.</div>
+    <input id="cNom" type="text" placeholder="Nombre del circuito (ej. Apex Track)">
+    <input id="cPais" type="text" placeholder="Pais / Ciudad (ej. Valencia)">
+    <select id="cSup">
+      <option value="MX Tierra">🏍️ MX Tierra (Dirt)</option>
+      <option value="SM Asfalto">🏁 SM Asfalto (Tarmac)</option>
+      <option value="Mixto">🔀 Mixto (Mixed)</option>
+    </select>
+    <select id="cTrazado">
+      <option value="1.00">⚖️ Trazado Mixto / Estandar (x1.00)</option>
+      <option value="0.94">💨 Trazado Rapido / Rectas largas (x0.94)</option>
+      <option value="1.08">⛰️ Trazado Tecnico / Supercross (x1.08)</option>
+    </select>
+    <input id="cMetros" type="number" placeholder="Cuerda en metros (ej. 180) para comparar mundial" inputmode="numeric">
+    <button id="btnCircSave" class="b-afi" style="padding:13px" onclick="vibrar();guardarNuevoCircuito()">CREAR Y ACTIVAR CIRCUITO</button>
+    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:15px" onclick="vibrar();abrir('pAuth')">VOLVER</button>
+    <div id="mCirc" class="msg"></div>
+  </div>
+
+  <div id="pGlobal" class="card">
+    <div class="tabs">
+      <button id="tabGMun" class="tab act" onclick="vibrar();verSubGlobal('MUN')">🌍 RANKING MUNDIAL</button>
+      <button id="tabGPad" class="tab" onclick="vibrar();verSubGlobal('PAD')">🏍️ PADDOCK</button>
+    </div>
+    <div id="subGMun">
+      <div class="grid2">
+        <select id="filSupMun" onchange="cargarMundial()"><option value="MX">🏍️ MX Tierra</option><option value="SM">🏁 SM Asfalto</option><option value="PISTA_1_5">🔥 1/5 PISTA</option><option value="RALLY">🚗 RALLY</option><option value="TT_1_8">🏎️ 1/8 TT</option><option value="TT_1_10">⚡ 1/10 TT</option></select>
+        <select id="ordMun" onchange="cargarMundial()"><option value="TEO">🏁 Teorico 200m</option><option value="REG">📊 Regularidad + VR</option></select>
+      </div>
+      <button type="button" onclick="cargarMundial(true)">🔄 Actualizar ranking</button>
+      <button type="button" onclick="mxTelemetriaVueltas.listar(document.getElementById('filSupMun').value,circAct)">📊 VUELTAS PÚBLICAS CON TELEMETRÍA · CIRCUITO ACTIVO</button>
+      <div id="listaMundial" class="list-scroll">Cargando...</div>
+    </div>
+    <div id="subGPad" style="display:none">
+      <select id="filSupPad" onchange="cargarPaddock()"><option value="TODOS">🌐 Todas las disciplinas</option><option value="MX">🏍️ MX Tierra</option><option value="SM">🏁 SM Supermoto</option><option value="MIXTO">🔀 Mixto</option></select>
+      <button type="button" onclick="cargarPaddock(true)">🔄 Actualizar paddock</button>
+      <div id="listaPaddock" class="list-scroll">Cargando motos...</div>
+    </div>
+    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:10px;padding:11px;font-size:15px" onclick="vibrar();abrir('menu')">VOLVER</button>
+  </div>
+
+  <div id="pRep" class="card">
+    <h3 id="titRep" style="color:#ff4d5e;margin:0 0 8px;text-align:center">🛠️ BUZON DE REPORTES</h3>
+    <div id="txtRepSub" style="font-size:14px;color:#aaa;margin-bottom:8px">Describe cualquier fallo o sugerencia para Direccion:</div>
+    <textarea id="repTxt" rows="4" placeholder="Escribe aqui los detalles..."></textarea>
+    <button id="btnEnviarRep" style="background:linear-gradient(180deg,#ff6b6b,#e03131);color:#fff;padding:12px;box-shadow:0 4px 0 #7a1010" onclick="vibrar();enviarReporte()">ENVIAR REPORTE</button>
+    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:15px" onclick="vibrar();abrir('menu')">VOLVER</button>
+    <div id="mRep" class="msg"></div>
+  </div>
+
+  <div id="pPago" class="card">
+    <h3 style="color:#ff922b;margin:0 0 10px;text-align:center">SOLICITAR SUSCRIPCIÓN</h3>
+    <div id="boteComunitario" class="banner" style="border-color:#ffc107;color:#ffc107">Cargando bote comunitario...</div>
+    <progress id="progresoBote" max="100" value="0" style="width:100%" aria-label="Progreso del bote comunitario"></progress>
+    <div id="avisoRenovacionPago" style="color:#ffc107;font-size:14px"></div>
+    <div style="font-size:14px;color:#ddd;margin-bottom:8px">Elige tu plan:</div>
+    <div class="grid2">
+      <button id="planPiloto" onclick="elegirPlanPago('piloto')" style="background:#20c997;color:#000;padding:12px">🏍️ Acceso Piloto<br><b>--</b></button>
+      <button id="planDireccion" onclick="elegirPlanPago('direccion')" style="background:#25303b;color:#0dcaf0;padding:12px">🏁 Dirección y Antenas<br><b>--</b></button>
+    </div>
+    <label for="periodicidadPago" style="font-size:14px;color:#ddd">Periodicidad</label>
+    <select id="periodicidadPago" onchange="actualizarPagoComunitario()">
+      <option value="mensual">Mensual · 30 días</option>
+      <option value="anual">Anual · 365 días</option>
+    </select>
+    <div id="ahorroAnualPago" style="font-size:14px;color:#20c997"></div>
+    <input id="pagoNombre" type="text" placeholder="Tu nombre" style="margin-top:8px">
+    <input id="pagoWhatsapp" type="tel" placeholder="WhatsApp donde recibir el código" inputmode="tel">
+    <div style="background:#3a1c1c;border:1px solid #ff4d5e;border-radius:9px;padding:9px;margin:8px 0;color:#ffd8d8;font-size:14px;font-weight:bold">⚠️ Importante: Cuando recibas tu código, introdúcelo en cada móvil que vayas a usar. El administrador configura el límite de dispositivos de cada código.</div>
+    <div style="background:#191c23;border:1px solid #ff922b;border-radius:9px;padding:10px">
+      <div style="color:#ff922b;font-weight:bold;text-align:center">PAGO POR BIZUM</div>
+      <div style="font-size:21px;text-align:center;margin:6px 0"><b id="pagoBizum">605 284 773</b></div>
+      <button onclick="copiarBizum()" style="background:#25303b;color:#0dcaf0;padding:8px">📋 COPIAR NÚMERO BIZUM</button>
+      <div id="pagoImporte" style="text-align:center;font-size:18px;font-weight:bold;color:#20c997;margin-top:8px">Importe: --</div>
+      <div style="text-align:center;font-size:14px;color:#bbb;margin-top:4px">Pon tu Nombre en el concepto del Bizum.</div>
+    </div>
+    <button id="btnEnviarPago" onclick="vibrar(25);solicitarCodigoBizum()" style="margin-top:9px;background:linear-gradient(180deg,#ff922b,#e8590c);color:#fff;padding:13px">Ya he enviado el Bizum / Solicitar código</button>
+    <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:15px" onclick="vibrar();abrir('menu')">VOLVER</button>
+    <div id="mPago" class="msg"></div>
+    <a id="enlaceWhatsappPago" target="_blank" rel="noopener" style="display:none;color:#20c997">Abrir WhatsApp para enviar el comprobante</a>
+  </div>
+
+  <div id="pGuia" class="card" style="font-size:14px;line-height:1.5;color:#ddd">
+    <h3 id="titGuia" style="color:#ffc107;margin:0 0 8px">📲 INSTALAR APP Y GUIA</h3>
+    <div id="txtGuiaBody" class="list-scroll" style="max-height:50vh;padding:8px">
+      <b>1. Instalar y usar sin conexión:</b><br>
+      • <b>Android (Chrome):</b> Pulsa los 3 puntos (⋮) → <i>"Instalar aplicacion"</i>.<br>
+      • <b>iPhone (Safari):</b> Pulsa <i>Compartir</i> → <i>"Añadir a pantalla de inicio"</i>.<br><br>
+      <b>2. Movil en Emisora, Bolsillo o Boxes:</b><br>
+      • Coloca tu movil en un <b>soporte sobre tu emisora</b> para ver tiempos, destellos y banderas en directo (activa ☀️ al sol).<br>
+      • O usa <b>🔒 Modo Bolsillo</b> (2s) con auriculares para escuchar tu <b>Delta al oido</b> y aviso LiPo (12 min), o <b>🔧 Modo Mecanico</b> en boxes.<br><br>
+      <b>3. Garaje, reglajes y Paddock:</b><br>
+      • Guarda varias motos con <b>MS6X</b>, 4 fotos, firma de color y reglaje. Comparte por WhatsApp o publica en el <b>Paddock Mundial</b>.<br><br>
+      <b>4. Ranking Mundial y Circuitos Locales:</b><br>
+      • <i>Metropolitano Circuit</i> es exclusivo de Madrid. Si ruedas fuera de Madrid crea tu circuito local para competir por <b>km/h</b> y <b>Tiempo Teorico 200m</b>.<br><br>
+      <b>5. Dirección y antenas:</b><br>
+      • Dirección conecta las cámaras de Meta y Refuerzo, permite calibrarlas con señal visible, guardar perfiles de luz y color, asignar firmas de Warm-Up y medir velocidad entre cámaras.<br>
+      • Warm-Up dura 3 minutos y llama a parrilla al terminar. Valla MX es la única salida de Dirección; su caída es aleatoria. Banderas y avisos rápidos están agrupados.
+      <br><br><b>🎨 Créditos de Modelos 3D (Sketchfab)</b><br>
+      Los modelos se muestran en el visor y el despiece modifica temporalmente la posición visual de sus piezas. Las fichas describen los vehículos representados, no modifican los archivos originales.<br>
+      • <a href="https://skfb.ly/o9QuC" target="_blank" rel="noopener noreferrer">Suzuki RM-Z 450</a>, por vicky.7774897 — <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.<br>
+      • <a href="https://sketchfab.com/3d-models/stark-varg-sm-bab4fe6d066342eeb96611f37c616311" target="_blank" rel="noopener noreferrer">Stark Varg SM</a>, por Hari Yojuta — CC BY 4.0.<br>
+      • <a href="https://skfb.ly/pIDRR" target="_blank" rel="noopener noreferrer">Motorcycle KTM 250 SX-F</a>, por Dakta.Grower.Nzl — CC BY 4.0.<br>
+      • <a href="https://skfb.ly/oIuQY" target="_blank" rel="noopener noreferrer">KTM 450 EXC</a>, por Motocross 3D — CC BY 4.0.<br>
+      • <a href="https://skfb.ly/oFqPG" target="_blank" rel="noopener noreferrer">(FREE) Honda CRF 450</a>, por Jacobdesigns — CC BY 4.0.<br>
+      • <a href="https://skfb.ly/o6KtO" target="_blank" rel="noopener noreferrer">Honda CRF 250 4 stroke dirt-bike</a>, por moto man 135 — CC BY 4.0.<br>
+      • <a href="https://skfb.ly/oFBLE" target="_blank" rel="noopener noreferrer">Travis Pastrana Nitro Circus Dirt Bike</a>, por johnnokomis — CC BY 4.0.<br>
+      • <a href="https://skfb.ly/psBBM" target="_blank" rel="noopener noreferrer">Toyota GR Yaris Rally WRC | www.vecarz.com</a>, por vecarz — CC BY 4.0.<br>
+      • <a href="https://sketchfab.com/3d-models/beta-450-rx-a9fab5ad8d3e4552a65560f54923c90e" target="_blank" rel="noopener noreferrer">Beta 450 RX</a>, por Kenny3D89 — CC BY 4.0.<br>
+      • <a href="https://sketchfab.com/3d-models/sherco-motocross-36f6ff00c6294bfcb0832bc68f8bade8" target="_blank" rel="noopener noreferrer">Sherco Motocross</a>, por Dakta.Grower.Nzl — CC BY 4.0.
+      <br>• <a href="https://skfb.ly/oxzTL" target="_blank" rel="noopener noreferrer">Ducati Panigale V4</a>, por ROY — CC BY 4.0.
+      <br>• <a href="https://skfb.ly/oIBvS" target="_blank" rel="noopener noreferrer">Kawasaki ninja h2r super bike 3d model</a>, por ARTIST ANKUR SHEORAN — CC BY 4.0.
+      <br>• <a href="https://skfb.ly/pQD6L" target="_blank" rel="noopener noreferrer">2010 Suzuki GSX-R 750</a>, por Res1n — CC BY 4.0.
+      <br><br><a href="manual.html" style="color:#0dcaf0;font-weight:bold">📖 ABRIR MANUAL COMPLETO</a>
+    </div>
+    <button id="btnMapaCirc" style="background:linear-gradient(180deg,#38d9a9,#12b886);color:#000;margin-top:10px;padding:11px;font-size:14px;box-shadow:0 4px 0 #087f5b" onclick="vibrar();verMapaCircuito()">📍 VER UBICACION DEL CIRCUITO</button>
+    <button id="btnGuiaCer" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:15px" onclick="vibrar();abrir('menu')">CERRAR</button>
+  </div>
+
+<script>
+if (demoEntrada === null) {
+  ["mx-core.js?v=202612121700","mx-auth.js?v=202612121401","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-telemetria-visual.js?v=202612071900","mx-telemetria-vueltas.js?v=202612071900","mx-index.js?v=202612121501"].forEach(function(src){
+    document.write('<script src="'+src+'"><\/script>');
+  });
+}
+</script>
+</body>
+</html>

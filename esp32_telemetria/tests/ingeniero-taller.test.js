@@ -1,0 +1,954 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const vm=require("node:vm");
+const leer=n=>fs.readFileSync(path.join(__dirname,"..",n),"utf8");
+
+function entorno(procesarNotaVoz, opciones={}) {
+  const elementos={}, voces=[], listeners={}, ventana={}, moto={id:1,disc:"MX",setup:{ficha:{precargaTras:"7 mm"}}};
+  let actual=moto, garaje=true, seguro=true, pista=false, rec;
+  const document={visibilityState:"visible",getElementById:id=>elementos[id]||null,addEventListener:(k,f)=>listeners[k]=f};
+  class SR {constructor(){rec=this;} start(){this.iniciado=true;} stop(){this.onend();} abort(){this.abortado=true;if(this.onend)this.onend();} }
+  const ctx={console:opciones.console||console,document,window:{speechSynthesis:{},SpeechRecognition:SR,addEventListener:(k,f)=>ventana[k]=f,
+      mxContextoAccionGeminiP:()=>({id:"sesion",solo:false,paso:0}),mxNombreIngenieroGeminiP:()=>"Jarvis",
+      mxEjecutarAccionesGeminiP:respuesta=>Promise.resolve(respuesta)},
+    setTimeout:opciones.setTimeout||((fn,ms)=>{if(ms===400)setImmediate(fn);return 1;}),clearTimeout:opciones.clearTimeout||(()=>{}),desbloquearAudioCore(){},mxCancelarIngeniero(){},_mxSpeechActive:null,_mxUltimaVozFin:0,
+    setInterval:opciones.setInterval||setInterval,clearInterval:opciones.clearInterval||clearInterval,EventSource:opciones.EventSource,
+    hablarEnCola:(t,p,o)=>voces.push({t,p,o}),mxRadio:{aceptarTranscripcion:()=>true},Number,Object,Array,String,Math,RegExp,Error,
+    FB_ROOT:opciones.fbRoot||"/mx_pro",navigator:opciones.navigator||{onLine:true},mxJefa:{reservar:()=>Promise.resolve(),ocupandoMicro:()=>false},
+    fetch:opciones.fetch && ((url,opt)=>url.includes("/v1beta/models?") ?
+      (opciones.modelosFetch ? opciones.modelosFetch(url,opt) : Promise.resolve({ok:true,json:async()=>({models:[
+        {name:"models/gemini-2.5-flash",supportedGenerationMethods:["generateContent"]}
+      ]})})) : opciones.fetch(url,opt)),
+    localStorage:opciones.localStorage||{_data:{},getItem(k){return this._data[k]||null;},setItem(k,v){this._data[k]=String(v);}}};
+  ctx.mxAuthAnonimo={fetch:(url,opt)=>typeof ctx.fetch==="function"?ctx.fetch(url,opt):Promise.reject(new Error("Firebase no disponible"))};
+  vm.createContext(ctx);
+  const core=leer("mx-core.js");
+  vm.runInContext(core.slice(core.indexOf("var MX_FICHA_GRUPOS"),core.indexOf("var MX_FICHA_LEGACY")),ctx);
+  ctx.MX_FICHA_GRUPOS.forEach(g=>g.campos.forEach(c=>{
+    const id=c.id||"setup_"+c.key;
+    elementos[id]={value:"",options:(c.opciones||[]).map(o=>({value:Array.isArray(o)?o[0]:o}))};
+    if(c.tipo==="porcentaje")elementos[id+"_slider"]={value:""};
+  }));
+  elementos.gDisc.value="MX";elementos.setup_precargaTras.value="7 mm";
+  for(const id of ["ingenieroVista","ingenieroRespuesta","gEstadoSetup","ingenieroTexto"])elementos[id]={textContent:"",value:""};
+  elementos.ingenieroTerreno={value:"blanda"};elementos.ingenieroPerfil={value:"tecnica"};elementos.ingenieroModal={style:{}};
+  vm.runInContext(leer("mx-ingeniero.js"),ctx);
+  ctx.mxIngeniero.init({nombre:()=>"Jarvis",trato:()=>"Ana",uid:()=>"piloto-test",moto:()=>actual,
+    enGaraje:()=>garaje,enPista:()=>pista,vozSegura:()=>seguro,procesarNotaVoz,
+    offline:opciones.offline||(()=>false),telemetria:opciones.telemetria,
+    contextoPista:opciones.contextoPista,contextoEquipo:opciones.contextoEquipo,coordenadas:opciones.coordenadas,estadoRadio:opciones.estadoRadio,alResponder:opciones.alResponder,
+    estiloVozPersonalizado:opciones.estiloVozPersonalizado});
+  return {ctx,el:elementos,voces,listeners,get rec(){return rec;},setMoto:m=>actual=m,setGaraje:v=>garaje=v,setSeguro:v=>seguro=v,setPista:v=>pista=v,
+    accion(t){return ctx.mxIngeniero.procesarAccion(t,true);}};
+}
+test("el Ingeniero no abre conexiones ni consulta la cuota eliminada",async()=>{
+  const peticiones=[];
+  class Fuente {constructor(url){throw new Error("Conexión inesperada: "+url);}}
+  const e=entorno(null,{EventSource:Fuente,fetch:async url=>{
+    peticiones.push(url);return {ok:true,json:async()=>null};
+  }});
+  await new Promise(setImmediate);
+  assert.equal(e.ctx.mxIngeniero.consultarJefe,undefined);
+  assert.equal(e.ctx.mxIngeniero.verCuotaJefa,undefined);
+  assert.ok(peticiones.every(url=>!/jefa/i.test(url)));
+});
+test("consola recibe respuestas completas y revisión muestra desgaste y LiPo sin modificar la moto",()=>{
+  const respuestas=[],e=entorno(null,{alResponder:(...args)=>respuestas.push(args),contextoPista:()=>({bateriaLipoMinutos:9})});
+  e.setMoto({disc:"MX",mantenimiento:{total:150,componentes:{}}});
+  const informe=e.ctx.mxIngeniero.resumenMantenimiento();
+  assert.match(informe,/cadena.*0 %/);assert.match(informe,/LiPo: 9 minutos.*no mide la carga/);
+  e.ctx.mxIngeniero.mostrarRespuesta(informe,"🔧 Local",false);
+  assert.equal(respuestas[0][0],informe);assert.equal(respuestas[0][1],"🔧 Local");
+  assert.equal(e.voces.length,0);
+});
+test("las notas del taller se confirman y la lectura en boxes se cancela si cambia el contexto",()=>{
+  let permitido=true;
+  const e=entorno(texto=>texto==="apunta freno" ? {texto:"Nota guardada.",lectura:false} :
+    {texto:"Notas de hoy: revisar freno.",lectura:true,valido:()=>permitido});
+  e.setPista(true);e.accion("apunta freno");
+  assert.equal(e.el.ingenieroRespuesta.textContent,"Nota guardada.");
+  assert.equal(e.voces[0].o.trato,"auto");
+  e.accion("lee mis notas");
+  assert.equal(e.voces[1].o.trato,"siempre");assert.equal(e.voces[1].o.valido(),true);
+  permitido=false;assert.equal(e.voces[1].o.valido(),false);
+});
+test("catálogo recomienda un solo modelo según terreno y advierte incompatibilidades",()=>{
+  const e=entorno(),i=e.ctx.mxIngeniero;
+  const esperados={blanda:"MX33",media:"MX53",dura:"Positron",arena:"MX14",asfalto:"Street Fighter"};
+  for(const [terreno,neum] of Object.entries(esperados)){
+    const r=i.recomendacion(terreno,"saltos");
+    assert.match(r.texto,new RegExp(neum));assert.equal(r.campos.aceiteDel,"300 cSt");assert.equal(r.campos.aceiteTras,"650 cSt");
+  }
+  const arena=i.recomendacion("arena","tecnica");
+  assert.equal(arena.campos.neumaticoDel,undefined);assert.match(arena.campos.neumaticoTras,/MX14/);assert.match(arena.texto,/V2/);
+  assert.match(i.recomendacion("dura","tecnica").texto,/compatibilidad.*sin confirmar/);
+  assert.equal(i.recomendacion("asfalto","deslizante").campos.modo,undefined);
+  assert.match(i.recomendacion("blanda","deslizante").campos.modo,/Dirt/);
+});
+test("la valoración breve del carrusel analiza la ficha actual sin modificar ajustes",()=>{
+  const e=entorno(),i=e.ctx.mxIngeniero;
+  e.el.gGyro.value="95";
+  assert.match(i.resumenSetup(),/MS6X al 95 % es extremo/);
+  assert.equal(e.el.gGyro.value,"95");
+  e.el.gDisc.value="MIXTO";
+  assert.match(i.resumenSetup(),/Selecciona MX Tierra o Supermoto/);
+});
+test("consultas y comandos reconocen las frases y números, con errores explícitos",()=>{
+  const i=entorno().ctx.mxIngeniero;
+  for(const frase of ["tierra blanda","tierra media","tierra dura","arena","barro","asfalto","supermoto"])assert.equal(i.analizar("Qué neumático pongo para "+frase).tipo,"recomendacion");
+  assert.equal(i.analizar("la moto rebota en saltos").perfil,"saltos");
+  assert.equal(i.analizar("no gira bien").tipo,"diagnostico");
+  assert.match(i.analizar("patina mucho").texto,/Indica el terreno/);
+  assert.equal(i.analizar("quiero más velocidad punta").perfil,"rectas");
+  assert.equal(i.analizar("rebote en dirección").perfil,"direccion");
+  assert.equal(i.analizar("sube MS6X al sesenta por ciento").campos.ganancia,"60");
+  assert.equal(i.analizar("sube MS seis equis al sesenta y cinco por ciento").campos.ganancia,"65");
+  assert.equal(i.analizar("pon piñón 21T").campos.pinon,"21T");
+  assert.equal(i.analizar("horquilla a trescientos").campos.aceiteDel,"300 cSt");
+  assert.equal(i.analizar("horquilla a trescientos veinticinco").tipo,"error");
+  assert.equal(i.analizar("sube MS6X al 110%").tipo,"error");
+  assert.equal(i.analizar("pon piñón 40").tipo,"error");
+  assert.equal(i.analizar("cadena nueva").componente,"cadena");
+  assert.equal(i.analizar("freno revisado").componente,"freno");
+  assert.equal(i.analizar("aceites cambiados").componente,"aceites");
+  assert.equal(i.analizar("mantenimiento completo").componente,"todos");
+  assert.equal(i.analizar("batería cargada").tipo,"reiniciar_bateria");
+  assert.equal(i.analizar("aplica el ajuste").tipo,"aplicar");
+});
+test("aplicar modifica solo la hoja activa, sin guardar ni pisar otros campos",()=>{
+  const e=entorno(),i=e.ctx.mxIngeniero;
+  e.el.setup_notas.value="No borrar";
+  e.accion("Sube MS6X al 60%");
+  assert.equal(e.el.gGyro.value,"60");assert.equal(e.el.gGyro_slider.value,"60");
+  assert.equal(e.el.setup_notas.value,"No borrar");assert.match(e.el.gEstadoSetup.textContent,/sin guardar/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/Hecho Ana/);
+  e.accion("Pon los Geomax MX33");assert.match(e.el.setup_neumaticoDel.value,/MX33/);
+  e.el.ingenieroTerreno.value="arena";e.el.ingenieroPerfil.value="saltos";i.aplicarVisual();
+  assert.match(e.el.setup_neumaticoTras.value,/MX14/);assert.equal(e.el.setup_precargaTras.value,"9 mm");
+  assert.match(e.el.ingenieroVista.textContent,/Piñón:.*Punch:.*MS6X:.*Barras:/);
+  assert.equal(e.el.setup_notas.value,"No borrar");
+  e.setGaraje(false);e.accion("pon piñón 21");assert.match(e.el.ingenieroRespuesta.textContent,/Abre el Garaje/);
+  assert.equal(e.el.setup_pinon.value,"");
+});
+test("mantenimiento por voz exige Garaje y tanda parada",()=>{
+  const e=entorno(),revisiones=[];
+  e.ctx.mxGar={revisarMantenimiento:(c)=>revisiones.push(c)};
+  e.accion("cadena nueva");assert.deepEqual(revisiones,["cadena"]);
+  assert.match(e.el.ingenieroRespuesta.textContent,/contador de mantenimiento reiniciado/);
+  e.setPista(true);e.accion("freno revisado");
+  assert.deepEqual(revisiones,["cadena"]);assert.match(e.el.ingenieroRespuesta.textContent,/Detén la tanda/);
+  e.setPista(false);e.setGaraje(false);e.accion("mantenimiento completo");
+  assert.deepEqual(revisiones,["cadena"]);
+});
+test("una recomendación consultada fuera del garaje puede aplicarse a la misma moto",()=>{
+  const e=entorno();e.setGaraje(false);e.accion("neumáticos para arena");
+  assert.match(e.el.ingenieroRespuesta.textContent,/MX14/);
+  e.setGaraje(true);e.ctx.mxIngeniero.previsualizar();
+  e.accion("aplica la recomendación");assert.match(e.el.setup_neumaticoTras.value,/MX14/);
+  assert.equal(e.el.gGyro.value,"");
+});
+test("recomendaciones respetan disciplina y valores actuales de la ficha",()=>{
+  const e=entorno();
+  e.el.setup_terreno.value="Tierra Media / Compacta";
+  e.el.setup_aceiteTras.value="650 cSt";e.el.setup_precargaTras.value="8 mm";e.el.gGyro.value="50";
+  e.accion("quiero más tracción atrás");
+  assert.match(e.el.ingenieroRespuesta.textContent,/MX Tierra/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/650 cSt/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/MX53/);
+  assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Hot Lap|Supermoto/);
+  e.accion("aplica la recomendación");
+  assert.equal(e.el.setup_aceiteTras.value,"575 cSt (Serie - 45wt TLR)");
+  assert.equal(e.el.setup_precargaTras.value,"7 mm");
+  assert.equal(e.el.gGyro.value,"55");
+  e.el.gDisc.value="SM";e.el.setup_terreno.value="Asfalto Liso";e.el.setup_aceiteDel.value="400 cSt";
+  e.accion("más agarre delante y frenada fuerte");
+  assert.match(e.el.ingenieroRespuesta.textContent,/Supermoto Asfalto/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/400 cSt/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/Street Fighter/);
+  assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Hot Lap/);
+  assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Geomax|MX33|MX53|MX14/);
+  e.accion("aplica la recomendación");
+  assert.equal(e.el.setup_aceiteDel.value,"500 cSt");
+  assert.equal(e.el.setup_freno.value,"70");
+  e.accion("pon MX33");assert.match(e.el.ingenieroRespuesta.textContent,/no se pueden aplicar/i);
+});
+test("elige exactamente un neumático para cada consulta, incluido asfalto muy frío",()=>{
+  const e=entorno();
+  for(const [disc,pregunta,modelo] of [
+    ["MX","neumáticos para tierra blanda húmeda","MX33"],
+    ["MX","neumáticos para tierra compacta","MX53"],
+    ["MX","neumáticos para tierra muy dura y polvorienta","Positron"],
+    ["MX","neumáticos para barro","MX14"],
+    ["SM","neumáticos para karting","Street Fighter"],
+    ["SM","neumáticos para asfalto muy frío","Hot Lap"]
+  ]){
+    e.el.gDisc.value=disc;e.el.setup_terreno.value="";e.accion(pregunta);
+    const texto=e.el.ingenieroRespuesta.textContent;
+    assert.match(texto,new RegExp(modelo),pregunta);
+    for(const otro of ["MX33","MX53","Positron","MX14","Street Fighter","Hot Lap"])
+      if(otro!==modelo)assert.doesNotMatch(texto,new RegExp(otro),pregunta);
+  }
+  e.el.gDisc.value="MX";e.accion("neumáticos para tierra");
+  assert.match(e.el.ingenieroRespuesta.textContent,/Indica cómo está la tierra/);
+  e.setPista(true);e.accion("neumáticos para arena");
+  assert.match(e.el.ingenieroRespuesta.textContent,/MX14/);
+  assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/MX33|MX53/);
+});
+test("la voz del taller convierte símbolos y mantiene el texto técnico en pantalla",()=>{
+  const e=entorno();e.el.setup_aceiteTras.value="650 cSt";e.el.setup_precargaTras.value="8 mm";e.el.gGyro.value="50";
+  e.accion("más tracción atrás");
+  const voz=e.voces[0];
+  assert.equal(voz.o.natural,true);assert.match(voz.t,/seiscientos cincuenta/);
+  assert.match(voz.t,/ocho milímetros/);assert.match(voz.t,/eme ese seis equis/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/Por qué:/);
+  assert.doesNotMatch(voz.t,/cSt|\bmm\b|%|\bESC\b|\//);
+  assert.match(e.el.ingenieroRespuesta.textContent,/650 cSt/);
+  e.el.gDisc.value="SM";e.el.setup_aceiteDel.value="200 cSt";e.el.setup_barras.value="+2 mm";
+  e.accion("frenada en asfalto");
+  assert.match(e.voces[1].t,/doscientos/);assert.match(e.voces[1].t,/dos milímetros/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/%/);
+  assert.doesNotMatch(e.voces[1].t,/cSt|\bmm\b|%|\bESC\b|\//);
+});
+test("la recomendación caduca si cambia la ficha y rechaza disciplina o terreno incompatibles",()=>{
+  const e=entorno();e.el.gDisc.value="SM";e.el.setup_terreno.value="Asfalto Liso";
+  e.accion("más tracción atrás");e.el.gGyro.value="60";
+  e.accion("aplica la recomendación");assert.match(e.el.ingenieroRespuesta.textContent,/ficha ha cambiado/i);
+  e.accion("neumáticos para arena");assert.match(e.el.ingenieroRespuesta.textContent,/no coincide/i);
+  e.el.gDisc.value="MIXTO";e.accion("más tracción");assert.match(e.el.ingenieroRespuesta.textContent,/Selecciona MX Tierra o Supermoto/);
+});
+test("en taller explica el motivo de cada ajuste y en pista responde de forma breve",()=>{
+  const e=entorno();e.el.setup_aceiteTras.value="650 cSt";e.el.setup_aceiteDel.value="300 cSt";
+  e.el.setup_terreno.value="Tierra Media / Compacta";e.el.gGyro.value="50";e.el.setup_barras.value="+2 mm";
+  const casos=[
+    ["MX","más tracción atrás",/Por qué:.*amortiguador.*Punch.*Slipper.*MS6X/],
+    ["MX","se va recta al girar",/Por qué:.*barras.*horquilla.*Lean Bars.*MS6X/],
+    ["MX","hace tope en saltos",/Por qué:.*compresión.*rebote.*muelle.*precarga/],
+    ["SM","derrapa al salir de curva en asfalto",/Por qué:.*Punch.*suspensión.*precarga.*MS6X/],
+    ["SM","frenada fuerte en asfalto",/Por qué:.*frenar.*horquilla.*barras.*Lean Bars.*frenos/]
+  ];
+  for(const [disc,pregunta,explicacion] of casos) {
+    e.el.gDisc.value=disc;e.setPista(false);e.accion(pregunta);
+    const larga=e.el.ingenieroRespuesta.textContent;
+    assert.match(larga,disc==="MX"?/MX Tierra/:/Supermoto Asfalto/);
+    assert.match(larga,/Ficha actual:/);assert.match(larga,explicacion);
+    e.setPista(true);e.accion(pregunta);
+    const corta=e.el.ingenieroRespuesta.textContent;
+    assert.ok(corta.length<160 && corta.length<larga.length/2, pregunta);
+    assert.doesNotMatch(corta,/Por qué:/);assert.match(corta,/Ana/);
+  }
+});
+test("aplica estos cambios usa la última consulta y no modifica ajustes ajenos",()=>{
+  const e=entorno();e.el.setup_barras.value="+1 mm";e.el.gGyro.value="50";
+  e.accion("se va recta al girar");e.accion("aplica estos cambios");
+  assert.match(e.el.ingenieroRespuesta.textContent,/actualizado/i);
+  assert.equal(e.el.setup_barras.value,"+3 mm");assert.equal(e.el.setup_pinon.value,"");
+});
+test("una explicación extensa pendiente no comienza si el piloto vuelve a pista",()=>{
+  const e=entorno();e.accion("más tracción atrás");
+  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.valido(),true);
+  e.setPista(true);assert.equal(e.voces[0].o.valido(),false);
+  assert.match(e.el.ingenieroRespuesta.textContent,/Voz omitida por seguridad en pista/);
+});
+test("el contexto distingue pista activa de taller y boxes",()=>{
+  const codigo=leer("mx-piloto.js"), ctx={_tabAct:"sala",_soloIndividual:null,uid:"ana",
+    _radioDatosP:{},mxRadio:{enBoxes:(datos,id,paso)=>!!datos.enBoxes && paso===100},
+    radioContextoP:()=>({piloto:{tsUltimoPaso:100},sala:{estado:"EN_CURSO"},salaId:"oficial"})};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function ingenieroEnPistaP()"),codigo.indexOf("mxIngeniero.init(")),ctx);
+  assert.equal(ctx.ingenieroEnPistaP(),true);
+  ctx._radioDatosP.enBoxes=true;assert.equal(ctx.ingenieroEnPistaP(),false);
+  ctx._radioDatosP.enBoxes=false;ctx._tabAct="garaje";assert.equal(ctx.ingenieroEnPistaP(),true);
+  ctx._tabAct="sala";ctx._soloIndividual={fase:"en_curso"};assert.equal(ctx.ingenieroEnPistaP(),true);
+  ctx._soloIndividual={fase:"preparando"};assert.equal(ctx.ingenieroEnPistaP(),false);
+});
+test("el apodo y la voz elegida se usan en la cola sin cambiar el nombre oficial",()=>{
+  const codigo=leer("mx-piloto.js"), core=leer("mx-core.js"), datos={apodoIngeniero:"  Campeón  ",vozIngeniero:"voz-es"};
+  const voz={voiceURI:"voz-es",lang:"es-ES",name:"Español"}, habladas=[];
+  const speech={getVoices:()=>[voz,{voiceURI:"en",lang:"en-US"}],speak:u=>habladas.push(u),cancel(){}};
+  const ctx={console,miNom:"Ana",window:{speechSynthesis:speech},speechSynthesis:speech,
+    localStorage:{getItem:k=>datos[k]||null},SpeechSynthesisUtterance:function(t){this.text=t;},
+    setTimeout,clearTimeout,Date};
+  vm.createContext(ctx);
+  vm.runInContext(core.slice(core.indexOf("var _mxAudioCtx"),core.indexOf("function flashRecord(")),ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("function pintarNombreIngenieroP()")),ctx);
+  ctx.window.mxVozPiloto=ctx.vozIngenieroSeleccionadaP;
+  ctx.hablarEnCola("Ana, bandera amarilla",1);
+  assert.equal(habladas[0].text,"Campeón, bandera amarilla");assert.equal(habladas[0].voice,voz);
+  assert.equal(ctx.miNom,"Ana");
+  assert.equal(ctx.window.mxPrepararVozPiloto("Hola Campeón, radio lista."),"Hola Campeón, radio lista.");
+  datos.apodoIngeniero="   ";assert.equal(ctx.getTratoPiloto(),"Ana");
+  datos.vozIngeniero="desaparecida";assert.equal(ctx.vozIngenieroSeleccionadaP().voice,voz);
+});
+test("perfiles y voces españolas se actualizan al cargarse y se aplican a la locución",()=>{
+  const codigo=leer("mx-piloto.js"),core=leer("mx-core.js"),datos={vozIngeniero:"perfil_veterano"},habladas=[];
+  let voces=[],cambio;
+  const select={children:[],value:"",set textContent(v){this.children=[];},appendChild(o){this.children.push(o);}},estado={};
+  const speech={getVoices:()=>voces,addEventListener:(evento,fn)=>{if(evento==="voiceschanged")cambio=fn;},speak:u=>habladas.push(u),cancel(){}};
+  const ctx={console,miNom:"Ana",window:{speechSynthesis:speech},speechSynthesis:speech,
+    document:{getElementById:id=>id==="vozIngenieroP"?select:estado,createElement:()=>({})},
+    localStorage:{getItem:k=>datos[k]||null,setItem:(k,v)=>{datos[k]=v;}},SpeechSynthesisUtterance:function(t){this.text=t;},
+    setTimeout,clearTimeout,Date};
+  vm.createContext(ctx);
+  vm.runInContext(core.slice(core.indexOf("var _mxAudioCtx"),core.indexOf("function flashRecord(")),ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("function pintarNombreIngenieroP()")),ctx);
+  const inicio=codigo.indexOf('if ("speechSynthesis" in window) {',codigo.indexOf("window.mxVozPiloto ="));
+  ctx.pintarVocesIngenieroP();
+  vm.runInContext(codigo.slice(inicio,codigo.indexOf("if(!modoDemo)",inicio)),ctx);
+  assert.equal(select.children.length,2);assert.equal(select.value,"perfil_veterano");assert.match(estado.textContent,/todavía/);
+  const voz={voiceURI:"es-mx",lang:"es-MX",name:"Paulina"};
+  voces=[voz,{voiceURI:"en",lang:"en-US",name:"English"}];cambio();
+  assert.equal(select.children.length,3);assert.equal(select.value,"perfil_veterano");
+  ctx.window.mxVozPiloto=ctx.vozIngenieroSeleccionadaP;
+  ctx.hablarEnCola("Prueba",2);
+  assert.equal(habladas[0].voice,voz);assert.equal(habladas[0].pitch,0.84);assert.equal(habladas[0].rate,0.98);
+  select.value="perfil_agil";ctx.guardarVozIngenieroP();assert.equal(datos.vozIngeniero,"perfil_agil");
+  assert.equal(ctx.vozIngenieroSeleccionadaP().pitch,1.14);assert.equal(ctx.vozIngenieroSeleccionadaP().rate,1.08);
+  habladas[0].onend();ctx.hablarEnCola("Otra prueba",2);
+  assert.equal(habladas[1].pitch,1.14);assert.equal(habladas[1].rate,1.08);
+  select.value=select.children[2].value;ctx.guardarVozIngenieroP();cambio();assert.equal(select.value,datos.vozIngeniero);
+  assert.equal(ctx.vozIngenieroSeleccionadaP().voice,voz);
+  datos.vozIngeniero="perfil_femenina";assert.equal(ctx.vozIngenieroSeleccionadaP().voice,voz);
+  voces=[{voiceURI:"es",lang:"es-ES",name:"Otra"}];assert.equal(ctx.vozIngenieroSeleccionadaP().pitch,1.22);
+});
+test("las voces instaladas se distinguen y el estilo se combina con la voz en prueba y cola",()=>{
+  const codigo=leer("mx-piloto.js"),core=leer("mx-core.js"),datos={},habladas=[];
+  const voces=[{voiceURI:"repetida",lang:"es-ES",name:"Primera"},{voiceURI:"repetida",lang:"es_MX",name:"Segunda"},
+    {voiceURI:"en",lang:"en-US",name:"English"}];
+  const select=()=>({children:[],value:"",set textContent(v){this.children=[];},appendChild(o){this.children.push(o);}});
+  const els={vozIngenieroP:select(),estiloIngenieroP:select(),estadoVozIngenieroP:{},nombreIngenieroP:{value:"Gigi"},apodoIngenieroP:{value:"Ana"}};
+  const speech={getVoices:()=>voces,speak:u=>habladas.push(u),cancel(){}};
+  const ctx={console,miNom:"Ana",window:{speechSynthesis:speech},speechSynthesis:speech,
+    document:{getElementById:id=>els[id],createElement:()=>({})},
+    localStorage:{getItem:k=>datos[k]||null,setItem:(k,v)=>{datos[k]=v;}},SpeechSynthesisUtterance:function(t){this.text=t;},
+    setTimeout,clearTimeout,Date};
+  vm.createContext(ctx);
+  vm.runInContext(core.slice(core.indexOf("var _mxAudioCtx"),core.indexOf("function flashRecord(")),ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("function pintarNombreIngenieroP()")),ctx);
+  ctx.desbloquearAudioP=()=>{};ctx.mxCancelarVoz=()=>{};
+  ctx.pintarVocesIngenieroP();ctx.pintarEstilosIngenieroP();
+  assert.equal(els.vozIngenieroP.children.length,3);
+  assert.match(els.vozIngenieroP.children[2].textContent,/Voz Sistema 2 \(es_MX\).*Segunda/);
+  assert.notEqual(els.vozIngenieroP.children[1].value,els.vozIngenieroP.children[2].value);
+  assert.equal(els.estiloIngenieroP.children.length,5);
+  const estilos={jefa:[1.03,1.05],supercross:[1.18,1.22],mecanico:[0.90,0.78],androide:[1.08,0.65],spotter:[1.28,1.10]};
+  for(const [id,[rate,pitch]] of Object.entries(estilos)){
+    const seleccion=ctx.vozIngenieroSeleccionadaP(els.vozIngenieroP.children[2].value,id);
+    assert.equal(seleccion.voice,voces[1]);assert.equal(seleccion.rate,rate);assert.equal(seleccion.pitch,pitch);
+  }
+  els.vozIngenieroP.value=els.vozIngenieroP.children[2].value;els.estiloIngenieroP.value="androide";
+  ctx.probarRadioP();assert.equal(habladas[0].voice,voces[1]);assert.equal(habladas[0].rate,1.02);assert.equal(habladas[0].pitch,0.65);
+  habladas[0].onend();
+  datos.vozIngeniero=els.vozIngenieroP.children[2].value;
+  ctx.window.mxVozPiloto=ctx.vozIngenieroSeleccionadaP;
+  els.vozIngenieroP.value="auto";
+  ctx.probarRadioP();assert.equal(habladas[1].voice,undefined);
+  habladas[1].onend();
+  assert.equal(datos.vozIngeniero,els.vozIngenieroP.children[2].value);assert.equal(datos.estiloIngeniero,undefined);
+  datos.vozIngeniero=els.vozIngenieroP.children[2].value;datos.estiloIngeniero="spotter";
+  ctx.window.mxVozPiloto=ctx.vozIngenieroSeleccionadaP;
+  ctx.hablarEnCola("Prueba en cola",2);
+  assert.equal(habladas[2].voice,voces[1]);assert.equal(habladas[2].rate,1.28);assert.equal(habladas[2].pitch,1.10);
+  assert.equal(ctx.estiloPersonalizadoIngenieroP(),true);
+});
+test("la carga tardía y una voz ausente conservan las preferencias y los borradores",()=>{
+  const codigo=leer("mx-piloto.js"),datos={vozIngeniero:"perfil_veterano"},temporizadores=new Map();
+  let voces=[],id=0;
+  const select=()=>({children:[],value:"",set textContent(v){this.children=[];},appendChild(o){this.children.push(o);}});
+  const els={vozIngenieroP:select(),estiloIngenieroP:select(),estadoVozIngenieroP:{},nombreIngenieroP:{focus(){}},
+    apodoIngenieroP:{},estadoNombreIngenieroP:{},modalConfigIngenieroP:{style:{}}};
+  const speech={getVoices:()=>voces};
+  const ctx={console,uid:"ana",window:{speechSynthesis:speech},speechSynthesis:speech,
+    document:{getElementById:k=>els[k],createElement:()=>({}),activeElement:null},
+    localStorage:{getItem:k=>datos[k]||null,setItem:(k,v)=>{datos[k]=v;}},
+    setTimeout:(fn,ms)=>{temporizadores.set(++id,{fn,ms});return id;},clearTimeout:k=>temporizadores.delete(k),
+    detenerEntrenamientoIngenieroP(){}};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("function pintarNombreIngenieroP()")),ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function cargarConfigIngenieroP()"),codigo.indexOf("var _comandosIngenieroFocoP")),ctx);
+  ctx.pintarNombreIngenieroP=()=>{};
+  ctx.abrirConfigIngenieroP();
+  assert.equal(els.estiloIngenieroP.value,"anterior:perfil_veterano");assert.equal(ctx.estiloPersonalizadoIngenieroP(),false);
+  assert.equal([...temporizadores.values()][0].ms,250);
+  voces=[{voiceURI:"es1",lang:"es-ES",name:"Una"},{voiceURI:"es2",lang:"es-MX",name:"Dos"}];
+  [...temporizadores.values()][0].fn();ctx.pintarVocesIngenieroP();
+  ctx.vozIngenieroBorradorP=els.vozIngenieroP.children[3].value;els.estiloIngenieroP.value="spotter";
+  ctx.pintarVocesIngenieroP();assert.equal(els.vozIngenieroP.value,ctx.vozIngenieroBorradorP);assert.equal(els.estiloIngenieroP.value,"spotter");
+  datos.vozIngeniero=ctx.vozIngenieroBorradorP;datos.estiloIngeniero="spotter";ctx.vozIngenieroBorradorP=null;
+  const elegida=datos.vozIngeniero;voces=[voces[0]];ctx.pintarVocesIngenieroP();
+  assert.equal(els.vozIngenieroP.value,elegida);assert.match(els.estadoVozIngenieroP.textContent,/no está disponible.*conserva/);
+  assert.equal(ctx.vozIngenieroSeleccionadaP().voice,voces[0]);assert.equal(datos.vozIngeniero,elegida);
+  voces.push({voiceURI:"es2",lang:"es-MX",name:"Dos"});ctx.pintarVocesIngenieroP();
+  assert.equal(els.vozIngenieroP.value,elegida);assert.equal(ctx.vozIngenieroSeleccionadaP().voice,voces[1]);
+  ctx.abrirConfigIngenieroP();const pendiente=ctx._recargaVocesTimerP;ctx.cerrarConfigIngenieroP();assert.equal(temporizadores.has(pendiente),false);
+});
+test("las respuestas del ingeniero respetan el estilo elegido sin cambiar las opciones heredadas",()=>{
+  const personalizado=entorno(null,{estiloVozPersonalizado:()=>true});
+  personalizado.accion("me recibes");
+  assert.ok(personalizado.voces.length);assert.equal(personalizado.voces[0].o.pitch,undefined);assert.equal(personalizado.voces[0].o.rate,undefined);
+  const anterior=entorno(null,{estiloVozPersonalizado:()=>false});
+  anterior.accion("me recibes");
+  assert.equal(anterior.voces[0].o.pitch,0.86);assert.equal(anterior.voces[0].o.rate,1.02);
+});
+test("el cierre cuenta solo vueltas válidas y las caídas respetan la personalidad elegida",()=>{
+  const piloto=leer("mx-piloto.js"), radio=leer("mx-radio-piloto.js"), voces=[], respuestas=[];
+  let divertido=false;
+  const ctx={Number,Array,Math,window:{},vozP:true,_cierresIngeniero:{},_radioCaidasP:{},tonoEscuderiaP:(pro,fun)=>divertido?fun:pro,
+    hablarEnCola:(t,p)=>voces.push({t,p}),radioResponderP:t=>respuestas.push(t),
+    getTratoPiloto:()=>"Jefe",fmtVoz:n=>(n/1000).toFixed(2)};
+  vm.createContext(ctx);
+  vm.runInContext(piloto.slice(piloto.indexOf("function vueltasValidasIngeniero("),piloto.indexOf("function tandaIngenieroActiva(")),ctx);
+  vm.runInContext(radio.slice(radio.indexOf("function confirmarIncidenteRadioP("),radio.indexOf("function radioEnviarBanderaP(")),ctx);
+  ctx.cerrarTandaIngeniero("a",[30000,{ms:29000,invalidada:true}],"fin");assert.equal(voces.length,0);
+  ctx.cerrarTandaIngeniero("a",[30000,{ms:31000,incidente:"caida"},{ms:29000,manual:true}],"fin");
+  ctx.cerrarTandaIngeniero("a",[30000,31000],"fin");
+  assert.equal(voces.length,1);assert.match(voces[0].t,/Jefe.*30\.00/);assert.equal(voces[0].p,2);
+  const oficial={id:"oficial",salaId:"oficial",sala:{modoJuego:"NORMAL"}};
+  ctx.confirmarIncidenteRadioP(oficial,"caida");ctx.confirmarIncidenteRadioP(oficial,"caida");
+  assert.match(respuestas[1],/Revisa la moto/);
+  divertido=true;
+  const amistosa={id:"amistosa",salaId:"1234",sala:{}};
+  ctx.confirmarIncidenteRadioP(amistosa,"caida");ctx.confirmarIncidenteRadioP(amistosa,"caida");
+  assert.match(respuestas[3],/herramientas/);
+});
+test("el tono usa marcas reales y conserva los avisos de seguridad",()=>{
+  const codigo=leer("mx-piloto.js"), voces=[];
+  const ctx={Number,Array,Math,ingenieroOn:true,_ingenieroSesion:"",_ingenieroPaso:0,_ingenieroUltimoConsejo:-3,
+    _soloIndividual:{},circId:"METROPOLITANO",rootCache:{sala:{modoJuego:"NORMAL"}},
+    mxGar:{_s:{hist:[{vtas:[30000],tandas:[{id:"previa",circId:"METROPOLITANO",desde:0,hasta:1}]}]}},
+    usarSalaAmistosa:()=>false,mxCancelarIngeniero(){},hablarEnCola:(t,p,o)=>voces.push({t,p,o}),
+    mxConsejoEnPista:()=>"Ritmo cayendo, gestiona gatillo y batería.",
+    mxEstadisticasTanda:()=>({regularidad:99}),tandaIngenieroActiva:()=>true,
+    getTratoPiloto:()=>"Jefe",fmtVoz:n=>(n/1000).toFixed(2)};
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function evaluarIngeniero("),codigo.indexOf("function tandaIngenieroActiva(")),ctx);
+  ctx.evaluarIngeniero("a",[31000,30500,29000],1000,true,()=>1000,false);
+  assert.match(voces[0].t,/Vueltón.*Jefe.*29\.00/);
+  ctx._soloIndividual=null;
+  ctx.evaluarIngeniero("b",[31000,30500,29000],2000,true,()=>2000,false);
+  assert.match(voces[1].t,/mejor vuelta personal/);assert.doesNotMatch(voces[1].t,/Vueltón/);
+  ctx.evaluarIngeniero("c",[30000,31000,32000,33000],3000,true,()=>3000,false);
+  assert.match(voces[2].t,/Ritmo cayendo/);
+});
+test("micrófono envía la consulta sin cambiar la ficha y ofrece alternativa ante error",async()=>{
+  const preguntas=[];
+  const fetch=async(url,opt)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent")){preguntas.push(JSON.parse(opt.body).contents[0].parts[0].text);return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Revisa el piñón."}'}]}}]})};}
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch});e.ctx.mxIngeniero.abrir(true);
+  await new Promise(setImmediate);assert.equal(e.rec.iniciado,true);assert.equal(e.rec.lang,"es-ES");
+  e.setMoto({id:2});const resultado=[{transcript:"pon piñón 21"}];resultado.isFinal=true;e.rec.onresult({results:[resultado]});
+  await new Promise(setImmediate);
+  assert.match(preguntas[0],/pon piñón 21/);assert.match(e.el.ingenieroRespuesta.textContent,/Revisa el piñón/);assert.equal(e.el.setup_pinon.value,"");
+  e.ctx.mxIngeniero.escuchar();await new Promise(setImmediate);e.rec.onerror({error:"not-allowed"});e.rec.onend();
+  assert.match(e.el.ingenieroRespuesta.textContent,/permisos o escribe/);
+  e.ctx.window.SpeechRecognition=undefined;e.ctx.mxIngeniero.escuchar();await new Promise(setImmediate);assert.match(e.el.ingenieroRespuesta.textContent,/Escribe/);
+  e.el.ingenieroTexto.value="pon piñón 22";e.ctx.mxIngeniero.consultarTexto();await new Promise(setImmediate);
+  assert.match(preguntas[1],/pon piñón 22/);assert.equal(e.el.setup_pinon.value,"");
+});
+test("un aviso de pista interrumpe el micrófono y descarta resultados tardíos",async()=>{
+  const e=entorno();e.ctx.mxIngeniero.abrir(true);await new Promise(setImmediate);const rec=e.rec;
+  e.ctx.mxIngeniero.interrumpirEscucha();assert.equal(rec.abortado,true);
+  rec.onresult({results:[[{transcript:"pon piñón 21"}]]});rec.onend();
+  assert.equal(e.el.setup_pinon.value,"");assert.match(e.el.ingenieroRespuesta.textContent,/aviso de pista/);
+});
+test("un síntoma nuevo genera diagnóstico propio, valores numéricos y se puede aplicar",()=>{
+  const e=entorno();
+  e.el.setup_aceiteDel.value="200 cSt (Serie - 20wt)";e.el.setup_freno.value="60";
+  e.accion("la moto rebota al frenar");
+  const t=e.el.ingenieroRespuesta.textContent;
+  assert.match(t,/Diagnóstico:.*frenar/);assert.match(t,/aceite de horquilla: de 200 cSt \(Serie - 20wt\) a 250 cSt/);
+  assert.match(t,/Ficha relevante:/);assert.doesNotMatch(t,/Ficha actual:/);
+  e.accion("aplica la recomendación");
+  assert.equal(e.el.setup_aceiteDel.value,"250 cSt");assert.equal(e.el.setup_freno.value,"50");
+  e.setPista(true);e.accion("se calienta mucho");
+  assert.ok(e.el.ingenieroRespuesta.textContent.length<160);
+});
+test("una frase sin síntoma conocido pide datos en vez de repetir la ficha",()=>{
+  const e=entorno();e.accion("la moto tiene un problema raro");
+  assert.match(e.el.ingenieroRespuesta.textContent,/delante o detrás/);
+  assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Ficha actual/);
+});
+test("consulta abierta revisa coherencia separando neumáticos MX y SM",()=>{
+  const e=entorno();
+  e.el.gDisc.value="SM";e.el.setup_terreno.value="Asfalto Liso";e.el.setup_neumaticoDel.value="Losi Dunlop Geomax MX53";e.el.setup_aceiteDel.value="200 cSt (Serie - 20wt)";
+  e.accion("analiza mi setup");
+  let t=e.el.ingenieroRespuesta.textContent;
+  assert.match(t,/Revisión general/);assert.match(t,/tacos MX/);assert.match(t,/Street Fighter/);assert.doesNotMatch(t,/MX33|MX14|Hot Lap/);
+  e.accion("aplica la recomendación");
+  assert.match(e.el.setup_neumaticoDel.value,/Street Fighter/);assert.equal(e.el.setup_aceiteDel.value,"350 cSt");
+  e.el.gDisc.value="MX";e.el.setup_terreno.value="Tierra Media / Compacta";e.el.setup_neumaticoDel.value="Pro-Line Supermoto Street Fighter";e.el.setup_aceiteDel.value="";
+  e.accion("analiza mi setup");
+  t=e.el.ingenieroRespuesta.textContent;
+  assert.match(t,/neumáticos de asfalto/);assert.match(t,/MX53/);assert.doesNotMatch(t,/Hot Lap|Slick/);
+  e.accion("aplica la recomendación");assert.match(e.el.setup_neumaticoDel.value,/MX53/);
+});
+test("consultarIA usa el contexto ampliado y respeta la cuota diaria",async()=>{
+  const llamadas=[],storage={_data:{},getItem(k){return this._data[k]||null;},setItem(k,v){this._data[k]=String(v);}};
+  const fetch=async(url,opt)=>{
+    llamadas.push({url,opt});
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>1};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{temperature_2m:20,precipitation:0,wind_speed_10m:5,weather_code:1}})};
+    if(url.includes("generateContent"))return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({respuesta:"Ajusta MS6X al 65%.",ajustes:{ganancia:"65"}})}]}}]})};
+    throw new Error("URL externa inesperada");
+  };
+  const e=entorno(null,{fetch,localStorage:storage,contextoEquipo:()=>({lipo:{tiempoUsoMs:120000}}),
+    contextoPista:()=>({bateriaLipoMinutos:12,posicion:2,totalPilotos:5,gapDelanteMs:850,banderaActiva:"AMARILLA"}),
+    telemetria:()=>({vueltas:[30000],ultimaVueltaMs:30000,mejorVueltaMs:30000})});
+  await new Promise(resolve=>setImmediate(resolve));
+  e.el.setup_precargaTras.value="12 mm";
+  e.accion("batería cargada");
+  assert.equal(llamadas.filter(x=>x.url.includes("generateContent")).length,0);
+  const respuesta=await e.ctx.mxIngeniero.consultarIA("neumáticos para arena",{contextoExtendido:true});
+  const gemini=llamadas.find(x=>x.url.includes("generateContent"));
+  assert.ok(gemini);assert.match(gemini.url,/gemini-2\.5-flash:generateContent\?key=clave-prueba/);
+  const body=JSON.parse(gemini.opt.body),prompt=body.contents[0].parts[0].text;
+  assert.match(body.systemInstruction.parts[0].text,/máximo 3 frases/);
+  assert.match(prompt,/bateriaLipoMinutos/);assert.match(prompt,/gapDelanteMs/);
+  assert.match(prompt,/"precargaTras":"7 mm"/);assert.match(prompt,/120000/);
+  assert.match(body.systemInstruction.parts[0].text,/Ingeniero de Pista/);
+  assert.equal(respuesta.respuesta,"Ajusta MS6X al 65%.");
+  assert.equal(respuesta.campos.ganancia,"65");
+  let motivo;
+  assert.equal(await e.ctx.mxIngeniero.consultarIA("segunda consulta",{onFallback:m=>motivo=m}),null);
+  assert.equal(llamadas.filter(x=>x.url.includes("generateContent")).length,1);
+  assert.match(motivo,/límite diario alcanzado/);
+  assert.deepEqual(JSON.parse(storage._data["mx_gemini_uso_piloto-test"]),{fecha:new Date().getFullYear()+"-"+String(new Date().getMonth()+1).padStart(2,"0")+"-"+String(new Date().getDate()).padStart(2,"0"),consultas:1});
+});
+test("consultarIA espera una clave de Firebase todavía pendiente",async()=>{
+  const llamadas=[];let liberarClave;
+  const fetch=(url)=>{
+    llamadas.push(url);
+    if(url.includes("geminiApiKey.json"))return new Promise(resolve=>{liberarClave=resolve;});
+    if(url.includes("geminiLimiteDiario.json"))return Promise.resolve({ok:true,json:async()=>15});
+    if(url.includes("open-meteo.com"))return Promise.resolve({ok:true,json:async()=>({current:{temperature_2m:18,precipitation:0,wind_speed_10m:2,weather_code:0}})});
+    if(url.includes("generateContent"))return Promise.resolve({ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({respuesta:"Te recomiendo revisar el terreno antes de cambiar el setup."})}]}}]})});
+    throw new Error("URL externa inesperada");
+  };
+  const e=entorno(null,{fetch});
+  const consulta=e.ctx.mxIngeniero.consultarIA("hoy me siento raro");
+  await new Promise(resolve=>setImmediate(resolve));
+  liberarClave({ok:true,json:async()=>"clave-demorada"});
+  const respuesta=await consulta;
+  assert.equal(llamadas.filter(url=>url.includes("generateContent")).length,1);
+  assert.match(respuesta.respuesta,/revisar el terreno/);
+});
+test("una clave guardada después de iniciar se vuelve a leer sin recargar la app",async()=>{
+  let clave=null,peticiones=0;
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>clave};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent")){peticiones++;return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Prueba el ajuste."}'}]}}]})};}
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch});
+  await new Promise(resolve=>setImmediate(resolve));
+  let motivo;
+  assert.equal(await e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m}),null);
+  assert.match(motivo,/sin API key/);
+  clave="clave-nueva";
+  const respuesta=await e.ctx.mxIngeniero.consultarIA("consulta");
+  assert.equal(peticiones,1);assert.match(respuesta.respuesta,/Prueba el ajuste/);
+});
+test("carga el catálogo al consultar y reutiliza la petición simultánea",async()=>{
+  let listas=0,liberar;const generaciones=[];
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent")){generaciones.push(url);return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Revisa el ajuste."}'}]}}]})};}
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,modelosFetch:()=>{listas++;return new Promise(resolve=>{liberar=resolve;});}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(listas,0);assert.equal(generaciones.length,0);
+  const consulta1=e.ctx.mxIngeniero.consultarIA("primera consulta"),consulta2=e.ctx.mxIngeniero.consultarIA("segunda consulta");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(listas,1);assert.equal(generaciones.length,0);
+  liberar({ok:true,json:async()=>({models:[{name:"models/gemini-2.5-flash",supportedGenerationMethods:["generateContent"]}]})});
+  const [respuesta1,respuesta2]=await Promise.all([consulta1,consulta2]);
+  assert.equal(generaciones.length,2);assert.match(respuesta1.respuesta,/Revisa el ajuste/);assert.match(respuesta2.respuesta,/Revisa el ajuste/);
+  await e.ctx.mxIngeniero.consultarIA("tercera consulta");
+  assert.equal(listas,1);assert.equal(generaciones.length,3);
+});
+test("Gemini no espera al clima pendiente y usa el clima cuando ya está cacheado",async()=>{
+  let liberarClima;const preguntas=[];
+  const fetch=async(url,opt)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return new Promise(resolve=>{liberarClima=resolve;});
+    if(url.includes("generateContent")){preguntas.push(JSON.parse(opt.body).contents[0].parts[0].text);return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Revisa el ajuste."}'}]}}]})};}
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch});
+  const respuesta=await e.ctx.mxIngeniero.consultarIA("primera consulta");
+  assert.equal(typeof liberarClima,"function");
+  assert.equal(preguntas.length,1);assert.doesNotMatch(preguntas[0],/meteorologia/);
+  assert.match(respuesta.respuesta,/Revisa el ajuste/);
+  liberarClima({ok:true,json:async()=>({current:{temperature_2m:22,precipitation:0,wind_speed_10m:5,weather_code:1}})});
+  await new Promise(resolve=>setImmediate(resolve));
+  await e.ctx.mxIngeniero.consultarIA("segunda consulta");
+  assert.match(preguntas[1],/"temperaturaC":22/);
+});
+test("generateContent dispone de quince segundos completos, incluida la lectura del cuerpo",async()=>{
+  let ahora=0,id=0;const timers=new Map();
+  function setTimer(fn,ms){timers.set(++id,{fn,vence:ahora+ms});return id;}
+  function avanzar(ms){
+    ahora+=ms;
+    for(const [clave,timer] of [...timers])if(timer.vence<=ahora){timers.delete(clave);timer.fn();}
+  }
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent"))return {ok:true,json:()=>new Promise(()=>{})};
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,setTimeout:setTimer,clearTimeout:clave=>timers.delete(clave)});
+  await new Promise(resolve=>setImmediate(resolve));
+  let motivo;const consulta=e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m});
+  await new Promise(resolve=>setImmediate(resolve));
+  avanzar(8000);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(motivo,undefined);
+  avanzar(6999);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(motivo,undefined);
+  avanzar(1);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(await consulta,null);assert.match(motivo,/tiempo agotado en Gemini/);
+});
+test("descubre modelos paginados, reintenta un 404 y conserva el modelo que respondió",async()=>{
+  const listas=[],generaciones=[];
+  const modelosFetch=async url=>{
+    listas.push(url);
+    if(url.includes("pageToken="))return {ok:true,json:async()=>({models:[
+      {name:"models/gemini-2.5-flash",supportedGenerationMethods:["generateContent"]},
+      {name:"models/gemini-2.0-flash",supportedGenerationMethods:["generateContent"]}
+    ]})};
+    return {ok:true,json:async()=>({models:[
+      {name:"models/gemini-flash-latest",supportedGenerationMethods:["generateContent"]},
+      {name:"models/gemini-2.5-flash-embedding",supportedGenerationMethods:["embedContent"]},
+      {name:"models/gemini-pro",supportedGenerationMethods:["generateContent"]}
+    ],nextPageToken:"otra pagina"})};
+  };
+  const fetch=async(url,opt)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent")){
+      generaciones.push({url,body:JSON.parse(opt.body)});
+      if(url.includes("gemini-flash-latest:"))return {ok:false,status:404};
+      return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Ajusta el ritmo."}'}]}}]})};
+    }
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,modelosFetch,console:{warn(){},error(){},log(){}}});
+  await new Promise(resolve=>setImmediate(resolve));
+  const respuesta=await e.ctx.mxIngeniero.consultarIA("primera consulta");
+  assert.equal(listas.length,2);assert.match(listas[1],/pageToken=otra%20pagina/);
+  assert.match(generaciones[0].url,/gemini-flash-latest:generateContent/);
+  assert.match(generaciones[1].url,/gemini-2\.5-flash:generateContent/);
+  assert.equal(generaciones[0].body.generationConfig.thinkingConfig,undefined);
+  assert.deepEqual(generaciones[1].body.generationConfig.thinkingConfig,{thinkingBudget:0});
+  assert.match(respuesta.respuesta,/Ajusta el ritmo/);
+  await e.ctx.mxIngeniero.consultarIA("segunda consulta");
+  assert.equal(listas.length,2);assert.equal(generaciones.length,3);
+  assert.match(generaciones[2].url,/gemini-2\.5-flash:generateContent/);
+});
+test("rota por modelos estables: 503 y 404 consecutivos y éxito en el tercero, que queda como preferido",async()=>{
+  const usados=[],esperas=[];
+  const nombres=["gemini-2.5-flash-preview-05-20","gemini-2.5-pro-exp","gemini-2.5-flash","gemini-3.1-flash-lite","gemini-flash-lite-latest","gemini-flash-latest"];
+  const modelosFetch=async()=>({ok:true,json:async()=>({models:nombres.map(name=>({name:"models/"+name,supportedGenerationMethods:["generateContent"]}))})});
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent")){
+      usados.push(url);
+      if(url.includes("gemini-flash-lite-latest:"))return {ok:false,status:503};
+      if(url.includes("gemini-3.1-flash-lite:"))return {ok:false,status:404};
+      return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Revisa el ajuste."}'}]}}]})};
+    }
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,modelosFetch,setTimeout:(fn,ms)=>{if(ms===400){esperas.push(ms);setImmediate(fn);}return 1;},console:{warn(){},error(){},log(){}}});
+  await new Promise(resolve=>setImmediate(resolve));
+  const respuesta=await e.ctx.mxIngeniero.consultarIA("primera consulta");
+  assert.equal(usados.length,3);assert.deepEqual(esperas,[400,400]);
+  assert.match(usados[0],/gemini-flash-lite-latest:/);assert.match(usados[1],/gemini-3\.1-flash-lite:/);assert.match(usados[2],/gemini-flash-latest:/);
+  assert.ok(!usados.some(u=>/preview|exp:/.test(u)));
+  assert.match(respuesta.respuesta,/Revisa el ajuste/);
+  await e.ctx.mxIngeniero.consultarIA("segunda consulta");
+  assert.equal(usados.length,4);assert.match(usados[3],/gemini-flash-latest:/);
+});
+test("si fallan tres modelos distintos cae al local con el último motivo y no prueba un cuarto",async()=>{
+  const usados=[];
+  const nombres=["gemini-2.5-flash","gemini-2.0-flash","gemini-flash-latest","gemini-2.0-flash-lite"];
+  const modelosFetch=async()=>({ok:true,json:async()=>({models:nombres.map(name=>({name:"models/"+name,supportedGenerationMethods:["generateContent"]}))})});
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent")){usados.push(url);return {ok:false,status:usados.length===3?503:429};}
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,modelosFetch,console:{warn(){},error(){},log(){}}});
+  await new Promise(resolve=>setImmediate(resolve));
+  let motivo;assert.equal(await e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m}),null);
+  assert.equal(usados.length,3);assert.match(motivo,/Gemini error HTTP 503/);
+});test("un fallo al listar modelos informa el HTTP y no intenta generar contenido",async()=>{
+  let generaciones=0;
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent"))generaciones++;
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,modelosFetch:async()=>({ok:false,status:403}),console:{warn(){},error(){},log(){}}});
+  await new Promise(resolve=>setImmediate(resolve));
+  let motivo;assert.equal(await e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m}),null);
+  assert.equal(generaciones,0);assert.match(motivo,/Gemini error HTTP 403/);
+  assert.doesNotMatch(motivo,/clave-prueba/);
+});
+test("sin modelos compatibles se conserva el respaldo local y se vuelve a consultar el catálogo",async()=>{
+  let listas=0;
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    throw new Error("No debe generarse contenido");
+  };
+  const e=entorno(null,{fetch,modelosFetch:async()=>{listas++;return {ok:true,json:async()=>({models:[
+    {name:"models/gemini-embedding",supportedGenerationMethods:["embedContent"]}
+  ]})};}});
+  await new Promise(resolve=>setImmediate(resolve));
+  let motivo;assert.equal(await e.ctx.mxIngeniero.consultarIA("primera consulta",{onFallback:m=>motivo=m}),null);
+  assert.match(motivo,/Gemini sin modelos compatibles/);
+  assert.equal(await e.ctx.mxIngeniero.consultarIA("segunda consulta"),null);
+  assert.equal(listas,2);
+});
+test("el plazo incluye el listado de modelos y no genera contenido si llega tarde",async()=>{
+  let vencer,liberar,generaciones=0;
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent"))generaciones++;
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,modelosFetch:()=>new Promise(resolve=>{liberar=resolve;}),setTimeout:(fn,ms)=>{if(ms===8000)vencer=fn;return 1;}});
+  await new Promise(resolve=>setImmediate(resolve));
+  let motivo;const consulta=e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m});
+  await new Promise(resolve=>setImmediate(resolve));
+  vencer();await new Promise(resolve=>setImmediate(resolve));
+  liberar({ok:true,json:async()=>({models:[{name:"models/gemini-2.5-flash",supportedGenerationMethods:["generateContent"]}]})});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(await consulta,null);assert.equal(generaciones,0);assert.match(motivo,/tiempo agotado en Gemini/);
+});
+test("los errores de lectura Firebase identifican el nodo y código sin exponer claves",async()=>{
+  const fetch=async(url)=>url.includes("geminiApiKey.json")
+    ? {ok:false,status:403} : {ok:true,json:async()=>15};
+  const e=entorno(null,{fetch,console:{warn(){},error(){},log(){}}});
+  await new Promise(resolve=>setImmediate(resolve));
+  let motivo;assert.equal(await e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m}),null);
+  assert.match(motivo,/Firebase clave: HTTP 403/);
+  assert.equal(e.voces.length,0);
+});
+test("una respuesta vacía de Gemini muestra el motivo sin atribuirse al motor IA",async()=>{
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent"))return {ok:true,json:async()=>({candidates:[{finishReason:"MAX_TOKENS"}]})};
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch});
+  await new Promise(resolve=>setImmediate(resolve));
+  let motivo;assert.equal(await e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m}),null);
+  assert.match(motivo,/Gemini sin respuesta \(MAX_TOKENS\)/);
+});
+test("la charla de radio informa HTTP 403 sin atribuirlo a interferencias ni revelar la clave",async()=>{
+  const estados=[],warnings=[];
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-secreta-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent"))return {ok:false,status:403};
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,estadoRadio:t=>estados.push(t),console:{warn:(...args)=>warnings.push(args),error(){},log(){}}});
+  await new Promise(resolve=>setImmediate(resolve));
+  e.ctx.mxIngeniero.procesarRadio("cómo mejorar el agarre");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(estados[estados.length-1],/Gemini error HTTP 403/);
+  assert.doesNotMatch(estados[estados.length-1],/interferencias/);
+  assert.ok(warnings.some(w=>w.includes(403)));
+  assert.doesNotMatch(estados.join(" "),/clave-secreta-prueba/);
+  assert.doesNotMatch(e.voces[0].t,/clave-secreta-prueba|interferencias/);
+});
+test("la charla responde con Gemini y reserva interferencias para falta de conexión",async()=>{
+  const fetch=async url=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("generateContent"))return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"respuesta":"Todo listo, vamos a disfrutar la tanda."}'}]}}]})};
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch});
+  e.ctx.mxIngeniero.procesarRadio("qué tal estás");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(e.el.ingenieroRespuesta.textContent,/Todo listo/);
+  const offline=entorno(null,{navigator:{onLine:false}});
+  offline.ctx.mxIngeniero.procesarRadio("qué tal estás");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(offline.el.ingenieroRespuesta.textContent,/interferencias/);
+});
+test("el timeout de Gemini incluye la lectura del cuerpo de la respuesta",async()=>{
+  let vencerGemini;
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{}})};
+    if(url.includes("generateContent"))return {ok:true,json:()=>new Promise(()=>{})};
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,setTimeout:(fn,ms)=>{if(ms===15000)vencerGemini=fn;return 1;}});
+  await new Promise(resolve=>setImmediate(resolve));
+  let motivo;const consulta=e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(typeof vencerGemini,"function");vencerGemini();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(await consulta,null);assert.match(motivo,/tiempo agotado en Gemini/);
+});
+test("los comandos y diagnósticos mecánicos se resuelven localmente sin conexión",async()=>{
+  const llamadas=[];
+  const fetch=async(url)=>{
+    llamadas.push(url);
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    throw new Error("No debe usarse la red en offline");
+  };
+  const e=entorno(null,{fetch,navigator:{onLine:false}});
+  await new Promise(resolve=>setImmediate(resolve));
+  e.accion("batería cargada");
+  assert.doesNotMatch(e.el.ingenieroRespuesta.textContent,/Consultando al Ingeniero/);
+  e.accion("la moto rebota al frenar");
+  assert.match(e.el.ingenieroRespuesta.textContent,/Diagnóstico:/);
+  assert.match(e.el.ingenieroRespuesta.textContent,/📊 Local/);
+  assert.equal(llamadas.filter(url=>url.includes("generateContent")).length,0);
+});
+test("consultarIA informa HTTP 429 sin revelar la clave",async()=>{
+  let consultas=0;const warnings=[];
+  const fetch=async(url)=>{
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{temperature_2m:19,precipitation:0,wind_speed_10m:3,weather_code:0}})};
+    if(url.includes("generateContent")){consultas++;return {ok:false,status:429};}
+    throw new Error("URL inesperada");
+  };
+  const e=entorno(null,{fetch,console:{warn:(...args)=>warnings.push(args),error(){},log(){}}});await new Promise(resolve=>setImmediate(resolve));
+  let motivo;assert.equal(await e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m}),null);
+  assert.equal(consultas,1);
+  assert.equal(warnings.length,1);assert.match(warnings[0][0],/HTTP/);assert.equal(warnings[0][1],429);
+  assert.match(motivo,/Gemini error HTTP 429/);
+  assert.doesNotMatch(motivo,/clave-prueba/);assert.equal(e.voces.length,0);
+});
+test("briefing post-manga usa el resumen local inmediatamente y no consulta Gemini",async()=>{
+  const llamadas=[],fetch=async(url,opt)=>{
+    llamadas.push({url,opt});
+    if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
+    if(url.includes("geminiLimiteDiario.json"))return {ok:true,json:async()=>15};
+    if(url.includes("open-meteo.com"))return {ok:true,json:async()=>({current:{temperature_2m:20,precipitation:0,wind_speed_10m:5,weather_code:1}})};
+    if(url.includes("generateContent"))return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({respuesta:"Ajusta MS6X al 65%. Revisa sectores. Mantén regularidad. Cuida la LiPo."})}]}}]})};
+    throw new Error("URL externa inesperada");
+  };
+  const e=entorno(null,{fetch});let cancelaciones=0,completado;
+  e.ctx.mxCancelarVoz=()=>{cancelaciones++;};
+  await new Promise(resolve=>setImmediate(resolve));
+  const datos={vueltas:[{ms:30000},{ms:32000}],sectores:{historial:[{vuelta:1,parciales:[12000,18000]}]},
+    mejorVueltaMs:30000,caidaRitmoFinalPct:6.7,caidasAnotadas:{v1:"caída en curva"},minutosLipo:8.5};
+  const resultado=await e.ctx.mxIngeniero.briefingPostManga(datos,"Resumen local",true,(texto,gemini)=>{completado={texto,gemini};});
+  const peticion=llamadas.find(x=>x.url.includes("generateContent"));
+  assert.equal(peticion,undefined);
+  assert.equal(resultado.gemini,false);assert.equal(completado.gemini,false);
+  assert.equal(completado.texto,"Resumen local");
+  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,0.86);assert.equal(e.voces[0].o.rate,1.02);
+  assert.match(e.voces[0].t,/Resumen local/);assert.equal(cancelaciones,0);
+});
+test("briefing post-manga sin conexión usa y locuta solo el resumen local",async()=>{
+  const e=entorno(null,{navigator:{onLine:false}});let completado;
+  const resultado=await e.ctx.mxIngeniero.briefingPostManga({vueltas:[30000,32000]},"Resumen local",true,
+    (texto,gemini)=>{completado={texto,gemini};});
+  assert.equal(resultado.gemini,false);assert.equal(completado.texto,"Resumen local");assert.equal(completado.gemini,false);
+  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,0.86);assert.equal(e.voces[0].o.rate,1.02);
+  assert.match(e.el.ingenieroRespuesta.textContent,/📊 Local/);
+});
+test("el diagnóstico añade desgaste de mantenimiento y telemetría de la tanda",()=>{
+  const e=entorno(),moto={id:1,disc:"MX",setup:{},mantenimiento:{total:140,componentes:{}}};
+  e.ctx.mxIngeniero.init({nombre:()=>"Ana",moto:()=>moto,enGaraje:()=>true,enPista:()=>false,vozSegura:()=>true,
+    telemetria:()=>({vueltas:[30000,30200,31500,32500]})});
+  e.accion("se calienta el variador");
+  const t=e.el.ingenieroRespuesta.textContent;
+  assert.match(t,/Desgaste:.*cadena y piñón o corona al 7 %/);
+  assert.match(t,/Telemetría de esta tanda: 4 vueltas/);assert.match(t,/ritmo cae/);
+});
+test("MX33 con precarga trasera: no quitar precarga y proponer valores aplicables",()=>{
+  const e=entorno();
+  e.el.setup_aceiteTras.value="450 cSt";
+  e.accion("si monto el MX33 qué hago con la precarga trasera");
+  let t=e.el.ingenieroRespuesta.textContent;
+  assert.match(t,/taco blando/);assert.match(t,/NO quites precarga/);assert.match(t,/precarga trasera: de 7 mm a 8mm/);
+  e.accion("aplica la recomendación");assert.equal(e.el.setup_precargaTras.value,"8mm");
+  e.accion("MX33 y bajo precarga y aceite");
+  t=e.el.ingenieroRespuesta.textContent;
+  assert.match(t,/hundiría aún más/);assert.match(t,/aceite del amortiguador: de 450 cSt a 500 cSt/);
+  e.el.setup_terreno.value="Tierra Blanda / Suelta";
+  e.accion("MX33 en circuito muy roto, qué precarga");
+  assert.match(e.el.ingenieroRespuesta.textContent,/sí puedes quitar 1 mm/);
+});
+test("otros neumáticos aplican su física y la disciplina equivocada no propone cambios",()=>{
+  const e=entorno();
+  e.el.setup_terreno.value="Tierra Dura";e.accion("monto el MX53");
+  assert.match(e.el.ingenieroRespuesta.textContent,/bajar la precarga/);
+  e.accion("aplica la recomendación");assert.equal(e.el.setup_precargaTras.value,"6mm");
+  e.accion("con el MX14 qué hago");assert.match(e.el.ingenieroRespuesta.textContent,/arena y barro.*Punch/);
+  e.el.gDisc.value="SM";e.accion("monto el MX33");
+  assert.match(e.el.ingenieroRespuesta.textContent,/no se montan en asfalto/);
+  e.accion("aplica la recomendación");assert.match(e.el.ingenieroRespuesta.textContent,/no propone cambios/);
+  e.accion("monto el slick");assert.match(e.el.ingenieroRespuesta.textContent,/Lean Bars/);
+  e.accion("aplica la recomendación");assert.equal(e.el.setup_alturaLean.value,"Alta (Máxima inclinación)");
+});
+test("pieza más síntoma prioriza la interacción y revierte cambios que empeoran",()=>{
+  const e=entorno();
+  e.el.setup_aceiteDel.value="300 cSt";
+  e.accion("subí aceite y ahora no gira");
+  let t=e.el.ingenieroRespuesta.textContent;
+  assert.match(t,/va en contra/);assert.match(t,/aceite de horquilla: de 300 cSt a 250 cSt/);
+  e.accion("aplica la recomendación");assert.equal(e.el.setup_aceiteDel.value,"250 cSt");
+  e.el.setup_terreno.value="Tierra Dura";e.accion("con el MX33 me derrapa");
+  assert.match(e.el.ingenieroRespuesta.textContent,/MX53/);
+  e.el.setup_muelleTras.value="Medio (Serie)";e.accion("quiero subir el muelle trasero");
+  t=e.el.ingenieroRespuesta.textContent;assert.match(t,/Endurecer la trasera/);assert.match(t,/Ficha relevante/);
+});
+test("humanizarTextoParaVoz expande abreviaturas y elige voces naturales",()=>{
+  const {mxIngeniero:i}=entorno().ctx;
+  const h=i.humanizarTextoParaVoz("🔧 MS6X +5 • ESC → LiPo: 650 cSt, 6-8 mm | #1 *ok*");
+  assert.match(h,/M S 6 equis más 5/);assert.match(h,/variador/);assert.match(h,/batería lipo/);
+  assert.match(h,/650 centistokes/);assert.match(h,/6 a 8 milímetros/);
+  assert.doesNotMatch(h,/[🔧•→|*#]|\+|cSt|\bmm\b/u);
+  const v=(name,lang="es-ES")=>({name,lang});
+  const voces=[v("Microsoft Helena"),v("Microsoft Elvira"),v("Google español"),v("Microsoft Alvaro Online (Natural)"),v("Jorge","en-US")];
+  assert.equal(i.elegirVoz(voces).name,"Microsoft Alvaro Online (Natural)");
+  assert.equal(i.elegirVoz(voces.slice(0,3)).name,"Google español");
+  assert.equal(i.elegirVoz([v("Microsoft Helena")]),null);
+});
+test("las consultas permanecen en pantalla si la voz no es segura en pista",()=>{
+  const e=entorno();e.setSeguro(false);e.accion("tierra blanda");
+  assert.match(e.el.ingenieroRespuesta.textContent,/MX33/);assert.match(e.el.ingenieroRespuesta.textContent,/cerca de meta/);assert.equal(e.voces.length,0);
+});

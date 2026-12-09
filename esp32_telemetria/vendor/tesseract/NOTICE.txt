@@ -1,0 +1,5 @@
+Tesseract.js 5.1.1 and Tesseract.js-core 5.1.1 are distributed under
+the Apache License 2.0; see LICENSE-apache.txt and the accompanying
+bundled dependency notices. The English trained data comes from
+@tesseract.js-data/eng 1.0.0 (package metadata identifies its license
+as MIT; source: https://github.com/naptha/tessdata).

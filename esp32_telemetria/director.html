@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#090a0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Dirección Pro - Metropolitano MX</title>
+<link rel="stylesheet" href="mx.css?v=202612120100">
+<style>html.mx-install-block body{display:none!important}</style>
+<script>
+var parametroDemoDireccion = new URLSearchParams(location.search).get("demo");
+var mxDemoDireccionSolicitada = parametroDemoDireccion === "direccion";
+var modoDemo = mxDemoDireccionSolicitada;
+if (parametroDemoDireccion !== null && !mxDemoDireccionSolicitada) {
+  document.documentElement.classList.add("mx-install-block");
+  location.replace("index.html?demo="+encodeURIComponent(parametroDemoDireccion));
+} else if (!mxDemoDireccionSolicitada && localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
+  document.documentElement.classList.add("mx-install-block");
+  location.replace("index.html");
+}
+</script>
+<script>if(mxDemoDireccionSolicitada)document.write('<script src="mx-demo-direccion.js"><\/script>');</script>
+<style>
+  .wrap{max-width:1600px;margin:0 auto}
+  .top{max-width:none;border-bottom-color:#0dcaf0}
+  .tabs,.acc-box,.card{max-width:none}
+  .cam-card{background:linear-gradient(180deg,#151b26,#0e121a);border:1px solid #2e3d52;border-radius:10px;padding:10px}
+  .visor-dir{position:relative;width:100%;aspect-ratio:16/9;height:auto;background:#000;border-radius:9px;overflow:hidden;border:1px solid #444;margin:6px 0}
+  .visor-dir img{width:100%;height:100%;object-fit:contain;display:block}
+  .zona-marco-dir{position:absolute;overflow:hidden;pointer-events:none;z-index:1}
+  .zona-pista-dir{position:absolute;box-sizing:border-box;border:2px dashed #00e676;box-shadow:0 0 0 2000px rgba(0,0,0,.4)}
+  .zona-pista-dir span{position:absolute;bottom:2px;left:2px;background:#000;color:#00e676;font-size:12px;font-weight:bold;white-space:nowrap}
+  .zona-controles-dir label{display:grid;grid-template-columns:80px 1fr 40px;gap:8px;align-items:center;font-size:13px}
+  #labCamaras.sliders-locked input.zona-control{opacity:1;pointer-events:auto}
+  .color-readout{display:flex;align-items:center;gap:6px;min-height:25px;padding:4px 7px;margin:4px 0 7px;background:#101218;border:1px solid #343a40;border-radius:6px;font-size:14px;text-align:left}
+  .color-dot{width:13px;height:13px;flex-shrink:0;border:1px solid #fff;border-radius:50%;background:#343a40}
+  .color-readout b{color:#fff}
+  .color-readout span:last-child{margin-left:auto;color:#20c997;font-family:monospace}
+  .trig-line{position:absolute;background:#ff2a2a;box-shadow:0 0 8px rgba(255,42,42,0.8);pointer-events:none;z-index:3}
+  .roi-tunnel{position:absolute;border:2px dashed #0dcaf0;background:rgba(13,202,240,0.14);border-radius:6px;pointer-events:none;z-index:2}
+  .roi-lbl{position:absolute;top:2px;left:4px;font-size:14px;font-weight:bold;color:#0dcaf0;background:rgba(0,0,0,0.7);padding:1px 4px;border-radius:3px}
+  .tel-bar{position:absolute;bottom:4px;left:4px;right:4px;background:rgba(0,0,0,0.85);color:#00e676;padding:4px 6px;border-radius:5px;font-size:14px;font-family:monospace;z-index:4}
+  .chk-grid{display:grid;grid-template-columns:1fr;gap:5px}
+  @media(min-width:640px){.chk-grid{grid-template-columns:1fr 1fr}}
+  .chk-item{display:flex;align-items:center;gap:8px;background:#101218;border:1px solid #2b2f3a;border-radius:8px;padding:7px 9px;font-size:14px}
+  .chk-ok{border-color:#20c997;background:#10241e}
+  .cap-card{background:#101218;border:1px solid #333947;border-radius:9px;padding:8px;margin-bottom:7px}
+  .cap-row{display:flex;gap:8px;align-items:center}
+  .cap-row img{width:92px;height:64px;object-fit:cover;border-radius:6px;border:1px solid #444;background:#000;flex-shrink:0}
+  .carrera-table-wrap{border:1px solid #3c4656;border-radius:9px}
+  .carrera-table{width:100%;min-width:800px;border-collapse:collapse;font-size:14px;text-align:left;font-variant-numeric:tabular-nums}
+  .carrera-table th{background:#242b36;color:#ffd65a;font-size:inherit;padding:5px 2px;overflow-wrap:anywhere}
+  .carrera-table td{padding:6px 2px;border-top:1px solid #343946;vertical-align:middle;overflow-wrap:anywhere}
+  .carrera-table tbody tr:nth-child(even){background:linear-gradient(100deg,#174354,#0b3040)}
+  .carrera-estado{font-size:14px;white-space:nowrap}
+  .monitor-crono{text-align:center;background:#101820;border:1px solid #344456;border-radius:10px;padding:12px;margin-bottom:10px}
+  .monitor-reloj{font:900 clamp(36px,9vw,76px) monospace;color:#20c997;line-height:1.1;font-variant-numeric:tabular-nums}
+  .carrera-table-wrap{overflow-x:auto}
+  #vivoRelojP,#relBol,.monitor-vuelta{font-variant-numeric:tabular-nums}
+  .dir-cabecera-fija{position:sticky;top:0;z-index:30;background:#090a0c;padding:5px;border:1px solid #344456;border-radius:10px}
+  .dir-cabecera-fija .monitor-crono{padding:2px;margin:0}
+  .dir-cabecera-fija .monitor-reloj{font-size:clamp(28px,6vw,48px)}
+  .dir-cabecera-fija #lblWarmupCronoDir{font-size:12px!important;padding:2px!important;margin:2px 0!important}
+  .dir-acciones-principales,.dir-acciones-principales .grid2,.dir-acciones-principales .grid3{display:flex;gap:4px;margin:4px 0!important}
+  .dir-acciones-principales .grid2,.dir-acciones-principales .grid3{display:contents}
+  .dir-acciones-principales button{flex:1;min-width:0;font-size:12px;padding:6px 3px}
+  .dir-cabecera-fija #banderasRapidasDir{margin:4px 0;padding:4px}
+  .dir-cabecera-fija #banderasRapidasDir .grid3{display:flex;gap:4px;overflow-x:auto}
+  .dir-cabecera-fija #banderasRapidasDir button{flex:1 0 auto;font-size:12px!important;padding:5px!important}
+  .dir-centro{padding:16px 0}
+  .dir-paneles-botones{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:8px 0 18px}
+  .dir-paneles-botones button{min-height:64px;padding:12px;font-size:15px;text-align:left;background:#202936;color:#fff;border:1px solid #536478}
+  .dir-acciones-directas button{border-color:#20c997;background:#12332c}
+  .dir-paneles-botones button[aria-expanded="true"]{background:#0dcaf0;color:#061118;border-color:#0dcaf0}
+  .dir-panel{padding-top:8px}
+  .dir-panel[hidden]{display:none}
+  body.dir-pantalla-abierta #cabeceraDireccion{display:none}
+  body.dir-pantalla-abierta .dir-panel:not([hidden]){position:fixed;inset:0;z-index:80;overflow:auto;background:#090a0c;padding:12px max(12px,env(safe-area-inset-left))}
+  .antenas-cabecera{position:sticky;top:-12px;z-index:5;background:#090a0c;padding:8px 0}
+  .antenas-cabecera button{background:#243643;color:#fff}
+  .dir-panel .acc-head{display:none}
+  .dir-panel #acc_lab,.dir-panel #acc_wu,.dir-panel #acc_carrera,.dir-panel #acc_man{display:block}
+  .dir-panel #acc_wu .dual-cams{display:block}
+  .bandeja-color-dir{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+  .bandeja-color-dir .cap-card{margin:0}
+  .bandeja-color-dir .cap-row{display:block}
+  .bandeja-color-dir .cap-row img{width:100%;height:auto;aspect-ratio:16/10;object-fit:contain}
+  .cap-pilotos-dir{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+  .cap-pilotos-dir button{font-size:13px;padding:7px;background:#20372f;color:#fff}
+  .dir-galeria-fotos{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+  .dir-galeria-fotos img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#000}
+  body{height:100dvh;min-height:0;overflow:hidden;padding:4px}
+  .wrap{height:100%;display:flex;flex-direction:column;min-height:0}
+  .top{flex:0 0 auto;min-height:0;padding:3px;margin:0 0 3px}
+  .top>div:first-child{display:none}
+  .top>div:last-child{width:100%;justify-content:flex-end!important}
+  .top button{padding:4px 8px!important;font-size:12px!important}
+  #secDir_control{flex:1;min-height:0;display:flex;flex-direction:column}
+  .dir-cabecera-fija{position:relative;flex:0 0 21%;min-height:0;padding:2px}
+  #relojFijoDireccion{height:100%}
+  .dir-cabecera-fija .monitor-crono{height:100%;display:flex;flex-direction:column;justify-content:center}
+  .dir-cabecera-fija .monitor-reloj{font-size:clamp(28px,7vh,80px);line-height:1}
+  .dir-cabecera-fija #lblWarmupCronoDir,.dir-cabecera-fija #lblEstadoGlobDir{position:fixed;top:3px;left:4px;z-index:45;font-size:11px!important;pointer-events:none}
+  #confirmarFinMangaDir:not([hidden]){position:fixed;inset:30% 20%;z-index:100;background:#101820;border:2px solid #ffc107;border-radius:12px;padding:12px;overflow:auto}
+  #accionesFijasDireccion,#banderasFijasDireccion{display:none}
+  .dir-centro{flex:1;min-height:0;padding:3px 0}
+  .dir-paneles-botones{height:100%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(5,minmax(0,1fr));gap:4px;margin:0}
+  .dir-paneles-botones button{min-width:0;min-height:0;margin:0;padding:3px;font-size:clamp(9px,1.3vw,16px);text-align:center;overflow-wrap:anywhere;line-height:1.15}
+  .dir-paneles-botones button:disabled{opacity:.55}
+  #estadoAccionesDirectasDir,#estadoRadioDirectoDir,#monitorError{position:fixed;right:5px;bottom:5px;z-index:45;max-width:65%;background:#101820;color:#fff;pointer-events:none}
+  #estadoRadioDirectoDir{top:4px;left:4px;right:auto;bottom:auto;pointer-events:none}
+  #monitorError{bottom:51px}
+  #presenciaDir{display:none}
+  #banBanderaAmDir,#avisoRadioVista,#estadoRadioVista,#revisionesRadioDir{position:fixed;top:3px;left:3px;z-index:50;max-width:75%}
+  body.dir-pantalla-abierta .dir-centro{visibility:hidden}
+  body.dir-pantalla-abierta .top{visibility:hidden}
+  @media(min-width:950px){
+    #acc_lab{display:grid!important;grid-template-columns:minmax(0,1.4fr) minmax(350px,1fr);gap:10px;align-items:start}
+    #acc_lab>.antenas-selector,#estadoCamDir{grid-column:1/-1}
+    #dualCamsSlot{grid-column:1;grid-row:3 / span 5;position:sticky;top:54px}
+    #acc_lab>.zona-controles-dir,#acc_lab>.cam-acciones-dir,#acc_lab>.box-sub{grid-column:2}
+  }
+  .antenas-selector{display:flex;gap:4px;overflow-x:auto;margin:6px 0}
+  .antenas-selector button{flex:1 0 auto;background:#202936;color:#fff;padding:7px}
+  .antenas-selector button[aria-pressed="true"]{background:#0dcaf0;color:#061118}
+  #dualCamsSlot{display:block}
+  #dualCamsSlot .cam-card[hidden]{display:none}
+  .dir-foto-finish{width:100%;max-height:65vh;object-fit:contain;background:#000;border:1px solid #444;border-radius:8px}
+  body.sol .dir-cabecera-fija{background:#f3f4f6}
+  @media(max-height:500px){.dir-cabecera-fija .monitor-reloj{font-size:24px}.dir-cabecera-fija button{padding:4px 3px;font-size:11px}}
+  .monitor-acciones{display:flex;gap:4px;flex-wrap:wrap;min-width:0}
+  .monitor-acciones button{padding:4px 2px;font-size:inherit}
+  .monitor-final{background:#302600;border:1px solid #ffc107;border-radius:8px;padding:8px;margin:8px 0}
+  body.sol .carrera-table th{background:#343b46;color:#ffe066}
+  body.sol .carrera-table td{border-color:#aaa}
+  body.sol .carrera-table .tv-rp{color:#087f5b}
+  body.sol .carrera-ayuda{color:#495057!important}
+  body.sol #avisoCarreraDir{color:#974700!important}
+</style>
+</head>
+<body>
+  <div id="overlaySem">
+    <div id="semLeds" class="sem-leds" style="display:none"><div class="sem-led"></div><div class="sem-led"></div><div class="sem-led"></div><div class="sem-led"></div><div class="sem-led"></div></div>
+    <div id="gateBox" class="gate-box" style="display:none"><div id="gateBar" class="gate-bar"></div></div>
+    <div id="numSem" style="font-size:18vw;font-weight:bold;color:#fff">00:30</div>
+    <div id="txtSem" style="font-size:23px;font-weight:bold;color:#fff">PREPARADOS</div>
+  </div>
+
+  <div id="bolsillo">
+    <div style="font-size:14px;color:#444">MODO BOLSILLO (DIRECTOR-PILOTO)</div>
+    <div><div style="font-size:44px">🔒</div><div id="relBol" style="font-size:46px;color:#20c997;font-weight:bold;margin-top:8px">EN PISTA</div><div id="deltaBol" style="font-size:16px;color:#ffc107;margin-top:6px"></div></div>
+    <div style="width:100%;max-width:300px">
+      <div style="height:7px;background:#1a1a1a;border-radius:4px;overflow:hidden;margin-bottom:8px"><div id="barUnlockBol" style="height:100%;width:0%;background:#ffc107"></div></div>
+      <button onpointerdown="iniciarUnlockBol(event)" onpointerup="cancelarUnlockBol(event)" onpointercancel="cancelarUnlockBol(event)" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();iniciarUnlockBol(event)}" onkeyup="if(event.key===' '||event.key==='Enter'){cancelarUnlockBol(event)}" style="width:100%;background:#1f1f1f;color:#ccc;border:1px solid #3a3a3a;padding:15px;font-size:14px;touch-action:none;user-select:none;-webkit-user-select:none">MANTEN PULSADO 2s PARA DESBLOQUEAR</button>
+    </div>
+  </div>
+
+  <div id="modalAuthDir" class="modal">
+    <div class="modal-box">
+      <h3 style="color:#0dcaf0;margin:0 0 8px;text-align:center">👑 ACCESO EXCLUSIVO DIRECCION</h3>
+      <input id="inpClvDirAuth" type="password" placeholder="Clave de Direccion">
+      <button onclick="vibrar(25);validarAccesoDirModal()" style="width:100%;background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000;margin-bottom:8px">ENTRAR A CONTROL</button>
+      <button onclick="vibrar();location.href='index.html'" style="width:100%;background:#2b2b2b;color:#ccc">VOLVER AL INICIO</button>
+      <div id="msgAuthDir" style="font-size:14px;text-align:center;margin-top:8px;font-weight:bold"></div>
+    </div>
+  </div>
+
+  <div id="modalDirOcupado" class="modal">
+    <div class="modal-box" style="border-color:#ff4d5e;text-align:center">
+      <h3 style="color:#ff4d5e;margin:0 0 8px">⛔ DIRECCION YA ACTIVA EN PISTA</h3>
+      <div style="font-size:14px;color:#ddd;margin-bottom:12px">Ya hay un Director conectado en este circuito.</div>
+      <input id="inpClvRelevo" type="password" placeholder="Clave de Direccion para tomar relevo">
+      <button onclick="vibrar(25);forzarRelevoDir()" style="width:100%;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;margin-bottom:8px">🔑 TOMAR EL MANDO</button>
+      <button onclick="vibrar();location.href='index.html'" style="width:100%;background:#2b2b2b;color:#ccc">VOLVER AL INICIO</button>
+      <div id="msgRelevoDir" style="font-size:14px;margin-top:6px;font-weight:bold"></div>
+    </div>
+  </div>
+
+  <div id="modalFf" class="cam-modal" onclick="if(event.target===this)this.style.display='none'">
+    <div class="cam-box" style="border-color:#ffc107;text-align:center">
+      <div style="font-size:15px;font-weight:bold;color:#ffc107;margin-bottom:8px">📸 FOTO-FINISH DE META</div>
+      <img id="imgFf" style="width:100%;border-radius:8px;border:1px solid #333;background:#000;min-height:160px">
+      <div id="txtFfInfo" style="font-size:14px;color:#0dcaf0;margin:8px 0"></div>
+      <button onclick="vibrar();document.getElementById('modalFf').style.display='none'" style="width:100%;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">CERRAR</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div id="presenciaDir" class="card" style="font-size:14px"></div>
+    <div id="banBanderaAmDir" class="flag-yellow"><span>⚠️ BANDERA AMARILLA EN PISTA — PRECAUCION</span></div>
+    <div id="avisoRadioVista" class="card" role="status" style="display:none"></div>
+    <div id="estadoRadioVista" class="card" role="status" style="display:none"></div>
+    <div id="revisionesRadioDir" class="card" style="display:none"></div>
+    <details id="configRadioDireccion" class="card">
+      <summary>🎙️ Control de radio de pilotos</summary>
+      <p>Para cambiar el bloqueo, inicia sesión con la cuenta Firebase del administrador. La contraseña no se guarda.</p>
+      <input id="emailRadioDir" type="email" autocomplete="username" placeholder="Correo Firebase">
+      <input id="claveRadioDir" type="password" autocomplete="current-password" placeholder="Contraseña Firebase">
+      <button type="button" onclick="entrarRadioDir()">Iniciar sesión Firebase</button>
+      <div id="estadoRadioDir" role="status" aria-live="polite"></div>
+    </details>
+    <div class="top">
+      <div style="text-align:left">
+        <b style="color:#0dcaf0;font-size:16px">👑 DIRECCION PRO <span id="badgeRangoDir" style="display:none;background:#20c997;color:#000;font-size:14px;padding:2px 5px;border-radius:4px">ROOKIE</span></b>
+        <div id="txtCircDir" style="font-size:14px;color:#ffc107;margin-top:2px">🏁 METROPOLITANO</div>
+      </div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">
+        <button id="btnDirPiloto" onclick="vibrar(25);toggleDirPiloto()" style="background:#2b2b2b;color:#ffc107;padding:7px 8px;font-size:14px">🏍️ DIR-PILOTO: OFF</button>
+        <button onclick="vibrar();desbloquearAudioD(true)" style="background:#20c997;color:#000;padding:7px 8px;font-size:14px">🔊 AUDIO</button>
+        <button onclick="vibrar();ayudaDir()" style="background:#0dcaf0;color:#000;padding:7px 8px;font-size:14px">? GUIA</button>
+        <button id="btnSolDir" onclick="vibrar();document.body.classList.toggle('sol')" style="background:#eee;color:#000;padding:7px 8px;font-size:14px">☀️</button>
+        <button onclick="vibrar();salirDirector()" style="background:#dc3545;color:#fff;padding:7px 8px;font-size:14px">Salir</button>
+      </div>
+    </div>
+
+    <div id="estadoDirPiloto" role="status" aria-live="polite" style="color:#ffc107;font-size:14px"></div>
+    <button id="accesoCuentaPilotoDir" type="button" style="display:none;font-size:14px" onclick="location.href='index.html?directorPiloto=1'">Iniciar sesión con mi cuenta de piloto</button>
+    <div id="tabsDirPiloto" class="tabs">
+      <button id="tdControl" class="tab act" onclick="vibrar();verTabDir('control')">CERRAR PILOTO</button>
+      <button id="tdPista" class="tab" onclick="vibrar();verTabDir('pista')">🏍️ EN PISTA</button>
+      <button id="tdGaraje" class="tab" onclick="vibrar();verTabDir('garaje')">🔧 GARAJE</button>
+      <button id="tdTiempos" class="tab" onclick="vibrar();verTabDir('tiempos')">⏱️ TIEMPOS</button>
+    </div>
+
+    <div id="secDir_control">
+      <div id="avisoSimulacionDir" hidden style="background:#513b00;color:#fff;text-align:center;padding:3px">
+        DEMO LOCAL · SIN ANTENAS NI DATOS REALES ·
+        <button type="button" onclick="simularPasoDireccion('demo1')">SIMULAR PASO #11</button>
+        <button type="button" onclick="simularPasoDireccion('demo2')">SIMULAR PASO #22</button>
+      </div>
+      <div id="cabeceraDireccion" class="dir-cabecera-fija">
+        <div id="relojFijoDireccion"></div>
+        <div id="accionesFijasDireccion" class="dir-acciones-principales"></div>
+        <div id="banderasFijasDireccion"></div>
+      </div>
+      <div class="dir-centro">
+        <div id="estadoAccionesDirectasDir" role="status" aria-live="polite"></div>
+        <div id="estadoRadioDirectoDir" role="status" aria-live="polite"></div>
+        <nav class="dir-paneles-botones" aria-label="Consola de Dirección">
+          <button type="button" aria-expanded="false" aria-controls="panelDirSala" onclick="abrirPanelDireccion('sala')">🏟️ SALA Y CIRCUITO</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirPilotos" onclick="abrirPanelDireccion('pilotos')">👥 LISTA PILOTOS</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirAntenas" onclick="abrirPanelDireccion('antenas')">📡 ESTADO DE ANTENAS</button>
+          <button id="btnCalibrarDirectoDir" type="button" onclick="vibrar();calibrarDirectoDir()">🎯 CALIBRAR CÁMARAS</button>
+          <button type="button" onclick="vibrar();hablarYAntenas('Prueba de sonido y vibración',true,true,true,'TEST_PITIDO')">🔊 TEST PITIDO SALA</button>
+          <button id="btnRadioPilotos" type="button" onclick="vibrar();cambiarRadioDir()" disabled>🎙️ RADIO PILOTOS: --</button>
+          <button type="button" onclick="vibrar();hablarYAntenas('Atención pilotos, vuelta de reconocimiento lenta',true,true,true)">📢 VUELTA RECONOCIMIENTO</button>
+          <button type="button" onclick="vibrar();cmdSala('WARMUP')">🟠 WARM-UP (3M)</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirFormato" onclick="abrirPanelDireccion('formato')">⚙️ FORMATO MANGA</button>
+          <button id="btnAutoMangaDir" type="button" aria-pressed="false" onclick="vibrar();cambiarAutoMangaDir()">🤖 AUTO-MANGA: OFF</button>
+          <button type="button" onclick="vibrar();iniciarEntrenamientoLibreDir()">🟢 ENTRENAMIENTO</button>
+          <button type="button" onclick="vibrar();cmdSala('VALLA_MX')">🟣 VALLA MX</button>
+          <button type="button" onclick="vibrar();cmdSala('ESPERA')">🛑 PARAR MANGA</button>
+          <button type="button" onclick="vibrar();salidaNulaDir()">🔄 SALIDA NULA</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirRadar" onclick="abrirPanelDireccion('radar')">🚀 RADAR VELOCIDAD</button>
+          <button type="button" onclick="vibrar();ponerBandera('AMARILLA')">🟨 BANDERA AMARILLA</button>
+          <button type="button" onclick="vibrar();ponerBandera('VERDE')">🟩 BANDERA VERDE</button>
+          <button type="button" onclick="vibrar();enviarMegafonia('Pista abierta',true)">🟦 PISTA ABIERTA</button>
+          <button type="button" onclick="vibrar();enviarMegafonia('Última vuelta, bandera blanca',true)">⬜ ÚLTIMA VUELTA</button>
+          <button type="button" onclick="vibrar();banderaRojaDir()">🚩 BANDERA ROJA</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirCapturas" onclick="abrirPanelDireccion('capturas')">🎨 CAPTURAS COLOR</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirFoto" onclick="abrirPanelDireccion('foto')">🏁 FOTO-FINISH</button>
+          <button type="button" aria-expanded="false" aria-controls="panelDirClasificacion" onclick="abrirPanelDireccion('clasificacion')">🏆 CLASIFICACIÓN</button>
+          <button type="button" onclick="copiarResultadosDirectoDir()">📋 COPIAR RESULTADOS</button>
+          <button type="button" onclick="vibrar();boxesNuevaMangaDir()">🟥 BOXES / NUEVA MANGA</button>
+        </nav>
+      </div>
+      <section id="panelDirPilotos" class="dir-panel" aria-label="Lista de pilotos" hidden><div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('pilotos')">← VOLVER A DIRECCIÓN</button></div><h2>👥 LISTA DE PILOTOS</h2></section>
+      <section id="panelDirSala" class="dir-panel" aria-label="Sala" hidden><div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('sala')">← VOLVER A DIRECCIÓN</button></div><h2>🏟️ SALA</h2><div id="datosSalaDireccion" class="card"></div><details class="card" id="extrasDireccion"><summary>📢 MEGAFONÍA</summary></details><div id="herramientasDirPiloto"></div></section>
+      <section id="panelDirFormato" class="dir-panel" aria-label="Formato de manga" hidden><div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('formato')">← VOLVER A DIRECCIÓN</button></div><h2>⚙️ FORMATO MANGA</h2></section>
+      <section id="panelDirCapturas" class="dir-panel" aria-label="Capturas de color" hidden><div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('capturas')">← VOLVER A DIRECCIÓN</button></div><h2>🎨 CAPTURAS DE COLOR</h2></section>
+      <section id="panelDirFoto" class="dir-panel" aria-label="Foto-Finish" hidden>
+        <div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('foto')">← VOLVER A DIRECCIÓN</button></div>
+        <h2>🏁 FOTO-FINISH</h2>
+        <div class="card">
+          <b>📸 Última Foto-Finish disponible</b>
+          <img id="fotoFinishDirectaDir" class="dir-foto-finish" alt="Última Foto-Finish de meta" hidden>
+          <div id="estadoFotoDirectaDir" role="status" aria-live="polite">Abre este panel para conectar la Foto-Finish.</div>
+          <div id="dorsalFotoDir" role="status"></div>
+          <div id="asignacionFotoDir" hidden>
+            <label for="pilotoFotoDir">Asignar esta foto a un piloto</label>
+            <select id="pilotoFotoDir"></select>
+            <button type="button" onclick="asignarFotoDorsalDir()">ASIGNAR FOTO</button>
+            <small>Asocia la captura; no registra una vuelta.</small>
+          </div>
+          <button type="button" onclick="refrescarFotoFinishDir()">🔄 Actualizar Foto-Finish</button>
+        </div>
+        <div class="card"><b>Capturas observadas en esta pantalla</b><p>Firebase conserva la última foto; esta galería temporal recoge hasta 12 recibidas mientras está abierta y se pierde al recargar.</p><div id="galeriaFotoDir" class="dir-galeria-fotos"></div></div>
+      </section>
+      <section id="panelDirClasificacion" class="dir-panel" aria-label="Clasificación en vivo" hidden><div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('clasificacion')">← VOLVER A DIRECCIÓN</button></div><h2>🏆 CLASIFICACIÓN</h2></section>
+      <section id="panelDirAntenas" class="dir-panel" aria-label="Estado de Antenas" hidden>
+        <div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('antenas')">← VOLVER A DIRECCIÓN</button></div>
+        <div id="resumenAntenasDir" class="card" role="status">Esperando estado de las antenas...</div>
+      </section>
+      <section id="panelDirRadar" class="dir-panel" aria-label="Radar de velocidad" hidden><div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('radar')">← VOLVER A DIRECCIÓN</button></div><h2>🚀 RADAR VELOCIDAD</h2></section>
+      <div class="acc-box" style="border-color:#20c997">
+        <button class="acc-head" onclick="vibrar();toggleAcc('acc_chk')">
+          <span><b style="color:#20c997">✅ CHECKLIST Y ESTADO</b> <small id="lblEstadoGlobDir" style="color:#ffc107;margin-left:6px">ESPERA</small></span>
+          <span id="arw_acc_chk">▼</span>
+        </button>
+        <div id="acc_chk" class="acc-body"><div id="bodyChecklist" class="chk-grid"></div><div style="font-size:14px;color:#ffa94d;margin-top:7px">Antes de iniciar, abre y actualiza la aplicación con internet en todos los móviles. Las versiones antiguas pueden no mostrar un aviso.</div></div>
+      </div>
+
+      <div class="acc-box" style="border-color:#ffc107">
+        <button class="acc-head" onclick="vibrar();toggleAcc('acc_carrera')">
+          <span><b style="color:#ffc107">📊 PUESTO DE MANDO EN VIVO</b> <small id="resumenCarreraDir" style="color:#0dcaf0;margin-left:6px">0 pilotos</small></span>
+          <span id="arw_acc_carrera">▶</span>
+        </button>
+        <div id="acc_carrera" class="acc-body" style="display:none">
+          <div id="relojMangaDir" class="monitor-crono"><b id="monitorModo">ESPERANDO MANGA</b><div id="monitorReloj" class="monitor-reloj">00:00.000</div><div id="monitorEstado">Resultados provisionales</div><div id="confirmarFinMangaDir" hidden><b>¿Han acabado todos los pilotos?</b><p id="textoFinMangaDir">Los pilotos que siguen en pista pueden completar su última vuelta.</p><button id="btnConfirmarFinDir" type="button" onclick="confirmarCierreMonitorDir()">SÍ · PUBLICAR</button><button id="btnEsperarFinDir" type="button" onclick="esperarCierreMonitorDir()">NO · ESPERAR</button></div></div>
+          <div id="monitorHoleshot" style="color:#ffc107;font-weight:bold;margin:8px 0"></div>
+          <div id="holeshotManual" style="display:none"><label for="selHoleshot">Holeshot provisional o anónimo: confirmar ganador</label><select id="selHoleshot"></select><button onclick="asignarHoleshotManual()">CONFIRMAR HOLESHOT</button></div>
+          <details id="pilotosRegistradosDir"><summary>Pilotos registrados: añadir o quitar de la lista</summary><div style="font-size:14px;color:#aaa">Comprueba que todos usan el mismo circuito. Para figurar online, mantén Piloto en primer plano; en Dirección activa DIR-PILOTO si también corres.</div><div id="listaPilotosConexion"></div></details>
+          <div class="carrera-ayuda" style="font-size:14px;color:#aaa;margin-bottom:7px">Resultados provisionales. La señal refleja la conexión, no la ubicación física; la batería no está disponible.</div>
+          <div id="cabeceraTvDir"></div>
+          <div class="carrera-table-wrap">
+            <table class="carrera-table">
+              <thead id="monitorCabecera"></thead>
+              <tbody id="tablaCarreraDir"><tr><td colspan="10">Todavía no hay pilotos en la sala.</td></tr></tbody>
+            </table>
+          </div>
+          <div id="avisoCarreraDir" style="display:none;font-size:14px;color:#ffa94d;margin-top:7px">Cualquier paso no identifica pilotos. En carrera solo se registran los pasos identificados; comprueba las firmas de color.</div>
+          <div id="monitorFinal" class="monitor-final" style="display:none">
+            <b>4. 🏁 RESULTADOS Y CRÓNICA · PROVISIONALES</b>
+            <div id="estadoGuardadoAutoDir" role="status" aria-live="polite">⏳ Guardado automático en curso.</div>
+            <div class="grid3" style="margin-top:7px">
+              <button onclick="guardarSesionMonitor()" style="background:#20c997;color:#000">💾 ACTUALIZAR COPIA LOCAL</button>
+              <button onclick="subirSesionMonitor()" style="background:#845ef7;color:#fff">🌍 SUBIR AL RANKING MUNDIAL</button>
+              <button onclick="descartarSesionMonitor()" style="background:#dc3545;color:#fff">🗑 DESCARTAR</button>
+            </div>
+            <button onclick="mostrarPodiosManga(rootCache,circNom,'podioMangaDir')" style="margin-top:7px">📸 COMPARTIR CLASIFICACIÓN / PODIO</button>
+            <div id="podioMangaDir" role="status"></div>
+            <div style="margin-top:10px;padding:9px;border:1px solid #536478;border-radius:8px">
+              <button id="btnGenerarActaIA" type="button" onclick="generarActaIA()" style="width:100%;background:#27203a;color:#d0a8ff">✨ Generar Acta / Crónica IA</button>
+              <div id="estadoActaIA" role="status" aria-live="polite" style="font-size:14px;color:#aaa;margin-top:6px"></div>
+              <pre id="textoActaIA" style="white-space:pre-wrap;overflow-wrap:anywhere;color:#eee;font-family:inherit;font-size:14px;line-height:1.5;margin:7px 0"></pre>
+              <button id="btnCopiarActaIA" type="button" onclick="copiarActaWhatsAppDir()" style="display:none;width:100%;background:#20c997;color:#061118">📋 Copiar para WhatsApp</button>
+            </div>
+          </div>
+          <details style="margin-top:8px"><summary>Historial local de Dirección</summary><div id="historialMonitor"></div></details>
+          <div id="monitorError" role="status" style="color:#ff6b6b;margin-top:6px"></div>
+        </div>
+      </div>
+
+      <div id="labCamaras" class="acc-box sliders-locked" style="border-color:#0dcaf0">
+        <button class="acc-head" onclick="vibrar();toggleAcc('acc_lab')">
+          <b style="color:#0dcaf0">📡 LABORATORIO DE CAMARAS Y TUNEL ROI</b>
+          <span id="arw_acc_lab">▼</span>
+        </button>
+        <div id="acc_lab" class="acc-body">
+          <div class="antenas-selector" aria-label="Seleccionar cámara">
+            <button type="button" id="seleccion_ant_1" aria-pressed="true" onclick="seleccionarCamaraDir('ant_1')">🏁 ANTENA 1 (META)</button>
+            <button type="button" id="seleccion_ant_2" aria-pressed="false" onclick="seleccionarCamaraDir('ant_2')">🛡️ ANTENA 2 (REFUERZO)</button>
+            <button type="button" id="seleccion_radar" aria-pressed="false" onclick="seleccionarCamaraDir('radar')">🚀 RADAR</button>
+            <button type="button" id="seleccion_radar_a" aria-pressed="false" onclick="seleccionarCamaraDir('radar_a')">📡 RADAR A</button>
+            <button type="button" id="seleccion_radar_b" aria-pressed="false" onclick="seleccionarCamaraDir('radar_b')">📡 RADAR B</button>
+          </div>
+          <div id="estadoCamDir" role="status" aria-live="polite"></div>
+          <div id="dualCamsSlot" class="dual-cams"></div>
+          <div class="box-sub zona-controles-dir">
+            <b style="color:#00e676">🟩 ZONA DE PISTA</b>
+            <div style="font-size:12px;color:#bbb">Mismo recorte para todas las antenas de esta sala. Incluye la línea de meta y vuelve a calibrar tras cambiarlo.</div>
+            <label for="zonaTop">Arriba <input class="zona-control" id="zonaTop" type="range" min="0" max="99" step="1"><output id="zonaTopValor"></output></label>
+            <label for="zonaBottom">Abajo <input class="zona-control" id="zonaBottom" type="range" min="1" max="100" step="1"><output id="zonaBottomValor"></output></label>
+            <label for="zonaLeft">Izquierda <input class="zona-control" id="zonaLeft" type="range" min="0" max="99" step="1"><output id="zonaLeftValor"></output></label>
+            <label for="zonaRight">Derecha <input class="zona-control" id="zonaRight" type="range" min="1" max="100" step="1"><output id="zonaRightValor"></output></label>
+            <div id="zonaAvisoDir" role="status" style="color:#ffc107"></div>
+            <div id="zonaEstadoDir" role="status" aria-live="polite"></div>
+            <button type="button" id="zonaReintentarDir" onclick="guardarZonaPistaDir()" hidden>🔄 Reintentar sincronización</button>
+          </div>
+          <div class="cam-acciones-dir" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">
+            <button id="btnLockSliders" onclick="vibrar(25);toggleLockSliders()" style="flex:1;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">🔒 CONTROLES BLOQUEADOS</button>
+            <button id="btnToggleTest" onclick="vibrar(25);toggleTestAntenas()" style="background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff">🎥 TEST VIVO</button>
+            <button onclick="vibrar(25);calibrarAmbas10s()" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000">📍 CALIBRAR CÁMARAS 10s</button>
+          </div>
+          <label class="box-sub" style="display:flex;align-items:center;gap:8px"><input id="autoCurvaDir" type="checkbox" checked onchange="setAutoCurvaDir(this.checked)" style="width:auto;margin:0"> 🧠 Malla ancha y fondo adaptable</label>
+
+          <div class="box-sub">
+            <div style="font-size:14px;font-weight:bold;color:#ffc107;margin-bottom:5px">☀️ PERFILES DE ILUMINACION</div>
+            <div class="grid3" style="margin-bottom:6px">
+              <button onclick="vibrar();aplicarPresetLuz('SOL')" style="background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;font-size:14px">☀️ SOL</button>
+              <button onclick="vibrar();aplicarPresetLuz('NUBLADO')" style="background:#2c3e50;color:#fff;font-size:14px">⛅ SOMBRA</button>
+              <button onclick="vibrar();aplicarPresetLuz('BAJA')" style="background:#1c1c2e;color:#b197fc;border:1px solid #5f3dc4;font-size:14px">🌆 POCA LUZ</button>
+            </div>
+            <div style="display:flex;gap:5px;align-items:center">
+              <select id="selPerfilesGuardados" onchange="cargarPerfilGuardado(this.value)" style="margin:0;flex:1"><option value="">-- Cargar perfil guardado --</option></select>
+              <button onclick="vibrar();guardarPerfilActual()" style="background:#0dcaf0;color:#000;font-size:14px">💾</button>
+              <button onclick="vibrar();borrarPerfilGuardado()" style="background:#3a1c1c;color:#ff4d5e;font-size:14px">🗑️</button>
+            </div>
+          </div>
+
+          <div class="box-sub">
+            <div style="font-size:14px;font-weight:bold;color:#0dcaf0;margin-bottom:6px">🔬 METODO DE CAPTURA EN META</div>
+            <div class="grid2" style="margin-bottom:6px">
+              <button id="bModTodo" onclick="vibrar();setModoAnt('TODO')" style="background:#ffc107;color:#000;font-size:14px">⚡ CUALQUIER PASO</button>
+              <button id="bModGar" onclick="vibrar();setModoAnt('GAR')" style="background:#262626;color:#fff;font-size:14px">🎨 COLOR GARAJE</button>
+              <button id="bModWarm" onclick="vibrar();setModoAnt('WARMUP')" style="background:#262626;color:#fff;font-size:14px">🔥 FIRMAS WARM-UP</button>
+              <button id="bModHib" onclick="vibrar();setModoAnt('HIBRIDO')" style="background:#262626;color:#fff;font-size:14px">🔀 HIBRIDO</button>
+            </div>
+            <div style="font-size:14px;color:#ddd;margin-bottom:6px">En carrera: Cualquier paso detecta movimiento; Color garaje usa solo colores del garaje; Firmas Warm-Up usa solo firmas asignadas; Híbrido usa la primera fuente disponible según la prioridad. Durante Warm-Up se recogen muestras y en Test se muestran colores, sea cual sea el método.</div>
+            <div style="margin-bottom:6px">
+              <div style="font-size:14px;color:#20c997;margin-bottom:3px">PRIORIDAD DE COLOR PARA HÍBRIDO:</div>
+              <select id="selPrioridadColor" onchange="cfgDir()" style="margin:0;padding:6px;font-size:14px">
+                <option value="WARMUP">🔥 Warm-up en movimiento primero</option>
+                <option value="VIVO">🧪 Muestras de TEST VIVO primero</option>
+                <option value="GARAJE">🎨 Garaje / calibración manual primero</option>
+              </select>
+              <label style="display:flex;align-items:center;gap:6px;margin-top:5px;font-size:14px;color:#ddd">
+                <input id="chkCalibracionVivo" type="checkbox" onchange="cfgDir()" style="width:auto;margin:0">
+                Guardar muestras detectadas durante TEST VIVO para asignarlas después
+              </label>
+            </div>
+            <div class="grid2" style="margin-bottom:6px">
+              <div><div style="font-size:14px;color:#aaa;margin-bottom:2px">ORIENTACION META:</div><div class="grid2"><button id="bOriV" onclick="vibrar();setOrientacion('V')" style="background:#0dcaf0;color:#000;font-size:14px;padding:7px">↕️ VERT</button><button id="bOriH" onclick="vibrar();setOrientacion('H')" style="background:#262626;color:#fff;font-size:14px;padding:7px">↔️ HORIZ</button></div></div>
+              <div><div style="font-size:14px;color:#aaa;margin-bottom:2px">COLORES A BUSCAR:</div><div class="grid3"><button id="bNCol1" onclick="vibrar();setNColores(1)" style="background:#20c997;color:#000;font-size:14px;padding:7px">1</button><button id="bNCol2" onclick="vibrar();setNColores(2)" style="background:#262626;color:#fff;font-size:14px;padding:7px">2</button><button id="bNCol3" onclick="vibrar();setNColores(3)" style="background:#262626;color:#fff;font-size:14px;padding:7px">3</button></div></div>
+            </div>
+            <details><summary>⚙️ Ajuste Manual Avanzado</summary><div class="grid2">
+              <div><div style="display:flex;justify-content:space-between;font-size:14px;color:#ffc107"><span>SENSIBILIDAD DISPARO:</span><b id="lblSensDir">7%</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngSens',-1,cfgDir,'lblSensDir','%')">-</button><input id="rngSens" type="range" min="2" max="100" value="7" oninput="document.getElementById('lblSensDir').textContent=this.value+'%'" onchange="cfgDir()"><button class="btn-step" onclick="stepSlider('rngSens',1,cfgDir,'lblSensDir','%')">+</button></div></div>
+              <div><div style="display:flex;justify-content:space-between;font-size:14px;color:#20c997"><span>MATCH COLOR %:</span><b id="lblColorPctDir">25%</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngColorPct',-1,cfgDir,'lblColorPctDir','%')">-</button><input id="rngColorPct" type="range" min="6" max="100" value="25" oninput="document.getElementById('lblColorPctDir').textContent=this.value+'%'" onchange="cfgDir()"><button class="btn-step" onclick="stepSlider('rngColorPct',1,cfgDir,'lblColorPctDir','%')">+</button></div></div>
+              <div><div style="display:flex;justify-content:space-between;font-size:14px;color:#ffa94d"><span>SENS. PIXEL/CONTRASTE:</span><b id="lblPxDiffDir">45</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngPxDiff',-2,cfgDir,'lblPxDiffDir','')">-</button><input id="rngPxDiff" type="range" min="20" max="90" value="45" oninput="document.getElementById('lblPxDiffDir').textContent=this.value" onchange="cfgDir()"><button class="btn-step" onclick="stepSlider('rngPxDiff',2,cfgDir,'lblPxDiffDir','')">+</button></div></div>
+              <div><div style="display:flex;justify-content:space-between;font-size:14px;color:#d0a8ff"><span>TOLERANCIA COLOR (dE):</span><b id="lblDeltaEDir">22</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngDeltaE',-1,cfgLuz,'lblDeltaEDir','')">-</button><input id="rngDeltaE" type="range" min="12" max="34" value="22" oninput="document.getElementById('lblDeltaEDir').textContent=this.value" onchange="cfgLuz()"><button class="btn-step" onclick="stepSlider('rngDeltaE',1,cfgLuz,'lblDeltaEDir','')">+</button></div></div>
+              <div><div style="display:flex;justify-content:space-between;font-size:14px;color:#0dcaf0"><span>RETARDO LECTURA:</span><b id="lblRetardoDir">25ms</b></div><div class="rng-row"><button class="btn-step" onclick="stepSlider('rngRetardo',-5,cfgDir,'lblRetardoDir','ms')">-</button><input id="rngRetardo" type="range" min="0" max="150" step="5" value="25" oninput="document.getElementById('lblRetardoDir').textContent=this.value+'ms'" onchange="cfgDir()"><button class="btn-step" onclick="stepSlider('rngRetardo',5,cfgDir,'lblRetardoDir','ms')">+</button></div></div>
+              <div>
+                <div style="font-size:14px;color:#ff6b6b;margin-bottom:2px">ANTI-VIENTO / GOLPE TRIPODE:</div>
+                <select id="selAntiViento" onchange="cfgDir()" style="margin:0;padding:6px;font-size:14px">
+                  <option value="OFF">🛡️ OFF (Interior / Sin aviso)</option>
+                  <option value="BAJO">🌬️ BAJO (Solo golpe fuerte)</option>
+                  <option value="MEDIO">💨 MEDIO (Viento moderado)</option>
+                  <option value="ALTO">🌪️ ALTO (Muy sensible)</option>
+                </select>
+              </div>
+            </div></details>
+          </div>
+        </div>
+      </div>
+
+      <div class="acc-box" style="border-color:#fd7e14">
+        <button class="acc-head" onclick="vibrar();toggleAcc('acc_wu')">
+          <b id="lblAccWu" style="color:#fd7e14">🎨 CAPTURAS DE COLOR WARM-UP / TEST VIVO (0)</b>
+          <span id="arw_acc_wu">▼</span>
+        </button>
+        <div id="acc_wu" class="acc-body">
+          <div class="dual-cams">
+            <div class="box-sub"><b style="color:#38d9a9;font-size:14px">📷 ANTENA 1 / TEMP</b><div id="bandeja_ant_1" class="bandeja-color-dir" style="margin-top:6px">Sin capturas.</div></div>
+            <div class="box-sub"><b style="color:#3bc9db;font-size:14px">📷 ANTENA 2</b><div id="bandeja_ant_2" class="bandeja-color-dir" style="margin-top:6px">Sin capturas.</div></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
+            <span style="font-size:14px;color:#aaa">Selecciona varias capturas para un piloto. Máximo 6 por antena y tipo (Warm-Up o Test).</span>
+            <div style="display:flex;gap:4px">
+              <button onclick="vibrar();refrescarWarmupManual()" style="background:#1c2530;color:#0dcaf0;padding:5px 8px;font-size:14px">🔄</button>
+              <button onclick="vibrar();limpiarBandejaWarmup()" style="background:#3a1c1c;color:#ff4d5e;padding:5px 8px;font-size:14px">🧹 VACIAR</button>
+            </div>
+          </div>
+          <div class="grid2" style="margin-bottom:6px">
+            <select id="selCapturasMultiplesDir" aria-label="Piloto para las capturas seleccionadas"></select>
+            <button type="button" onclick="asignarCapturasSeleccionadasDir()" style="background:#20c997;color:#000;font-size:14px">ASIGNAR SELECCIONADAS</button>
+          </div>
+          <div id="estadoCapturasDir" role="status" aria-live="polite" style="font-size:14px;color:#0dcaf0"></div>
+          <div class="box-sub">          <b style="color:#ffc107;font-size:14px">🎨 FIRMAS ASIGNADAS (WARM-UP / TEST VIVO):</b><div id="resumenFirmasWarmup" style="margin-top:4px;font-size:14px;color:#ccc">Ninguna asignada.</div></div>
+        </div>
+      </div>
+
+      <div class="acc-box" style="border-color:#ffc107">
+        <button class="acc-head" onclick="vibrar();toggleAcc('acc_man')">
+          <b style="color:#ffc107">⚙️ FORMATO Y AJUSTES DE VUELTA</b>
+          <span id="arw_acc_man">▼</span>
+        </button>
+        <div id="acc_man" class="acc-body">
+          <div id="lblWarmupCronoDir" style="display:none;background:#2b1908;border:1px solid #fd7e14;border-radius:8px;padding:8px;margin-bottom:8px;text-align:center;font-size:16px;font-weight:bold;color:#ffa94d">🔥 WARM-UP: 03:00</div>
+          <div id="formatoCarreraDir" class="grid2">
+            <div><label for="selJuego">Modo de carrera</label><select id="selJuego" onchange="cfgDir()"><option value="NORMAL">Carrera Normal</option><option value="BOMBA">💣 Bomba Reloj (45s)</option><option value="ELIM">💀 Eliminacion (60s)</option><option value="REY">👑 Rey de la Pista</option><option value="SUPERPOLE">⏱️ Superpole (1 Vuelta)</option><option value="RULETA">🎲 Ruleta Loca MX</option><option value="ENTRENAMIENTO" selected>⏱️ Entrenamiento Libre</option><option value="VIDAS3">❤️ 3 Vidas (Supervivencia)</option><option value="CAIDA10">⏱️ +10 s por Caída</option><option value="RACHA">🔥 Racha Limpia</option><option value="CONSISTENCIA">🎯 Consistencia (Cero Caídas)</option></select></div>
+            <div><label for="selDur">Tiempo de manga</label><select id="selDur" onchange="cfgDir()"><option value="5">5 Minutos</option><option value="10">10 Minutos</option><option value="15">15 Minutos</option><option value="20">20 Minutos</option><option value="30">30 Minutos</option><option value="0" selected>Sin límite</option></select></div>
+          </div>
+          <p>Las vueltas se registran automáticamente; la duración de la manga se configura por tiempo.</p>
+          <label for="selMinLap">Anti-rebote mínimo entre vueltas (segundos)</label>
+          <input id="selMinLap" type="number" min="1" max="300" step="1" inputmode="numeric" value="5" oninput="programarMinLapDir()" onchange="guardarMinLapDir()">
+          <div id="estadoMinLapDir" role="status" aria-live="polite"></div>
+          <label for="maxLapSec">Tiempo máximo de vuelta (segundos; 0 desactiva)</label>
+          <input id="maxLapSec" type="number" min="0" step="any" value="60" onchange="guardarMaxLapDir()">
+          <div id="controlesInicioDir" class="grid2">
+            <button onclick="vibrar(25);cmdSala('WARMUP')" style="background:linear-gradient(180deg,#ffa94d,#fd7e14);color:#000">🔥 WARM-UP (3m)</button>
+            <button onclick="vibrar(25);cmdSala('VALLA_MX')" class="btn-shine" style="background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff">🚧 VALLA MX</button>
+          </div>
+          <button id="btnIniciarEntrenamiento" onclick="vibrar(25);cmdSala('ENTRENAMIENTO')" style="width:100%;margin-top:6px;background:#20c997;color:#000">⏱️ INICIAR ENTRENAMIENTO</button>
+          <div id="controlesMangaDir" class="grid3" style="margin-top:6px">
+            <button onclick="vibrar();cmdSala('ESPERA')" style="background:linear-gradient(180deg,#ff6b6b,#e03131);color:#fff">🛑 PARAR MANGA</button>
+            <button onclick="vibrar();nuevaMangaDir()" style="background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000">🔄 NUEVA MANGA</button>
+            <button id="btnReintentarMangaDir" onclick="vibrar(25);guardarMangaCamp()" style="background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">🏆 REINTENTAR GUARDADO</button>
+          </div>
+
+          <div class="box-sub" style="border-color:#0dcaf0;margin-top:8px">
+            <b style="color:#0dcaf0;font-size:14px">📡 RADAR INDEPENDIENTE (A + B)</b>
+            <div style="font-size:14px;color:#ddd;margin-top:6px">1. Coloca Radar A al inicio de la recta, perpendicular a 90°.<br>2. Coloca Radar B unos metros más adelante.<br>3. Introduce la distancia exacta entre ambas líneas, en metros. Calibra cada cámara con la pista vacía.</div>
+            <label for="selTipoRadarDir" style="display:block;margin-top:6px">Puestos de medición</label>
+            <select id="selTipoRadarDir"><option value="AB">Radar A → Radar B</option><option value="LEGACY">Meta + Radar anterior</option></select>
+            <div style="display:flex;gap:6px;align-items:center;margin-top:6px">
+              <div style="width:115px">
+                <div style="font-size:14px;color:#aaa;margin-bottom:2px">DISTANCIA (m):</div>
+                <input id="inpRadarDist" type="number" min="0.1" max="500" step="0.1" value="10" onchange="guardarDistRadar()" style="margin:0;padding:7px;font-size:14px">
+              </div>
+              <button id="btnRadarDir" onclick="vibrar(25);toggleRadarDir()" style="flex:1;background:#262626;color:#0dcaf0;padding:11px 8px;font-size:14px;margin-top:12px">📡 RADAR: OFF</button>
+            </div>
+            <div id="lblRadarResDir" style="font-size:16px;font-weight:bold;color:#0dcaf0;background:#090b0f;border:1px solid #2b384a;border-radius:8px;padding:8px;margin-top:7px;text-align:center">📡 Radar en espera (A → B)</div>
+            <div id="radarPuestoEstadoDir" style="font-size:14px;color:#aaa;margin-top:5px;text-align:center">📱 Móvil Radar: desconectado</div>
+            <div id="radarMedicionesDir" style="font-size:14px;color:#ddd;margin-top:6px"></div>
+          </div>
+
+          <div id="megafoniaRapidaDir" class="box-sub">
+            <b style="color:#20c997;font-size:14px">📢 MEGAFONIA ESTEREO (MICROFONO O TEXTO)</b>
+            <div style="display:flex;gap:5px;margin-top:6px">
+              <button id="btnMicroDir" onclick="vibrar(25);toggleDictadoMicro()" style="background:linear-gradient(180deg,#ff6b6b,#e03131);color:#fff;white-space:nowrap">🎙️ HABLAR</button>
+              <input id="inpMega" placeholder="O escribe mensaje..." style="margin:0;flex:1">
+              <button onclick="vibrar();enviarMegafonia(document.getElementById('inpMega').value,true)" style="background:#20c997;color:#000">📢</button>
+            </div>
+            <div id="lblMicroEst" style="font-size:14px;color:#0dcaf0;margin-top:4px;min-height:14px"></div>
+            <div id="estadoEnvioMegaDir" role="status" aria-live="polite"></div>
+          </div>
+
+          <div id="banderasRapidasDir" class="box-sub" style="border-color:#ffc107">
+            <b style="color:#ffc107;font-size:14px">🚩 ESTADO DE PISTA Y AVISOS</b>
+            <div class="grid3" style="margin-top:4px">
+              <button onclick="vibrar();ponerBandera('AMARILLA')" style="background:#ffc107;color:#000;font-size:14px;padding:8px 5px">🟨 BANDERA AMARILLA</button>
+              <button onclick="vibrar();ponerBandera('VERDE')" style="background:#20c997;color:#000;font-size:14px;padding:8px 5px">🟩 BANDERA VERDE</button>
+              <button onclick="vibrar();enviarMegafonia('Atencion pilotos, pista abierta para rodar',true)" style="background:#262626;color:#0dcaf0;font-size:14px;padding:6px">Pista Abierta</button>
+              <button onclick="vibrar();enviarMegafonia('Ultima vuelta, bandera blanca',true)" style="background:#262626;color:#ffc107;font-size:14px;padding:6px">Ultima Vuelta</button>
+              <button onclick="vibrar();enviarMegafonia('Fin de sesion, todos a boxes despacio',true)" style="background:#262626;color:#ff6b6b;font-size:14px;padding:6px">Todos a Boxes</button>
+            </div>
+          </div>
+
+      </div>
+    </div>
+
+    </div>
+    <div id="secDir_pista" style="display:none">
+      <iframe id="pilotoIntegradoDir" title="Sala Pista del piloto" allow="camera; microphone; fullscreen" style="display:block;width:100%;height:calc(100vh - 150px);min-height:500px;border:0"></iframe>
+      <details class="card">
+      <summary>Controles anteriores de pista</summary>
+      <div class="card" style="border-color:#ffc107;text-align:center">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span id="lblAntVivoP" style="font-size:14px;font-weight:bold;color:#ff4d5e">📡 ANTENAS: BUSCANDO...</span>
+          <span id="lblEstadoSalaP" style="font-size:16px;font-weight:bold;color:#20c997">ESPERA</span>
+        </div>
+        <div id="lblModoSalaP" style="font-size:14px;color:#ffc107;margin-top:4px;font-weight:bold">MODO: CARRERA NORMAL</div>
+        <div id="banRuletaP" style="display:none;background:#321142;border:1px solid #d63384;border-radius:8px;padding:8px;margin-top:6px;font-size:14px;color:#ffc107;font-weight:bold;text-align:left"></div>
+        <div id="banReacVivoP" style="display:none;background:#192817;border:1px solid #20c997;border-radius:8px;padding:6px;margin-top:6px;font-size:14px;color:#20c997;font-weight:bold"></div>
+        <div class="grid2" style="margin-top:8px">
+          <div class="stat"><div id="titPosDirPiloto" style="font-size:14px;color:#888">POSICION / SALA</div><div id="vivoPosP" style="font-size:22px;font-weight:bold;color:#ffc107">--</div></div>
+          <div class="stat"><div style="font-size:14px;color:#888">VUELTA EN CURSO</div><div id="vivoRelojP" style="font-size:22px;font-weight:bold;color:#20c997">00:00.000</div></div>
+        </div>
+        <div style="font-size:14px;color:#888;margin-top:6px;display:flex;justify-content:space-between"><span>🔋 LIPO EN PISTA:</span><b id="lblLipoP">0m / 12m</b></div>
+        <div class="lipo-wrap"><div id="barLipoP" class="lipo-fill"></div></div>
+        <div id="lblDeltaVivoP" style="font-size:14px;font-weight:bold;color:#aaa;margin-top:6px">Ultima: --</div>
+        <div class="grid3" style="margin-top:8px">
+          <button onclick="vibrar();abrirBolsillo()" style="background:#262626;color:#ffc107;font-size:14px;padding:11px 4px">🔒 BOLSILLO</button>
+          <button onclick="vibrar();verFotoFinish()" style="background:#1c2530;color:#0dcaf0;font-size:14px;padding:11px 4px">📸 FOTO-FINISH</button>
+          <button onclick="vibrar(25);sumarVueltaManualDir()" class="btn-shine" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;font-size:14px;padding:11px 4px;box-shadow:0 4px 0 #087f5b">+ VUELTA</button>
+        </div>
+      </div>
+      <div class="card"><b id="titListaDirPiloto" style="color:#ffc107;font-size:14px">CLASIFICACION EN VIVO</b><div id="listaSalaPiloto" style="margin-top:6px"></div><div id="resumenSectoresDir" style="margin-top:8px"></div></div>
+      </details>
+    </div>
+
+    <div id="secDir_garaje" style="display:none"><div id="slotGaraje"></div></div>
+    <div id="secDir_tiempos" style="display:none"><div id="slotTiempos"></div></div>
+  </div>
+
+<script>
+if (parametroDemoDireccion === null || (mxDemoDireccionSolicitada && window.mxDemoDireccionSegura === true)) {
+  var mxRelojRequerido = !mxDemoDireccionSolicitada;
+  ["vendor/firebase/firebase-app-compat.js","vendor/firebase/firebase-database-compat.js",
+   "mx-core.js?v=202612121700","mx-zona-pista.js?v=202612100500","mx-radio.js?v=202612121400",
+   "mx-auth.js?v=202612121401","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200",
+   "mx-monitor.js?v=202612121700","mx-garaje.js?v=202612120100","mx-garaje-color.js?v=202612070600",
+   "mx-tiempos.js?v=202612121500","mx-director-cam.js?v=202612121700","mx-director-carrera.js?v=202612121700",
+   "mx-director-admin.js?v=202612121700","mx-director-radio.js?v=202612101401",
+   "mx-director-monitor.js?v=202612121700","mx-director-main.js?v=202612121700",
+   "mx-radio-vistas.js?v=202611301400"].forEach(function(src){document.write('<script src="'+src+'"><\/script>');});
+} else if(mxDemoDireccionSolicitada) {
+  document.body.textContent="No se pudo aislar la demo de Dirección. No se ha iniciado la consola.";
+}
+</script>
+</body>
+</html>
