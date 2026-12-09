@@ -1336,3 +1336,100 @@ body.piloto-hud .tabs #tBle .ble-acceso-estado{font-size:8px;white-space:nowrap}
   .ble-night-sensores .ble-sensor-main{font-size:13px}
   .ble-trazado-controles button{min-height:42px}
 }
+
+.ble-departamento{width:min(1280px,calc(100vw - 18px));max-height:calc(100dvh - 16px);overflow-x:hidden;overscroll-behavior:contain}
+.ble-depto-tabs{margin-top:5px}
+.ble-cabecera{flex-wrap:nowrap;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#28d8ed #0b1118}
+.ble-cabecera button{min-height:38px;padding:7px 10px;white-space:nowrap;letter-spacing:.015em}
+.ble-cabecera button[hidden]{display:none}
+.ble-cabecera .ble-etiqueta{flex:0 0 132px}
+.ble-cabecera .ble-etiqueta,.ble-cabecera #bleAprender,.ble-cabecera #bleVista2D,.ble-cabecera #bleVista3D{background:linear-gradient(135deg,#7e410e,#312015);color:#ffe0a6;border-color:#ff9b38;box-shadow:0 0 9px #ff9b3838}
+.ble-cabecera #bleAprender:not(:disabled),.ble-cabecera #bleVista2D[aria-pressed=true],.ble-cabecera #bleVista3D[aria-pressed=true]{background:linear-gradient(135deg,#087b4e,#123a32);color:#d5ffe4;border-color:#37ef99;box-shadow:0 0 10px #24d98b48}
+.ble-cabecera #bleAprender:disabled{opacity:.55;filter:saturate(.5)}
+.ble-cabecera #bleCancelarTrazado,.ble-cabecera .ble-reset,.ble-cabecera .ble-desconectar{background:linear-gradient(135deg,#9e202c,#35191f);color:#ffe1e3;border-color:#ff4855;box-shadow:0 0 9px #ff354b38}
+.ble-cabecera #blePublicarTrazado{background:linear-gradient(135deg,#8b4b12,#38251a);color:#ffe0a6;border-color:#ff9b38;box-shadow:0 0 9px #ff9b3838}
+.ble-cabecera #bleVista2D,.ble-cabecera #bleVista3D{background:linear-gradient(135deg,#075b70,#122c39);color:#c8faff;border-color:#00d4ff;box-shadow:0 0 9px #00d4ff38}
+.ble-cabecera button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.ble-departamento .ble-cabecera .ble-conectar{background:linear-gradient(135deg,#087b4e,#123a32);color:#d5ffe4;border-color:#37ef99;box-shadow:0 0 10px #24d98b48}
+.ble-departamento .ble-cabecera button[onclick*="calibrar"]{background:linear-gradient(135deg,#075b70,#122c39);color:#c8faff;border-color:#00d4ff;box-shadow:0 0 10px #00d4ff45}
+.ble-departamento .ble-cabecera .ble-ajustes-boton,.ble-departamento .ble-cabecera .ble-etiqueta{background:linear-gradient(135deg,#7e410e,#312015);color:#ffe0a6;border-color:#ff9b38;box-shadow:0 0 9px #ff9b3838}
+.ble-departamento .ble-cabecera .ble-reset,.ble-departamento .ble-cabecera .ble-desconectar,.ble-departamento .ble-cabecera #bleCancelarTrazado{background:linear-gradient(135deg,#9e202c,#35191f);color:#ffe1e3;border-color:#ff4855;box-shadow:0 0 9px #ff354b38}
+.ble-departamento .ble-cabecera #bleAprender:not(:disabled),.ble-departamento .ble-cabecera #bleVista2D[aria-pressed=true],.ble-departamento .ble-cabecera #bleVista3D[aria-pressed=true]{background:linear-gradient(135deg,#087b4e,#123a32);color:#d5ffe4;border-color:#37ef99;box-shadow:0 0 10px #24d98b48}
+.ble-departamento .ble-cabecera #blePublicarTrazado{background:linear-gradient(135deg,#8b4b12,#38251a);color:#ffe0a6;border-color:#ff9b38;box-shadow:0 0 9px #ff9b3838}
+.ble-departamento .ble-cabecera #bleVista2D,.ble-departamento .ble-cabecera #bleVista3D{background:linear-gradient(135deg,#075b70,#122c39);color:#c8faff;border-color:#00d4ff;box-shadow:0 0 9px #00d4ff38}
+.ble-trazado-controles{margin:0 0 5px;padding:0;border:0;background:none}
+.ble-trazado-controles h3{flex:0 0 auto;margin:0;color:#9cefff;font-size:14px;letter-spacing:.04em}
+.ble-night-dash{grid-template-columns:minmax(0,1fr) minmax(270px,1.05fr) minmax(0,1fr);gap:7px;margin-top:5px}
+.ble-night-view{min-height:310px;border-color:#3e6572;border-radius:10px;background:radial-gradient(ellipse at 50% 70%,#1d3440 0,#101923 54%,#080d13 82%);box-shadow:inset 0 0 22px #000b,0 0 12px #00d4ff16}
+.ble-night-view-title{padding:7px 4px 0;color:#ecfbff;font-size:11px;letter-spacing:.09em}
+.ble-night-arc{top:26px;height:140px;filter:drop-shadow(0 0 5px #4deaff75)}
+.ble-night-horizon{top:166px;left:12%;width:76%;background:linear-gradient(90deg,transparent,#50edff,transparent);box-shadow:0 0 10px #00d4ff}
+.ble-night-vehicle{top:69px;width:180px;height:138px;margin-left:-90px;transform-origin:50% 79%}
+.ble-night-vehicle svg,.ble-night-vehicle img{filter:drop-shadow(0 5px 4px #000d) drop-shadow(0 0 6px var(--ble-angle-glow,#00d4ff55))}
+.ble-night-readout{right:7px;bottom:38px;left:7px;font-size:clamp(11px,1.3vw,16px);text-shadow:0 1px 5px #000}
+.ble-night-max,.ble-night-yaw{bottom:8px;color:#ffc15a;text-shadow:0 1px 5px #000}
+.ble-night-central{grid-template-columns:minmax(0,1fr) 94px;grid-template-areas:"speed speed" "forces radar" "controls controls" "sensors sensors";gap:5px;padding:8px;border-color:#276071;background:radial-gradient(ellipse at 50% 0,#152b36,#090e14 74%);box-shadow:inset 0 0 20px #000,0 0 12px #00d4ff16}
+.ble-night-speed{grid-area:speed;padding-bottom:3px;border-bottom:1px solid #29444d}
+.ble-night-g{grid-area:forces;align-self:center}
+.ble-night-radar{grid-area:radar;width:86px}
+.ble-night-mandos{grid-area:controls;gap:3px}
+.ble-night-sensores{grid-area:sensors;gap:5px;margin-top:0}
+.ble-night-speed small{color:#a7c7d0;font-size:10px}
+.ble-night-speed b{color:#70f3ff;font-size:clamp(58px,6vw,82px);text-shadow:0 0 12px #00eaffaa,0 0 30px #00d4ff65}
+.ble-vmax{margin:3px auto;padding:4px 8px;border-color:#e48a33;background:linear-gradient(110deg,#3b2114,#161921 68%);box-shadow:0 0 12px #ff8a2c38}
+.ble-night-mando{grid-template-columns:78px minmax(0,1fr) 48px;gap:5px;font-size:10px}
+.ble-led-track{height:12px;border-color:#43535e}
+.ble-night-sensores>div{padding:5px 4px;border-color:#38606a;background:linear-gradient(150deg,#14242d,#10151b);box-shadow:inset 0 0 10px #00d4ff0d}
+.ble-night-sensores .ble-sensor-motor{border-color:#29bce0}
+.ble-night-sensores .ble-sensor-esc{border-color:#38d98e}
+.ble-night-sensores .ble-sensor-lipo{border-color:#ee9b40}
+.ble-night-sensores .ble-sensor-motor small,.ble-night-sensores .ble-sensor-motor b{color:#81efff}
+.ble-night-sensores .ble-sensor-esc small,.ble-night-sensores .ble-sensor-esc b{color:#8bffbd}
+.ble-night-sensores .ble-sensor-lipo small,.ble-night-sensores .ble-sensor-lipo b{color:#ffd18a}
+.ble-vehiculo-pitch .ble-silueta-svg{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 6px 5px #000c) drop-shadow(0 0 6px var(--ble-angle-glow,#00d4ff55))}
+.ble-night-view.ble-angle-warning{border-color:#ffad43;box-shadow:inset 0 0 24px #000,0 0 14px #ff8b1f70}
+.ble-night-view.ble-angle-danger{border-color:#ff4855;box-shadow:inset 0 0 24px #000,0 0 16px #ff354b99}
+@media(max-width:750px){
+  .ble-night-dash{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .ble-night-central{grid-column:1/-1;grid-row:1}
+  .ble-night-roll{grid-column:1;grid-row:2}
+  .ble-night-pitch{grid-column:2;grid-row:2}
+  .ble-night-view{min-height:clamp(170px,24vh,220px)}
+  .ble-night-view-title{padding-top:5px;font-size:9px}
+  .ble-night-arc{top:18px;height:100px}
+  .ble-night-horizon{top:111px;left:10%;width:80%}
+  .ble-night-vehicle{top:43px;width:118px;height:92px;margin-left:-59px}
+  .ble-night-readout{bottom:29px;font-size:clamp(9px,2.2vw,12px)}
+  .ble-night-max,.ble-night-yaw{bottom:6px;font-size:8px}
+  .ble-night-central{grid-template-columns:minmax(0,1fr) 84px;gap:4px;padding:6px}
+  .ble-night-speed b{font-size:clamp(54px,13vw,76px)}
+  .ble-night-radar{width:76px}
+}
+@media(max-width:420px){
+  .ble-cabecera{gap:4px;padding:4px}
+  .ble-cabecera button{min-height:38px;padding:6px 8px;font-size:10px}
+  .ble-cabecera .ble-etiqueta{flex-basis:108px}
+  .ble-night-view{min-height:170px}
+  .ble-night-vehicle{width:104px;height:84px;margin-left:-52px}
+  .ble-night-mando{grid-template-columns:66px minmax(0,1fr) 42px;font-size:9px}
+  .ble-night-mando>b{font-size:10px}
+  .ble-night-sensores{gap:3px}
+  .ble-night-sensores>div{padding:4px 2px}
+}
+@media(max-height:560px){
+  .ble-departamento{max-height:100dvh}
+  .ble-depto-cabecera h2{font-size:16px}
+  .ble-depto-tabs{margin-top:3px}
+  .ble-hud{margin:4px 0;padding:5px}
+  .ble-cabecera button{min-height:34px;padding-top:5px;padding-bottom:5px}
+  .ble-night-dash{gap:4px;margin-top:3px}
+  .ble-night-view{min-height:190px}
+  .ble-night-arc{top:17px;height:92px}
+  .ble-night-horizon{top:104px}
+  .ble-night-vehicle{top:41px;width:108px;height:84px;margin-left:-54px}
+  .ble-night-central{gap:3px;padding:5px}
+  .ble-night-speed b{font-size:clamp(42px,8vh,58px)}
+  .ble-night-radar{width:68px}
+  .ble-night-mando{gap:3px}
+  .ble-night-sensores>div{padding:3px 2px}
+}

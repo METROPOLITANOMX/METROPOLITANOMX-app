@@ -6,7 +6,7 @@ var mxTelemetriaVisual = (function() {
     return ["RALLY","TT_1_8","TT_1_10","TT_1_10_TOURING","TT_1_10_CRAWLER","TT_1_8_GT","TT_1_10_DRIFT","1_10TOURING","1_10CRAWLER","1_8GT","1_10DRIFT"].indexOf(String(disc||"").toUpperCase())>=0;
   }
   function ruedaLateral(cx,cy) {
-    var detalles="";
+    var detalles="", perforaciones="";
     for(var a=0;a<360;a+=10){
       var r=a*Math.PI/180, x1=cx+Math.cos(r)*34, y1=cy+Math.sin(r)*34;
       var x2=cx+Math.cos(r)*39, y2=cy+Math.sin(r)*39;
@@ -16,10 +16,17 @@ var mxTelemetriaVisual = (function() {
       var sr=spoke*Math.PI/180;
       detalles+='<path d="M'+(cx+Math.cos(sr)*8).toFixed(1)+' '+(cy+Math.sin(sr)*8).toFixed(1)+' L'+(cx+Math.cos(sr)*24).toFixed(1)+' '+(cy+Math.sin(sr)*24).toFixed(1)+'" stroke="#819098" stroke-width="1"/>';
     }
-    return '<g fill="none" stroke-linecap="round">'+detalles+'<circle cx="'+cx+'" cy="'+cy+'" r="13" stroke="#b4c0c4" stroke-width="1.5"/><circle cx="'+cx+'" cy="'+cy+'" r="5" stroke="#ffad3b" stroke-width="2"/></g>';
+    for(var hole=0;hole<360;hole+=45){
+      var hr=hole*Math.PI/180;
+      perforaciones+='<circle cx="'+(cx+Math.cos(hr)*18).toFixed(1)+'" cy="'+(cy+Math.sin(hr)*18).toFixed(1)+'" r="1.5" fill="#d9e3e5"/>';
+    }
+    return '<g fill="none" stroke-linecap="round">'+detalles+
+      '<circle cx="'+cx+'" cy="'+cy+'" r="22" stroke="#c7d2d6" stroke-width="2"/><circle cx="'+cx+'" cy="'+cy+'" r="16" stroke="#77868d" stroke-width="1.2"/>'+perforaciones+
+      '<path d="M'+(cx+16)+' '+(cy-12)+' l7 1 4 8-5 5-7-2z" fill="#ff9b38" stroke="#f8c56d" stroke-width="1"/>'+
+      '<circle cx="'+cx+'" cy="'+cy+'" r="13" stroke="#b4c0c4" stroke-width="1.5"/><circle cx="'+cx+'" cy="'+cy+'" r="5" stroke="#ffad3b" stroke-width="2"/></g>';
   }
   function svgMotoTrasera() {
-    return '<svg class="ble-night-art" viewBox="0 0 240 200" role="img" aria-label="Piloto sobre moto de motocross, vista trasera">'+
+    return '<svg class="ble-night-art ble-silueta-svg" viewBox="0 0 240 200" role="img" aria-label="Piloto sobre moto de motocross, vista trasera">'+
       '<ellipse cx="120" cy="184" rx="54" ry="8" fill="#020406" opacity=".8"/>'+
       '<ellipse cx="120" cy="151" rx="22" ry="43" fill="#080b0f" stroke="#3b4851" stroke-width="8"/><ellipse cx="120" cy="151" rx="13" ry="35" fill="none" stroke="#77848c" stroke-width="2"/>'+
       '<path d="M94 118 Q120 106 146 118 M95 125 Q120 118 145 125" fill="none" stroke="#e1e8e9" stroke-width="2"/>'+
@@ -48,7 +55,7 @@ var mxTelemetriaVisual = (function() {
       '</svg>';
   }
   function svgMotoLateral() {
-    return '<svg class="ble-night-art" viewBox="0 0 260 190" role="img" aria-label="Piloto sobre moto de motocross, vista lateral">'+
+    return '<svg class="ble-night-art ble-silueta-svg" viewBox="0 0 260 190" role="img" aria-label="Piloto sobre moto de motocross, vista lateral">'+
       '<ellipse cx="130" cy="170" rx="112" ry="9" fill="#020406" opacity=".8"/>'+
       '<g fill="#080b0f" stroke="#9aa7ad" stroke-width="4"><circle cx="55" cy="137" r="34"/><circle cx="206" cy="137" r="34"/></g>'+
       ruedaLateral(55,137)+ruedaLateral(206,137)+
@@ -177,13 +184,15 @@ var mxTelemetriaVisual = (function() {
       destino.dataset.plantilla=plantilla;
       var silueta=esCoche ?
         '<svg class="ble-silueta-svg" viewBox="0 0 180 110" aria-label="Coche RC"><path d="M24 80 L34 53 53 42 68 23 119 23 140 43 154 52 159 80Z" fill="#d7e4e6" stroke="#efffff" stroke-width="3"/><path d="M65 42 L73 28 114 28 129 42Z" fill="#183444"/><path d="M41 54 L137 54 148 72 32 72Z" fill="#15d4a0"/><path d="M41 61 L62 61 M120 61 L141 61" stroke="#e9fff8" stroke-width="5"/><g class="ble-rueda-izq"><rect x="19" y="67" width="20" height="28" rx="5" fill="#10151b" stroke="#809098"/></g><g class="ble-rueda-der"><rect x="142" y="67" width="20" height="28" rx="5" fill="#10151b" stroke="#809098"/></g></svg>' :
-        '<svg class="ble-silueta-svg" viewBox="0 0 180 110" aria-label="Moto de motocross RC"><path d="M81 91 L77 59 68 43 79 32 82 18 98 18 101 32 112 43 103 59 99 91Z" fill="#dae7e8" stroke="#f4ffff" stroke-width="2"/><path d="M80 57 L72 44 82 37 98 37 108 44 100 57 97 76 83 76Z" fill="#19d3a0"/><path d="M82 22 Q90 10 98 22 L99 31 81 31Z" fill="#253b49"/><path d="M70 43 L50 39 M110 43 L130 39" stroke="#e7f4f2" stroke-width="5" stroke-linecap="round"/><rect x="83" y="75" width="14" height="31" rx="7" fill="#11161b" stroke="#9eadae" stroke-width="2"/><path d="M86 46 H94" stroke="#fff" stroke-width="3"/></svg>';
+        svgMotoLateral();
       destino.innerHTML='<div class="ble-visual"><div class="ble-horizonte"></div><svg class="ble-arco" viewBox="0 0 320 150" aria-hidden="true"><path d="M52 119 A125 125 0 0 1 268 119" fill="none" stroke="#58707d" stroke-width="2"/><g fill="#a8bdc4" font-size="10" text-anchor="middle"><text x="44" y="135">−60°</text><text x="91" y="48">−30°</text><text x="160" y="23">0°</text><text x="229" y="48">+30°</text><text x="276" y="135">+60°</text></g><path d="M52 119 l9 -5 M96 42 l6 8 M160 30 v10 M224 42 l-6 8 M268 119 l-9 -5" stroke="#d7e7e9" stroke-width="2"/><path class="ble-max-a" d="M160 27 v12 M160 27 l-4 -5 h8z" fill="#ffc55e" stroke="#ffc55e" transform-origin="160 150"/><path class="ble-max-b" d="M160 27 v12 M160 27 l-4 -5 h8z" fill="#ffc55e" stroke="#ffc55e" transform-origin="160 150"/></svg><div class="ble-visual-chiffre"><small>INCLINACIÓN</small><strong class="ble-visual-roll">--</strong></div><div class="ble-visual-max"><small>MÁXIMA</small><strong class="ble-visual-maximum">--</strong></div><div class="ble-vehiculo"><div class="ble-vehiculo-pitch">'+silueta+'<span class="ble-transferencia" aria-label="Transferencia de fuerzas G" hidden></span></div></div><small class="ble-visual-dinamica"></small></div>';
-      var contenedor=destino.querySelector(".ble-vehiculo-pitch"), imagen=document.createElement("img");
-      imagen.className="ble-silueta-imagen";imagen.alt=esCoche?"Coche RC":"Moto RC";imagen.hidden=true;
-      imagen.onload=function(){imagen.hidden=false;var svg=contenedor.querySelector(".ble-silueta-svg");if(svg)svg.hidden=true;};
-      imagen.onerror=function(){imagen.remove();};
-      contenedor.appendChild(imagen);imagen.src=esCoche?"assets/telemetria-coche.png":"assets/telemetria-moto.png";
+      if(esCoche){
+        var contenedor=destino.querySelector(".ble-vehiculo-pitch"), imagen=document.createElement("img");
+        imagen.className="ble-silueta-imagen";imagen.alt="Coche RC";imagen.hidden=true;
+        imagen.onload=function(){imagen.hidden=false;var svg=contenedor.querySelector(".ble-silueta-svg");if(svg)svg.hidden=true;};
+        imagen.onerror=function(){imagen.remove();};
+        contenedor.appendChild(imagen);imagen.src="assets/telemetria-coche.png";
+      }
     }
     function rotar(selector,angulo) {
       var el=destino.querySelector(selector);
