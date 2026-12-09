@@ -1531,3 +1531,589 @@ body.piloto-hud .tabs #tBle .ble-acceso-estado{font-size:8px;white-space:nowrap}
 @supports selector(body:has(#departamentoTelemetria)){
   body:has(#departamentoTelemetria[style*="display: flex"]) #btnAtrasModalP:not([hidden]){z-index:9996}
 }
+
+#departamentoTelemetria.ble-telemetry-fullscreen{
+  display:none;
+  position:fixed;
+  inset:0;
+  z-index:10000;
+  box-sizing:border-box;
+  width:100vw;
+  height:100vh;
+  height:100dvh;
+  max-width:none;
+  max-height:none;
+  margin:0;
+  padding:0;
+  overflow:hidden;
+  align-items:stretch;
+  justify-content:stretch;
+  background:#070b10;
+}
+#departamentoTelemetria .ble-departamento{
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  max-width:none;
+  height:100%;
+  min-height:0;
+  max-height:100%;
+  margin:0;
+  padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  border:0;
+  border-radius:0;
+  background:#080c11!important;
+  color:#eafaff!important;
+}
+#departamentoTelemetria .ble-depto-cabecera{
+  position:sticky;
+  top:0;
+  z-index:10;
+  min-height:42px;
+  padding:2px 0 6px;
+  background:#080c11;
+}
+#departamentoTelemetria .ble-depto-cabecera h2{color:#eafaff;font-size:clamp(16px,2vw,22px)}
+#departamentoTelemetria .ble-depto-cabecera button{
+  flex:none;
+  width:44px;
+  min-width:44px;
+  min-height:44px;
+  padding:6px;
+  border:1px solid #00e5ff;
+  border-radius:12px;
+  background:#111923;
+  color:#fff;
+  font-size:22px;
+  font-weight:900;
+  box-shadow:0 0 12px #00e5ff38;
+}
+#departamentoTelemetria .ble-depto-tabs{
+  position:sticky;
+  top:48px;
+  z-index:9;
+  margin:0 0 7px;
+  padding:3px 0 6px;
+  background:#080c11;
+}
+#departamentoTelemetria .ble-depto-tabs button{
+  min-height:40px;
+  border:1px solid #00e5ff66;
+  border-radius:10px;
+  background:#101820;
+  color:#eafaff;
+  font-size:clamp(11px,1.3vw,14px);
+  font-weight:900;
+  text-transform:uppercase;
+}
+#departamentoTelemetria .ble-depto-tabs button[aria-pressed=true]{
+  border-color:#00e676;
+  background:#087b4e;
+  color:#fff;
+  box-shadow:0 0 12px #00e67635;
+}
+#departamentoTelemetria .ble-hud{
+  margin:0;
+  padding:0;
+  border:0;
+  background:#080c11;
+}
+#departamentoTelemetria .ble-cabecera{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:7px;
+  overflow:visible;
+  margin:0;
+  padding:0;
+}
+#departamentoTelemetria .ble-cabecera button,
+#departamentoTelemetria .ble-cabecera-secundaria button{
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  overflow:hidden;
+  border:1px solid #52616c;
+  border-radius:11px;
+  background:#202832;
+  color:#f2f7fa;
+  font-size:clamp(10px,1.3vw,13px);
+  font-weight:900;
+  letter-spacing:.025em;
+  line-height:1.15;
+  text-align:center;
+  text-overflow:ellipsis;
+  text-transform:uppercase;
+  white-space:nowrap;
+  box-shadow:inset 0 1px #ffffff12,0 3px 8px #0008;
+}
+#departamentoTelemetria .ble-cabecera button:focus-visible,
+#departamentoTelemetria .ble-cabecera-secundaria button:focus-visible{
+  outline:2px solid #fff;
+  outline-offset:2px;
+}
+#departamentoTelemetria .ble-cabecera .ble-conectar{
+  border-color:#00e676;
+  background:#00a85a;
+  color:#fff;
+  box-shadow:0 0 12px #00e67638;
+}
+#departamentoTelemetria .ble-cabecera button[onclick*="calibrar"]{
+  border-color:#00e5ff;
+  background:#007f9e;
+  color:#fff;
+  box-shadow:0 0 12px #00e5ff35;
+}
+#departamentoTelemetria .ble-cabecera .ble-etiqueta,
+#departamentoTelemetria .ble-cabecera .ble-ajustes-boton,
+#departamentoTelemetria .ble-cabecera #bleAprender{
+  border-color:#63717e;
+  background:#202832;
+  color:#f2f7fa;
+}
+#departamentoTelemetria .ble-cabecera .ble-reset,
+#departamentoTelemetria .ble-cabecera-secundaria .ble-desconectar,
+#departamentoTelemetria .ble-cabecera-secundaria #bleCancelarTrazado{
+  border-color:#ff5964;
+  background:#d82738;
+  color:#fff;
+}
+#departamentoTelemetria .ble-cabecera #bleAprender:not(:disabled),
+#departamentoTelemetria .ble-cabecera-secundaria #bleVista2D[aria-pressed=true],
+#departamentoTelemetria .ble-cabecera-secundaria #bleVista3D[aria-pressed=true]{
+  border-color:#00e676;
+  background:#087b4e;
+  color:#fff;
+}
+#departamentoTelemetria .ble-cabecera #bleAprender:disabled{opacity:.64}
+#departamentoTelemetria .ble-cabecera button[hidden],
+#departamentoTelemetria .ble-cabecera-secundaria button[hidden]{display:none}
+#departamentoTelemetria .ble-cabecera-secundaria{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+  margin:6px 0;
+}
+#departamentoTelemetria .ble-cabecera-secundaria button{
+  width:auto;
+  min-height:36px;
+  padding:6px 10px;
+}
+#departamentoTelemetria .ble-connection-status{
+  flex:1 1 190px;
+  min-width:0;
+  color:#9fb0bb;
+  font-size:10px;
+  font-weight:900;
+  letter-spacing:.06em;
+  text-align:left;
+}
+#departamentoTelemetria .ble-connection-status .ble-estado{color:#00e676}
+#departamentoTelemetria .ble-night-dash{
+  grid-template-columns:minmax(0,1fr) minmax(290px,1.06fr) minmax(0,1fr);
+  gap:8px;
+  align-items:stretch;
+  margin:0;
+}
+#departamentoTelemetria .ble-night-view{
+  position:relative;
+  display:flex;
+  min-width:0;
+  min-height:clamp(225px,37vh,340px);
+  flex-direction:column;
+  align-items:center;
+  justify-content:space-between;
+  overflow:hidden;
+  padding:6px 5px 8px;
+  border:1px solid #00e5ff55;
+  border-radius:13px;
+  background:radial-gradient(ellipse at 50% 50%,#101d27 0,#080c11 75%);
+  box-shadow:inset 0 0 22px #000,0 0 12px #00e5ff12;
+}
+#departamentoTelemetria .ble-night-view-title{
+  z-index:2;
+  flex:none;
+  padding:3px 4px 0;
+  color:#eafaff;
+  font-size:clamp(10px,1.25vw,13px);
+  font-weight:900;
+  letter-spacing:.1em;
+}
+#departamentoTelemetria .ble-night-arc.ble-led-gauge{
+  display:block;
+  width:min(100%,340px);
+  height:auto;
+  max-height:calc(100% - 42px);
+  flex:1 1 auto;
+  overflow:visible;
+  filter:drop-shadow(0 0 7px #00e5ff20);
+}
+#departamentoTelemetria .ble-gauge-track{
+  fill:none;
+  stroke:#00e5ff56;
+  stroke-width:1.5;
+}
+#departamentoTelemetria .ble-gauge-segment{
+  fill:none;
+  stroke:#1a2a35;
+  stroke-width:4.5;
+  stroke-linecap:round;
+  transition:stroke .08s linear;
+}
+#departamentoTelemetria .ble-gauge-ticks text{
+  fill:#9fb0bb;
+  font-size:8px;
+  font-weight:800;
+}
+#departamentoTelemetria .ble-gauge-current{
+  fill:#f4feff;
+  filter:drop-shadow(0 0 5px #00e5ff);
+}
+#departamentoTelemetria .ble-gauge-peak{
+  fill:#ff922b;
+  filter:drop-shadow(0 0 6px #ff922b);
+}
+#departamentoTelemetria .ble-night-readout{
+  position:absolute;
+  top:49%;
+  right:4px;
+  bottom:auto;
+  left:4px;
+  display:grid;
+  justify-items:center;
+  gap:1px;
+  color:#f4feff;
+  transform:translateY(-28%);
+  text-shadow:0 0 10px #00e5ff3d;
+}
+#departamentoTelemetria .ble-gauge-value{
+  color:#f4feff;
+  font-family:Consolas,"Courier New",monospace;
+  font-size:clamp(27px,3.2vw,42px);
+  font-variant-numeric:tabular-nums;
+  font-weight:900;
+  line-height:1;
+}
+#departamentoTelemetria .ble-gauge-direction{
+  color:#00e5ff;
+  font-size:clamp(10px,1.2vw,13px);
+  font-weight:900;
+  letter-spacing:.12em;
+}
+#departamentoTelemetria .ble-night-max{
+  position:relative;
+  right:auto;
+  bottom:auto;
+  left:auto;
+  display:flex;
+  flex:none;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  padding:3px 0 0;
+  color:#ff922b;
+  font-size:10px;
+  font-weight:900;
+  letter-spacing:.08em;
+}
+#departamentoTelemetria .ble-night-max b{color:#fff;font-size:11px}
+#departamentoTelemetria .ble-night-yaw{
+  min-height:0;
+  color:#9fb0bb;
+  font-size:9px;
+  font-weight:800;
+  text-align:center;
+}
+#departamentoTelemetria .ble-night-transfer{
+  position:absolute;
+  top:51%;
+  left:50%;
+  z-index:3;
+  width:7px;
+  height:7px;
+  border:1px solid #fff;
+  border-radius:50%;
+  background:#ff922b;
+  box-shadow:0 0 8px #ff922b;
+}
+#departamentoTelemetria .ble-night-central{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 100px;
+  grid-template-areas:"speed speed" "g radar" "controls controls" "sensors sensors";
+  gap:5px 7px;
+  align-content:start;
+  min-width:0;
+  padding:7px;
+  border:1px solid #00e5ff55;
+  border-radius:13px;
+  background:#080c11;
+  box-shadow:inset 0 0 20px #000,0 0 12px #00e5ff12;
+}
+#departamentoTelemetria .ble-night-speed{grid-area:speed;text-align:center}
+#departamentoTelemetria .ble-night-speed small,
+#departamentoTelemetria .ble-night-g small,
+#departamentoTelemetria .ble-night-sensores small{
+  color:#aab8c4;
+  font-size:9px;
+  font-weight:900;
+  letter-spacing:.1em;
+}
+#departamentoTelemetria .ble-night-speed b{
+  color:#eafaff;
+  font-family:Consolas,"Courier New",monospace;
+  font-size:clamp(56px,6.6vw,88px);
+  font-variant-numeric:tabular-nums;
+  line-height:.9;
+  text-shadow:0 0 14px #00e5ff7a,0 0 30px #00e5ff4a;
+}
+#departamentoTelemetria .ble-night-speed div span{color:#00e5ff;font-size:12px;font-weight:900}
+#departamentoTelemetria .ble-vmax{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:3px 12px;
+  width:max-content;
+  max-width:100%;
+  margin:4px auto 2px;
+  padding:4px 8px;
+  border:1px solid #00e5ff55;
+  border-radius:8px;
+  background:#080c11;
+  box-shadow:inset 0 0 10px #00e5ff0a;
+  color:#ff922b;
+  font-size:9px;
+  font-weight:900;
+}
+#departamentoTelemetria .ble-vmax span{white-space:nowrap}
+#departamentoTelemetria .ble-vmax b{color:inherit;font-size:10px}
+#departamentoTelemetria .ble-vmax span:last-of-type,
+#departamentoTelemetria .ble-vmax span:last-of-type b{color:#00e676}
+#departamentoTelemetria .ble-night-g{grid-area:g;align-self:center;color:#00e5ff;text-align:center}
+#departamentoTelemetria .ble-night-g b{color:#eafaff;font-size:clamp(13px,1.5vw,18px)}
+#departamentoTelemetria .ble-night-g span{font-size:10px}
+#departamentoTelemetria .ble-night-g .ble-gps{color:#9fb0bb}
+#departamentoTelemetria .ble-night-radar{
+  grid-area:radar;
+  align-self:center;
+  width:min(100%,100px);
+  border-color:#00e5ff;
+  box-shadow:inset 0 0 18px #00e5ff28,0 0 12px #00e5ff25;
+}
+#departamentoTelemetria .ble-night-mandos{grid-area:controls;display:grid;gap:3px}
+#departamentoTelemetria .ble-night-mando{
+  grid-template-columns:72px minmax(0,1fr) 38px;
+  gap:4px;
+  color:#d4dee5;
+  font-size:8px;
+}
+#departamentoTelemetria .ble-night-mando>b{font-size:10px}
+#departamentoTelemetria .ble-led-track{height:11px}
+#departamentoTelemetria .ble-night-sensores{
+  grid-area:sensors;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:4px;
+  margin-top:1px;
+}
+#departamentoTelemetria .ble-night-sensores>div{
+  min-width:0;
+  padding:4px 2px;
+  border:1px solid #00e5ff55;
+  border-radius:7px;
+  background:#080c11;
+  box-shadow:inset 0 0 10px #00e5ff0a;
+}
+#departamentoTelemetria .ble-night-sensores .ble-sensor-motor small,
+#departamentoTelemetria .ble-night-sensores .ble-sensor-motor b{color:#eafaff}
+#departamentoTelemetria .ble-night-sensores .ble-sensor-esc small,
+#departamentoTelemetria .ble-night-sensores .ble-sensor-esc b{color:#00e676}
+#departamentoTelemetria .ble-night-sensores .ble-sensor-lipo small,
+#departamentoTelemetria .ble-night-sensores .ble-sensor-lipo b{color:#ff922b}
+#departamentoTelemetria .ble-night-sensores>div[data-alerta=true]{
+  border-color:#ff5964!important;
+  background:#35151a!important;
+  box-shadow:0 0 12px #ff354b77;
+}
+#departamentoTelemetria .ble-aprender,
+#departamentoTelemetria .ble-trazada,
+#departamentoTelemetria .ble-ajustes-cajon{
+  border-color:#00e5ff55;
+  background:#080c11;
+}
+#departamentoTelemetria .ble-trazado-controles{background:#080c11;border-color:#00e5ff55}
+#departamentoTelemetria .ble-trazado-controles button{
+  border-color:#63717e;
+  background:#202832;
+  color:#f2f7fa;
+}
+#departamentoTelemetria .ble-trazado-controles #bleAprender,
+#departamentoTelemetria .ble-trazado-controles button[aria-pressed=true]{
+  border-color:#00e676;
+  background:#087b4e;
+  color:#fff;
+}
+#departamentoTelemetria .ble-trazado-controles #bleCancelarTrazado{
+  border-color:#ff5964;
+  background:#d82738;
+  color:#fff;
+}
+#departamentoTelemetria .ble-trazado-controles #blePublicarTrazado{
+  border-color:#ff922b;
+  background:#a94700;
+  color:#fff;
+}
+@media(max-width:900px){
+  #departamentoTelemetria .ble-night-dash{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #departamentoTelemetria .ble-night-roll{grid-column:1;grid-row:1}
+  #departamentoTelemetria .ble-night-pitch{grid-column:2;grid-row:1}
+  #departamentoTelemetria .ble-night-central{grid-column:1/-1;grid-row:2}
+  #departamentoTelemetria .ble-night-view{min-height:clamp(205px,30vh,270px)}
+  #departamentoTelemetria .ble-night-speed b{font-size:clamp(56px,10vw,82px)}
+}
+@media(max-width:600px){
+  #departamentoTelemetria .ble-departamento{padding: max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))}
+  #departamentoTelemetria .ble-cabecera{gap:5px}
+  #departamentoTelemetria .ble-cabecera button{min-height:42px;padding:7px 5px;font-size:10px}
+  #departamentoTelemetria .ble-cabecera-secundaria{gap:4px}
+  #departamentoTelemetria .ble-cabecera-secundaria button{min-height:38px;padding:6px 8px;font-size:10px}
+  #departamentoTelemetria .ble-cabecera-secundaria{display:grid;grid-template-columns:minmax(0,1fr) auto auto}
+  #departamentoTelemetria .ble-connection-status{grid-column:1/-1;flex:none;font-size:9px}
+  #departamentoTelemetria .ble-night-dash{gap:5px}
+  #departamentoTelemetria .ble-night-view{min-height:clamp(160px,20.5vh,180px);padding-right:2px;padding-left:2px}
+  #departamentoTelemetria .ble-night-view-title{font-size:9px;letter-spacing:.06em}
+  #departamentoTelemetria .ble-gauge-value{font-size:clamp(24px,6vw,32px)}
+  #departamentoTelemetria .ble-gauge-direction{font-size:9px}
+  #departamentoTelemetria .ble-night-max{gap:4px;font-size:8px}
+  #departamentoTelemetria .ble-night-central{grid-template-columns:minmax(0,1fr) 84px;padding:5px;gap:4px}
+  #departamentoTelemetria .ble-night-speed b{font-size:clamp(48px,12vw,62px)}
+  #departamentoTelemetria .ble-night-radar{width:min(100%,72px)}
+  #departamentoTelemetria .ble-night-mando{grid-template-columns:64px minmax(0,1fr) 34px;gap:2px;font-size:7px}
+  #departamentoTelemetria .ble-led-track{height:9px}
+  #departamentoTelemetria .ble-night-sensores>div{padding:3px 1px}
+  #departamentoTelemetria .ble-night-sensores b{font-size:10px}
+  #departamentoTelemetria .ble-night-sensores .ble-sensor-main{font-size:12px}
+}
+@media(max-height:700px) and (min-width:601px){
+  #departamentoTelemetria .ble-night-view{min-height:clamp(190px,32vh,245px)}
+  #departamentoTelemetria .ble-night-central{gap:3px;padding:5px}
+  #departamentoTelemetria .ble-night-speed b{font-size:clamp(52px,6vw,72px)}
+}
+@media(max-height:650px){
+  #departamentoTelemetria .ble-depto-cabecera{min-height:36px;padding:0 0 3px}
+  #departamentoTelemetria .ble-depto-cabecera button{min-height:38px;width:38px;min-width:38px}
+  #departamentoTelemetria .ble-depto-tabs{top:39px;margin-bottom:4px;padding:2px 0 3px}
+  #departamentoTelemetria .ble-depto-tabs button{min-height:34px}
+  #departamentoTelemetria .ble-cabecera{gap:4px}
+  #departamentoTelemetria .ble-cabecera button{min-height:38px;padding:5px 4px}
+  #departamentoTelemetria .ble-cabecera-secundaria{margin:4px 0}
+  #departamentoTelemetria .ble-night-dash{gap:4px}
+  #departamentoTelemetria .ble-night-view{min-height:clamp(155px,26vh,190px);padding-top:3px;padding-bottom:4px}
+  #departamentoTelemetria .ble-night-central{gap:3px;padding:4px}
+  #departamentoTelemetria .ble-night-speed b{font-size:clamp(48px,12vw,66px)}
+  #departamentoTelemetria .ble-night-mando{grid-template-columns:58px minmax(0,1fr) 30px}
+  #departamentoTelemetria .ble-night-sensores>div{padding:3px 1px}
+}
+
+#departamentoTelemetria .ble-telemetry-button-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-auto-rows:44px;
+  gap:0;
+  box-sizing:border-box;
+  width:100%;
+  margin:0;
+  padding:0;
+  overflow:hidden;
+  border:1px solid #52616c;
+  border-radius:10px;
+  background:#080c11;
+}
+#departamentoTelemetria .ble-telemetry-button-grid>button{
+  box-sizing:border-box;
+  width:100%;
+  height:44px!important;
+  min-width:0;
+  min-height:44px!important;
+  max-height:44px!important;
+  margin:0!important;
+  padding:0!important;
+  overflow:hidden;
+  border:0!important;
+  border-radius:0!important;
+  color:#f2f7fa;
+  font-size:12px!important;
+  font-weight:900;
+  letter-spacing:0;
+  line-height:1;
+  text-align:center;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  box-shadow:inset -1px -1px 0 #52616c;
+}
+#departamentoTelemetria .ble-telemetry-button-grid>button[hidden]{display:none!important}
+#departamentoTelemetria .ble-telemetry-button-grid>button:focus-visible{
+  position:relative;
+  z-index:1;
+  outline:2px solid #fff;
+  outline-offset:-3px;
+}
+#departamentoTelemetria .ble-telemetry-button-grid>#bleTabVivo,
+#departamentoTelemetria .ble-telemetry-button-grid>#bleTabEstudio,
+#departamentoTelemetria .ble-telemetry-button-grid>.ble-etiqueta,
+#departamentoTelemetria .ble-telemetry-button-grid>.ble-ajustes-boton,
+#departamentoTelemetria .ble-telemetry-button-grid>#bleAprender,
+#departamentoTelemetria .ble-telemetry-button-grid>#bleVista2D,
+#departamentoTelemetria .ble-telemetry-button-grid>#bleVista3D{
+  background:#202832;
+}
+#departamentoTelemetria .ble-telemetry-button-grid>#bleTabVivo[aria-pressed=true],
+#departamentoTelemetria .ble-telemetry-button-grid>#bleTabEstudio[aria-pressed=true],
+#departamentoTelemetria .ble-telemetry-button-grid>.ble-conectar,
+#departamentoTelemetria .ble-telemetry-button-grid>#bleAprender:not(:disabled),
+#departamentoTelemetria .ble-telemetry-button-grid>#bleVista2D[aria-pressed=true],
+#departamentoTelemetria .ble-telemetry-button-grid>#bleVista3D[aria-pressed=true]{
+  background:#087b4e;
+  color:#fff;
+}
+#departamentoTelemetria .ble-telemetry-button-grid>button[onclick*="calibrar"]{
+  background:#007f9e;
+  color:#fff;
+}
+#departamentoTelemetria .ble-telemetry-button-grid>.ble-reset,
+#departamentoTelemetria .ble-telemetry-button-grid>.ble-desconectar,
+#departamentoTelemetria .ble-telemetry-button-grid>#bleCancelarTrazado{
+  background:#d82738;
+  color:#fff;
+}
+#departamentoTelemetria .ble-telemetry-button-grid>#blePublicarTrazado{
+  background:#a94700;
+  color:#fff;
+}
+#departamentoTelemetria .ble-telemetry-button-grid>#bleAprender:disabled{opacity:.64}
+#departamentoTelemetria .ble-connection-status{
+  display:block;
+  box-sizing:border-box;
+  width:100%;
+  min-height:20px;
+  margin:4px 0 6px;
+  padding:0 4px;
+  overflow:hidden;
+  color:#9fb0bb;
+  font-size:10px;
+  font-weight:900;
+  letter-spacing:.04em;
+  line-height:20px;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+#departamentoTelemetria .ble-connection-status .ble-estado{color:#00e676}
+#departamentoTelemetria #bleAlias{color:#eafaff}
+@media(min-width:900px){
+  #departamentoTelemetria .ble-telemetry-button-grid{
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+}

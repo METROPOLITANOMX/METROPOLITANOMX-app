@@ -451,11 +451,95 @@ var mxTelemetriaVisual = (function() {
     destino.querySelector(".ble-night-yaw").textContent=esCoche?"GIRO "+valor(m.yaw,"°/s")+" · RUMBO "+valor(m.hdg,"°"):"";
     sincronizarVistas3D(destino,esCoche,m);
   }
+  var peakHoldRoll=0, peakHoldPitch=0, maxRollAnterior=null;
+  function arcoLed(escala) {
+    function punto(angulo,radio) {
+      var rad=angulo*Math.PI/180;
+      return {x:130+Math.sin(rad)*radio,y:130-Math.cos(rad)*radio};
+    }
+    var segmentos="", marcas="";
+    for(var a=-135;a<=135;a+=5) {
+      var interior=punto(a,82), exterior=punto(a,94);
+      segmentos+='<path class="ble-gauge-segment" data-angle="'+a+'" d="M'+interior.x.toFixed(1)+' '+interior.y.toFixed(1)+' L'+exterior.x.toFixed(1)+' '+exterior.y.toFixed(1)+'"/>';
+      if(a%45===0) {
+        var etiqueta=Math.round(a/135*escala), pos=punto(a,111);
+        marcas+='<text x="'+pos.x.toFixed(1)+'" y="'+(pos.y+3).toFixed(1)+'" text-anchor="middle">'+(etiqueta>0?"+":"")+etiqueta+'°</text>';
+      }
+    }
+    var inicio=punto(-135,88), fin=punto(135,88);
+    return '<svg class="ble-night-arc ble-led-gauge" viewBox="0 0 260 260" role="img" aria-label="Arco LED graduado de actitud">'+
+      '<path class="ble-gauge-track" d="M'+inicio.x.toFixed(1)+' '+inicio.y.toFixed(1)+' A88 88 0 1 1 '+fin.x.toFixed(1)+' '+fin.y.toFixed(1)+'"/>'+
+      '<g class="ble-gauge-segments">'+segmentos+'</g><g class="ble-gauge-ticks">'+marcas+'</g>'+
+      '<path class="ble-night-max-a ble-gauge-peak" d="M130 31 l-7 -16 h14z"/>'+
+      '<path class="ble-night-current ble-gauge-current" d="M130 43 l-6 -13 h12z"/>'+
+      '</svg>';
+  }
+  function dibujarArcosLed(destino,m,esCoche,maxRoll) {
+    var plantilla="led-gauge-"+(esCoche?"coche":"moto");
+    if(destino.dataset.plantilla!==plantilla) {
+      destino.dataset.plantilla=plantilla;
+      function visor(tipo,titulo,escala) {
+        return '<section class="ble-night-view ble-night-'+tipo+'" aria-label="'+titulo+'">'+
+          '<div class="ble-night-view-title">'+titulo+'</div>'+arcoLed(escala)+
+          '<div class="ble-night-readout"><strong class="ble-gauge-value">--.-°</strong><span class="ble-gauge-direction">SIN DATOS</span></div>'+
+          '<div class="ble-night-max"><span>PEAK HOLD</span><b>--.-°</b></div>'+
+          (tipo==="roll"?'<span class="ble-night-transfer" aria-label="Transferencia de fuerzas G" hidden></span>':'<div class="ble-night-yaw"></div>')+
+          '</section>';
+      }
+      destino.innerHTML=visor("roll","INCLINACIÓN · ROLL",60)+visor("pitch","CABECEO · PITCH",45);
+    }
+    if(!Number.isFinite(maxRoll)||(maxRollAnterior!==null&&maxRoll<maxRollAnterior)) {
+      peakHoldRoll=0;
+      peakHoldPitch=0;
+    }
+    maxRollAnterior=Number.isFinite(maxRoll)?maxRoll:null;
+    if(Number.isFinite(m.roll)&&Math.abs(m.roll)>Math.abs(peakHoldRoll))peakHoldRoll=m.roll;
+    if(Number.isFinite(m.pitch)&&Math.abs(m.pitch)>Math.abs(peakHoldPitch))peakHoldPitch=m.pitch;
+    function firmado(v) {
+      return Number.isFinite(v)?(v>0?"+":"")+v.toFixed(1)+"°":"--.-°";
+    }
+    function actualizar(tipo,v,escala,pico,negativo,positivo) {
+      var vista=destino.querySelector(".ble-night-"+tipo), magnitud=Number.isFinite(v)?Math.abs(v):0;
+      var angulo=Number.isFinite(v)?Math.max(-135,Math.min(135,v/escala*135)):0;
+      var lectura=vista.querySelector(".ble-gauge-value");
+      lectura.textContent=firmado(v);
+      vista.querySelector(".ble-gauge-direction").textContent=Number.isFinite(v)?(v===0?"NIVEL":v<0?negativo:positivo):"SIN DATOS";
+      vista.querySelector(".ble-night-current").style.display=Number.isFinite(v)?"":"none";
+      vista.querySelector(".ble-night-current").setAttribute("transform","rotate("+angulo+" 130 130)");
+      vista.querySelectorAll(".ble-gauge-segment").forEach(function(segmento) {
+        var posicion=Number(segmento.dataset.angle), encendido=Number.isFinite(v)&&(angulo>0?posicion>=0&&posicion<=angulo:angulo<0?posicion<=0&&posicion>=angulo:false);
+        var nivel=Math.abs(posicion)/135;
+        var color=nivel>=.82?"#ff3048":nivel>=.55?"#ff922b":"#00e676";
+        segmento.style.stroke=encendido?color:"#1a2a35";
+        segmento.style.filter=encendido?"drop-shadow(0 0 4px "+color+")":"none";
+      });
+      var marca=vista.querySelector(".ble-gauge-peak");
+      var anguloPico=Number.isFinite(pico)?Math.max(-135,Math.min(135,pico/escala*135)):0;
+      marca.style.display=Number.isFinite(pico)&&Math.abs(pico)>.05?"":"none";
+      marca.setAttribute("transform","rotate("+anguloPico+" 130 130)");
+      vista.querySelector(".ble-night-max b").textContent=firmado(pico);
+      vista.classList.toggle("ble-angle-warning",magnitud/escala>=.6&&magnitud/escala<.85);
+      vista.classList.toggle("ble-angle-danger",magnitud/escala>=.85);
+    }
+    actualizar("roll",m.roll,60,peakHoldRoll,"IZQ","DER");
+    actualizar("pitch",m.pitch,45,peakHoldPitch,"BAJADA","SUBIDA");
+    var transferencia=destino.querySelector(".ble-night-transfer");
+    transferencia.hidden=!esCoche||!Number.isFinite(m.gx)||!Number.isFinite(m.gy);
+    if(!transferencia.hidden)transferencia.style.transform="translate("+Math.max(-20,Math.min(20,-m.gy*10))+"px,"+Math.max(-20,Math.min(20,m.gx*10))+"px)";
+    var radar=destino.parentNode.querySelector(".ble-night-radar"), puntoRadar=radar&&radar.querySelector(".ble-night-radar-dot");
+    if(puntoRadar) {
+      var gx=Number.isFinite(m.gx)?m.gx:0, gy=Number.isFinite(m.gy)?m.gy:0;
+      puntoRadar.style.transform="translate(-50%,-50%) translate("+Math.max(-48,Math.min(48,gy/3*48))+"px,"+Math.max(-48,Math.min(48,-gx/3*48))+"px)";
+      puntoRadar.dataset.overload=String(Math.sqrt(gx*gx+gy*gy)>=3);
+      puntoRadar.setAttribute("aria-label","Fuerza G longitudinal "+valor(m.gx,"G")+", lateral "+valor(m.gy,"G"));
+    }
+    destino.querySelector(".ble-night-yaw").textContent=esCoche?"GIRO "+valor(m.yaw,"°/s")+" · RUMBO "+valor(m.hdg,"°"):"";
+  }
   function dibujar(destino,m,disc,maxRoll) {
     if(!destino)return;
     m=m||{};
     var esCoche=coche(disc), plantilla=esCoche?"coche":"moto";
-    if(destino.id==="bleActitud"){dibujarPanoramico(destino,m,esCoche,maxRoll);return;}
+    if(destino.id==="bleActitud"){dibujarArcosLed(destino,m,esCoche,maxRoll);return;}
     if(destino.dataset.plantilla!==plantilla){
       destino.dataset.plantilla=plantilla;
       var silueta=esCoche ?
