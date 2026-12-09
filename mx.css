@@ -2165,36 +2165,135 @@ body.piloto-hud #sec_tiempos{
   flex:1 0 auto;width:100%;max-width:none;margin:0 0 8px;box-sizing:border-box
 }
 body.piloto-hud #sec_ingeniero .grid3{
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;margin:0 0 8px
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%;margin:0 0 8px
 }
 body.piloto-hud #sec_ingeniero .grid3 button{
-  width:100%;min-width:0;min-height:48px;margin:0;padding:9px 7px;
+  width:100%;min-width:0;height:40px;min-height:40px;max-height:40px;margin:0;padding:5px!important;
+  box-sizing:border-box;overflow:hidden;
   border:1px solid #718a9d;border-radius:12px;
   background:linear-gradient(180deg,#3b4b5a,#18232d);color:#f4f8fa;
   box-shadow:inset 0 1px rgba(255,255,255,.16),0 3px 0 #070b10;
-  font-size:clamp(11px,1.7vw,15px);font-weight:800;line-height:1.15
+  font-size:14px!important;font-weight:800;line-height:1.1
 }
 body.piloto-hud .ingeniero-radio,
-body.piloto-hud .ingeniero-herramientas{grid-template-columns:repeat(2,minmax(0,1fr))}
+body.piloto-hud .ingeniero-herramientas{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+body.piloto-hud .ingeniero-rapidas{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 body.piloto-hud .ingeniero-radio h3{grid-column:1/-1}
 body.piloto-hud .ingeniero-radio #btnConsultarIngenieroP,
 body.piloto-hud .ingeniero-radio #btnUnlockAudioP{grid-column:auto!important;font-size:14px!important}
 body.piloto-hud .ingeniero-tarjeta{width:100%;max-width:none;margin:8px 0}
-body.piloto-hud .ingeniero-rapidas{grid-template-columns:repeat(2,minmax(0,1fr))}
 
-body.piloto-hud #sec_garaje #slotGaraje>.card{
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start;width:100%
+body.piloto-hud #sec_garaje{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-content:start
 }
-body.piloto-hud #sec_garaje #slotGaraje>.card>*{grid-column:1/-1;min-width:0}
+body.piloto-hud #sec_garaje[style*="display: block"]{display:grid!important}
+body.piloto-hud #sec_garaje>#bleAvisoGar,
+body.piloto-hud #sec_garaje>#bleGuardadoGar{grid-column:1/-1;order:-1}
+body.piloto-hud #sec_garaje>#bleAvisoGar:empty,
+body.piloto-hud #sec_garaje>#bleGuardadoGar:empty{display:none}
+body.piloto-hud #sec_garaje #slotGaraje,
+body.piloto-hud #sec_garaje #slotGaraje>.card{display:contents!important}
+body.piloto-hud #sec_garaje #slotGaraje>.card{
+  grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:start;width:100%
+}
+body.piloto-hud #sec_garaje #slotGaraje>.card>*{grid-column:span 1;min-width:0}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-carrusel{grid-column:1/-1;order:0}
 body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-acordeon{grid-column:span 1}
-body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-setup{grid-column:1/-1}
-body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-guardar{grid-column:1/-1;order:98}
-body.piloto-hud #sec_garaje #slotGaraje>.card>button[onclick="mxGar.eliminarMoto()"]{grid-column:1/-1;order:99}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-setup{grid-column:span 1}
+body.piloto-hud #sec_garaje #slotGaraje>.card>div:first-child{width:100%;margin:0;order:1}
 body.piloto-hud #sec_garaje #slotGaraje>.card>div:first-child button{
-  min-height:44px!important;padding:8px 12px!important;border-radius:12px!important;font-size:14px!important;font-weight:800
+  width:100%!important;height:40px!important;min-height:40px!important;max-height:40px!important;
+  box-sizing:border-box;padding:5px!important;border-radius:12px!important;font-size:14px!important;font-weight:800
+}
+body.piloto-hud #sec_garaje #slotGaraje>.card>button[onclick="mxGar.eliminarMoto()"]{
+  grid-column:span 1;order:2;width:100%;height:40px!important;min-height:40px!important;max-height:40px!important;
+  box-sizing:border-box;margin:0!important;padding:5px!important
+}
+body.piloto-hud #sec_garaje #slotGaraje>.card>button[onclick="mxGar.eliminarMoto()"]+div{display:none}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-acordeon.garaje-fotos{order:3}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-acordeon.garaje-gestion{order:4}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-acordeon.garaje-setup{order:5}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-acordeon.garaje-mantenimiento{order:6}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-acordeon.garaje-paddock{order:7}
+body.piloto-hud #sec_garaje #gEstadoSetup:empty{display:none}
+body.piloto-hud #sec_garaje .garaje-acordeon:not([open]),
+body.piloto-hud #sec_garaje #parqueBateriasP:not([open]){
+  height:40px;margin:0;padding:0;border:0;background:transparent;box-shadow:none
+}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-guardar{display:contents!important;order:8}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-guardar>button{
+  grid-column:span 1;order:8;width:100%!important;height:40px!important;min-height:40px!important;max-height:40px!important;
+  box-sizing:border-box;flex:none!important;margin:0!important;padding:5px!important;border-radius:12px!important;
+  font-size:14px!important;font-weight:800
 }
 body.piloto-hud #sec_garaje #slotGaraje,
 body.piloto-hud #sec_garaje #slotTiempos{width:100%;max-width:none}
+body.piloto-hud #sec_garaje #slotGaraje>.card>div:first-child button,
+body.piloto-hud #sec_garaje #slotGaraje>.card>button[onclick="mxGar.eliminarMoto()"],
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-guardar>button,
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-carrusel .garaje-ficha-titulo,
+body.piloto-hud #sec_ingeniero button{
+  width:100%;height:40px;min-height:40px;max-height:40px;min-width:0;box-sizing:border-box;
+  border-radius:12px;font-size:14px;font-weight:800;line-height:1.1;overflow:hidden;
+  box-shadow:inset 0 1px rgba(255,255,255,.16),0 3px 0 #070b10
+}
+body.piloto-hud #sec_garaje .garaje-acordeon>summary,
+body.piloto-hud #sec_garaje #parqueBateriasP>summary{
+  display:flex;align-items:center;width:100%;height:40px;min-height:40px;max-height:40px;
+  box-sizing:border-box;overflow:hidden;white-space:nowrap;border-radius:12px;padding:5px 8px;font-size:14px
+}
+body.piloto-hud #sec_garaje #parqueBateriasP{grid-column:span 1;order:9;width:100%;margin:0}
+body.piloto-hud #sec_garaje #resumenDesgasteGar{display:none}
+body.piloto-hud #sec_ingeniero .ingeniero-radio button,
+body.piloto-hud #sec_ingeniero .ingeniero-herramientas button,
+body.piloto-hud #sec_ingeniero .ingeniero-rapidas button{
+  width:100%;height:40px!important;min-height:40px!important;max-height:40px!important;
+  box-sizing:border-box;overflow:hidden;padding:5px!important;font-size:14px!important
+}
+body.piloto-hud #sec_ingeniero .ingeniero-radio button,
+body.piloto-hud #sec_ingeniero .ingeniero-herramientas button,
+body.piloto-hud #sec_ingeniero .ingeniero-rapidas button{border-radius:12px}
+body.piloto-hud #sec_ingeniero .ingeniero-consola-cabecera{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:center
+}
+body.piloto-hud #sec_ingeniero .ingeniero-consola-cabecera h3{grid-column:span 2}
+body.piloto-hud #sec_ingeniero .ingeniero-consola-cabecera button{width:100%;min-width:0;height:40px;padding:5px}
+body.piloto-hud #sec_ingeniero[style*="display: block"]{
+  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-content:start
+}
+body.piloto-hud #sec_ingeniero .ingeniero-radio,
+body.piloto-hud #sec_ingeniero>.grid3{display:contents!important}
+body.piloto-hud #sec_ingeniero .ingeniero-radio h3{grid-column:1/-1}
+body.piloto-hud #sec_ingeniero #panelConversacionIngenieroP .ingeniero-tarjeta{padding:0!important}
+body.piloto-hud #sec_ingeniero #panelConversacionIngenieroP:not([hidden]):not([style*="display: none"]),
+body.piloto-hud #sec_ingeniero #panelConversacionJefaP,
+body.piloto-hud #sec_ingeniero #panelAjustesIngenieroP{grid-column:1/-1;min-width:0}
+body.piloto-hud #sec_ingeniero #panelConversacionIngenieroP:not([hidden]):not([style*="display: none"]),
+body.piloto-hud #sec_ingeniero #panelConversacionIngenieroP>.ingeniero-tarjeta,
+body.piloto-hud #sec_ingeniero #panelConversacionIngenieroP .ingeniero-rapidas,
+body.piloto-hud #sec_ingeniero #panelConversacionIngenieroP .ingeniero-consola-cabecera{
+  display:contents!important
+}
+body.piloto-hud #sec_ingeniero #btnIngenieroP{order:1}
+body.piloto-hud #sec_ingeniero #btnMicroRadioP{order:2}
+body.piloto-hud #sec_ingeniero #btnConsultarIngenieroP{order:3}
+body.piloto-hud #sec_ingeniero #btnUnlockAudioP{order:4}
+body.piloto-hud #sec_ingeniero #btnPanelIngenieroP{order:5}
+body.piloto-hud #sec_ingeniero #btnPanelJefaP{order:6}
+body.piloto-hud #sec_ingeniero #btnPanelAjustesP{order:7}
+body.piloto-hud #sec_ingeniero #panelConversacionIngenieroP .ingeniero-rapidas button{order:8}
+body.piloto-hud #sec_ingeniero #btnRepetirIngenieroP{order:9}
+body.piloto-hud #sec_ingeniero #panelConversacionIngenieroP h3{grid-column:1/-1;order:20}
+body.piloto-hud #sec_ingeniero #climaConsejoP:empty,
+body.piloto-hud #sec_ingeniero #climaEstadoP:empty,
+body.piloto-hud #sec_ingeniero #estadoConsolaIngenieroP:empty{display:none}
+body.piloto-hud #sec_ingeniero #panelConversacionIngenieroP label,
+body.piloto-hud #sec_ingeniero #panelConversacionIngenieroP select,
+body.piloto-hud #sec_ingeniero #panelConversacionIngenieroP [role="status"]{
+  grid-column:1/-1;order:21
+}
+body.piloto-hud:not(.showroom-activo) .piloto-top-controls,
+body.piloto-hud:not(.showroom-activo) .piloto-identidad-card{display:none!important}
 body.piloto-hud #sec_garaje #slotGaraje>.card,
 body.piloto-hud #sec_tiempos #slotTiempos>.tiempos-card{max-width:none}
 body.piloto-hud #slotTiempos>.tiempos-card{
@@ -2266,11 +2365,26 @@ body.piloto-hud .garaje-acordeon[open] button,
 body.piloto-hud .tiempos-section[open] button,
 body.piloto-hud #parqueBateriasP[open] button{min-height:44px;border-radius:11px}
 @media(max-width:600px){
-  body.piloto-hud #sec_ingeniero .grid3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.piloto-hud #sec_ingeniero .grid3,
+  body.piloto-hud .ingeniero-herramientas{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.piloto-hud .ingeniero-radio{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.piloto-hud .ingeniero-rapidas{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.piloto-hud #sec_ingeniero[style*="display: block"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+  body.piloto-hud #sec_ingeniero button{padding:2px!important;font-size:11px!important;line-height:1.05}
   body.piloto-hud #slotTiempos>.tiempos-card>.tiempos-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
-  body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-setup{grid-column:1/-1}
+  body.piloto-hud #sec_garaje{grid-template-columns:repeat(3,minmax(0,1fr))}
+  body.piloto-hud #sec_garaje #slotGaraje>.card{grid-template-columns:repeat(3,minmax(0,1fr))}
+  body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-carrusel{grid-column:1/-1}
   body.piloto-hud .garaje-ficha-moto{flex-basis:min(46%,210px)}
   body.piloto-hud .garaje-ficha-imagen{height:clamp(100px,28vw,170px)}
   body.piloto-hud .garaje-acordeon>summary,
+  body.piloto-hud #parqueBateriasP>summary{font-size:11px;padding:3px 4px}
+  body.piloto-hud #sec_garaje .garaje-acordeon>summary::before,
+  body.piloto-hud #sec_garaje .garaje-acordeon>summary::after,
+  body.piloto-hud #sec_garaje #parqueBateriasP>summary::before,
+  body.piloto-hud #sec_garaje #parqueBateriasP>summary::after{display:none}
+  body.piloto-hud #sec_garaje #slotGaraje>.card>div:first-child button,
+  body.piloto-hud #sec_garaje #slotGaraje>.card>button[onclick="mxGar.eliminarMoto()"],
+  body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-guardar>button{font-size:11px!important}
   body.piloto-hud .tiempos-section>summary{font-size:13px;padding:8px}
 }

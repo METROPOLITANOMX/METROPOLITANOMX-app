@@ -398,7 +398,7 @@ var mxGar = (function() {
           '<div class="setup-tools"><button onclick="mxGar.actualizarMotos()">🔄 ACTUALIZAR TODAS MIS MOTOS AL FORMATO PRO</button><label for="selClonarSetup">Copiar reglajes desde</label><select id="selClonarSetup"></select><button onclick="mxGar.clonarSetup()">📋 CLONAR SETUP DE OTRA MOTO</button></div>' +
           '<div id="escenaGaraje"></div>' +
           '<div class="grid2"><div><label style="font-size:10px;color:#aaa">MODELO</label><input id="gMod" placeholder="Losi Promoto-MX"></div><div><label style="font-size:10px;color:#aaa">DORSAL</label><input id="gDor" placeholder="46"></div></div>' +
-          '<button type="button" onclick="mxGar.eliminarMoto()" style="width:100%;margin:5px 0;background:#9b1c31;color:#fff">🗑️ Eliminar moto del garaje</button>' +
+          '<button type="button" onclick="mxGar.eliminarMoto()" style="width:100%;margin:5px 0;background:#9b1c31;color:#fff">🗑️ ELIMINAR</button>' +
           '<div style="font-size:11px;color:#0dcaf0;font-weight:bold;margin:4px 0 6px">📸 FOTOS DE TU MOTO</div>' +
           '<div class="foto-acciones-compartidas" role="group" aria-label="Acciones de la foto seleccionada">' +
             '<button type="button" data-foto-accion="abrirCamFoto" onclick="mxGar.accionFotoSeleccionada(\'abrirCamFoto\')">📷 Hacer foto</button>' +
@@ -414,7 +414,7 @@ var mxGar = (function() {
           '<div id="gridFotosGar" class="foto-grid"></div><div id="estadoFotosGar" role="status" aria-live="polite"></div>' +
           '<input id="fotoCamaraNativa" type="file" accept="image/*" capture="environment" hidden onchange="mxGar.recibirFoto(this)">' +
           '<input id="fotoGaleria" type="file" accept="image/*" hidden onchange="mxGar.recibirFoto(this)">' +
-          '<details class="garaje-acordeon garaje-paddock"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '><summary>🌍 PADDOCK Y PODIOS</summary>' +
+          '<details class="garaje-acordeon garaje-paddock"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '><summary>🌍 PADDOCK</summary>' +
           '<div class="box-sub" style="font-size:11px">La foto de tu moto es privada hasta que la publiques para podios. Al publicarla será visible para Dirección y quienes consulten los datos del circuito; una imagen ya descargada no se puede retirar.' +
             '<div class="grid2"><button id="btnFotoPodio" onclick="mxGar.publicarFotoPodio()" style="font-size:10px">AUTORIZAR FOTO PARA PODIOS</button><button id="btnRetirarFotoPodio" onclick="mxGar.retirarFotoPodio()" style="font-size:10px;background:#333;color:#fff">RETIRAR FOTO PUBLICADA</button></div><div id="estadoFotoPodio"></div></div>' +
           '<button onclick="vibrar();mxGar.compartirWa()" class="setup-share-button">📲 COMPARTIR FICHA EN WHATSAPP</button>' +
@@ -458,17 +458,17 @@ var mxGar = (function() {
             '<input id="gAmort" placeholder="Amortiguador (ej. 35wt)"><input id="gDes" placeholder="Piñon/Corona (12T/40T)">' +
             '<input id="gNeum" placeholder="Neumaticos (MX53)"><input id="gGyroLegacy" placeholder="MS6X (ej. 60% / Dirt)">' +
           '</div></details></details><div id="gEstadoSetup" role="status" aria-live="polite"></div>' +
-          '<details class="garaje-acordeon garaje-mantenimiento"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '><summary>🛠️ MANTENIMIENTO<span id="resumenDesgasteGar"></span></summary>' +
+          '<details class="garaje-acordeon garaje-mantenimiento"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '><summary>🛠️ MANT.<span id="resumenDesgasteGar"></span></summary>' +
           '<div id="infoDesgasteGar" style="margin-top:8px;font-size:11px;color:#aaa;background:#101218;padding:7px;border-radius:7px"></div></details>' +
           '<div class="garaje-guardar" style="display:flex;gap:6px;margin-bottom:6px">' +
-            '<button onclick="vibrar(25);mxGar.guardarMoto()" style="flex:2;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">💾 GUARDAR MOTO</button>' +
+            '<button onclick="vibrar(25);mxGar.guardarMoto()" style="flex:2;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">💾 GUARDAR</button>' +
           '</div>' +
         '</div>';
       if (_s.cfg.galeriaUnificada) {
         var setup = sg.querySelector(".garaje-setup");
         var fotos = document.createElement("details");
         fotos.className = "garaje-acordeon garaje-fotos";
-        fotos.innerHTML = "<summary>📸 FOTOS Y FIRMA DE COLOR</summary>";
+        fotos.innerHTML = "<summary>📸 FOTOS</summary>";
         var gridFotos = document.getElementById("gridFotosGar"), tituloFotos = gridFotos.previousElementSibling;
         [tituloFotos, gridFotos, document.getElementById("estadoFotosGar"), sg.querySelector(".foto-acciones-compartidas"),
           document.getElementById("fotoCamaraNativa"), document.getElementById("fotoGaleria"),
@@ -476,7 +476,7 @@ var mxGar = (function() {
         setup.parentNode.insertBefore(fotos, setup);
         var gestion = document.createElement("details");
         gestion.className = "garaje-acordeon garaje-gestion";
-        gestion.innerHTML = "<summary>📋 GESTIÓN Y CLONAR SETUP</summary>";
+        gestion.innerHTML = "<summary>📋 CLONAR</summary>";
         gestion.appendChild(document.getElementById("gMod").closest(".grid2"));
         gestion.appendChild(sg.querySelector(".setup-tools"));
         setup.parentNode.insertBefore(gestion, setup);
