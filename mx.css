@@ -791,6 +791,9 @@ body.piloto-hud .garaje-ficha-imagen{background:rgba(0,0,0,.4);border-radius:6px
 body.piloto-hud .garaje-ficha-imagen{height:clamp(110px,18vw,220px)}
 body.piloto-hud .garaje-ficha-imagen img{width:100%;height:100%;object-fit:contain}
 body.piloto-hud .garaje-carrusel-sin-foto{display:grid;place-items:center;height:100%;color:#bbb}
+body.piloto-hud .garaje-ficha-acciones-foto,
+body.piloto-hud .garaje-valoracion,
+body.piloto-hud .garaje-ficha-detalle{display:none!important}
 body.piloto-hud .garaje-ficha-acciones-foto{display:flex;gap:5px;margin:6px 0}
 body.piloto-hud .garaje-ficha-acciones-foto button{flex:1;min-width:0;padding:6px;font-size:14px}
 body.piloto-hud .garaje-valoracion{margin:6px 0;padding:7px;background:rgba(18,65,75,.7);border-radius:6px;font-size:14px;line-height:1.35}
