@@ -27,7 +27,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612141700">
+<link rel="stylesheet" href="mx.css?v=202612141800">
 <script src="mx-demo.js?v=202612081340"></script>
 <script type="module">
 if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js").catch(function(err){
@@ -249,11 +249,10 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
   <div id="departamentoTelemetria" class="ble-telemetry-fullscreen" role="dialog" aria-modal="true" aria-labelledby="tituloDepartamentoBLE">
     <div class="ble-departamento">
       <div class="ble-depto-cabecera"><h2 id="tituloDepartamentoBLE">📡 TELEMETRÍA</h2><button type="button" onclick="mxTelemetriaBLE.cerrar()" aria-label="Cerrar departamento">✕</button></div>
-      <div class="ble-telemetry-button-grid" role="group" aria-label="Controles de telemetría">
+      <div class="ble-telemetry-button-grid grid3" role="group" aria-label="Controles de telemetría">
         <button id="bleTabVivo" type="button" aria-pressed="true" onclick="mxTelemetriaBLE.vista('vivo')">📡 En Vivo</button>
         <button id="bleTabEstudio" type="button" aria-pressed="false" onclick="mxTelemetriaBLE.vista('estudio')">📈 Estudio y Gráficas</button>
-        <button type="button" class="ble-conectar" onclick="mxTelemetriaBLE.conectar()">📡 CONECTAR BLE</button>
-        <button type="button" class="ble-desconectar" onclick="mxTelemetriaBLE.desconectar()">⏏ DESCONECTAR</button>
+        <button type="button" class="ble-connection-toggle ble-conectar ble-desconectar" title="Conectar o desconectar BLE" onclick="if(document.getElementById('blePanelP').hidden){mxTelemetriaBLE.conectar()}else{mxTelemetriaBLE.desconectar()}"><span class="ble-connect-label">📡 CONECTAR BLE</span><span class="ble-disconnect-label">⏏ DESCONECTAR</span></button>
         <button type="button" onclick="mxTelemetriaBLE.calibrar()">⚖️ CALIBRAR 0°</button>
         <button type="button" class="ble-etiqueta" onclick="mxTelemetriaBLE.etiquetar()" title="Etiquetar módulo">🏷️ ETIQUETA TANDA</button>
         <button type="button" class="ble-reset" onclick="mxTelemetriaBLE.reiniciarTara()" title="Reiniciar tara" aria-label="Reiniciar tara">↺ REINICIAR TARA</button>
