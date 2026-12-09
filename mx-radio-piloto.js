@@ -7,6 +7,7 @@ var mxTelemetriaBLE = (function() {
   var dispositivo=null, caracteristica=null, reconectar=false, timerReconexion=null, conectando=false, seleccionando=false, generacion=0;
   var decoder=new TextDecoder(), buffer="", sesiones={}, timerGuardado=null, ultimaAlerta={motor:0,voltaje:0}, ultimoTrazo=0, ultimaSesionTrazo="";
   var vehiculoConectado="", ultimaMuestra=null, ultimaCruda=null, ultimaMuestraTs=0, ultimaMedicion=null, maximaEnVivo=null;
+  var vmaxRecord=null,vmaxSesion=null,vmaxSesionId="",vmaxLocalLeido=false,vmaxRemotoListo=false,vmaxRemotoCargando=false,vmaxRemotoMax=null,vmaxReintento=0,vmaxUltimoEnvio=0;
   var claveTaraLeida="", historialTara=[], timerTara=null, ultimoVehiculoHUD="";
   var publicar=false, ocultarUbicacion=true, publicacionCola=Promise.resolve(), revisionPublicacion=0, remotoPosible=false, retiradaPendiente=false;
   var relojesBLE={}, esperaBLE=[], ultimaTandaBLE="", publicadasBLE={}, publicadasSesionesBLE={}, timerEmision=0, paginaSuspendida=false;
@@ -99,6 +100,100 @@ var mxTelemetriaBLE = (function() {
     return typeof v==="number" && Number.isFinite(v) && (aceptarMenosUno || v!==-1) && v!==-999 && v>=rango[0] && v<=rango[1]?v:null;
   }
   function form(v) {return v===null?"--":String(Math.round(v*100)/100);}
+  function pintarVmaxEstado(texto,error) {
+    var estado=document.getElementById("bleVmaxEstado");
+    if(!estado)return;
+    estado.textContent=texto||"";
+    if(error)estado.dataset.error="true";else delete estado.dataset.error;
+  }
+  function vmaxUrl() {return FB_ROOT+"/telemetriaTrazadas/vmaxRecords/"+encodeURIComponent(uid)+".json";}
+  function vmaxValido(valor) {return typeof valor==="number"&&Number.isFinite(valor)&&valor>=0&&valor<=400;}
+  function pintarVmax() {
+    var record=document.getElementById("bleVmaxRecord"), sesion=document.getElementById("bleVmaxSession");
+    if(record)record.textContent=vmaxValido(vmaxRecord)?vmaxRecord.toFixed(1):"--.-";
+    if(sesion)sesion.textContent=vmaxValido(vmaxSesion)?vmaxSesion.toFixed(1):"--.-";
+  }
+  function leerVmaxLocal() {
+    if(vmaxLocalLeido)return;
+    vmaxLocalLeido=true;
+    try {
+      var guardado=localStorage.getItem("mxp_ble_vmax_"+encodeURIComponent(uid));
+      var valorGuardado=guardado===null||guardado.trim()===""?NaN:Number(guardado);
+      if(vmaxValido(valorGuardado))vmaxRecord=valorGuardado;
+    } catch(err) {
+      console.error("No se pudo leer el récord V-MAX local:",err);
+      pintarVmaxEstado("No se pudo leer el récord local: "+err.message,true);
+    }
+    pintarVmax();
+  }
+  function guardarVmaxLocal(valor) {
+    try {
+      localStorage.setItem("mxp_ble_vmax_"+encodeURIComponent(uid),String(valor));
+      return true;
+    } catch(err) {
+      console.error("No se pudo guardar el récord V-MAX local:",err);
+      pintarVmaxEstado("No se pudo guardar el récord local: "+err.message,true);
+      return false;
+    }
+  }
+  function enviarVmaxRemoto() {
+    if(!vmaxRemotoListo||!vmaxValido(vmaxRecord)||vmaxRecord<=Number(vmaxRemotoMax)||Date.now()-vmaxUltimoEnvio<5000||
+       typeof modoDemo!=="undefined"&&modoDemo)return;
+    var record=vmaxRecord;
+    vmaxUltimoEnvio=Date.now();
+    mxAuthAnonimo.token().then(function(token) {
+      return fbJson(mxFirebaseUrlConToken(vmaxUrl(),token),{
+        method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(record),cache:"no-store"
+      });
+    }).then(function() {
+      vmaxRemotoMax=record;
+      pintarVmaxEstado("Récord V-MAX sincronizado en Firebase.");
+      if(vmaxRecord>record)enviarVmaxRemoto();
+    }).catch(function(err) {
+      console.error("No se pudo guardar el récord V-MAX en Firebase:",err);
+      pintarVmaxEstado("Error al sincronizar V-MAX: "+err.message,true);
+    });
+  }
+  function cargarVmaxRemoto() {
+    if(vmaxRemotoListo||vmaxRemotoCargando||Date.now()<vmaxReintento||
+       typeof modoDemo!=="undefined"&&modoDemo)return;
+    vmaxRemotoCargando=true;
+    mxAuthAnonimo.token().then(function(token) {
+      return fbJson(mxFirebaseUrlConToken(vmaxUrl(),token),{cache:"no-store"});
+    }).then(function(valorRemoto) {
+      vmaxRemotoListo=true;
+      vmaxRemotoCargando=false;
+      vmaxRemotoMax=vmaxValido(valorRemoto)?valorRemoto:0;
+      if(vmaxRemotoMax>Number(vmaxRecord||0)){
+        vmaxRecord=vmaxRemotoMax;
+        guardarVmaxLocal(vmaxRecord);
+      }
+      pintarVmax();
+      enviarVmaxRemoto();
+    }).catch(function(err) {
+      vmaxRemotoCargando=false;
+      vmaxReintento=Date.now()+60000;
+      console.error("No se pudo consultar el récord V-MAX de Firebase:",err);
+      pintarVmaxEstado("Firebase V-MAX no disponible: "+err.message,true);
+    });
+  }
+  function actualizarVmax(m,datos) {
+    leerVmaxLocal();
+    var activa=sesionActiva(), idSesion=activa?String(activa.id):"";
+    if(idSesion!==vmaxSesionId){
+      vmaxSesionId=idSesion;
+      vmaxSesion=datos&&vmaxValido(datos.velocidadMax)?datos.velocidadMax:null;
+    }
+    if(datos&&vmaxValido(datos.velocidadMax))vmaxSesion=Math.max(Number(vmaxSesion)||0,datos.velocidadMax);
+    if(m&&vmaxValido(m.spd))vmaxSesion=Math.max(Number(vmaxSesion)||0,m.spd);
+    if(vmaxValido(vmaxSesion)&&vmaxSesion>Number(vmaxRecord||0)){
+      vmaxRecord=vmaxSesion;
+      guardarVmaxLocal(vmaxRecord);
+    }
+    pintarVmax();
+    cargarVmaxRemoto();
+    enviarVmaxRemoto();
+  }
   function claveTara() {
     var id=vehiculo().mxVehiculoId;
     if(!id || !uid)throw new Error("Selecciona un vehículo guardado para calibrar.");
@@ -529,8 +624,17 @@ var mxTelemetriaBLE = (function() {
     gps.className="ble-gps "+estadoGPS;
     gps.textContent=estadoGPS==="sin-senal"?"🛰️ Sin señal GPS":estadoGPS==="buscando"?"🛰️ Buscando ("+m.sats+" sats)":"🛰️ GPS OK · "+m.sats+" sats";
     texto("bleGForce",form(m.gx)+" / "+form(m.gy)+" / "+form(m.gz));texto("bleTemps",form(m.t1)+" / "+form(m.t2)+" / "+form(m.t3));
+    texto("bleTempMotor",form(m.t1));texto("bleTempEsc",form(m.t2));texto("bleTempLipo",form(m.t3));
     texto("bleGCal",m.gz===null?"":m.gzCalibrado?"Gz calibrada":"Gz sin calibrar");
     texto("bleV",form(m.v));
+    actualizarVmax(m,datos);
+    var motor=document.querySelector(".ble-sensor-motor"),esc=document.querySelector(".ble-sensor-esc");
+    var bateria=document.querySelector(".ble-sensor-lipo"),voltaje=document.getElementById("bleV");
+    var limiteMotor=typeof esNitroP==="function"&&esNitroP()?125:85, numeroCeldas=Number(celdas())||0;
+    if(motor)motor.dataset.alerta=String(m.t1!==null&&m.t1>limiteMotor);
+    if(esc)esc.dataset.alerta=String(m.t2!==null&&m.t2>=85);
+    if(bateria)bateria.dataset.alerta=String(m.t3!==null&&m.t3>=60);
+    if(voltaje&&voltaje.parentElement)voltaje.parentElement.dataset.alerta=String(m.v!==null&&numeroCeldas>0&&m.v/numeroCeldas<3.4);
     texto("bleMiniSPD",m.spd===null?"--":m.spd.toFixed(1));
     texto("bleMiniRoll",form(m.roll));texto("bleMiniMax",form(maximaEnVivo));
     texto("bleMiniSats",m.sats==null?"--":String(m.sats));

@@ -280,8 +280,12 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         <div class="ble-night-dash">
           <div id="bleActitud" aria-label="Actitud medida del vehículo"></div>
           <div class="ble-night-central">
-            <div class="ble-night-speed"><small>VELOCIDAD GPS</small><div><b id="bleSPD">--</b><span> km/h</span></div><span id="bleGPS" class="ble-gps sin-senal">🛰️ Sin señal GPS</span></div>
+            <div class="ble-night-speed"><small>VELOCIDAD GPS</small><div><b id="bleSPD">--</b><span> km/h</span></div><div class="ble-vmax"><span>🏆 V-MAX RÉCORD: <b id="bleVmaxRecord">--.-</b> km/h</span><span>SESIÓN: <b id="bleVmaxSession">--.-</b> km/h</span></div><span id="bleVmaxEstado" class="ble-vmax-estado" role="status" aria-live="polite"></span><span id="bleGPS" class="ble-gps sin-senal">🛰️ Sin señal GPS</span></div>
             <div class="ble-night-g"><small>FUERZAS G · LONG / LAT / VERT</small><b id="bleGForce">-- / -- / --</b><span> G</span><div id="bleGCal" class="ble-gps"></div></div>
+            <div class="ble-night-radar" role="img" aria-label="Radar circular de fuerzas G, escala hasta 3G">
+              <span class="ble-radar-label ble-radar-1g">1G</span><span class="ble-radar-label ble-radar-2g">2G</span><span class="ble-radar-label ble-radar-3g">3G</span>
+              <span class="ble-night-radar-dot"></span>
+            </div>
             <div class="ble-night-mandos">
               <div class="ble-night-mando ble-led-gas"><span>GAS</span><div class="ble-led-track"><progress id="bleGasBar" max="100" value="0" aria-label="Gas"></progress></div><b id="bleGas">--</b></div>
               <div class="ble-night-mando ble-led-del"><span>FRENO DEL.</span><div class="ble-led-track"><progress id="bleFBBar" max="100" value="0" aria-label="Freno delantero"></progress></div><b id="bleFB">--</b></div>
@@ -289,8 +293,11 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
               <div class="ble-night-mando ble-led-direccion"><span>MANILLAR <small>L / R</small></span><div class="ble-led-track"><progress id="bleSBar" max="200" value="100" aria-label="Dirección"></progress><i id="bleSFill" hidden></i></div><b id="bleS">--</b></div>
             </div>
             <div class="ble-night-sensores">
-              <div><small>TEMP · M / ESC / LIPO</small><b id="bleTemps">-- / -- / --</b><span> °C</span></div>
+                <div class="ble-sensor-motor"><small>MOTOR</small><b id="bleTempMotor">--</b><span> °C</span></div>
+                <div class="ble-sensor-esc"><small>ESC</small><b id="bleTempEsc">--</b><span> °C</span></div>
+                <div class="ble-sensor-lipo"><small>LIPO</small><b id="bleTempLipo">--</b><span> °C</span></div>
               <div><small>VOLTAJE</small><b id="bleV">--</b><span> V</span></div>
+                <span id="bleTemps" class="ble-sensor-legacy" aria-label="Temperaturas Motor, ESC y LiPo en grados Celsius">-- / -- / --</span>
             </div>
           </div>
         </div>
@@ -663,7 +670,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   ["mx-core.js?v=202612121700","mx-auth.js?v=202612121401","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612110501",
    "mx-radio.js?v=202612121400","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612121700",
    "mx-garaje.js?v=202612120100","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612121500",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612110800","mx-telemetria-vueltas.js?v=202612110500","mx-piloto.js?v=202612121500","mx-telemetria-trazado.js?v=202612121800","mx-radio-piloto.js?v=202612121800",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612130100","mx-telemetria-vueltas.js?v=202612110500","mx-piloto.js?v=202612121500","mx-telemetria-trazado.js?v=202612121800","mx-radio-piloto.js?v=202612130100",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612081320"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
