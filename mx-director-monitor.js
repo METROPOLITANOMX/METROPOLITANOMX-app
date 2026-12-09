@@ -1,5 +1,5 @@
 var _monitorFinPendiente = false, _monitorFinReintento = 0, _monitorUltimasVoces = {}, _monitorSesionVoz = "", _monitorFinVoz = "";
-var _monitorTablaSig = "", _monitorHistSig = "", _monitorInicioPendiente = false, _monitorInicioReintento = 0;
+var _monitorTablaSig = "", _monitorHistSig = "", _monitorInicioPendiente = false, _monitorInicioIdDir = "", _monitorInicioReintento = 0;
 var _monitorAvisoMax = "";
 var _relojAnclaDir = null, _relojFrameDir = 0;
 var _depuracionPasosDir = false, _depuracionReintentoDir = 0;
@@ -175,9 +175,11 @@ function confirmarCierreMonitorDir(automatico) {
 }
 
 function marcarInicioMonitorDir(id) {
-  if (_monitorInicioPendiente || Date.now() < _monitorInicioReintento) return;
+  if (_monitorInicioPendiente || _monitorInicioIdDir === id || Date.now() < _monitorInicioReintento) return;
+  _monitorInicioIdDir = id;
   _monitorInicioPendiente = true;
   mxMonitor.marcarInicio(FB, id).catch(function(err) {
+    _monitorInicioIdDir = "";
     _monitorInicioReintento = Date.now() + 5000;
     errorMonitorDir(err);
   }).finally(function() { _monitorInicioPendiente = false; });

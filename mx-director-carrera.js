@@ -100,8 +100,10 @@ function copiarResultadosDirectoDir() {
 }
 
 function hablarYAntenas(texto, conBeep, tambienLocal, urgente, tipo, destinoUid) {
-  if (!texto) return; if (tambienLocal !== false) mxHablar(texto);
-  var mensaje={ id:"mg_"+ahoraSrv()+"_"+Math.random().toString(36).slice(2,5),ts:ahoraSrv(),texto:texto,beep:!!conBeep,urgente:!!(urgente||conBeep),tipo:tipo||"",destinoUid:destinoUid||"" };
+  if (!texto) return;
+  var ts=ahoraSrv(), playAt=ts+1000, id="mg_"+ts+"_"+Math.random().toString(36).slice(2,5);
+  if (tambienLocal !== false) mxProgramarAudioPista(id,playAt,!!conBeep,texto);
+  var mensaje={ id:id,ts:ts,playAt:playAt,texto:texto,beep:!!conBeep,urgente:!!(urgente||conBeep),tipo:tipo||"",destinoUid:destinoUid||"" };
   return tokenRadioDir().then(function(){
     return fetchCarreraFirebase(FB + "/sala/megafonia.json", {method:"PUT",body:JSON.stringify(mensaje)});
   }).then(function(r){
@@ -112,6 +114,29 @@ function hablarYAntenas(texto, conBeep, tambienLocal, urgente, tipo, destinoUid)
     var estado=document.getElementById("estadoEnvioMegaDir");if(estado)estado.textContent="❌ No se pudo enviar la orden: "+err.message;
     var estadoDirecto=document.getElementById("estadoAccionesDirectasDir");if(estadoDirecto)estadoDirecto.textContent="❌ No se pudo enviar la orden: "+err.message;
   });
+}
+
+function crearAudioPlanSalida(id, tipo, salidaAt) {
+  var plan=[], sufijo=String(id||salidaAt), objetivo=Number(salidaAt)||0;
+  function agregar(segundos,texto,beep) {
+    plan.push({id:"salida_"+sufijo+"_"+String(segundos),ts:objetivo-Number(segundos)*1000,texto:texto,beep:!!beep});
+  }
+  if(tipo==="WARMUP") {
+    [60,30,10].forEach(function(segundos) {
+      agregar(segundos,segundos===60?"Ultimo minuto de warm-up":segundos===30?"Treinta segundos de warm-up":"Diez segundos para fin de warm-up",false);
+    });
+    agregar(0,"Fin de warm-up. Atencion pilotos, llamada a parrilla de salida",true);
+  } else {
+    if(tipo==="SALIDA_30") [20,10,5,4,3,2,1].forEach(function(segundos) {
+      agregar(segundos,segundos===20?"Quedan veinte segundos":segundos===10?"Diez segundos":String(segundos),false);
+    });
+    else if(tipo==="VALLA_MX") [20,10,9,8,7,6,5].forEach(function(segundos) {
+      agregar(segundos,segundos===20?"Quedan veinte segundos":String(segundos),false);
+    });
+    else if(tipo==="ENTRENAMIENTO") [5,4,3,2,1].forEach(function(segundos) { agregar(segundos,String(segundos),false); });
+    agregar(0,tipo==="VALLA_MX"?"¡Valla abajo!":"¡Salida!",true);
+  }
+  return plan;
 }
 
 function ejecutarComandoVozDirector(texto) {
@@ -224,7 +249,7 @@ function cmdSala(est, limpiar) {
   _ultRondaElim = 0; _ultRondaRuleta = 0; _bombaExplotada = false; avisoLipoP = false; avisoFinManga = false; _ultSecLoc = -999; _ultSecWu = -1; _wuFinAviso = false; _salidaShowHasta = 0;
   var ahCmd = ahoraSrv();
   var keepVideo = est === "WARMUP" || testOn || _calibracionFeed;
-  var pay = { estado: est, tsInicio: 0, tsCuenta: 0, salidaAt: null, ruleta: null, dirTs: ahCmd, dirSession: dirSessionId, verVivo: keepVideo };
+  var pay = { estado: est, tsInicio: 0, tsCuenta: 0, salidaAt: null, ruleta: null, audioPlan: [], dirTs: ahCmd, dirSession: dirSessionId, verVivo: keepVideo };
   if (est === "WARMUP" || est === "SALIDA_30" || est === "VALLA_MX" || est === "ENTRENAMIENTO") pay.relojPreparado = false;
   var modoRestaurado = "";
   if (rootCache.sala && rootCache.sala.estado === "RADAR" && _radarPrevModo) { modoRestaurado = _radarPrevModo; pay.modoDet = modoRestaurado; }
@@ -232,6 +257,7 @@ function cmdSala(est, limpiar) {
   if (est === "WARMUP") {
     pay.salidaAt = ahCmd + 3500; pay.tsInicio = pay.salidaAt + 180000;
     pay.warmupMonitor = mxMonitor.crear(pay.salidaAt, 0, "ENTRENAMIENTO", rootCache.pilotos, salaActual.excluidos, rootCache.garaje, false);
+    pay.audioPlan=crearAudioPlanSalida("warmup_"+pay.tsInicio,"WARMUP",pay.tsInicio);
     anuncio = "Atencion pilotos, el warm up comienza en unos segundos"; beepAnuncio = true; urgenteAnuncio = true;
   }
   if (est === "SALIDA_30") {
@@ -245,8 +271,7 @@ function cmdSala(est, limpiar) {
     anuncio = "Atencion pilotos, llamada a parrilla, treinta segundos para la salida"; beepAnuncio = true;
   }
   if (est === "ENTRENAMIENTO") {
-    pay.estado = "SALIDA_30"; pay.tsInicio = ahCmd + 3500; pay.tsCuenta = pay.tsInicio; pay.salidaAt = pay.tsInicio;
-    anuncio = "El entrenamiento libre comienza en unos segundos"; beepAnuncio = true;
+    pay.estado = "SALIDA_30"; pay.tsInicio = ahCmd + 6000; pay.tsCuenta = pay.tsInicio; pay.salidaAt = pay.tsInicio;
   }
   if (est === "SALIDA_30" || est === "VALLA_MX" || est === "ENTRENAMIENTO") {
     if ((salaActual.modoDet || "TODO") === "TODO" || salaActual.modoDet === "RADAR") pay.modoDet = "HIBRIDO";
@@ -256,8 +281,9 @@ function cmdSala(est, limpiar) {
     pay.monitor.requiereConfirmacionDireccion = true;
     pay.monitor.pasosIdentificados = true;
     pay.monitor.holeshotAutomatico = est === "VALLA_MX";
+    pay.audioPlan=crearAudioPlanSalida(pay.monitor.id,est,pay.salidaAt);
   }
-  if (limpiar) pay.monitor = null;
+  if (limpiar) { pay.monitor = null; pay.audioPlan = []; }
   if (est === "ESPERA") { pay.tsInicio = 0; anuncio = "Manga detenida"; }
   var escrituraSala=(pay.monitor||limpiar)
     ? mxMonitor.reemplazarManga(FB,pay).then(function(res){if(!res.cambiado)throw new Error("La sala cambió antes de guardar la nueva manga");return res.sala;})
@@ -861,12 +887,14 @@ function renderSwatches(g) {
 
 function actualizarCronosDir() {
   var s = rootCache.sala || {}, est = s.estado || "ESPERA", t0 = Number(s.tsInicio || 0), ah = ahoraSrv();
+  mxProgramarAudioPlan(s.audioPlan);
   var salidaAt = Number(s.salidaAt) || 0;
   var salidaCancelada = salidaAt && s.monitor && s.monitor.estado === "ACTIVO" && Number(s.monitor.cierreTs) > 0 && Number(s.monitor.cierreTs) <= salidaAt;
   var salidaActiva = salidaAt && !salidaCancelada && ["WARMUP", "SALIDA_30", "VALLA_MX", "EN_CURSO"].indexOf(est) >= 0;
   mxProgramarSalida(salidaActiva ? "dir:" + salidaAt : "", salidaAt, function() {
-    mxBeep(1100, 260); vibrar([180, 70, 180]);
-    if (est === "WARMUP") { actualizarCronosDir(); return; }
+    if (est === "WARMUP" || !Array.isArray(s.audioPlan) || !s.audioPlan.length) mxBeep(1100,260);
+    if (est === "WARMUP") { vibrar([180,70,180]); actualizarCronosDir(); return; }
+    vibrar([180,70,180]);
     _ultSecLoc = -999; _salidaShowHasta = Date.now() + 1800;
     var overlay = document.getElementById("overlaySem");
     if (dirPilotoOn || window.innerWidth <= 768 || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches)) {
@@ -887,14 +915,16 @@ function actualizarCronosDir() {
   if (salidaCancelada) { _salidaShowHasta = 0; ov.style.display = "none"; return; }
 
   var inicioManga = s.monitor ? mxMonitor.inicioCrono(s.monitor) : t0;
-  if (est === "EN_CURSO" && inicioManga > 0 && Number(s.duracionMin || 0) > 0) {
-    var remManga = inicioManga + Number(s.duracionMin) * 60000 - ah;
-    var lblManga = document.getElementById("lblEstadoSalaP");
-    var txtManga = remManga > 0 ? ("MANGA " + fmtCuentaRegresivaManga(remManga)) : "FIN MANGA";
-    if (lblManga.textContent !== txtManga) lblManga.textContent = txtManga;
-    if (remManga <= 0 && s.monitor) finalizarMonitorDir(false);
-    else if (remManga <= 0 && !avisoFinManga) {
-      avisoFinManga = true; hablarYAntenas("Tiempo de manga cumplido, bandera a cuadros", true);
+  if (est === "EN_CURSO" && inicioManga > 0) {
+    var duracionManga=Number(s.duracionMin||0), remManga=duracionManga>0?inicioManga+duracionManga*60000-ah:0;
+    var lblManga = document.getElementById("lblEstadoSalaP"), esEntrenamiento=s.modoJuego==="ENTRENAMIENTO";
+    var txtManga=esEntrenamiento ?
+      ("ENTRENO "+fmtCrono(Math.max(0,ah-inicioManga)/1000)+(duracionManga>0?" · RESTAN "+fmtCuentaRegresivaManga(remManga):"")) :
+      (duracionManga>0?(remManga>0?"MANGA "+fmtCuentaRegresivaManga(remManga):"FIN MANGA"):"");
+    if (txtManga && lblManga.textContent !== txtManga) lblManga.textContent = txtManga;
+    if (duracionManga>0 && remManga<=0 && s.monitor) finalizarMonitorDir(false);
+    else if (duracionManga>0 && remManga<=0 && !avisoFinManga) {
+      avisoFinManga = true; hablarYAntenas(esEntrenamiento?"Fin del entrenamiento libre":"Tiempo de manga cumplido, bandera a cuadros", true);
     }
   }
 
@@ -910,13 +940,12 @@ function actualizarCronosDir() {
       wuBox.textContent = "🔥 WARM-UP: " + mmss + " — Capturando en meta";
       document.getElementById("lblEstadoGlobDir").textContent = "WARM-UP " + mmss + " • " + (s.modoDet || "TODO");
       document.getElementById("lblEstadoSalaP").textContent = "WARM-UP " + mmss;
-      if (sgW === 60) hablarYAntenas("Ultimo minuto de warm-up", false);
-      else if (sgW === 30) hablarYAntenas("Treinta segundos de warm-up", false);
-      else if (sgW === 10) hablarYAntenas("Diez segundos para fin de warm-up", false);
+      if ((!Array.isArray(s.audioPlan)||!s.audioPlan.length) && sgW === 60) hablarYAntenas("Ultimo minuto de warm-up", false);
+      else if ((!Array.isArray(s.audioPlan)||!s.audioPlan.length) && sgW === 30) hablarYAntenas("Treinta segundos de warm-up", false);
+      else if ((!Array.isArray(s.audioPlan)||!s.audioPlan.length) && sgW === 10) hablarYAntenas("Diez segundos para fin de warm-up", false);
     } else if (dfW <= 0 && !_wuFinAviso) {
       _wuFinAviso = true; _ultSecWu = 0;
-      mxBeep(980, 220);
-      hablarYAntenas("Fin de warm-up. Atencion pilotos, llamada a parrilla de salida", true);
+      if (!Array.isArray(s.audioPlan)||!s.audioPlan.length) { mxBeep(980,220); hablarYAntenas("Fin de warm-up. Atencion pilotos, llamada a parrilla de salida",true); }
       wuBox.style.display = "block"; wuBox.style.borderColor = "#20c997"; wuBox.style.color = "#20c997";
       wuBox.textContent = "🏁 FIN WARM-UP — ¡PILOTOS A PARRILLA!";
       s.estado = "ESPERA"; s.tsInicio = 0;
@@ -935,13 +964,15 @@ function actualizarCronosDir() {
   var df = t0 - ah, tCue = salidaAt || Number(s.tsCuenta || 0) || t0, dfCue = tCue - ah, sgCue = Math.ceil(dfCue / 1000);
   if (df > 0 && sgCue !== _ultSecLoc) {
     _ultSecLoc = sgCue;
-    if (est === "VALLA_MX") {
-      if (sgCue === 20) hablarYAntenas("Quedan veinte segundos", false);
-      else if (sgCue <= 10 && sgCue >= 5) hablarYAntenas(String(sgCue), false);
-    } else {
-      if (sgCue === 20) hablarYAntenas("Quedan veinte segundos", false);
-      else if (sgCue === 10) hablarYAntenas("Diez segundos", false);
-      else if (sgCue <= 5 && sgCue >= 1) hablarYAntenas(String(sgCue), false);
+    if (!Array.isArray(s.audioPlan)||!s.audioPlan.length) {
+      if (est === "VALLA_MX") {
+        if (sgCue === 20) hablarYAntenas("Quedan veinte segundos",false);
+        else if (sgCue <= 10 && sgCue >= 5) hablarYAntenas(String(sgCue),false);
+      } else {
+        if (sgCue === 20) hablarYAntenas("Quedan veinte segundos",false);
+        else if (sgCue === 10) hablarYAntenas("Diez segundos",false);
+        else if (sgCue <= 5 && sgCue >= 1) hablarYAntenas(String(sgCue),false);
+      }
     }
   }
   if (df <= 0 && _ultSecLoc !== -999) {

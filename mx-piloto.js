@@ -41,7 +41,7 @@ var circMeta = { metros: 200, factor: 1.0, metrosConocidos:false, gps:null }, _u
 var avisoLipoP = false, avisoFinManga = false, _ultVtasSinc = -1, _ultLapSinc = 0, _tCal10 = null;
 var _bombaExplotada = false, _ultRondaElim = 0, _ultRondaRuleta = 0;
 var _ultMegaIdP = "", _ultReacTsP = 0, _esRoot = null, _lastSalaSig = "";
-var _monitorSincId = "", _monitorFinP = false, _monitorFinReintentoP = 0, _monitorFinAuthIdP = "", _monitorUnionP = false, _monitorUnionReintentoP = 0, _monitorInicioP = false, _monitorInicioReintentoP = 0;
+var _monitorSincId = "", _monitorFinP = false, _monitorFinReintentoP = 0, _monitorFinAuthIdP = "", _monitorUnionP = false, _monitorUnionReintentoP = 0, _monitorInicioP = false, _monitorInicioIdP = "", _monitorInicioReintentoP = 0;
 var _monitorSetupP=false,_monitorSetupReintentoP=0;
 var amistosaId = "", amistosaCache = {}, _esAmistosa = null, _amEventosVistos = {}, _amLockVta = {}, _amUltFin = "", _amRadarPaso = null;
 var _amRadarIndependiente = {}, _amRadarInicio = 0, _amRadarCambiando = false;
@@ -4254,9 +4254,11 @@ function renderSwatches(g) {
 }
 
 function marcarInicioMonitorP(id) {
-  if (_monitorInicioP || Date.now() < _monitorInicioReintentoP) return;
+  if (_monitorInicioP || _monitorInicioIdP === id || Date.now() < _monitorInicioReintentoP) return;
+  _monitorInicioIdP = id;
   _monitorInicioP = true;
   mxMonitor.marcarInicio(FB, id).catch(function(err) {
+    _monitorInicioIdP = "";
     _monitorInicioReintentoP = Date.now() + 5000;
     console.error("No se pudo sincronizar la salida:", err);
     document.getElementById("lblEstadoSala").textContent = "❌ No se pudo sincronizar la salida; reintentando";
@@ -4266,11 +4268,13 @@ function marcarInicioMonitorP(id) {
 function actualizarSemaforoP() {
   var usaAmistosa = usarSalaAmistosa(), base = usaAmistosa ? rutaSalaAmistosa() : FB;
   var s = usaAmistosa ? (amistosaCache.sala || {}) : (rootCache.sala || {}), est = s.estado || "ESPERA", t0 = Number(s.tsInicio || 0), ah = ahoraSrv();
+  mxProgramarAudioPlan(s.audioPlan,vozP);
   var salidaAt = Number(s.salidaAt) || 0;
   var salidaCancelada = salidaAt && !usaAmistosa && s.monitor && s.monitor.estado === "ACTIVO" && Number(s.monitor.cierreTs) > 0 && Number(s.monitor.cierreTs) <= salidaAt;
   var salidaActiva = salidaAt && !salidaCancelada && ["WARMUP", "SALIDA_30", "VALLA_MX", "EN_CURSO"].indexOf(est) >= 0;
   mxProgramarSalida(salidaActiva ? (usaAmistosa ? amistosaId : "oficial") + ":" + salidaAt : "", salidaAt, function() {
-    mxBeep(1100, 260); vibrar([180, 70, 180]);
+    if (est === "WARMUP" || !Array.isArray(s.audioPlan) || !s.audioPlan.length) mxBeep(1100,260);
+    vibrar([180,70,180]);
     if (est === "WARMUP") { actualizarSemaforoP(); return; }
     ultSegSemP = -999; _salidaShowHasta = Date.now() + 1800;
     var overlay = document.getElementById("overlaySem");
@@ -4306,14 +4310,14 @@ function actualizarSemaforoP() {
       document.getElementById("lblEstadoSala").textContent = "WARM-UP " + mmss;
       document.getElementById("vivoReloj").textContent = "🔥 " + mmss;
       var rbW = document.getElementById("relBol"); if (rbW) rbW.textContent = "🔥 " + mmss;
-      if (!dirOn) {
+      if (!dirOn && (!Array.isArray(s.audioPlan)||!s.audioPlan.length)) {
         if (sgW === 60) mxHablar("Ultimo minuto de warm-up", vozP);
         else if (sgW === 30) mxHablar("Treinta segundos de warm-up", vozP);
         else if (sgW === 10) mxHablar("Diez segundos para fin de warm-up", vozP);
       }
     } else if (dfW <= 0 && !_wuFinAvisoP) {
       _wuFinAvisoP = true; _ultSecWuP = 0;
-      if (!dirOn) {
+      if (!dirOn && (!Array.isArray(s.audioPlan)||!s.audioPlan.length)) {
         mxBeep(980, 220);
         mxHablar("Fin de warm-up. Atencion pilotos, llamada a parrilla de salida", vozP);
         s.estado = "ESPERA"; s.tsInicio = 0;
@@ -4344,7 +4348,7 @@ function actualizarSemaforoP() {
       }
       if (sgCue !== ultSegSemP) {
         ultSegSemP = sgCue;
-        if (!dirOn) {
+        if (!dirOn && (!Array.isArray(s.audioPlan)||!s.audioPlan.length)) {
           if (est === "VALLA_MX") {
             if (sgCue === 20) mxHablar("Quedan veinte segundos", vozP);
             else if (sgCue <= 10 && sgCue >= 5) mxHablar(String(sgCue), vozP);
@@ -4437,16 +4441,20 @@ function actualizarCuentaMangaP() {
   if (usaAmistosa && s.esperarPrimerPaso) inicio = Number(s.inicioCrono) || 0;
   if (!usaAmistosa && s.monitor) inicio = mxMonitor.inicioCrono(s.monitor);
   var cuentaMonitor = !usaAmistosa && s.monitor && s.monitor.estado === "ACTIVO" && (s.estado === "VALLA_MX" || s.estado === "SALIDA_30");
-  if ((s.estado !== "EN_CURSO" && !cuentaMonitor) || inicio <= 0 || duracion <= 0 || ahoraSrv() < inicio) return;
-  var restante = inicio + duracion * 60000 - ahoraSrv(), texto = restante > 0 ? ("MANGA " + fmtCuentaRegresivaManga(restante)) : "FIN MANGA";
+  var ahora=ahoraSrv();
+  if ((s.estado !== "EN_CURSO" && !cuentaMonitor) || inicio <= 0 || (duracion <= 0 && s.modoJuego!=="ENTRENAMIENTO") || ahora < inicio) return;
+  var restante = duracion>0?inicio+duracion*60000-ahora:0;
+  var entrenamiento=s.modoJuego==="ENTRENAMIENTO";
+  var texto=entrenamiento ? ("ENTRENO "+fmtCrono(Math.max(0,ahora-inicio)/1000)+(duracion>0?" · RESTAN "+fmtCuentaRegresivaManga(restante):"")) :
+    (restante > 0 ? ("MANGA " + fmtCuentaRegresivaManga(restante)) : "FIN MANGA");
   var lbl = document.getElementById("lblEstadoSala");
   if (lbl.textContent !== texto) lbl.textContent = texto;
-  if (restante <= 0) {
+  if (duracion>0 && restante <= 0) {
     if (!usaAmistosa && s.monitor) return;
     if (!avisoFinManga) {
       avisoFinManga = true;
       var dirOn = s.dirTs && Math.abs(ahoraSrv() - Number(s.dirTs)) < 30000;
-      if (!dirOn) mxHablar("Tiempo de manga cumplido, bandera a cuadros", vozP);
+      if (!dirOn) mxHablar(entrenamiento?"Fin del entrenamiento libre":"Tiempo de manga cumplido, bandera a cuadros", vozP);
     }
   }
 }
@@ -4538,9 +4546,15 @@ function pintarSalaUI() {
   if (s.megafonia && s.megafonia.id && s.megafonia.id !== _ultMegaIdP) {
     _ultMegaIdP = s.megafonia.id;
     if (Math.abs(ah - Number(s.megafonia.ts || 0)) < 10000 && (!s.megafonia.destinoUid || s.megafonia.destinoUid === uid)) {
-      if (s.megafonia.beep) mxBeep(900, 140);
-      if (s.megafonia.tipo === "TEST_PITIDO") vibrar([100, 50, 100]);
-      if (s.megafonia.texto && s.megafonia.tipo !== "VUELTA" && s.megafonia.tipo !== "BANDERA" && vozP) hablarEnCola(s.megafonia.texto,/holeshot/i.test(s.megafonia.texto)?2:1);
+      if (Number(s.megafonia.playAt)>0) {
+        mxProgramarAudioPista(s.megafonia.id,s.megafonia.playAt,!!s.megafonia.beep,
+          s.megafonia.texto && s.megafonia.tipo!=="VUELTA" && s.megafonia.tipo!=="BANDERA" && vozP ? s.megafonia.texto : "");
+        if (s.megafonia.tipo==="TEST_PITIDO") setTimeout(function(){vibrar([100,50,100]);},Math.max(0,Number(s.megafonia.playAt)-ah));
+      } else {
+        if (s.megafonia.beep) mxBeep(900,140);
+        if (s.megafonia.tipo==="TEST_PITIDO") vibrar([100,50,100]);
+        if (s.megafonia.texto && s.megafonia.tipo!=="VUELTA" && s.megafonia.tipo!=="BANDERA" && vozP) hablarEnCola(s.megafonia.texto,/holeshot/i.test(s.megafonia.texto)?2:1);
+      }
     }
   }
   var fuenteIngeniero=s.estado==="WARMUP"&&s.warmupMonitor?(s.warmupMonitor.participantes||{})[uid]:
@@ -4629,7 +4643,7 @@ function pintarSalaUI() {
   var est = s.estado || "ESPERA", t0 = Number(s.tsInicio || 0), estTxt = (est === "RADAR") ? ("📡 RADAR (" + (s.radarDist || 10) + "m)") : (est === "FINISHED" ? "🏁 FIN DE SESIÓN" : est);
   if (usaAmistosa && s.esperarPrimerPaso) t0 = Number(s.inicioCrono) || 0;
   if (!usaAmistosa && s.monitor) t0 = mxMonitor.inicioCrono(s.monitor);
-  if (est === "EN_CURSO" && t0 > 0 && (!s.monitor || !mxMonitor.limite(s.monitor) || ah < mxMonitor.limite(s.monitor))) {
+  if (est === "EN_CURSO" && t0 > 0 && (s.modoJuego==="ENTRENAMIENTO" || !s.monitor || !mxMonitor.limite(s.monitor) || ah < mxMonitor.limite(s.monitor))) {
     var elapsed = ah - t0;
     if (s.modoJuego === "ELIM" && !dirOn && (!usaAmistosa || uid === amistosaCache.hostUid)) {
       var rE = Math.floor(elapsed / 60000);
@@ -4643,7 +4657,11 @@ function pintarSalaUI() {
         }
       }
     }
-    if (Number(s.duracionMin || 0) > 0) {
+    if (s.modoJuego==="ENTRENAMIENTO") {
+      var durEntreno=Number(s.duracionMin||0), remEntreno=durEntreno>0?t0+durEntreno*60000-ah:0;
+      estTxt="ENTRENO "+fmtCrono(Math.max(0,elapsed)/1000)+(durEntreno>0?" · RESTAN "+fmtCuentaRegresivaManga(remEntreno):"");
+      if(durEntreno>0&&remEntreno<=0&&!avisoFinManga){avisoFinManga=true;if(!dirOn)mxHablar("Fin del entrenamiento libre",vozP);}
+    } else if (Number(s.duracionMin || 0) > 0) {
       var rem = t0 + Number(s.duracionMin) * 60000 - ah;
       if (rem > 0) estTxt = "MANGA " + fmtCuentaRegresivaManga(rem);
       else { estTxt = "FIN MANGA"; if (!avisoFinManga) { avisoFinManga = true; if (!dirOn) mxHablar("Tiempo de manga cumplido, bandera a cuadros", vozP); } }

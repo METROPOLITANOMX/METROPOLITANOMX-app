@@ -36,7 +36,7 @@ var rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}
 var warmupCaps = {}, perfilesCam = {}, circMeta = { metros: 200, factor: 1.0, metrosConocidos:false };
 var testOn = false, _slidersLocked = true, _tabDir = "control", _dirIniciado = false;
 var _ultEvD = {}, _ultCruceAntD = {}, _lockVtaD = {}, _ultRondaElim = 0, _ultRondaRuleta = 0, _ultMovida = {};
-var _tCalAmbas = null, _esRoot = null, _esWu = null, _timerCronosDir = 0;
+var _tCalAmbas = null, _esRoot = null, _esWu = null, _timerCronosDir = 0, _ultimaPinturaTandaDir = 0;
 var _dirRootPollBusy = false, _wuPollBusyDir = false, _wuRevisionDir = 0;
 var _roiInit = false, _recogMicro = null, _escuchandoMicro = false;
 var _ultVtasSinc = -1, _ultLapSinc = 0, _bombaExplotada = false, avisoLipoP = false, avisoFinManga = false;
@@ -232,7 +232,7 @@ window.addEventListener("pagehide", function() {
   cerrarVistaCamaraDir();
   if (_esWu) { _esWu.close(); _esWu = null; }
   if (_feedZonaDir) { _feedZonaDir.close(); _feedZonaDir = null; }
-  if (_timerCronosDir) clearInterval(_timerCronosDir); _timerCronosDir=0;
+  if (_timerCronosDir) cancelAnimationFrame(_timerCronosDir); _timerCronosDir=0;
   if (_relojFrameDir) cancelAnimationFrame(_relojFrameDir); _relojFrameDir=0;
   if (_dirIniciado && rootCache.sala && rootCache.sala.dirSession === dirSessionId) fetchDirectorFirebase(FB + "/sala.json", { method: "PATCH", keepalive: true, body: JSON.stringify({ dirSession: "", dirTs: 0 }) }).catch(function(err){errorMonitorDir(err);});
   if (dirPilotoOn) {
@@ -553,7 +553,11 @@ function pintarDirUI() {
       if (rElim > _ultRondaElim && rElim >= 1) { _ultRondaElim = rElim; var act = pils.filter(function(x){ return !x.eliminado; }); if (act.length > 1) { var uP = act[act.length - 1]; if (s.monitor) mxMonitor.ajustar(FB, s.monitor.id, uP.id, "retirar", 0).then(function(res){ if (res.cambiado) return mxMonitor.proyectar(FB, res.sala.monitor, uP.id); }).catch(errorMonitorDir); else fetchDirectorFirebase(FB + "/pilotos/" + encodeURIComponent(uP.id) + ".json", { method: "PATCH", body: JSON.stringify({ eliminado: true }) }).catch(function(err){errorMonitorDir(err);}); hablarYAntenas("Piloto eliminado: " + uP.nombre, true); } }
     }
     if (s.modoJuego === "RULETA") { var rRul = Math.floor(elapsed / 75000); if (rRul > _ultRondaRuleta && rRul >= 1) { _ultRondaRuleta = rRul; lanzarRuletaManual(); } }
-    if (Number(s.duracionMin || 0) > 0) {
+    if (s.modoJuego==="ENTRENAMIENTO") {
+      var durEntreno=Number(s.duracionMin||0), remEntreno=durEntreno>0?t0+durEntreno*60000-ah:0;
+      estTxt="ENTRENO "+fmtCrono(Math.max(0,elapsed)/1000)+(durEntreno>0?" · RESTAN "+fmtCuentaRegresivaManga(remEntreno):"");
+      if(durEntreno>0&&remEntreno<=0&&!avisoFinManga){avisoFinManga=true;hablarYAntenas("Fin del entrenamiento libre",true);}
+    } else if (Number(s.duracionMin || 0) > 0) {
       var rem = t0 + Number(s.duracionMin) * 60000 - ah;
       if (rem > 0) estTxt = "MANGA " + fmtCuentaRegresivaManga(rem);
       else { estTxt = "FIN MANGA"; if (!avisoFinManga) { avisoFinManga = true; hablarYAntenas("Tiempo de manga cumplido, bandera a cuadros", true); } }
@@ -694,8 +698,8 @@ function iniciarDirector() {
   sincronizarCronosDireccion();
 }
 
-function actualizarTandaDirector() {
-    actualizarCronosDir();
+function actualizarTandaDirector(soloRelojIntegrado) {
+    if (!soloRelojIntegrado) actualizarCronosDir();
     if (!dirPilotoOn) return;
     var s = rootCache.sala || {}, yo = (rootCache.pilotos || {})[uid] || {};
     var pilotoMonitor = s.monitor && s.monitor.participantes && s.monitor.participantes[uid];
@@ -728,9 +732,28 @@ function sincronizarCronosDireccion() {
   var sala=rootCache.sala || {};
   var activo=["WARMUP","SALIDA_30","VALLA_MX","EN_CURSO"].indexOf(sala.estado)>=0 ||
     !!(sala.monitor && sala.monitor.estado==="ACTIVO") || Date.now()<_salidaShowHasta;
-  if (activo && !_timerCronosDir) _timerCronosDir=setInterval(function(){actualizarTandaDirector();sincronizarCronosDireccion();},120);
+  if (activo && !_timerCronosDir) {
+    function fotogramaCronosDir() {
+      var actual=rootCache.sala || {};
+      var sigueActivo=["WARMUP","SALIDA_30","VALLA_MX","EN_CURSO"].indexOf(actual.estado)>=0 ||
+        !!(actual.monitor && actual.monitor.estado==="ACTIVO") || Date.now()<_salidaShowHasta;
+      if (!_dirIniciado || !sigueActivo) {
+        _timerCronosDir=0;
+        actualizarTandaDirector();
+        return;
+      }
+        actualizarCronosDir();
+        var ahoraLocal=Date.now();
+        if (dirPilotoOn && ahoraLocal-_ultimaPinturaTandaDir>=120) {
+          _ultimaPinturaTandaDir=ahoraLocal;
+          actualizarTandaDirector(true);
+        }
+      _timerCronosDir=requestAnimationFrame(fotogramaCronosDir);
+    }
+    _timerCronosDir=requestAnimationFrame(fotogramaCronosDir);
+  }
   else if (!activo && _timerCronosDir) {
-    clearInterval(_timerCronosDir);_timerCronosDir=0;
+    cancelAnimationFrame(_timerCronosDir);_timerCronosDir=0;
     actualizarTandaDirector();
   }
   iniciarRelojMonitorDir();
