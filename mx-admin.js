@@ -72,7 +72,8 @@ function fbAdminJson(url, opt) {
       if (res.ok) return datos;
       var detalle = String(datos && datos.error || "");
       var err = new Error("HTTP " + res.status + (detalle ? ": " + detalle : "") +
-        ((res.status === 401 || res.status === 403) ? ". Comprueba la sesión y las reglas publicadas." : ""));
+        (res.status === 401 ? ". Tras renovar la sesión, Firebase sigue denegando la escritura. Comprueba que esta RTDB tenga publicadas las reglas correctas y que la cuenta coincida con la UID administradora." :
+          res.status === 403 ? ". Comprueba la sesión administrativa y las reglas publicadas." : ""));
       err.status = res.status;
       throw err;
     });

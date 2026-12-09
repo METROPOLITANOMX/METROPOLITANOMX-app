@@ -62,11 +62,7 @@ function mxCrearAuthAdmin() {
     return renovacion;
   }
   function tokenRechazado(respuesta) {
-    if (!respuesta || respuesta.status !== 401 || typeof respuesta.clone !== "function") return Promise.resolve(false);
-    return respuesta.clone().json().then(function(datos) {
-      var error = String(datos && datos.error || "");
-      return /(?:auth(?:entication)? token|token).*(?:expired|invalid|malformed|revoked)|(?:expired|invalid|malformed|revoked).*(?:auth(?:entication)? token|token)/i.test(error);
-    }).catch(function() { return false; });
+    return Promise.resolve(!!respuesta && respuesta.status === 401);
   }
   function fetchAutenticado(url, opciones) {
     opciones = opciones || {};
