@@ -12,6 +12,7 @@ var FB_ROOT = FB_BASE + "mx_pro";
 var FB_API_KEY = firebaseConfig.apiKey;
 var FB_PROJECT_ID = firebaseConfig.projectId;
 var FB_CONFIG = firebaseConfig;
+var MX_ADMIN_EMAIL = "richibikergsx@gmail.com";
 var MX_ADMIN_UID = "plZA9Y4KeVYRESDbrzdqbon6GSC3";
 var _offSrv = 0;
 var _mxRelojConectado = false, _mxRelojOffsetRecibido = false;

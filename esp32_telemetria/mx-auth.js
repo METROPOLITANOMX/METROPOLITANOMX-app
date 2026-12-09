@@ -4,8 +4,9 @@ function mxFirebaseUrlConToken(url, token) {
 }
 
 function mxCrearAuthAdmin() {
-  var idToken = "", refreshToken = "", expira = 0, renovacion = null, revision = 0;
-  function limpiar() { idToken = ""; refreshToken = ""; expira = 0; renovacion = null; revision++; }
+  var idToken = "", refreshToken = "", uidAdmin = "", expira = 0, renovacion = null, revision = 0;
+  function limpiar() { idToken = ""; refreshToken = ""; uidAdmin = ""; expira = 0; renovacion = null; revision++; }
+  function normalizarEmail(email) { return String(email || "").trim().toLowerCase(); }
   function leerRespuesta(res) {
     return res.json().then(function(data) {
       if (!res.ok) {
@@ -34,8 +35,24 @@ function mxCrearAuthAdmin() {
       body:JSON.stringify({ email:email, password:clave, returnSecureToken:true })
     }).then(leerRespuesta).then(function(auth) {
       if (revision !== intento) throw new Error("La sesión cambió durante el inicio de sesión.");
-      if (auth.localId !== MX_ADMIN_UID) throw new Error("Esta cuenta no está autorizada como administradora.");
-      guardar(auth.idToken, auth.refreshToken, auth.expiresIn);
+      if (auth.localId === MX_ADMIN_UID) {
+        uidAdmin = auth.localId;
+        guardar(auth.idToken, auth.refreshToken, auth.expiresIn);
+        return;
+      }
+      if (normalizarEmail(auth.email) !== normalizarEmail(MX_ADMIN_EMAIL))
+        throw new Error("Esta cuenta no está autorizada como administradora.");
+      return fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + encodeURIComponent(FB_API_KEY), {
+        method:"POST", headers:{ "Content-Type":"application/json" },
+        body:JSON.stringify({ idToken:auth.idToken })
+      }).then(leerRespuesta).then(function(datos) {
+        if (revision !== intento) throw new Error("La sesión cambió durante el inicio de sesión.");
+        var usuario = datos && datos.users && datos.users[0];
+        if (!usuario || usuario.localId !== auth.localId || usuario.emailVerified !== true)
+          throw new Error("La cuenta de administración debe tener verificado el correo autorizado.");
+        uidAdmin = auth.localId;
+        guardar(auth.idToken, auth.refreshToken, auth.expiresIn);
+      });
     });
   }
   function token(rechazado) {
@@ -48,7 +65,7 @@ function mxCrearAuthAdmin() {
       body:"grant_type=refresh_token&refresh_token=" + encodeURIComponent(usado)
     }).then(leerRespuesta).then(function(data) {
       if (revision !== intento || refreshToken !== usado) throw new Error("La sesión cambió durante la renovación.");
-      if (data.user_id !== MX_ADMIN_UID) { limpiar(); throw new Error("La sesión renovada no pertenece a la cuenta administradora."); }
+      if (!uidAdmin || data.user_id !== uidAdmin) { limpiar(); throw new Error("La sesión renovada no pertenece a la cuenta administradora."); }
       guardar(data.id_token, data.refresh_token || usado, data.expires_in);
       return idToken;
     }).catch(function(err) {
