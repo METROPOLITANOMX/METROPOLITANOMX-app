@@ -631,12 +631,12 @@ function vocesIngenieroP() {
 }
 var perfilesVozIngenieroP = {
   perfil_veterano:{texto:"🎙️ Ingeniero Veterano (Voz Grave / Seria)",pitch:0.84,rate:0.98},
-  perfil_natural:{texto:"📻 Ingeniero Estándar (Equilibrado)",pitch:0.97,rate:1.03},
+  perfil_natural:{texto:"📻 Ingeniero Estándar (Equilibrado)",pitch:1,rate:1.14},
   perfil_agil:{texto:"⚡ Ingeniero Joven (Dinámico / Rápido)",pitch:1.14,rate:1.08},
   perfil_femenina:{texto:"🎧 Ingeniera de Pista (Voz Clara / Femenina)",pitch:1,rate:1.03}
 };
 var estilosRadioIngenieroP = {
-  jefa:{texto:"🎙️ Ingeniera de Pista (Equilibrada)",rate:1.03,pitch:1.05},
+  jefa:{texto:"🎙️ Ingeniera de Pista (Equilibrada)",rate:1.14,pitch:1},
   supercross:{texto:"🏁 Comentarista Supercross (Enérgica)",rate:1.18,pitch:1.22},
   mecanico:{texto:"🔧 Mecánico Veterano (Pausado / Grave)",rate:0.90,pitch:0.78},
   androide:{texto:"🤖 IA Futurista / Androide",rate:1.08,pitch:0.65},
@@ -677,7 +677,7 @@ function vozIngenieroSeleccionadaP(elegida, estiloElegido) {
     if(anterior==="perfil_femenina" && elegida==="perfil_femenina" && !femenina)perfil={rate:perfil.rate,pitch:1.22};
   }
   perfil=perfil || estilosRadioIngenieroP.jefa;
-  return {voice:elegida==="auto" ? voces.find(function(v){return v.localService===true;}) || null : voz||mejor,rate:perfil.rate,pitch:perfil.pitch};
+  return {voice:elegida==="auto" ? mejor : voz||mejor,rate:perfil.rate,pitch:perfil.pitch};
 }
 var vozIngenieroBorradorP = null;
 var _recargaVocesTimerP = null;
@@ -4604,7 +4604,8 @@ function contextoEquipoIngenieroP() {
 mxIngeniero.init({demo:modoDemo,nombre:function(){return nombreIngenieroP;},trato:getTratoPiloto,uid:function(){return uid;},
   moto:function(){return mxGar._s.motos[mxGar._s.idx];},enGaraje:function(){return _tabAct==="garaje";},
   alCambiarFicha:function(){mxGar.actualizarFichaCarrusel();actualizarVistaSetup3DP();},
-  enPista:ingenieroEnPistaP,offline:function(){return modoDemo || _modoOfflineP===true;},
+  enPista:ingenieroEnPistaP,velocidadActual:function(){return typeof mxTelemetriaBLE!=="undefined"?mxTelemetriaBLE.velocidadActual():null;},
+  offline:function(){return modoDemo || _modoOfflineP===true;},
   coordenadas:function(){return circMeta.gps;},vozSegura:vozConsultaIngenieroSegura,vozHabilitada:function(){return vozP;},estiloVozPersonalizado:estiloPersonalizadoIngenieroP,
   estadoRadio:function(texto){var el=document.getElementById("estadoMicroRadioP");if(el)el.textContent=texto;},
   guiaComandos:function(texto){

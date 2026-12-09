@@ -1093,7 +1093,6 @@ function reproducirSiguienteMx() {
       }
       if(item.pitch!==null)u.pitch=item.pitch;
       if(item.rate!==null)u.rate=item.rate;
-      if(item.vozIngeniero)u.rate=1.02;
       function reintentar(cancelar) {
         intentoCerrado = true; reintentoVoz = true;
         if (_mxSpeechWatchdog) { clearTimeout(_mxSpeechWatchdog); _mxSpeechWatchdog = null; }

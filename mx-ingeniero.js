@@ -29,6 +29,11 @@ var mxIngeniero = (function() {
     ["Hot Lap","https://www.losi.com/product/pro-line-racing-1-4-hot-lap-mx-m3-front-tire-promoto-mx-sm/PRO1024402.html"]
   ];
   function normalizar(s) { return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[,]/g," "); }
+  function estadoEnPista() {
+    if(cfg && cfg.enPista && cfg.enPista())return true;
+    var velocidad=cfg && cfg.velocidadActual && cfg.velocidadActual();
+    return Number.isFinite(velocidad) && velocidad>0;
+  }
   function terrenoTexto(t) {
     if(/\b(arena|barro|lodo)\b/.test(t))return "arena";
     if(/\b(asfalto|supermoto|karting|pavimento)\b/.test(t))return "asfalto";
@@ -318,14 +323,15 @@ var mxIngeniero = (function() {
       return Promise.resolve().then(function(){
         return opciones.antesDeConsultar ? opciones.antesDeConsultar() : undefined;
       }).then(function(){
-      var enPista=!!(cfg.enPista&&cfg.enPista()), nombreIng=String((cfg.nombre&&cfg.nombre())||"Ingeniero");
+      var enPista=Object.prototype.hasOwnProperty.call(opciones,"enPista")?!!opciones.enPista:estadoEnPista();
+      var nombreIng=String((cfg.nombre&&cfg.nombre())||"Ingeniero");
       var datosContexto=Object.prototype.hasOwnProperty.call(opciones,"contexto") ? Promise.resolve(opciones.contexto) : recopilarContextoPista();
       return datosContexto.then(function(contexto){
       if(opciones.contextoExtendido) {
         contexto.ficha=fichaActual(true);
         contexto.equipo=cfg.contextoEquipo ? cfg.contextoEquipo() : null;
       }
-      var sistema=opciones.sistema||("Eres "+nombreIng+", Ingeniero de Pista de Metropolitano MX, especialista en estrategia de carrera y gestión de manga, análisis de vueltas, sectores, regularidad y gaps con rivales, y reglajes, mantenimiento, desgaste y clima. "+(especialidadActiva()||"Especialista en motos RC Losi Promoto-MX (tierra) y Losi Promoto-SM (supermoto asfalto).")+" Responde en español natural, directo y cercano: máximo "+(enPista?"2 frases cortas si el piloto está en pista":"3 frases si está en boxes o en el garaje")+", sin asteriscos ni listas markdown, optimizado para ser leído por voz. Usa todos los datos reales de carrera, gaps, vehículo, desgaste y clima adjuntos. Devuelve únicamente un objeto JSON con las propiedades respuesta (texto hablado) y ajustes (objeto opcional con claves de ficha y valores exactamente permitidos). Los valores válidos son: "+JSON.stringify(opcionesFichaGemini())+". No inventes ajustes si no son necesarios.");
+      var sistema=opciones.sistema||("Eres "+nombreIng+", Ingeniero de Pista de Metropolitano MX, especialista en estrategia de carrera y gestión de manga, análisis de vueltas, sectores, regularidad y gaps con rivales, y reglajes, mantenimiento, desgaste y clima. "+(especialidadActiva()||"Especialista en motos RC Losi Promoto-MX (tierra) y Losi Promoto-SM (supermoto asfalto).")+" Responde en español natural, directo y cercano. "+(enPista?"El piloto está rodando, tiene velocidad GPS positiva o la manga sigue activa: responde obligatoriamente en una o dos frases muy cortas, directas y telegráficas, estilo radio de F1/MotoGP; sin saludos, introducciones ni rodeos.":"El piloto está parado en boxes, sin velocidad GPS positiva ni manga activa: puedes dar una explicación más completa, detallada y analítica sobre reglajes, vueltas, temperaturas y estrategia, usando los datos disponibles. Sin inventar mediciones.")+" Evita asteriscos y listas markdown, optimiza el texto para leerlo por voz. Usa los datos reales de carrera, gaps, vehículo, desgaste y clima adjuntos. Devuelve únicamente un objeto JSON con las propiedades respuesta (texto hablado) y ajustes (objeto opcional con claves de ficha y valores exactamente permitidos). Los valores válidos son: "+JSON.stringify(opcionesFichaGemini())+". No inventes ajustes si no son necesarios.");
       var hardware=cfg.telemetriaHardware?cfg.telemetriaHardware():null;
       if(hardware){
         hardware.fichaActual=fichaActual();
@@ -341,7 +347,7 @@ var mxIngeniero = (function() {
         var controlador=typeof AbortController==="function"?new AbortController():null, signal=controlador?controlador.signal:undefined;
         var timer, agotado=false;
         function vigente(){return !agotado;}
-        var generacion={temperature:0.35,maxOutputTokens:350,responseMimeType:"application/json"};
+        var generacion={temperature:0.35,maxOutputTokens:enPista?100:500,responseMimeType:"application/json"};
         if(/^models\/gemini-2\.5-flash(?:-|$)/.test(modelo))generacion.thinkingConfig={thinkingBudget:0};
         var partes=[{text:"Contexto real (JSON): "+JSON.stringify(contexto)+(hardware?"\n[TELEMETRÍA HARDWARE REAL]\n"+JSON.stringify(hardware):"")+"\nPregunta del piloto: "+String(textoPregunta||"")}];
         if(opciones.imagen)partes.push({inlineData:{mimeType:opciones.imagen.mimeType,data:opciones.imagen.data}});
@@ -1040,12 +1046,12 @@ var mxIngeniero = (function() {
     if(etiqueta!=="✨ IA" && !cfg.vozSegura()){estado(texto+" Voz omitida por seguridad cerca de meta; la respuesta permanece en pantalla.",etiqueta);if(esperarMicro)reanudarRadioConsulta();return;}
     var opciones={natural:!!requiereParado,trato:trato,inmediato:true,esperarMicro:!!esperarMicro,valido:function(){
       if(valido && !valido())return false;
-      var seguro=(!cfg.vozHabilitada || cfg.vozHabilitada()) && (etiqueta==="✨ IA" || cfg.vozSegura()) && !(requiereParado && cfg.enPista && cfg.enPista());
+      var seguro=(!cfg.vozHabilitada || cfg.vozHabilitada()) && (etiqueta==="✨ IA" || cfg.vozSegura()) && !(requiereParado && estadoEnPista());
       if(!seguro)estado(texto+" Voz omitida por seguridad en pista; la respuesta permanece en pantalla.",etiqueta);
       return seguro;
     }};
     if(!cfg.estiloVozPersonalizado || !cfg.estiloVozPersonalizado()) {
-      opciones.pitch=etiqueta==="✨ IA"?1.05:0.86;opciones.rate=1.02;
+      opciones.pitch=1;opciones.rate=1.14;
     }
     if(esperarMicro)opciones.onfinish=reanudarRadioConsulta;
     var breve=etiqueta==="✨ IA" ? texto : (limitarFrases(texto,2) || texto);
@@ -1058,7 +1064,7 @@ var mxIngeniero = (function() {
       Promise.resolve(window.mxRadioTallerCambio(false)).catch(function(err){console.error("No se pudo reanudar la radio:",err);estado("No se pudo reanudar el micrófono: "+err.message);});
   }
   function resolverConsultaLocal(texto, a, nombre) {
-    var d, respuesta, terrenoPedido="", parado=!(cfg.enPista&&cfg.enPista());
+    var d, respuesta, terrenoPedido="", parado=!estadoEnPista();
     if(a.tipo==="diagnostico" || a.tipo==="pieza") {
       d=a.piezas?consultaPiezas(texto,a.sintomas):a.general?revisionGeneral():diagnostico(a.sintomas);
       ultima={moto:cfg.moto(),recomendacion:d};
@@ -1144,7 +1150,7 @@ var mxIngeniero = (function() {
       notificarEstadoRadio(desdeRadio,demoRespuesta,"📊 Ejemplo local");
       return Promise.resolve();
     }
-    var motivo="no disponible", contextoAccion=window.mxContextoAccionGeminiP();
+    var enPista=estadoEnPista(), motivo="no disponible", contextoAccion=window.mxContextoAccionGeminiP();
     estado("Consultando al Ingeniero...");
     notificarEstadoRadio(desdeRadio,"Consultando al Ingeniero.");
     return consultarIA(texto,{
@@ -1155,7 +1161,8 @@ var mxIngeniero = (function() {
         if(typeof mxJefa==="undefined")throw new Error("La cuota compartida no está disponible");
         return mxJefa.reservar();
       },
-      sistema:"Eres "+JSON.stringify(window.mxNombreIngenieroGeminiP())+", especialista de pista de competición. Habla en español con tono directo, cercano y natural de box, sin sermones ni paternalismo. "+(cfg.enPista && cfg.enPista() ? "El piloto está en pista: responde en una o dos frases directas." : "El piloto está en boxes: responde al grano y, si pregunta por reglajes, ofrece algo más de detalle.")+" "+(especialidadActiva()||"Especialista en motos RC Losi Promoto. Usa cuando corresponda vocabulario real de paddock: apoyo en curva, recepción de salto, abrir gas, rebote, tracción y frenada. Dominas el volante de inercia electrónico y el giroscopio MS6X, aceite y muelles de horquilla delantera, amortiguador trasero, regulación en milímetros de Lean Bars, tensión de cadena, desarrollo piñón/corona y neumáticos. Adapta tus consejos a la modalidad activa indicada en ficha.disc o equipo.moto.disc: para MX (tierra), prioriza saltos, recepción sin hacer tope, dubbies, roderas, tracción en tierra suelta y mantenimiento de cadena; para SM (asfalto), prioriza frenada apurada, paso rápido por curva, ajuste fino de Lean Bars para inclinar sin rozar, agarre de slicks y estabilidad a alta velocidad.")+" Conversa también sobre cualquier tema general como una persona. Usa los datos disponibles del piloto y la pista cuando sean pertinentes; si faltan, usa conocimiento general sin inventar mediciones ni mencionar errores de telemetría. No afirmes haber realizado acciones. Devuelve únicamente JSON con la propiedad respuesta."+(window.mxInstruccionesAccionesGeminiP||""),
+      enPista:enPista,
+      sistema:"Eres "+JSON.stringify(window.mxNombreIngenieroGeminiP())+", especialista de pista de competición. Habla en español con tono directo, cercano y natural de box, sin sermones ni paternalismo. "+(enPista?"El piloto está rodando, tiene velocidad GPS positiva o la manga sigue activa: responde obligatoriamente en una o dos frases muy cortas, directas y telegráficas, estilo radio de F1/MotoGP; sin saludos, confirmaciones, introducciones ni rodeos.":"El piloto está parado en boxes, sin velocidad GPS positiva ni manga activa: puedes dar una explicación más completa, detallada y analítica sobre reglajes, análisis de vueltas, temperaturas y estrategia, usando los datos disponibles y señalando la incertidumbre cuando corresponda.")+" "+(especialidadActiva()||"Especialista en motos RC Losi Promoto. Usa cuando corresponda vocabulario real de paddock: apoyo en curva, recepción de salto, abrir gas, rebote, tracción y frenada. Dominas el volante de inercia electrónico y el giroscopio MS6X, aceite y muelles de horquilla delantera, amortiguador trasero, regulación en milímetros de Lean Bars, tensión de cadena, desarrollo piñón/corona y neumáticos. Adapta tus consejos a la modalidad activa indicada en ficha.disc o equipo.moto.disc: para MX (tierra), prioriza saltos, recepción sin hacer tope, dubbies, roderas, tracción en tierra suelta y mantenimiento de cadena; para SM (asfalto), prioriza frenada apurada, paso rápido por curva, ajuste fino de Lean Bars para inclinar sin rozar, agarre de slicks y estabilidad a alta velocidad.")+" Conversa también sobre cualquier tema general como una persona. Usa los datos disponibles del piloto y la pista cuando sean pertinentes; si faltan, usa conocimiento general sin inventar mediciones ni mencionar errores de telemetría. No afirmes haber realizado acciones. Devuelve únicamente JSON con la propiedad respuesta."+(window.mxInstruccionesAccionesGeminiP||""),
       onFallback:function(razon){motivo=razon;}
     }).then(function(ia){
       if(turno!==secuenciaCharla)return;
@@ -1166,6 +1173,7 @@ var mxIngeniero = (function() {
       }
       return Promise.resolve(window.mxEjecutarAccionesGeminiP(String(ia.respuesta).trim(),texto,contextoAccion,function(){return turno===secuenciaCharla;})).then(function(respuesta){
         if(turno!==secuenciaCharla)return;
+        if(enPista)respuesta=limitarFrases(respuesta,2);
         responder(respuesta,vozPermitida,false,"nunca",function(){return turno===secuenciaCharla;},"✨ IA",true);
         notificarEstadoRadio(desdeRadio,respuesta,"✨ IA");
       });

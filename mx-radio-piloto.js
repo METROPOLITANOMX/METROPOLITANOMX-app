@@ -663,6 +663,10 @@ var mxTelemetriaBLE = (function() {
       ultimaAlerta.voltaje=ahora;radioResponderP("¡Batería baja a "+form(m.v)+" voltios, última vuelta y a boxes!",1);
     }
   }
+    function velocidadActual() {
+      return dispositivo && dispositivo.gatt.connected && ultimaMuestra && Date.now()-ultimaMuestraTs<=5000 &&
+        vehiculoConectado===vehiculo().mxVehiculoId && Number.isFinite(ultimaMuestra.spd) ? ultimaMuestra.spd : null;
+    }
     function resumenIngeniero() {
       var idVehiculo=vehiculo().mxVehiculoId;
       if(!idVehiculo)return null;
@@ -934,6 +938,7 @@ var mxTelemetriaBLE = (function() {
     },
     cambiarPrivacidad:cambiarPrivacidad,
     resumenIngeniero:resumenIngeniero,
+    velocidadActual:velocidadActual,
     resumenIncidentes:resumenIncidentes,
     anotarVueltas:anotarVueltas,
     pasoIndividual:function(inicio,fin) {
@@ -1038,12 +1043,37 @@ function pintarBotonesMicroP(activo,escuchando) {
     if(b){b.textContent=texto;b.setAttribute("aria-pressed",String(activo));}
   });
 }
+function extraerConsultaWakeIngenieroP(texto) {
+  var fuente=String(texto||""), palabras=[], re=/[a-zA-Z0-9ÁÉÍÓÚÜÑáéíóúüñ]+/g, match;
+  while((match=re.exec(fuente)))palabras.push({texto:normalizarAliasIngenieroP(match[0]),inicio:match.index,fin:re.lastIndex});
+  var candidatos=[nombreIngenieroP].concat(cargarAliasIngenieroP());
+  candidatos=candidatos.map(function(nombre){return normalizarAliasIngenieroP(nombre).split(/\s+/).filter(Boolean);})
+    .filter(function(nombre){return nombre.length>0;});
+  var atencion=["oye","hey","hola"];
+  for(var c=0;c<candidatos.length;c++) {
+    var nombre=candidatos[c];
+    for(var i=0;i<=palabras.length-nombre.length;i++) {
+      var coincide=true;
+      for(var j=0;j<nombre.length;j++)if(palabras[i+j].texto!==nombre[j]){coincide=false;break;}
+      if(!coincide)continue;
+      var inicio=palabras[i].inicio, fin=palabras[i+nombre.length-1].fin;
+      if(i>0 && atencion.indexOf(palabras[i-1].texto)>=0)inicio=palabras[i-1].inicio;
+      var consulta=(fuente.slice(0,inicio)+" "+fuente.slice(fin)).replace(/\s+/g," ").trim()
+        .replace(/([,;:])\s*([!?])/g,"$2")
+        .replace(/^[\s,.;:¿¡-]+|[\s,.;:-]+$/g,"").trim();
+      return consulta;
+    }
+  }
+  return "";
+}
 var _radioMicroP = mxRadio.crearMicrofono({
   cierreRapido:true,
   reinicioPersistente:true,
   consultaDirecta:function(texto){
+    var consulta=extraerConsultaWakeIngenieroP(texto);
+    if(!consulta)return Promise.resolve();
     return Promise.resolve(_radioMicroP.taller(true)).then(function(){
-      return mxIngeniero.procesarRadio(texto,vozP);
+      return mxIngeniero.procesarRadio(consulta,vozP);
     }).finally(function(){return _radioMicroP.taller(false);});
   },
   estado:function(texto, activo) {
