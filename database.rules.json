@@ -118,6 +118,9 @@
           ".write": "newData.val() === null || (newData.hasChildren(['nombre']) && newData.child('nombre').isString() && newData.child('nombre').val().length <= 40 && !newData.hasChild('claveHash') && !newData.hasChild('pinHash') && !newData.hasChild('clave') && !newData.hasChild('pin'))"
         }
       },
+      "estadisticasIA": {
+        ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')"
+      },
       "config": {
         "dirHash": {
           ".read": "auth != null",
