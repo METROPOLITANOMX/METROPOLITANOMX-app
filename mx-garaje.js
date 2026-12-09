@@ -157,7 +157,8 @@ var mxGar = (function() {
     return datos;
   }
   function estadoCategorias(texto) {
-    var el=document.getElementById("estadoCategoriasP");if(el)el.textContent=texto;
+    var el=document.getElementById("estadoCategoriasP");if(!el)return;
+    el.textContent=_s.cfg.demo?"":texto;
   }
   function guardarCategoriaNube(m) {
     if(_s.cfg.demo || !_categoriasCargadas || !m || !m.mxVehiculoId || !Object.prototype.hasOwnProperty.call(modelosCategoria,m.disc))return Promise.resolve();
@@ -214,8 +215,6 @@ var mxGar = (function() {
   }
   function cargarCategoriasNube() {
     if(_s.cfg.demo)return Promise.resolve();
-    var avisoPrivacidad=document.getElementById("avisoPrivacidadCategoriasP");
-    if(avisoPrivacidad)avisoPrivacidad.hidden=false;
     if(_categoriasCargando)return _categoriasCargando;
     estadoCategorias("Cargando categorías de la cuenta…");
     _categoriasCargando=fbJson(FB_ROOT+"/pilotos/"+encodeURIComponent(_s.cfg.uid)+"/categorias.json?t="+Date.now(),{cache:"no-store"}).then(function(categorias){
@@ -909,6 +908,9 @@ var mxGar = (function() {
     },
     init: function(cfg) {
       _s.cfg = cfg || {};
+      if(_s.cfg.demo)estadoCategorias("");
+      var avisoPrivacidad=document.getElementById("avisoPrivacidadCategoriasP");
+      if(avisoPrivacidad)avisoPrivacidad.hidden=true;
       loadLocal();
       if (Number.isInteger(_s.cfg.motoInicial) && _s.cfg.motoInicial >= 0 && _s.cfg.motoInicial < _s.motos.length) _s.idx = _s.cfg.motoInicial;
       if(!_s.cfg.demo && _s.cfg.categoriaInicial && Object.prototype.hasOwnProperty.call(modelosCategoria,mxCategoriaDisc(_s.cfg.categoriaInicial))) {
