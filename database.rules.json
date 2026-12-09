@@ -88,9 +88,9 @@
         }
       },
       "telemetriaTrazadas": {
-        ".read": true,
+        ".read": "auth != null",
         "$uid": {
-          ".write": true,
+          ".write": "auth != null",
           "$categoria": {
             "$circuito": {
               "$vuelta": {

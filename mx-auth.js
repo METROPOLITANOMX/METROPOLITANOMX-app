@@ -1,3 +1,6 @@
+var mxFetchNativo = typeof window !== "undefined" && typeof window.fetch === "function" ?
+  window.fetch.bind(window) : fetch;
+
 function mxFirebaseUrlConToken(url, token) {
   var base = String(url).replace(/([?&])auth=[^&]*/g, "").replace(/\?&/g, "?").replace(/&&/g, "&").replace(/[?&]$/, "");
   return base + (base.indexOf("?") >= 0 ? "&" : "?") + "auth=" + encodeURIComponent(token);
@@ -29,7 +32,7 @@ function mxCrearAuthAdmin() {
     if (!email || !clave) return Promise.reject(new Error("Introduce correo y contraseña de Firebase Authentication."));
     limpiar();
     var intento = revision;
-    return fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + encodeURIComponent(FB_API_KEY), {
+    return mxFetchNativo("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + encodeURIComponent(FB_API_KEY), {
       method:"POST", headers:{ "Content-Type":"application/json" },
       body:JSON.stringify({ email:email, password:clave, returnSecureToken:true })
     }).then(leerRespuesta).then(function(auth) {
@@ -43,7 +46,7 @@ function mxCrearAuthAdmin() {
     if (renovacion) return renovacion;
     if (idToken && idToken !== rechazado && expira > Date.now() + 60000) return Promise.resolve(idToken);
     var usado = refreshToken, intento = revision;
-    renovacion = fetch("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(FB_API_KEY), {
+    renovacion = mxFetchNativo("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(FB_API_KEY), {
       method:"POST", headers:{ "Content-Type":"application/x-www-form-urlencoded" },
       body:"grant_type=refresh_token&refresh_token=" + encodeURIComponent(usado)
     }).then(leerRespuesta).then(function(data) {
@@ -69,7 +72,7 @@ function mxCrearAuthAdmin() {
     opciones = opciones || {};
     function pedir(actual, reintentado) {
       var solicitud = Object.assign({}, opciones);
-      return fetch(mxFirebaseUrlConToken(url, actual), solicitud).then(function(respuesta) {
+      return mxFetchNativo(mxFirebaseUrlConToken(url, actual), solicitud).then(function(respuesta) {
         if (reintentado || respuesta.status !== 401) return respuesta;
         return tokenRechazado(respuesta).then(function(caducado) {
           return caducado ? token(actual).then(function(nuevo) { return pedir(nuevo, true); }) : respuesta;
@@ -131,7 +134,7 @@ function mxCrearAuthAnonima() {
   function crearSesion() {
     if (!FB_API_KEY) return Promise.reject(new Error("Falta configurar la Web API Key de Firebase."));
     var intento = revision;
-    return fetch("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + encodeURIComponent(FB_API_KEY), {
+    return mxFetchNativo("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + encodeURIComponent(FB_API_KEY), {
       method:"POST", headers:{"Content-Type":"application/json"},
       body:JSON.stringify({returnSecureToken:true})
     }).then(leerRespuesta).then(function(data) {
@@ -149,7 +152,7 @@ function mxCrearAuthAnonima() {
       return renovacion;
     }
     var usado = refreshToken, intento = revision;
-    renovacion = fetch("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(FB_API_KEY), {
+    renovacion = mxFetchNativo("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(FB_API_KEY), {
       method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"},
       body:"grant_type=refresh_token&refresh_token=" + encodeURIComponent(usado)
     }).then(leerRespuesta).then(function(data) {
@@ -168,7 +171,7 @@ function mxCrearAuthAnonima() {
     opciones = opciones || {};
     function pedir(actual, reintentado) {
       var solicitud = Object.assign({}, opciones);
-      return fetch(mxFirebaseUrlConToken(url, actual), solicitud).then(function(respuesta) {
+      return mxFetchNativo(mxFirebaseUrlConToken(url, actual), solicitud).then(function(respuesta) {
         if (reintentado || respuesta.status !== 401 || typeof respuesta.clone !== "function") return respuesta;
         return respuesta.clone().json().then(function(datos) {
           var error = String(datos && datos.error || "");
@@ -184,3 +187,37 @@ function mxCrearAuthAnonima() {
 }
 
 var mxAuthAnonimo = mxCrearAuthAnonima();
+
+function mxEsFirebaseRealtimeUrl(url) {
+  try {
+    var direccion=new URL(String(url),window.location.href);
+    return /(^|\.)firebaseio\.com$|(^|\.)firebasedatabase\.app$/i.test(direccion.hostname) && /\.json$/i.test(direccion.pathname);
+  } catch(err) {
+    return false;
+  }
+}
+function mxFetchRealtimeAutenticado(entrada,opciones) {
+  var url=typeof entrada==="string"||entrada instanceof URL?String(entrada):entrada.url;
+  if(!mxEsFirebaseRealtimeUrl(url)||/[?&]auth=/i.test(url))return mxFetchNativo(entrada,opciones);
+  if(typeof Request!=="undefined"&&entrada instanceof Request){
+    var base=opciones?new Request(entrada,opciones):entrada.clone();
+    function pedir(token,reintentado){
+      var solicitud=new Request(mxFirebaseUrlConToken(url,token),base.clone());
+      return mxFetchNativo(solicitud).then(function(respuesta){
+        if(reintentado||respuesta.status!==401)return respuesta;
+        return respuesta.clone().json().then(function(datos){
+          var error=String(datos&&datos.error||"");
+          return /(?:auth(?:entication)? token|token).*(?:expired|invalid|malformed|revoked)|(?:expired|invalid|malformed|revoked).*(?:auth(?:entication)? token|token)/i.test(error);
+        }).catch(function(){return false;}).then(function(caducado){
+          return caducado?mxAuthAnonimo.token(autorizacionActual).then(function(nuevo){autorizacionActual=nuevo;return pedir(nuevo,true);}):respuesta;
+        });
+      });
+    }
+    var autorizacionActual="";
+    return mxAuthAnonimo.token().then(function(token){autorizacionActual=token;return pedir(token,false);});
+  }
+  return mxAuthAnonimo.fetch(url,opciones);
+}
+if(typeof window!=="undefined"&&typeof window.fetch==="function"){
+  window.fetch=function(entrada,opciones){return mxFetchRealtimeAutenticado(entrada,opciones);};
+}

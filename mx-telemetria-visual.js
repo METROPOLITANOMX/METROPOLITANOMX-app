@@ -5,25 +5,45 @@ var mxTelemetriaVisual = (function() {
   function coche(disc) {
     return ["RALLY","TT_1_8","TT_1_10","TT_1_10_TOURING","TT_1_10_CRAWLER","TT_1_8_GT","TT_1_10_DRIFT","1_10TOURING","1_10CRAWLER","1_8GT","1_10DRIFT"].indexOf(String(disc||"").toUpperCase())>=0;
   }
+  function ruedaLateral(cx,cy) {
+    var detalles="";
+    for(var a=0;a<360;a+=10){
+      var r=a*Math.PI/180, x1=cx+Math.cos(r)*34, y1=cy+Math.sin(r)*34;
+      var x2=cx+Math.cos(r)*39, y2=cy+Math.sin(r)*39;
+      detalles+='<path d="M'+x1.toFixed(1)+' '+y1.toFixed(1)+' L'+x2.toFixed(1)+' '+y2.toFixed(1)+'" stroke="#d4dde0" stroke-width="2.2" stroke-linecap="square"/>';
+    }
+    for(var spoke=0;spoke<360;spoke+=30){
+      var sr=spoke*Math.PI/180;
+      detalles+='<path d="M'+(cx+Math.cos(sr)*8).toFixed(1)+' '+(cy+Math.sin(sr)*8).toFixed(1)+' L'+(cx+Math.cos(sr)*24).toFixed(1)+' '+(cy+Math.sin(sr)*24).toFixed(1)+'" stroke="#819098" stroke-width="1"/>';
+    }
+    return '<g fill="none" stroke-linecap="round">'+detalles+'<circle cx="'+cx+'" cy="'+cy+'" r="13" stroke="#b4c0c4" stroke-width="1.5"/><circle cx="'+cx+'" cy="'+cy+'" r="5" stroke="#ffad3b" stroke-width="2"/></g>';
+  }
   function svgMotoTrasera() {
     return '<svg class="ble-night-art" viewBox="0 0 240 200" role="img" aria-label="Piloto sobre moto de motocross, vista trasera">'+
       '<ellipse cx="120" cy="184" rx="54" ry="8" fill="#020406" opacity=".8"/>'+
       '<ellipse cx="120" cy="151" rx="22" ry="43" fill="#080b0f" stroke="#3b4851" stroke-width="8"/><ellipse cx="120" cy="151" rx="13" ry="35" fill="none" stroke="#77848c" stroke-width="2"/>'+
+      '<path d="M94 118 Q120 106 146 118 M95 125 Q120 118 145 125" fill="none" stroke="#e1e8e9" stroke-width="2"/>'+
+      '<path d="M94 124h7m-7 11h7m-7 11h7m-7 11h7m-7 11h7m-7 11h7m-7 11h7M139 124h7m-7 11h7m-7 11h7m-7 11h7m-7 11h7m-7 11h7m-7 11h7" stroke="#829097" stroke-width="2"/>'+
       '<path d="M101 127h38M100 139h40M99 151h42M101 163h38M105 175h30" stroke="#56636b" stroke-width="2"/><path d="M120 117v68" stroke="#98a5aa" stroke-width="2"/>'+
       '<path d="M91 92 79 120l20 18 21-24 21 24 20-18-12-28" fill="none" stroke="#d7dee0" stroke-width="7" stroke-linecap="round"/>'+
+      '<path d="m109 109 11 8 11-8m-21 7 10 8 10-8m-10 0v15" fill="none" stroke="#ffb24d" stroke-width="2"/>'+
       '<path d="m103 107 17 10 17-10 8 25-25 16-25-16z" fill="#121a20" stroke="#85949a" stroke-width="3"/>'+
       '<path d="m103 113 17 9 17-9 5 17-22 13-22-13z" fill="#d64c18" stroke="#ff9b35" stroke-width="2"/><path d="m111 118 9 5 9-5v12l-9 6-9-6z" fill="#1b2b35"/>'+
+      '<path d="m115 121 5 3 5-3v8l-5 3-5-3z" fill="#e9f1f1"/><path d="M116 123h8" stroke="#26353d" stroke-width="1.5"/>'+
       '<path d="m115 143-15 14 8 19 10-1-2-18 4-5 4 5-2 18 10 1 8-19-15-14" fill="#242d34" stroke="#9eaaae" stroke-width="3"/>'+
+      '<path d="m106 159 8 2m12 0 8-2m-26 8 8 2m12 0 8-2" stroke="#ffb24d" stroke-width="2"/>'+
       '<path d="m105 170-9 4 2 9 17 1 1-7-6-5M135 170l9 4-2 9-17 1-1-7 6-5" fill="#d8dfe0" stroke="#59676d" stroke-width="2"/>'+
       '<path d="m93 81-19-8-20 8-12-5M147 81l19-8 20 8 12-5" fill="none" stroke="#d6e0e2" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>'+
       '<path d="m93 73-16 7-10 13 9 7 19-9M147 73l16 7 10 13-9 7-19-9" fill="#18232b" stroke="#aab6bb" stroke-width="2"/>'+
+      '<path d="m59 83-7 4 3 7 12-2m121-9 7 4-3 7-12-2" fill="#d8e0e2" stroke="#52616a" stroke-width="2"/>'+
       '<path d="m83 61 10-17 27-9 27 9 10 17-8 32-16 19h-26L91 93z" fill="#202c34" stroke="#d7e0e1" stroke-width="3"/>'+
       '<path d="m91 61 14-13 15-5 15 5 14 13-7 22-22 11-22-11z" fill="#273c48" stroke="#596a72" stroke-width="2"/>'+
       '<path d="m96 67 11-11 13-5 13 5 11 11-7 18-17 8-17-8z" fill="#d54a18"/><path d="m105 59 15-7 15 7-4 9h-22z" fill="#ff8b27"/>'+
       '<path d="m103 79 17 8 17-8-3 12-14 8-14-8z" fill="#111a20"/><path d="m112 71h16v3h-16z" fill="#68eaff"/>'+
+      '<path d="M103 88h34m-29 5h24" stroke="#ffcf70" stroke-width="1.5"/>'+
       '<path d="m105 43-7-10 4-16 9-9 15 1 11 10 2 13-8 11-13 5z" fill="#cbd3d5" stroke="#eff4f4" stroke-width="3"/>'+
       '<path d="m105 18 10-8 14 3 8 9-1 7-10-4-10 3-12-3z" fill="#344750"/><path d="m105 29 13 2 12-3 8 5-6 10-13 5-13-5-5-8z" fill="#172831" stroke="#ff9e38" stroke-width="2"/>'+
-      '<path d="m111 34 15-2" stroke="#55eaff" stroke-width="3" stroke-linecap="round"/><path d="m113 119 7 4 7-4" fill="none" stroke="#68eaff" stroke-width="2"/>'+
+      '<path d="m111 34 15-2" stroke="#55eaff" stroke-width="3" stroke-linecap="round"/><path d="m107 23 5-5 5 2m7-2 6 3" fill="none" stroke="#87999f" stroke-width="1.5"/><path d="m113 119 7 4 7-4" fill="none" stroke="#68eaff" stroke-width="2"/>'+
       '<path d="m105 151 15 6 15-6" fill="none" stroke="#ffc45c" stroke-width="2"/>'+
       '</svg>';
   }
@@ -31,27 +51,36 @@ var mxTelemetriaVisual = (function() {
     return '<svg class="ble-night-art" viewBox="0 0 260 190" role="img" aria-label="Piloto sobre moto de motocross, vista lateral">'+
       '<ellipse cx="130" cy="170" rx="112" ry="9" fill="#020406" opacity=".8"/>'+
       '<g fill="#080b0f" stroke="#9aa7ad" stroke-width="4"><circle cx="55" cy="137" r="34"/><circle cx="206" cy="137" r="34"/></g>'+
+      ruedaLateral(55,137)+ruedaLateral(206,137)+
       '<g fill="none" stroke="#53616a" stroke-width="2"><circle cx="55" cy="137" r="25"/><circle cx="206" cy="137" r="25"/><path d="m55 105v64m-32-32h64m-54-22 44 44m0-44-44 44m173-54v64m-32-32h64m-54-22 44 44m0-44-44 44"/></g>'+
       '<circle cx="55" cy="137" r="8" fill="#ffad3b"/><circle cx="206" cy="137" r="8" fill="#c7d1d4"/>'+
       '<path d="m55 137 42-46 39 46H55m81 0 34-56 36 56m-109-46 75-10m-75 10 4 46m33-46-17 46" fill="none" stroke="#b8c5c9" stroke-width="5" stroke-linejoin="round"/>'+
+      '<path d="m63 122 32-30m-31 38 32-30m-32 38 32-30" fill="none" stroke="#f08c31" stroke-width="1.5"/>'+
+      '<path d="M96 91q8 6 4 13t6 11" fill="none" stroke="#ffb24d" stroke-width="3"/>'+
       '<path d="m80 92 15-18 35-5 22 17-18 16-47 1z" fill="#cf4c18" stroke="#ff9c36" stroke-width="3"/>'+
+      '<path d="m94 78 22-5 17 6-4 12-19-2-12 5z" fill="#f3a332" stroke="#ffe0a2" stroke-width="1.5"/><path d="m105 78 16-2 8 4-2 7-18-1z" fill="#23343c"/>'+
       '<path d="m90 91 44 4-12 33-27-4-15-19z" fill="#252f36" stroke="#9aa7ad" stroke-width="3"/><path d="m98 99 21 2-7 20-16-2-8-10z" fill="#d4dadd"/>'+
+      '<path d="m98 103 14 1-3 12-10-1-5-6z" fill="#cf4c18"/><path d="m102 106 6 1-1 5-5-1z" fill="#e9f0f0"/>'+
       '<path d="m96 125 40 0 10 6-4 7H88z" fill="#cbd4d6" stroke="#6b787e" stroke-width="2"/>'+
-      '<path d="m137 104 29-52 7 4-17 72-13 13-8-5 12-30z" fill="#d3dcde" stroke="#75838a" stroke-width="3"/>'+
+      '<path d="m137 104 29-52 7 4-17 72-13 13-8-5 12-30z" fill="#d3dcde" stroke="#75838a" stroke-width="3"/><path d="m151 82 12 4-9 42-10-3z" fill="#73848b"/><path d="m148 123 12 4-7 9-9-4z" fill="#c9d3d5"/>'+
       '<path d="m163 56 24 13 19 68-8 4-34-63-8-13z" fill="#25323a" stroke="#c0cbcf" stroke-width="3"/>'+
       '<path d="m179 67 30-4 8 5-29 8" fill="#d8dfe1" stroke="#7f8e93" stroke-width="2"/>'+
       '<path d="m92 91-25 24-9 16 8 5 17-13 28-17m20-8 28-33 24 2" fill="none" stroke="#242e35" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>'+
       '<path d="m67 119 9 5m86-60 12 4" stroke="#e1e7e8" stroke-width="5" stroke-linecap="round"/>'+
+      '<path d="m68 128 11 6 18-16m-24 13 6 4m114-70 8 6" fill="none" stroke="#ffb24d" stroke-width="2"/>'+
       '<path d="m107 96 24 21-13 21-21-3-7-9 16-15-17-13" fill="none" stroke="#dce2e3" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>'+
       '<path d="m110 113 16 10-9 15-18-3-7-7 14-9" fill="none" stroke="#c74a19" stroke-width="8" stroke-linecap="round"/>'+
+      '<path d="m108 121 12 7m-21 6 12 2m30-2 8 4" stroke="#f4c66d" stroke-width="2"/>'+
       '<path d="m99 132-10 5 1 8 19 2 6-5-5-8m18-2 9 5 7 8-3 5-17-3-4-7" fill="#d8dfe0" stroke="#59676e" stroke-width="2"/>'+
+      '<path d="m94 139 13 2m24 1 8 4" stroke="#46555d" stroke-width="2"/>'+
       '<path d="m110 63 17-12 20 4 13 13-4 18-17 16-24-5-12-15z" fill="#202b32" stroke="#d6dee0" stroke-width="3"/>'+
       '<path d="m116 67 18-9 17 5 8 11-8 16-17 9-20-7-5-13z" fill="#d34d18"/><path d="m119 69 16-8 13 5 7 9-16 2-13-3z" fill="#ff9a30"/>'+
+      '<path d="m123 84 19 6-8 8-13-4z" fill="#f3c15e"/><path d="m129 87 8 3-4 4-6-2z" fill="#23353e"/>'+
       '<path d="m128 78 17 3 9 12-8 5-18-12-11 8-7-6z" fill="#18262e"/>'+
       '<path d="m113 58-3-14 8-17 14-8 17 5 10 12-1 14-10 12-17 4z" fill="#cbd4d6" stroke="#eef3f3" stroke-width="3"/>'+
       '<path d="m118 31 12-10 16 4 10 10-2 8-10-5-11 2-15-3z" fill="#344650"/><path d="m118 43 14 2 13-3 10 6-7 10-15 5-14-7-5-7z" fill="#17272f" stroke="#ff9c38" stroke-width="2"/>'+
       '<path d="m131 48 16-2" stroke="#54eaff" stroke-width="3" stroke-linecap="round"/>'+
-      '<path d="m81 93 13-10 23 3m39-16 18-7" fill="none" stroke="#ffbd50" stroke-width="2"/>'+
+      '<path d="m81 93 13-10 23 3m39-16 18-7" fill="none" stroke="#ffbd50" stroke-width="2"/><path d="m120 28 8-6 9 1m-15 7 17 2" fill="none" stroke="#82969c" stroke-width="1.5"/>'+
       '</svg>';
   }
   function arcoGraduado(escala) {

@@ -631,10 +631,11 @@ var mxTelemetriaBLE = (function() {
     var motor=document.querySelector(".ble-sensor-motor"),esc=document.querySelector(".ble-sensor-esc");
     var bateria=document.querySelector(".ble-sensor-lipo"),voltaje=document.getElementById("bleV");
     var limiteMotor=typeof esNitroP==="function"&&esNitroP()?125:85, numeroCeldas=Number(celdas())||0;
+    var alertaVoltaje=m.v!==null&&numeroCeldas>0&&m.v/numeroCeldas<3.4;
     if(motor)motor.dataset.alerta=String(m.t1!==null&&m.t1>limiteMotor);
     if(esc)esc.dataset.alerta=String(m.t2!==null&&m.t2>=85);
-    if(bateria)bateria.dataset.alerta=String(m.t3!==null&&m.t3>=60);
-    if(voltaje&&voltaje.parentElement)voltaje.parentElement.dataset.alerta=String(m.v!==null&&numeroCeldas>0&&m.v/numeroCeldas<3.4);
+    if(bateria)bateria.dataset.alerta=String(m.t3!==null&&m.t3>=60||alertaVoltaje);
+    if(voltaje&&voltaje.parentElement)voltaje.parentElement.dataset.alerta=String(alertaVoltaje);
     texto("bleMiniSPD",m.spd===null?"--":m.spd.toFixed(1));
     texto("bleMiniRoll",form(m.roll));texto("bleMiniMax",form(maximaEnVivo));
     texto("bleMiniSats",m.sats==null?"--":String(m.sats));

@@ -2,6 +2,11 @@ var FB_BASE = "https://metropolitano2-fb8ff-default-rtdb.europe-west1.firebaseda
 var FB_ROOT = FB_BASE + "mx_pro";
 var FB_API_KEY = "AIzaSyBPS5h0t4uX7ENX6xhqI6G5sbDxS0_Ewlc";
 var MX_ADMIN_UID = "CqjwKHGExpVeTMwtNl72LyRFyhd2";
+if (typeof mxAuthAnonimo !== "undefined" && !(typeof modoDemo !== "undefined" && modoDemo)) {
+  mxAuthAnonimo.token().catch(function(err) {
+    console.error("No se pudo iniciar la sesión anónima de Firebase:", err);
+  });
+}
 var _offSrv = 0;
 var _mxRelojConectado = false, _mxRelojOffsetRecibido = false;
 var _mxSalidaTimer = 0, _mxSalidaClave = "", _mxSalidaEjecutada = "", _mxSalidaAt = 0, _mxSalidaCallback = null;
