@@ -17,13 +17,13 @@
 <meta name="twitter:title" content="METROPOLITANO MX — Cronometraje y Telemetría RC">
 <meta name="twitter:description" content="Cronómetro por cámara, Radar de velocidad y Dirección de carrera para Losi Promoto-MX y Supermoto. ¡Prueba 1 mes gratis!">
 <meta name="twitter:image" content="https://metropolitanomx.github.io/METROPOLITANOMX-app/logo.png">
-<link rel="stylesheet" href="mx.css?v=202612151400">
+<link rel="stylesheet" href="mx.css?v=202612151500">
 <style>
   body{
     min-height:100vh;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;padding:58px 16px 22px
   }
   .portada-logo{display:block;width:calc(100% + 32px);max-width:none;height:auto;flex:none}
-  .top-bar{position:fixed;top:8px;left:10px;right:10px;display:flex;justify-content:center;align-items:center;z-index:20}
+  .top-bar{position:fixed;top:8px;left:10px;right:10px;display:flex;justify-content:flex-end;align-items:center;z-index:20}
   .top-access{display:flex;justify-content:space-between;align-items:center;min-height:36px;margin-bottom:1px}
   .auth-tabs{justify-content:center}
   .auth-tabs #tReg{flex:0 1 50%}
@@ -40,6 +40,7 @@
   .circ-pill{background:linear-gradient(180deg,rgba(28,31,38,0.95),rgba(15,17,22,0.97));border:1px solid #3e4554;border-radius:11px;padding:6px 10px;display:flex;align-items:center;gap:8px}
   .circ-pill select{margin:0;padding:6px 8px;font-size:14px;border:none;background:transparent;box-shadow:none;color:#ffc107;font-weight:bold}
   .card{display:none;width:100%;max-width:390px;padding:18px;border-radius:15px;animation:fadeUp 0.2s ease}
+  #pAuth #titAuth{padding-top:24px}
   .tabs{background:transparent;border:none;padding:0;box-shadow:none;margin-bottom:12px}
   .tab{padding:9px;font-size:14px}
   .tab.act{background:linear-gradient(180deg,#339af0,#1c7ed6);color:#fff;box-shadow:0 3px 0 #0b467a}
@@ -130,7 +131,7 @@ if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION
     </div>
     <button type="button" onclick="cargarListaCircuitos(true)">🔄 Actualizar circuitos</button>
     <div id="banGps" class="banner" style="display:none;border-color:#20c997;color:#20c997;margin:8px 0"></div>
-    <form onsubmit="event.preventDefault();vibrar(25);procesarAuth()">
+    <form novalidate onsubmit="event.preventDefault();vibrar(25);procesarAuth()">
       <input id="aNom" type="text" autocomplete="username" placeholder="Nombre (ej. Carlos22)">
       <input id="aClv" type="password" autocomplete="current-password" placeholder="Contrasena">
       <input id="aPin" type="text" placeholder="PIN recuperacion (4 numeros)" maxlength="4" inputmode="numeric" style="display:none">
@@ -317,7 +318,7 @@ if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION
 
 <script>
 if (demoEntrada === null) {
-  ["mx-auth.js?v=202612140900","mx-core.js?v=202612151200","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-telemetria-visual.js?v=202612071900","mx-telemetria-vueltas.js?v=202612071900","mx-index.js?v=202612151400"].forEach(function(src){
+  ["mx-auth.js?v=202612140900","mx-core.js?v=202612151200","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-telemetria-visual.js?v=202612071900","mx-telemetria-vueltas.js?v=202612071900","mx-index.js?v=202612151500"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
 }
