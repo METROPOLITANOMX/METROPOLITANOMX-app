@@ -27,7 +27,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612152000">
+<link rel="stylesheet" href="mx.css?v=202612152200">
 <script src="mx-demo.js?v=202612151200"></script>
 <script type="module">
 if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js").catch(function(err){
@@ -168,6 +168,18 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
   <div id="estadoMicroRadioP" role="status" aria-live="polite" hidden></div>
 
   <div id="showroomEscena">
+    <div id="selectorCategoriaDemo" hidden>
+      <label id="categoriaLabel" for="categoriaDemo">Categoría + Añadir Categoría</label>
+      <select id="categoriaDemo" onchange="cambiarCategoriaPilotoP(this.value)">
+        <option value="mx">🏍️ MX (Motocross)</option><option value="sm">🏁 SM (Supermoto)</option>
+        <option value="1_5pista">🔥 1/5 PISTA (Superbike)</option><option value="rally">🚗 RC RALLY</option>
+        <option value="1_8tt">🏜️ 1/8 TT (Buggy / Truggy)</option><option value="1_10tt">⚡ 1/10 TT (Buggy 2WD / 4WD)</option>
+        <option value="1_10touring">🏁 1/10 TOURING</option><option value="1_10crawler">🧗 1/10 CRAWLER (Escala 4x4)</option>
+        <option value="1_8gt">🏎️ 1/8 GT (On-Road)</option><option value="1_10drift">💨 1/10 DRIFT (RWD)</option>
+      </select>
+      <div id="estadoCategoriasP" role="status" aria-live="polite"></div>
+      <div id="avisoPrivacidadCategoriasP" hidden>Los reglajes y tandas sincronizados pueden ser leídos o modificados por terceros con las reglas actuales. No guardes información privada en ellos.</div>
+    </div>
     <div id="taller-escena-viewport" class="taller-escena-viewport">
       <div id="taller-escena-wrapper" class="taller-escena-wrapper" aria-label="Taller panorámico; desliza para explorar" tabindex="0">
         <div id="taller-escena-canvas" class="taller-panoramica"></div>
@@ -193,18 +205,6 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
     </div>
   </div>
   <section id="sec_showroom" class="card showroom" style="display:none">
-    <div id="selectorCategoriaDemo" hidden>
-      <label id="categoriaLabel" for="categoriaDemo">Categoría + Añadir Categoría</label>
-      <select id="categoriaDemo" onchange="cambiarCategoriaPilotoP(this.value)">
-        <option value="mx">🏍️ MX (Motocross)</option><option value="sm">🏁 SM (Supermoto)</option>
-        <option value="1_5pista">🔥 1/5 PISTA (Superbike)</option><option value="rally">🚗 RC RALLY</option>
-        <option value="1_8tt">🏜️ 1/8 TT (Buggy / Truggy)</option><option value="1_10tt">⚡ 1/10 TT (Buggy 2WD / 4WD)</option>
-        <option value="1_10touring">🏁 1/10 TOURING</option><option value="1_10crawler">🧗 1/10 CRAWLER (Escala 4x4)</option>
-        <option value="1_8gt">🏎️ 1/8 GT (On-Road)</option><option value="1_10drift">💨 1/10 DRIFT (RWD)</option>
-      </select>
-      <div id="estadoCategoriasP" role="status" aria-live="polite"></div>
-      <div id="avisoPrivacidadCategoriasP" hidden>Los reglajes y tandas sincronizados pueden ser leídos o modificados por terceros con las reglas actuales. No guardes información privada en ellos.</div>
-    </div>
     <div class="showroom-kicker">MXPRO · TU HANGAR</div>
     <div id="showroomHud"></div>
     <details id="configIngenieroP" class="box-sub" ontoggle="if(this.open)cargarConfigIngenieroP()">

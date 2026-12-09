@@ -140,6 +140,13 @@
       "configuracionGlobal": {
         ".read": false,
         ".write": false,
+        "estadoCategorias": {
+          ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
+          "$categoriaId": {
+            ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com') && $categoriaId.matches(/^(mx|sm|1_5pista|rally|1_8tt|1_10tt|1_10touring|1_10crawler|1_8gt|1_10drift)$/)",
+            ".validate": "newData.isBoolean()"
+          }
+        },
         "geminiApiKey": {
           ".read": "auth != null",
           ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com'))",

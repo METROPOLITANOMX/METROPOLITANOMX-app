@@ -703,6 +703,24 @@ body.piloto-hud .taller-controles button{
   border:1px solid #6b8795;border-radius:6px;background:rgba(7,15,25,.88);color:#fff;font-size:12px
 }
 body.piloto-hud .taller-controles button[aria-pressed="true"]{border-color:#ffcf39;color:#ffdf75}
+body.piloto-hud #showroomEscena #selectorCategoriaDemo:not([hidden]){
+  position:absolute;top:calc(var(--taller-selector-top,100px) + 44px);left:8px;z-index:12;
+  display:grid;gap:4px;width:min(250px,calc(100vw - 16px));padding:7px;
+  border:1px solid #6fa4ce;border-radius:8px;background:rgba(7,15,25,.94);color:#fff;
+  box-shadow:0 4px 16px rgba(0,0,0,.4);pointer-events:auto
+}
+body.piloto-hud #showroomEscena #selectorCategoriaDemo[hidden],
+body.piloto-hud:not(.showroom-activo) #showroomEscena #selectorCategoriaDemo{display:none!important}
+body.piloto-hud #showroomEscena #selectorCategoriaDemo label{color:#ffdc47;font-size:12px;font-weight:bold}
+body.piloto-hud #showroomEscena #selectorCategoriaDemo select{
+  width:100%;min-height:36px;margin:0;padding:5px 8px;border:1px solid #6fa4ce;
+  border-radius:6px;background:#101b27;color:#fff;font-size:14px
+}
+body.piloto-hud #showroomEscena #estadoCategoriasP{font-size:11px;line-height:1.2}
+body.piloto-hud #showroomEscena #avisoPrivacidadCategoriasP:not([hidden]){
+  padding:5px;border:1px solid #8a6536;border-radius:5px;background:rgba(45,28,24,.94);
+  color:#ffe2b7;font-size:10px;line-height:1.2
+}
 body.piloto-hud .selector-modelo3d{padding:6px;border:1px solid #6fa4ce;border-radius:6px;background:rgba(7,15,25,.94);color:#fff}
 body.piloto-hud .selector-modelo3d label{display:block;color:#ffdc47;font-weight:bold;font-size:12px}
 body.piloto-hud .selector-modelo3d select{display:block;width:100%;margin:3px 0;min-height:36px;font-size:14px}
@@ -1024,6 +1042,7 @@ body.piloto-hud .piloto-identidad-card,body.piloto-hud:not(.sol) .piloto-identid
   body.piloto-hud.taller-vista-limpia #estadoMicroRadioP,
   body.piloto-hud.taller-vista-limpia #avisoRadioP,
   body.piloto-hud.taller-vista-limpia #showroomEscena .taller-controles,
+  body.piloto-hud.taller-vista-limpia #selectorCategoriaDemo,
   body.piloto-hud.taller-vista-limpia #selectorModelo3DTaller,
   body.piloto-hud.taller-vista-limpia #estadoVistaMotoP{display:none!important}
   body.piloto-hud #showroomEscena .selector-modelo3d-taller{
