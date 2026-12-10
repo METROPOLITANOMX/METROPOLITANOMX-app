@@ -1,4 +1,17 @@
 var _radioAuth = mxCrearAuthAdmin(), _radioAutenticado = typeof mxDemoDireccionSolicitada!=="undefined" && mxDemoDireccionSolicitada, _radioLicenciaAutorizada = false, _radioGuardando = false, _radioAccediendo = false, _radioError = "";
+var _timerErrorRadioDir = 0;
+
+function mostrarErrorRadioTemporalDir(mensaje) {
+  _radioError = mensaje;
+  pintarControlRadioDir();
+  if (_timerErrorRadioDir) clearTimeout(_timerErrorRadioDir);
+  _timerErrorRadioDir = setTimeout(function() {
+    if (_radioError !== mensaje) return;
+    _radioError = "";
+    _timerErrorRadioDir = 0;
+    pintarControlRadioDir();
+  }, 5000);
+}
 
 function pintarControlRadioDir() {
   var control = rootCache.radioControl || {}, boton = document.getElementById("btnRadioPilotos");
@@ -87,7 +100,7 @@ function restaurarSesionRadioDir() {
     _radioAutenticado = false;
     if (!/Sesión administrativa no iniciada/.test(String(err && err.message || err))) throw err;
     return registrarPermisoRadioDireccion().catch(function(error) {
-      _radioError = "No se pudo habilitar la radio con la licencia de Dirección: " + error.message;
+      mostrarErrorRadioTemporalDir("No se pudo habilitar la radio con la licencia de Dirección: " + error.message);
       console.error("No se pudo autorizar la radio con la licencia de Dirección:", error);
     });
   }).catch(function(err) {
