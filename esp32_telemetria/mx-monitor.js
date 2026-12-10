@@ -7,10 +7,8 @@ var mxMonitor = (function() {
     var auth = typeof adminAuth !== "undefined" ? adminAuth :
       (typeof _radioAuth !== "undefined" && (typeof _radioAutenticado === "undefined" || _radioAutenticado) ? _radioAuth : null);
     if (auth) return auth.fetch(url, opciones);
-    if ((typeof adminAuth !== "undefined" || typeof _radioAuth !== "undefined") &&
-        String(opciones.method || "GET").toUpperCase() !== "GET" &&
-        String(opciones.method || "GET").toUpperCase() !== "HEAD")
-      return Promise.reject(new Error("Inicia sesión con la cuenta Firebase administradora antes de modificar la sala."));
+    if (typeof mxAuthAnonimo !== "undefined" && mxAuthAnonimo && typeof mxAuthAnonimo.fetch === "function")
+      return mxAuthAnonimo.fetch(url, opciones);
     return fetch(url, opciones);
   }
 

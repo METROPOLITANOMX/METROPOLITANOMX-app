@@ -17,7 +17,7 @@ function fetchDirectorFirebase(url, opciones, tiempoMs) {
 }
 function directorTieneSesionFirebase() {
   return (typeof mxDemoDireccionSolicitada !== "undefined" && mxDemoDireccionSolicitada) ||
-    (typeof _radioAutenticado !== "undefined" && _radioAutenticado);
+    (typeof mxAuthAnonimo !== "undefined" && mxAuthAnonimo && typeof mxAuthAnonimo.fetch === "function");
 }
 
 var dirSessionId = sessionStorage.getItem("mxp_dir_sess");

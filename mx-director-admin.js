@@ -4,32 +4,19 @@ function mxDirectorFirebaseFetch(url, opciones, tiempoMs) {
     (typeof _radioAuth !== "undefined" &&
       (typeof _radioAutenticado === "undefined" || _radioAutenticado) ? _radioAuth : null);
   var demo = typeof mxDemoDireccionSolicitada !== "undefined" && mxDemoDireccionSolicitada;
-  var metodo = String(opciones.method || "GET").toUpperCase();
-  function pedir() {
-    if (demo) return fetch(url, opciones);
-    if (auth) return auth.fetch(url, opciones);
-    if (metodo !== "GET" && metodo !== "HEAD" &&
-        (typeof adminAuth !== "undefined" || typeof _radioAuth !== "undefined")) {
-      return Promise.reject(new Error("Inicia sesión con la cuenta Firebase administradora antes de modificar la sala."));
-    }
-    return fetch(url, opciones);
-  }
-  var timeout = Number(tiempoMs) || 0;
-  if (timeout <= 0 || typeof AbortController === "undefined") return pedir();
-  var controller = new AbortController(), agotado = false;
-  var solicitud = Object.assign({}, opciones, { signal:controller.signal });
-  var authOriginal = auth;
-  function pedirConTimeout() {
+  function pedir(solicitud) {
     if (demo) return fetch(url, solicitud);
-    if (authOriginal) return authOriginal.fetch(url, solicitud);
-    if (metodo !== "GET" && metodo !== "HEAD" &&
-        (typeof adminAuth !== "undefined" || typeof _radioAuth !== "undefined")) {
-      return Promise.reject(new Error("Inicia sesión con la cuenta Firebase administradora antes de modificar la sala."));
-    }
+    if (auth) return auth.fetch(url, solicitud);
+    if (typeof mxAuthAnonimo !== "undefined" && mxAuthAnonimo && typeof mxAuthAnonimo.fetch === "function")
+      return mxAuthAnonimo.fetch(url, solicitud);
     return fetch(url, solicitud);
   }
+  var timeout = Number(tiempoMs) || 0;
+  if (timeout <= 0 || typeof AbortController === "undefined") return pedir(opciones);
+  var controller = new AbortController(), agotado = false;
+  var solicitud = Object.assign({}, opciones, { signal:controller.signal });
   var timer = setTimeout(function() { agotado = true; controller.abort(); }, timeout);
-  return pedirConTimeout().catch(function(err) {
+  return pedir(solicitud).catch(function(err) {
     if (!agotado) throw err;
     var error = new Error("Sin respuesta tras " + Math.ceil(timeout / 1000) + " s");
     error.name = "TimeoutError";

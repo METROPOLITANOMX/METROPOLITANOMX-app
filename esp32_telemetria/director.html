@@ -195,7 +195,7 @@ if (parametroDemoDireccion !== null && !mxDemoDireccionSolicitada) {
     <div id="revisionesRadioDir" class="card" style="display:none"></div>
     <details id="configRadioDireccion" class="card">
       <summary>🎙️ Control de radio de pilotos</summary>
-      <p>Este control conserva la protección de administrador y reutiliza la sesión activa de esta pestaña. Si no has iniciado sesión, hazlo una vez desde <a href="admin.html">Administración</a> y vuelve aquí.</p>
+      <p>La operativa usa autenticación automática. Firebase comprueba si el cambio del bloqueo compartido está permitido por las reglas vigentes.</p>
       <div id="estadoRadioDir" role="status" aria-live="polite"></div>
     </details>
     <div class="top">
@@ -568,10 +568,10 @@ if (parametroDemoDireccion === null || (mxDemoDireccionSolicitada && window.mxDe
   ["vendor/firebase/firebase-app-compat.js","vendor/firebase/firebase-database-compat.js",
    "mx-core.js?v=202612140900","mx-zona-pista.js?v=202612100500","mx-radio.js?v=202612121400",
    "mx-auth.js?v=202612160400","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200",
-   "mx-monitor.js?v=202612121700","mx-garaje.js?v=202612120100","mx-garaje-color.js?v=202612070600",
+   "mx-monitor.js?v=202612160600","mx-garaje.js?v=202612120100","mx-garaje-color.js?v=202612070600",
    "mx-tiempos.js?v=202612121500","mx-director-cam.js?v=202612121700","mx-director-carrera.js?v=202612121700",
-   "mx-director-admin.js?v=202612121700","mx-director-radio.js?v=202612160400",
-   "mx-director-monitor.js?v=202612121700","mx-director-main.js?v=202612121700",
+   "mx-director-admin.js?v=202612160500","mx-director-radio.js?v=202612160500",
+   "mx-director-monitor.js?v=202612121700","mx-director-main.js?v=202612160500",
    "mx-radio-vistas.js?v=202611301400"].forEach(function(src){document.write('<script src="'+src+'"><\/script>');});
 } else if(mxDemoDireccionSolicitada) {
   document.body.textContent="No se pudo aislar la demo de Dirección. No se ha iniciado la consola.";
