@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const codigo = fs.readFileSync(path.join(__dirname, "..", "mx-core.js"), "utf8");
+const {cargarCategoriasMx}=require("./test-helpers");
 
 function entorno(fetchImpl) {
   const datos = new Map(), escrituras = [];
@@ -117,6 +118,7 @@ test("Dirección aplica la preferencia al volver a espera con una escritura cond
 test("el hangar muestra solo imágenes locales válidas o el logo", () => {
   const ctx = { esc:s => String(s), console };
   vm.createContext(ctx);
+  cargarCategoriasMx(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("function mxFotoDataValida"), codigo.indexOf("function escJs")), ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("function mxColorTv"), codigo.indexOf("function mxFirmaTv")), ctx);
   const moto = { colores:[{hex:"#00e676"}] };

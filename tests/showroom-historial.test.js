@@ -5,11 +5,19 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const leer = nombre => fs.readFileSync(path.join(__dirname, "..", nombre), "utf8");
+const {cargarCategoriasMx}=require("./test-helpers");
+
+function crearContexto(ctx) {
+  if (!Object.prototype.hasOwnProperty.call(ctx,"modoDemo")) ctx.modoDemo=false;
+  if (!Object.prototype.hasOwnProperty.call(ctx,"_pilotoEnDireccion")) ctx._pilotoEnDireccion=false;
+  vm.createContext(ctx);
+  cargarCategoriasMx(ctx);
+}
 
 function cargarTiempos(ctx) {
   if (!ctx.mxGar.claveHistorial) ctx.mxGar.claveHistorial=()=>"mxp_hist_ana";
   if (!ctx.mxGar.sincronizarTandaNube) ctx.mxGar.sincronizarTandaNube=()=>{};
-  vm.createContext(ctx);
+  crearContexto(ctx);
   vm.runInContext(leer("mx-tiempos.js"),ctx);
 }
 
@@ -19,7 +27,7 @@ test("un fallo del visor conserva la foto y no bloquea la inicialización", () =
   const ctx={mxMostrarModelos3D:true,document:{getElementById:id=>nodos[id],addEventListener(){},createElement(){throw Error("visor no disponible");}},window:{addEventListener(){}},
     console:{error:(...args)=>errores.push(args)},mxHangarHtml:()=>"<img alt='foto'>",mxFotoHangar:()=>"foto"};
   const codigo=leer("mx-piloto.js");
-  vm.createContext(ctx);
+  crearContexto(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("var _visor3DP = null;"),codigo.indexOf("function pintarShowroom()")),ctx);
   assert.doesNotThrow(()=>ctx.actualizarVisor3DP({}));
   assert.match(panoramica.innerHTML,/foto/);
@@ -32,7 +40,7 @@ test("cambiar el color guardado no altera los materiales ni la textura del model
   const codigo=leer("mx-piloto.js"), moto={disc:"MX",color3d:"#ff0000"}, llamadas=[];
   const ctx={mxMostrarModelos3D:true,document:{getElementById:()=>({}),addEventListener(){}},window:{addEventListener(){}},console:{error:(mensaje,err)=>{throw err||Error(mensaje);}},modoRally:false,mxModelos:{seleccion:()=>"modelo"},
     mxGar:{_s:{motos:[moto],idx:0},colorMoto3D:m=>m.color3d}};
-  vm.createContext(ctx);
+  crearContexto(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("var _visor3DP = null;"),codigo.indexOf("function pintarShowroom()")),ctx);
   const pbr={
     setBaseColorFactor:()=>llamadas.push("factor"),baseColorTexture:{setTexture:()=>llamadas.push("textura")}
@@ -57,7 +65,7 @@ test("alternar vista guarda la preferencia y requiere un recorte lateral", () =>
   const ctx={uid:"ana",mxMostrarModelos3D:true,mxModelos:{seleccion:()=>"modelo"},mxGar:{_s:{motos:[moto],idx:0}},mxFotoDataValida:v=>typeof v==="string"&&v.startsWith("data:image/"),
     mxFotoHangar:()=>"",localStorage:{setItem:(k,v)=>{guardado[k]=v;}},
     document:{addEventListener(){},getElementById:id=>id==="btn-toggle-vista-moto"?boton:id==="estadoVistaMotoP"?estado:null},window:{addEventListener(){}}};
-  vm.createContext(ctx);
+  crearContexto(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("var _visor3DP = null;"),codigo.indexOf("function pintarShowroom()")),ctx);
   ctx._visor3DP={escena,vista:"3d"};
   ctx.alternarVistaMotoP();
@@ -79,7 +87,7 @@ test("la rotación táctil se habilita solo con el modelo 3D cargado", () => {
     contains:k=>clases.has(k),toggle(k,v){if(v)clases.add(k);else clases.delete(k);}
   }};
   const ctx={document:{addEventListener(){},getElementById:id=>id==="btn-girar-moto3d"?boton:null},window:{addEventListener(){}}};
-  vm.createContext(ctx);
+  crearContexto(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("var _visor3DP = null;"),codigo.indexOf("function pintarShowroom()")),ctx);
   ctx._visor3DP={escena,visor:{loaded:true},fotoVisible:false};
   ctx.actualizarControlGiroMoto3DP();
@@ -100,7 +108,7 @@ test("el pellizco amplía la escena manteniendo el punto de contacto", () => {
     getBoundingClientRect:()=>({left:-wrapper.scrollLeft,top:-wrapper.scrollTop,width:400*escala,height:225*escala})};
   const ctx={window:{matchMedia:()=>({matches:true}),addEventListener(){}},document:{addEventListener(){}},console};
   const codigo=leer("mx-piloto.js");
-  vm.createContext(ctx);
+  crearContexto(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("var _visor3DP = null;"),codigo.indexOf("function pintarShowroom()")),ctx);
   ctx.iniciarGestosTaller3DP(wrapper,panoramica);
   const evento=(x1,x2)=>({touches:[{clientX:x1,clientY:90},{clientX:x2,clientY:90}],preventDefault(){this.prevenido=true;},stopPropagation(){}});
@@ -120,7 +128,7 @@ test("el garaje presenta una barra compartida y miniaturas de fotos", () => {
     mxIngeniero:{formulario:()=>'<div id="asistenteSetup"></div>'},mxFichaFormulario:()=>'<div id="reglajes"></div>',
     mxHangarHtml:()=>"",mxFotoHangar:()=>"",esc:s=>s};
   const codigo=leer("mx-garaje.js"), inicio=codigo.indexOf("  function injectUI()"), fin=codigo.indexOf("  function pintarMuestras()");
-  vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
+  crearContexto(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
   ctx.injectUI();
   const orden=["selMotoGar","escenaGaraje","gridFotosGar","lblFirmaGar","reglajes","gEstadoSetup","infoDesgasteGar"];
   const posiciones=orden.map(id=>slot.innerHTML.indexOf('id="'+id+'"'));
@@ -142,7 +150,7 @@ test("los accesos rápidos abren el garaje y despliegan el reglaje solicitado", 
   const exterior={open:false}, grupo={open:false,parentElement:{closest:()=>exterior}}, el={closest:s=>s==="details"?grupo:null,scrollIntoView(){this.visible=true;}};
   const ctx={_tabAct:"showroom",verTab(t){ctx._tabAct=t;},window:{addEventListener(){}},document:{addEventListener(){},getElementById:id=>id==="gGyro"?el:null}};
   const codigo=leer("mx-piloto.js"), inicio=codigo.indexOf("function abrirAccesoGaraje("), fin=codigo.indexOf("function pintarShowroom()");
-  vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
+  crearContexto(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
   ctx.abrirAccesoGaraje("gGyro");
   assert.equal(ctx._tabAct,"garaje");
   assert.equal(grupo.open,true);
@@ -155,7 +163,7 @@ test("las acciones compartidas apuntan a la foto elegida y deshabilitan operacio
   const nombres=["abrirCamFoto","abrirGaleriaFoto","quitarFondoIA","abrirEditorFoto","restaurarFotoOriginal","borrarFoto"];
   const acciones=nombres.map(n=>({getAttribute:()=>n,disabled:false}));
   const ctx={document:{querySelectorAll:s=>s.includes("#gridFotosGar")?miniaturas:acciones},console};
-  vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+  crearContexto(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
   ctx.mxGar._s.motos=[{fotos:["foto","","otra",""],fotosRecortadas:["recorte","","",""]}];
   ctx.mxGar.seleccionarFoto(1);
   assert.deepEqual(miniaturas.map(x=>x["aria-pressed"]),["false","true","false","false"]);
@@ -178,7 +186,7 @@ test("el carrusel selecciona la moto centrada y alterna solo entre sus fotos", (
     querySelector:s=>s.includes("imagen")?imagen:null};
   const ctx={document:{querySelector:()=>carrusel},setTimeout:fn=>{temporizador=fn;return 1;},clearTimeout(){},
     mxFotoHangar:m=>m.fotos[0],mxFotoDataValida:()=>true,esc:String};
-  vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+  crearContexto(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
   ctx.mxGar._s.motos=[{modelo:"Una",fotos:["foto1","foto2"]},{modelo:"Dos",fotos:[]}];
   ctx.mxGar.cambiarMoto=i=>{cambiada=i;ctx.mxGar._s.idx=i;};
   ctx.mxGar.alternarFotoCarrusel(1);assert.match(imagen.innerHTML,/foto2/);
@@ -195,7 +203,7 @@ test("la radio en Solo conserva activa la vista de pista y permite volver sin ce
     mxGar:{cerrarCamaras(){},pintarGaraje(){},pintarTiempos(){}},establecerVistaLimpiaP(){},actualizarLipoP(){},activarWakeLock(){},ubicarVisor3DP(){},
     mxCancelarVoz(){},alert(){throw Error("La radio debería estar disponible");}};
   const codigo=leer("mx-piloto.js"), inicio=codigo.indexOf("function verTab("),fin=codigo.indexOf("function abrirAccesoGaraje(");
-  vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
+  crearContexto(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
   ctx.verTab("ingeniero");
   assert.equal(ctx._tabAct,"sala");assert.equal(ids.sec_sala.style.display,"block");
   assert.equal(ids.sec_ingeniero.style.display,"block");assert.equal(clases.has("radio-en-solo"),true);
@@ -215,7 +223,7 @@ test("la radio escucha al cambiar de Pista a Garaje, Ingeniero y Tiempos hasta a
     mxGar:{cerrarCamaras(){},pintarGaraje(){},pintarTiempos(){}},establecerVistaLimpiaP(){},actualizarLipoP(){},activarWakeLock(){},ubicarVisor3DP(){},
     reconciliarNotasVozP(){},pintarShowroom(){},mxCancelarVoz(){throw Error("No debe cancelar la voz al cambiar de pestaña.");},
     alert(){throw Error("Cambio de pestaña inesperadamente bloqueado.");}};
-  vm.createContext(ctx);vm.runInContext(leer("mx-radio.js"),ctx);
+  crearContexto(ctx);vm.runInContext(leer("mx-radio.js"),ctx);
   ctx._radioMicroP=ctx.mxRadio.crearMicrofono({nombre:()=>"Gigi",estado:(texto,activo)=>estados.push(activo),procesar:c=>comandos.push(c.tipo)});
   const codigo=leer("mx-piloto.js");vm.runInContext(codigo.slice(codigo.indexOf("function verTab("),codigo.indexOf("function abrirAccesoGaraje(")),ctx);
   ctx._radioMicroP.alternar();
@@ -237,7 +245,7 @@ test("el acabado limpia halos, añade margen incluso en bordes y limita el ancho
   let limpiado, salida;
   const source={width:1200,height:1,getContext:()=>({getImageData:()=>({data:raw}),putImageData:i=>{limpiado=i.data;}})};
   const ctx={document:{createElement:()=>salida={width:0,height:0,getContext:()=>({drawImage(){},getImageData:()=>({data:new Uint8ClampedArray(salida.width*salida.height*4)}),putImageData(){}}),toDataURL:()=>"png"}},Uint8ClampedArray,Math,Error};
-  vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+  crearContexto(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
   ctx.mxOptimizarFoto=()=>"png";
   assert.equal(ctx.mxAcabadoFoto(source,true),"png");
   assert.equal(limpiado[3],0); assert.equal(limpiado[7],255);
@@ -257,7 +265,7 @@ test("la compresión respeta dimensiones, tamaño y transparencia incluso sin We
         return "data:"+formato+";base64,"+"A".repeat(Math.ceil(this.width*this.height*0.7));
       }
     }},Uint8ClampedArray,Math,Error};
-    vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+    crearContexto(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
     const salida=ctx.mxOptimizarFoto({},4000,3000);
     assert.ok(salida.length<250*1024);
     assert.ok(Math.max(canvas.width,canvas.height)<=(transparente?900:1080));
@@ -273,7 +281,7 @@ test("si falla la cuota al guardar una foto se conserva la imagen anterior", () 
   class Lector {readAsDataURL(f){this.result=f.data;this.onload();}}
   const ctx={Image:Imagen,FileReader:Lector,console:{error(){}},document:{getElementById:id=>nodos[id]},
     localStorage:{setItem(){throw Object.assign(new Error("quota"),{name:"QuotaExceededError"});}},alert:msg=>avisos.push(msg)};
-  vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);ctx.mxOptimizarFoto=()=>"foto-comprimida";
+  crearContexto(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);ctx.mxOptimizarFoto=()=>"foto-comprimida";
   const moto={fotos:["anterior"],fotosRecortadas:["recorte"],fotoShowroomSlot:0};
   ctx.mxGar._s.motos=[moto];ctx.mxGar._s.cfg={uid:"ana"};
   ctx.mxGar.abrirGaleriaFoto(0);ctx.mxGar.recibirFoto({files:[{type:"image/jpeg",data:"foto"}]});
@@ -292,7 +300,7 @@ test("clima usa las coordenadas del circuito y respeta modo offline", async () =
   const ctx={document:{getElementById:id=>nodos[id]},localStorage:{getItem:()=>"METROPOLITANO"},circMeta:{gps:{lat:40.5,lng:-3.8}},circNom:"Circuito",_modoOfflineP:false,
     navigator:{onLine:true},fetch:url=>{urls.push(url);return Promise.resolve({ok:true,json:()=>Promise.resolve(datos)});},
     esc:String,console,setTimeout,clearTimeout,Date,Number,Promise,encodeURIComponent};
-  const codigo=leer("mx-piloto.js");vm.createContext(ctx);
+  const codigo=leer("mx-piloto.js");crearContexto(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("function conexionDisponiblePiloto()"),codigo.indexOf("function getTratoPiloto()")),ctx);
   assert.equal(urls.length,0);ctx.abrirClimaP();await new Promise(r=>setImmediate(r));
   assert.match(urls[0],/latitude=40\.433056&longitude=-3\.596111/);
@@ -346,7 +354,7 @@ test("IA se carga al solicitarla, conserva el original y descarta resultados obs
     document:{getElementById:id=>elementos[id],createElement:()=>({getContext:()=>({drawImage(){}})})},
     localStorage:{setItem:(k,v)=>{guardado=JSON.parse(v);}},alert:msg=>{throw Error(msg);},
     mxHangarHtml:()=>"",mxFotoHangar:()=>"",esc:String};
-  vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+  crearContexto(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
   ctx.mxCargarModeloFoto=()=>{cargar++;return Promise.resolve({removeBackground:(blob,opts)=>{opciones=opts;return new Promise(r=>{finalizar=r;});}});};
   ctx.mxAcabadoFoto=()=>"data:image/png;base64,cmVjb3J0ZQ==";
   const original="data:image/jpeg;base64,b3JpZ2luYWw=",m={fotos:[original],colores:[]};
@@ -365,7 +373,7 @@ test("Paddock recibe una copia reducida sin alterar la foto de alta calidad", as
   let salida, original;
   class Imagen {constructor(){this.naturalWidth=4000;this.naturalHeight=3000;}set src(v){original=v;this.onload();}}
   const ctx={Image:Imagen,Promise,Math,Error,document:{createElement:()=>salida={getContext:()=>({fillRect(){},drawImage(){}}),toDataURL:()=>"data:image/jpeg;base64,YQ=="}}};
-  vm.createContext(ctx);
+  crearContexto(ctx);
   const core=leer("mx-core.js");
   vm.runInContext(core.slice(core.indexOf("function mxFotoFirebase("),core.indexOf("function mxRegistrarVisita(")),ctx);
   vm.runInContext(leer("mx-garaje.js"),ctx);
@@ -374,7 +382,7 @@ test("Paddock recibe una copia reducida sin alterar la foto de alta calidad", as
 });
 
 test("el showroom prioriza el último recorte sin modificar fotos originales", () => {
-  const core=leer("mx-core.js"), ctx={Number}; vm.createContext(ctx);
+  const core=leer("mx-core.js"), ctx={Number}; crearContexto(ctx);
   vm.runInContext(core.slice(core.indexOf("function mxFotoHangar"),core.indexOf("function mxHangarHtml")),ctx);
   const moto={fotos:["original-1","original-2"],fotosRecortadas:["recorte-1","recorte-2"],fotoShowroomSlot:1};
   assert.equal(ctx.mxFotoHangar(moto),"recorte-2");
@@ -387,14 +395,14 @@ test("la varita de firma se inicializa y registra el gesto de captura", () => {
   let handler;
   const cv={addEventListener:(name,fn)=>{if(name==="pointerdown")handler=fn;}};
   const ctx={mxGar:{_s:{}},document:{getElementById:()=>cv}};
-  vm.createContext(ctx); vm.runInContext(leer("mx-garaje-color.js"),ctx);
+  crearContexto(ctx); vm.runInContext(leer("mx-garaje-color.js"),ctx);
   ctx.mxGar._initColor();
   assert.equal(ctx.mxGar._s.CW,240); assert.equal(ctx.mxGar._s.CH,160); assert.equal(typeof handler,"function");
 });
 
 test("el historial muestra las vueltas antiguas sin inventar distancia y calcula las nuevas por tanda", () => {
   const codigo=leer("mx-tiempos.js"), ctx={Number,Array,Math,Date,_s:{motos:[{disc:"MX"}],idx:0},esc:String,fmt:n=>(n/1000).toFixed(2)+" s"};
-  vm.createContext(ctx);
+  crearContexto(ctx);
   const core=leer("mx-core.js");
   vm.runInContext(core.slice(core.indexOf("function formatearMinutosSegundos("),core.indexOf("function hashTxt(")),ctx);
   const ficha=leer("mx-ficha.js");
@@ -427,10 +435,10 @@ test("el historial muestra las vueltas antiguas sin inventar distancia y calcula
 });
 test("ranking mundial muestra vuelta y tiempo teórico con milésimas",async()=>{
   const codigo=leer("mx-index.js"),core=leer("mx-core.js"),elementos={filSupMun:{value:"MX"},ordMun:{value:"TEO"},listaMundial:{}};
-  const ctx={Number,Math,String,Date,Object,console,_mundialConsulta:0,FB_ROOT:"/firebase",esIngles:false,
+  const ctx={Number,Math,String,Date,Object,console,_mundialConsulta:0,FB_ROOT:"/firebase",esIngles:false,disc:"MX",
     document:{getElementById:id=>elementos[id]},mxCabeceraTv:()=>"",mxPlacaTv:()=>"",esc:String,
     mxFirebaseCache:{leer:url=>Promise.resolve(url.includes("rankingMundial")?{a:{nombre:"Ana",disc:"MX",mejorMs:29480,teorico200Ms:74320}}:null)}};
-  vm.createContext(ctx);
+  crearContexto(ctx);
   vm.runInContext(core.slice(core.indexOf("function formatearMinutosSegundos("),core.indexOf("function hashTxt(")),ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("function cargarMundial("),codigo.indexOf("function darLikePaddock(")),ctx);
   ctx.cargarMundial();await new Promise(r=>setImmediate(r));
@@ -443,7 +451,7 @@ test("la tanda activa se bloquea y se habilita al caducar o finalizar", () => {
   const monitor={id:"m",estado:"ACTIVO",modo:"ENTRENAMIENTO",inicio:1000,inicioCrono:1000,participantes:{ana:{situacion:"ACTIVO",tsUltimoPaso:2000,tiempos:[{ms:700}]}}};
   const ctx={console,modoDemo:false,comparativaGuardadaP:()=>null,comparativaActualP:()=>null,claveResultadoIndividual:()=>"individual",horaLocalTanda:ts=>ts?{hhmm:"10:00",timestamp:ts}:null,_soloIndividual:null,usarSalaAmistosa:()=>false,rootCache:{sala:{monitor},pilotos:{}},uid:"ana",circNom:"Circuito",circId:"c",
     ahoraSrv:()=>5000,mxMonitor:{maximoVuelta:()=>4000,limite:()=>0},performance:{now:()=>6000},localStorage:{getItem:()=>null},mxGar:{_s:{hist:[]}}};
-  vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,codigo.indexOf("mxIngeniero.init(",inicio)),ctx);
+  crearContexto(ctx);vm.runInContext(codigo.slice(inicio,codigo.indexOf("mxIngeniero.init(",inicio)),ctx);
   assert.equal(ctx.tandaActualParaCompartir().vueltaActiva,true);
   monitor.participantes.ana.detencionTs=3000;
   assert.equal(ctx.tandaActualParaCompartir().vueltaActiva,false);
@@ -471,9 +479,10 @@ test("el botón manual respeta el mínimo en entrenamiento y rodar solo",()=>{
   const piloto={tsUltimoPaso:10000},sala={estado:"EN_CURSO",modoJuego:"ENTRENAMIENTO",minLapSec:4};
   const ctx={Number,Math,Promise,uid:"ana",rootCache:{sala,pilotos:{ana:piloto}},_soloIndividual:null,
     usarSalaAmistosa:()=>false,ahoraSrv:()=>ahora,performance:{now:()=>ahora},document:{getElementById:id=>elementos[id]},
+    mxMonitor:{minimoVuelta:(sala,defecto)=>Math.max(defecto,(sala.minLapSec||0)*1000)},
     desbloquearAudioP(){},registrarVuelta(){pasos++;},guardarResultadoIndividual(){guardados++;},sincronizarHistorialIndividual(){},
     textoTiemposIndividual:()=>"tiempos",avisarPasoMetaP(){},registrarUsoMantenimientoP(){}};
-  vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
+  crearContexto(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
   ctx.sumarVueltaManual();assert.equal(pasos,0);assert.match(elementos.lblDeltaVivo.textContent,/tiempo mínimo/);
   ahora=14000;ctx.sumarVueltaManual();assert.equal(pasos,1);
   ctx._soloIndividual={fase:"en_curso",ultimoPaso:10000,vueltas:0,tiempos:[],maxLapMs:60000};
@@ -482,7 +491,7 @@ test("el botón manual respeta el mínimo en entrenamiento y rodar solo",()=>{
   assert.equal(ctx._soloIndividual.tiempos[0].manual,true);
 });
 test("parar desde pista solicita el cierre compartido también en entrenamiento",async()=>{
-  const codigo=leer("mx-piloto.js"),inicio=codigo.indexOf("function finalizarTandaPiloto()"),fin=codigo.indexOf("function cambioMenuAmistoso()",inicio);
+  const codigo=leer("mx-piloto.js"),inicio=codigo.indexOf("function cerrarMonitorPiloto("),fin=codigo.indexOf("function cambioMenuAmistoso()",inicio);
   const elementos={btnFinalizarTandaP:{},vivoReloj:{},estadoMicroRadioP:{},lblDeltaVivo:{}};
   const sala={monitor:{id:"m",modo:"ENTRENAMIENTO",estado:"ACTIVO",participantes:{ana:{tiempos:[10000]}}}};
   let cierre;
@@ -491,7 +500,7 @@ test("parar desde pista solicita el cierre compartido también en entrenamiento"
     document:{getElementById:id=>elementos[id]},
     mxMonitor:{finalizar:async(base,id,forzar)=>{cierre={base,id,forzar};return {cambiado:true,sala:{monitor:{...sala.monitor,cierreTs:123}},resultado:{cierrePendiente:true}};}},
     pintarSalaUI(){}};
-  vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
+  crearContexto(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
   await ctx.finalizarTandaPiloto();
   assert.equal(cierre.id,"m");assert.equal(cierre.forzar,true);
   assert.equal(ctx.rootCache.sala.monitor.estado,"ACTIVO");
@@ -659,7 +668,7 @@ test("mantenimiento cuenta vueltas una vez por sesión y reinicia piezas indepen
   const elementos={infoDesgasteGar:{},notaMantenimiento_cadena:{value:"Cadena nueva"}}, datos={};
   const ctx={console,JSON,Number,Array,Object,String,Math,Date,Promise,esc:String,alert(){},
     document:{getElementById:id=>elementos[id]||null},localStorage:{setItem:(k,v)=>datos[k]=v}};
-  vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+  crearContexto(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
   const moto={vtas:12};ctx.mxGar._s.motos=[moto];ctx.mxGar._s.cfg={uid:"ana"};
   ctx.mxGar.registrarUsoMantenimiento("tanda",0);
   ctx.mxGar.registrarUsoMantenimiento("tanda",3);
@@ -688,7 +697,7 @@ test("mantenimiento cuenta vueltas una vez por sesión y reinicia piezas indepen
 test("las caídas de mantenimiento son idempotentes y quedan asociadas a la moto activa",()=>{
   const datos={},ctx={console,JSON,Number,Array,Object,String,Math,Date,Promise,esc:String,alert(){},
     document:{getElementById:()=>null},localStorage:{setItem:(k,v)=>datos[k]=v}};
-  vm.createContext(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+  crearContexto(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
   const primera={vtas:0},segunda={vtas:0};ctx.mxGar._s.motos=[primera,segunda];ctx.mxGar._s.cfg={uid:"ana"};
   ctx.mxGar.registrarCaidasMantenimiento("tanda",0);
   ctx.mxGar.registrarCaidasMantenimiento("tanda",1);
@@ -701,7 +710,7 @@ test("las caídas de mantenimiento son idempotentes y quedan asociadas a la moto
 test("la pizarra prioriza la revisión LiPo sin afirmar que mide la carga",()=>{
   const codigo=leer("mx-piloto.js"),board={hidden:true,textContent:""};
   const ctx={document:{getElementById:()=>board},_lipoP:{ms:0},esNitroP:()=>false,setTimeout:()=>1,clearTimeout(){}};
-  vm.createContext(ctx);
+  crearContexto(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("var _pitBoardTimerP="),codigo.indexOf("function esRecordTandaP(")),ctx);
   ctx.mostrarPitBoardP(true,3);assert.match(board.textContent,/RÉCORD/);
   ctx._lipoP.ms=600000;ctx.mostrarPitBoardP(true,4);
@@ -717,7 +726,7 @@ test("LiPo cuenta solo pista visible, pausa en boxes y persiste el reset",()=>{
     _soloIndividual:null,_tabAct:"showroom",_lipoActivoP:false,_lipoMarcaP:0,_lipoUltimaSesionP:"",_lipoUltimasVueltasP:0,_lipoUltimoGuardadoP:0,_lipoBoxesP:null,_lipoUltimoPasoP:"",_lipoFinVentanaP:0,_pilotoCerrandoP:false,
     _lipoP:{ms:0,vueltas:0,avisada:false},avisoLipoP:false,radioContextoP:()=>({id:"tanda",piloto,sala:{tsInicio:1}}),ingenieroEnPistaP:()=>rodando,ahoraSrv:()=>ahora,
     mxHablar:t=>dichos.push(t),radioResponderP:t=>dichos.push(t),formatearMinutosSegundos:String};
-  vm.createContext(ctx);vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("var ultimoUsoNombreMs")),ctx);
+  crearContexto(ctx);vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("var ultimoUsoNombreMs")),ctx);
   ctx.actualizarLipoP();ahora=800000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,0);assert.equal(dichos.length,0);
   ctx._tabAct="sala";ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,0);
   piloto.tsUltimoPaso=ahora;ctx.actualizarLipoP();
@@ -744,7 +753,7 @@ test("LiPo de Modo Solo empieza al dar salida y se detiene al cerrar la tanda",(
     _lipoUltimaSesionP:"",_lipoUltimasVueltasP:0,_lipoUltimoGuardadoP:0,_lipoBoxesP:null,_pilotoCerrandoP:false,
     _lipoP:{ms:0,vueltas:0,avisada:false},radioContextoP:()=>({solo:true,id:"solo",piloto:solo}),ingenieroEnPistaP:()=>rodando,ahoraSrv:()=>ahora,
     mxHablar(){},radioResponderP(){},formatearMinutosSegundos:String};
-  vm.createContext(ctx);vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("var ultimoUsoNombreMs")),ctx);
+  crearContexto(ctx);vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("var ultimoUsoNombreMs")),ctx);
   ctx.actualizarLipoP();ahora=600000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,0);
   solo.fase="en_curso";solo.hora_inicio=ahora;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,0);
   solo.ultimoPaso=ahora;ctx.actualizarLipoP();
@@ -761,7 +770,7 @@ test("LiPo deja de sumar exactamente al cumplir dos minutos desde el último pas
     _lipoBoxesP:null,_pilotoCerrandoP:false,_lipoP:{ms:0,vueltas:0,avisada:false},
     radioContextoP:()=>({id:"tanda",piloto,sala:{tsInicio:1}}),ingenieroEnPistaP:()=>true,ahoraSrv:()=>ahora,
     mxHablar(){},radioResponderP(){},formatearMinutosSegundos:String};
-  vm.createContext(ctx);vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("var ultimoUsoNombreMs")),ctx);
+  crearContexto(ctx);vm.runInContext(codigo.slice(codigo.indexOf("function getTratoPiloto()"),codigo.indexOf("var ultimoUsoNombreMs")),ctx);
   ctx.actualizarLipoP();ahora+=120001;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,120000);
   ahora+=300000;ctx.actualizarLipoP();assert.equal(ctx._lipoP.ms,120000);assert.equal(ctx._lipoActivoP,false);
 });
@@ -776,7 +785,7 @@ test("clasificación conjunta usa solo intervalos solapados y no altera los orig
     localStorage:{setItem(){}},document:{getElementById:id=>id==="resultadoTandasCoincidentes"?resultado:id==="btnUnirTandasCoincidentes"?boton:null},
     ahoraSrv:()=>inicio,esc:String,fmt:n=>String(n),FB_ROOT:"/firebase",
     mxGar:{_s:{hist:[],cfg:{uid:"ana",circId:"c1",circNom:"Circuito",fbCirc:"/circuito"}}}};
-  vm.createContext(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);
+  crearContexto(ctx);vm.runInContext(leer("mx-tiempos.js"),ctx);
   assert.equal(await ctx.mxGar.unirTandasCoincidentes(),true);
   assert.ok(resultado.innerHTML.indexOf("Carlos")<resultado.innerHTML.indexOf("Luis"));
   assert.ok(resultado.innerHTML.indexOf("Luis")<resultado.innerHTML.indexOf("Ana"));

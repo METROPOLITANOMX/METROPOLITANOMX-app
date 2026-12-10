@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { cargarCategoriasMx } = require("./test-helpers");
 const leer = nombre => fs.readFileSync(path.join(__dirname, "..", nombre), "utf8");
 
 function transaccionContexto(valor) {
@@ -36,6 +37,7 @@ test("transacción reintenta una carrera y conserva el récord más rápido", as
 
 test("publicación automática de vuelta no sustituye un récord mundial mejor", async () => {
   const e = transaccionContexto({ nombre:"Ana", mejorMs:9000 });
+  cargarCategoriasMx(e.c);
   const hist = [], moto = { vtas:0 }, sala = { monitor:{ id:"m", inicio:Date.now(), modo:"NORMAL" } };
   Object.assign(e.c, {
     FB_ROOT:"/raiz", ahoraSrv:() => Date.now(), fmt:String, fmtVoz:String,

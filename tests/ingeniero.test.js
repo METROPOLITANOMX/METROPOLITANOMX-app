@@ -37,7 +37,7 @@ test("formato compartido conserva milésimas y signos incluso bajo un segundo",(
 test("las frases de taller esperan 250 ms y una bandera interrumpe también durante la pausa",()=>{
   const c=cola(),q=c.ctx;q.hablarEnCola("Mira. Primer ajuste; segunda explicación.",3,{natural:true});
   c.tick(5150);assert.deepEqual(c.dichos,["Mira."]);
-  assert.equal(c.locuciones[0].rate,1.02);assert.equal(c.locuciones[0].pitch,1.02);
+  assert.equal(c.locuciones[0].rate,1.03);assert.equal(c.locuciones[0].pitch,1.02);
   c.fin();q.hablarEnCola("otro consejo",3);c.tick(249);
   assert.equal(c.dichos.length,1);c.tick(1);assert.equal(c.dichos[1],"Primer ajuste;");
   c.fin();c.tick(100);q.hablarEnCola("bandera",1);
@@ -48,11 +48,11 @@ test("el timbre por respuesta prevalece sobre el perfil vocal seleccionado",()=>
   q.window.mxVozPiloto=()=>({voice:voz,pitch:1.2,rate:1.1});
   q.hablarEnCola("respuesta Gemini",3,{pitch:1.05,rate:1.03});
   c.tick(5150);
-  assert.equal(c.locuciones[0].voice,voz);assert.equal(c.locuciones[0].pitch,1.05);assert.equal(c.locuciones[0].rate,1.02);
+  assert.equal(c.locuciones[0].voice,voz);assert.equal(c.locuciones[0].pitch,1.05);assert.equal(c.locuciones[0].rate,1.03);
   c.fin();
   q.hablarEnCola("respuesta local",3,{pitch:0.86,rate:0.96});
   c.tick(5150);
-  assert.equal(c.locuciones[1].pitch,0.86);assert.equal(c.locuciones[1].rate,1.02);
+  assert.equal(c.locuciones[1].pitch,0.86);assert.equal(c.locuciones[1].rate,0.96);
 });
 test("la cola prioriza Dirección, conserva la vuelta y separa el consejo cinco segundos de silencio",()=>{
   const c=cola(), q=c.ctx;
@@ -337,26 +337,29 @@ test("el récord de tanda exige mejorar una vuelta válida anterior",()=>{
   assert.equal(ctx.esRecordTandaP([30000,{ms:29000,incidente:"caida"}],29000),false);
 });
 test("la megafonía de Dirección identifica los cantos de vuelta destinados a un piloto",async()=>{
-  const codigo=leer("mx-director-carrera.js"), envios=[], voces=[];
+  const codigo=leer("mx-director-carrera.js"), envios=[], programados=[];
   const ctx={FB:"/circuito",ahoraSrv:()=>1000,Math,JSON,tokenRadioDir:()=>Promise.resolve(""),document:{getElementById:()=>null},
-    mxHablar:t=>voces.push(t),fetch:(url,opt)=>{envios.push({url,datos:JSON.parse(opt.body)});return Promise.resolve({ok:true});}};
+    mxProgramarAudioPista:(...args)=>programados.push(args),fetch:(url,opt)=>{envios.push({url,datos:JSON.parse(opt.body)});return Promise.resolve({ok:true});}};
   vm.createContext(ctx);
   ctx.fetchCarreraFirebase=ctx.fetch;
   vm.runInContext(codigo.slice(codigo.indexOf("function hablarYAntenas("),codigo.indexOf("function ejecutarComandoVozDirector(")),ctx);
   await ctx.hablarYAntenas("Ana, 30 segundos",false,true,false,"VUELTA","ana");
-  assert.deepEqual(voces,["Ana, 30 segundos"]);
+  assert.equal(programados.length,1);assert.equal(programados[0][2],false);assert.equal(programados[0][3],"Ana, 30 segundos");
+  assert.equal(envios[0].datos.playAt,programados[0][1]);
   assert.equal(envios[0].datos.tipo,"VUELTA");assert.equal(envios[0].datos.destinoUid,"ana");
   await ctx.hablarYAntenas("Bandera amarilla",true,true,true);
+  assert.equal(programados.length,2);
   assert.equal(envios[1].datos.destinoUid,"");assert.equal(envios[1].datos.texto,"Bandera amarilla");
 });
 test("la megafonía muestra el error cuando Firebase rechaza el envío",async()=>{
-  const codigo=leer("mx-director-carrera.js"),estado={textContent:""},ctx={FB:"/circuito",ahoraSrv:()=>1000,Math,JSON,console,
-    tokenRadioDir:()=>Promise.resolve(""),document:{getElementById:()=>estado},mxHablar(){},
+  const codigo=leer("mx-director-carrera.js"),estado={textContent:""},programados=[],ctx={FB:"/circuito",ahoraSrv:()=>1000,Math,JSON,console,
+    tokenRadioDir:()=>Promise.resolve(""),document:{getElementById:()=>estado},mxProgramarAudioPista:(...args)=>programados.push(args),
     fetch:()=>Promise.resolve({ok:false,status:403})};
   vm.createContext(ctx);
   ctx.fetchCarreraFirebase=ctx.fetch;
   vm.runInContext(codigo.slice(codigo.indexOf("function hablarYAntenas("),codigo.indexOf("function ejecutarComandoVozDirector(")),ctx);
   await ctx.hablarYAntenas("Pista abierta",false);
+  assert.equal(programados.length,1);
   assert.match(estado.textContent,/HTTP 403.*inicia sesión Firebase/);
 });
 test("en amistosa se canta la propia vuelta una sola vez y no se repiten datos antiguos",()=>{

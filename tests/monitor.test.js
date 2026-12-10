@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const path = require("node:path");
+const {cargarCategoriasMx}=require("./test-helpers");
 
 function crearFirebase() {
   const state = { sala: {}, pilotos: {}, campeonato:{}, avisos:{}, version: { sala: 0 }, ahora: 1000000, fallar: false, timers:[] };
@@ -43,6 +44,7 @@ function crearFirebase() {
     }
   };
   vm.createContext(context);
+  cargarCategoriasMx(context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "mx-monitor.js"), "utf8"), context);
   return { state, monitor: context.mxMonitor };
 }
@@ -128,6 +130,22 @@ test("el mínimo configurado también limita los pasos automáticos",async()=>{
   e.state.ahora=inicio+7000;
   assert.equal((await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,5000,false)).cambiado,true);
 });
+test("mínimo y máximo se aplican en todos los modos oficiales",async()=>{
+  for(const modo of ["NORMAL","ENTRENAMIENTO","VIDAS3","CAIDA10","RACHA","CONSISTENCIA","BOMBA","ELIM","REY","SUPERPOLE","RULETA"]){
+    const e=crearFirebase(),{inicio,id,p}=iniciar(e,modo);
+    e.state.sala.minLapSec=7;e.state.sala.maxLapSec=10;
+    e.state.ahora=inicio+6999;
+    assert.equal((await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,5000,false)).cambiado,false,modo);
+    e.state.ahora=inicio+7000;
+    assert.equal((await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,5000,false)).cambiado,true,modo);
+    e.state.ahora=inicio+17000;
+    assert.equal((await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,5000,false)).cambiado,true,modo);
+    e.state.ahora=inicio+27001;
+    const vencida=await e.monitor.registrar("/circuito",id,"ana",p,e.state.ahora,5000,false);
+    assert.equal(vencida.resultado.reinicio,true,modo);
+    assert.equal(e.state.sala.monitor.participantes.ana.vueltas,2,modo);
+  }
+});
 test("un piloto inscrito sin señal conserva sus tiempos y registra pasos de antena",async()=>{
   const e=crearFirebase(),{inicio,id,p}=iniciar(e,"NORMAL");
   p.enPista=false;p.tsActivo=0;e.state.ahora=inicio+6234;
@@ -136,7 +154,7 @@ test("un piloto inscrito sin señal conserva sus tiempos y registra pasos de ant
   assert.equal(e.state.sala.monitor.participantes.ana.ultimaMs,6234);
   e.state.ahora+=4999;
   const rebote=await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:e.state.ahora,pilotoUid:"ana"},"ana",p,5000,false);
-  assert.equal(rebote.cambiado,false);assert.equal(e.state.sala.monitor.participantes.ana.vueltas,1);
+  assert.equal(e.state.sala.monitor.participantes.ana.vueltas,1);
   e.state.ahora+=1;
   const paso=await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:e.state.ahora,pilotoUid:"ana"},"ana",p,5000,false);
   assert.equal(paso.cambiado,true);assert.equal(e.state.sala.monitor.participantes.ana.ultimaMs,5000);
@@ -149,7 +167,8 @@ test("un paso anterior al límite se acepta si llega tarde mientras el monitor s
   const paso=await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:inicio+59999,pilotoUid:"ana"},"ana",p,5000,false);
   assert.equal(paso.cambiado,true);
   assert.equal(e.state.sala.monitor.participantes.ana.ultimaMs,59999);
-  assert.equal((await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:inicio+60000,pilotoUid:"ana"},"ana",p,5000,false)).cambiado,false);
+  await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:inicio+60000,pilotoUid:"ana"},"ana",p,5000,false);
+  assert.equal(e.state.sala.monitor.participantes.ana.vueltas,1);
 });
 
 test("un paso identificado de la manga cerrada se incorpora una sola vez", async () => {
@@ -212,7 +231,8 @@ test("cierre manual conserva el corte y acepta pasos anteriores durante 60 segun
   assert.equal(e.state.sala.monitor.cierreTs,inicio+10000);
   e.state.ahora=inicio+69999;
   assert.equal((await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:inicio+9000,pilotoUid:"ana"},"ana",p,5000,false)).cambiado,true);
-  assert.equal((await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:inicio+10000,pilotoUid:"ana"},"ana",p,5000,false)).cambiado,false);
+  await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:inicio+10000,pilotoUid:"ana"},"ana",p,5000,false);
+  assert.equal(e.state.sala.monitor.participantes.ana.vueltas,1);
   assert.equal((await e.monitor.finalizar("/circuito",id,false)).cambiado,false);
   e.state.ahora++;
   assert.equal((await e.monitor.finalizar("/circuito",id,false)).cambiado,true);
@@ -225,7 +245,10 @@ test("excluir un participante impide que vuelva a registrarse en el monitor", as
   e.state.ahora=inicio+6000;
   await e.monitor.excluirPiloto("/circuito",id,"ana");
   assert.equal(e.state.sala.excluidos.ana,true);
-  assert.equal((await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:e.state.ahora,pilotoUid:"ana"},"ana",p,5000,false)).cambiado,false);
+  const paso=await e.monitor.registrarEvento("/circuito",id,{antId:"ant_1",ts:e.state.ahora,pilotoUid:"ana"},"ana",p,5000,false);
+  assert.equal(paso.resultado.ignorado,true);
+  assert.equal(e.state.sala.monitor.participantes.ana.vueltas,0);
+  assert.equal(e.state.sala.monitor.participantes.ana.vueltas,0);
   assert.equal(e.monitor.lista(e.state.pilotos,e.state.sala).length,0);
 });
 
@@ -344,14 +367,14 @@ test("al cerrar se guarda la clasificación una sola vez y se actualiza al resol
   e.monitor.guardarClasificacionAutomatica("/circuito",e.state.sala.monitor,err=>errores.push(err));
   await new Promise(resolve=>setImmediate(resolve));
   let guardado=e.state.campeonato["m_"+id];
-  assert.equal(guardado.provisional,true);
+  assert.equal(Object.prototype.hasOwnProperty.call(guardado,"provisional"),false);
   assert.equal(guardado.res[0].id,"ana");
   const revision=guardado.revision;
   await e.monitor.holeshotManual("/circuito",id,"bea");
   e.monitor.guardarClasificacionAutomatica("/circuito",e.state.sala.monitor,err=>errores.push(err));
   await new Promise(resolve=>setImmediate(resolve));
   guardado=e.state.campeonato["m_"+id];
-  assert.equal(guardado.provisional,false);
+  assert.equal(Object.prototype.hasOwnProperty.call(guardado,"provisional"),false);
   assert.ok(guardado.revision>revision);
   assert.equal(guardado.res.find(x=>x.id==="bea").puntosHoleshot,1);
   await e.monitor.ajustar("/circuito",id,"ana","descalificar",0,p);
@@ -384,18 +407,19 @@ test("una revisión antigua no sobrescribe la clasificación más reciente", asy
   assert.equal(e.state.campeonato["m_"+id].res[0].id,"actual");
 });
 
-test("las mangas provisionales no suman puntos ni cuentan en el campeonato", () => {
+test("todas las mangas publicadas cuentan en el campeonato sin estado provisional", () => {
   const core=fs.readFileSync(path.join(__dirname,"..","mx-core.js"),"utf8");
   const ctx={};vm.createContext(ctx);
+  cargarCategoriasMx(ctx);
   vm.runInContext(core.slice(core.indexOf("function mxCategoriaParticipante("),core.indexOf("function descargarPodioPngCore(")),ctx);
   const resultado=ctx.calcularCampeonato({
-    pendiente:{provisional:true,res:[{id:"ana",puntos:25}]},
-    revisada:{provisional:false,res:[{id:"bea",puntos:22}]}
+    primera:{res:[{id:"ana",puntos:25}]},
+    segunda:{res:[{id:"bea",puntos:22}]}
   });
-  assert.equal(resultado.nMangas,1);
-  assert.equal(resultado.tabla.length,1);
-  assert.equal(resultado.tabla[0].id,"bea");
-  assert.equal(resultado.tabla[0].pts,22);
+  assert.equal(resultado.nMangas,2);
+  assert.equal(resultado.tabla.length,2);
+  assert.equal(resultado.tabla.find(p=>p.id==="ana").pts,25);
+  assert.equal(resultado.tabla.find(p=>p.id==="bea").pts,22);
 });
 
 test("Dirección conserva automáticamente una copia local actualizada al cerrar", () => {
@@ -752,7 +776,8 @@ test("pasos anónimos no inician el crono ni bloquean los pasos identificados", 
     e.monitor.registrarEvento("/circuito", id, ev1, "", null, 5000, true),
     e.monitor.registrarEvento("/circuito", id, ev1, "", null, 5000, true)
   ]);
-  assert.equal(dos.filter(x => x.cambiado).length, 0);
+  assert.equal(dos.filter(x => x.cambiado).length, 1);
+  assert.ok(dos.some(x=>x.resultado&&x.resultado.ignorado));
   assert.equal(e.state.sala.monitor.inicioCrono, 0);
   assert.equal(e.state.sala.monitor.participantes.ana.vueltas, 0);
   e.state.ahora += 7000;
@@ -860,7 +885,7 @@ test("el crono muestra transcurrido y restante en entrenamiento, y restante en c
   m.estado = "FINALIZADO"; m.fin = 301000; ahora = 301000;
   context.pintarMonitorDir();
   assert.equal(elementos.monitorReloj.textContent, "300000");
-  assert.match(elementos.monitorEstado.textContent, /FIN DE SESIÓN.*Restante 0/);
+  assert.match(elementos.monitorEstado.textContent, /Manga finalizada.*Restante 0/);
   context.rootCache.sala.relojPreparado = true;
   context.pintarMonitorDir();
   assert.equal(elementos.monitorReloj.textContent, "0");

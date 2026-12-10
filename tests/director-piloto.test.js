@@ -126,6 +126,37 @@ test("la vuelta manual espera la inscripción antes de registrar",async()=>{
   assert.deepEqual(vueltas,[["ana",1000,true]]);
 });
 
+test("cronometraje heredado de Dirección aplica mínimo y máximo en pasos manuales y automáticos",async()=>{
+  const codigo=leer("mx-director-carrera.js"),avisos=[],escrituras=[];
+  const sala={estado:"EN_CURSO",tsInicio:1000,minLapSec:5,maxLapSec:10};
+  const piloto={nombre:"Ana",tsUltimoPaso:1000,vueltas:2};
+  const ctx={
+    rootCache:{sala,pilotos:{ana:piloto}},uid:"ana",FB:"/circuito",_lockVtaD:{},
+    esPilotoActivo:()=>true,ahoraSrv:()=>6000,alert:mensaje=>avisos.push(mensaje),
+    mxMonitor:{
+      minimoVuelta:(s,solicitado,manual)=>Math.max(900,(Number(s.minLapSec)>0?Number(s.minLapSec):manual?4000:5000)*1000,solicitado||0),
+      maximoVuelta:s=>(s.maxLapSec==null?60:Number(s.maxLapSec))*1000
+    },
+    fetchCarreraFirebase:async(url,op)=>{escrituras.push(JSON.parse(op.body));return {ok:true};},
+    document:{getElementById:()=>({})},pintarDirUI(){},ordenarPilotos:()=>[],fmt:String,fmtVoz:String,
+    hablarYAntenas(){},console
+  };
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(codigo.indexOf("function registrarVueltaDir("),codigo.indexOf("\nfunction registrarParcialSector(")),ctx);
+  ctx.registrarVueltaDir("ana",5999,true);
+  assert.equal(piloto.vueltas,2);
+  ctx.registrarVueltaDir("ana",5999,false,true);
+  assert.equal(piloto.vueltas,2);
+  assert.equal(escrituras.length,0);
+  piloto.tsUltimoPaso=6000;piloto.vueltas=3;escrituras.length=0;
+  ctx.registrarVueltaDir("ana",16001,false,true);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(piloto.vueltas,3);
+  assert.equal(piloto.tsUltimoPaso,16001);
+  assert.equal(escrituras[0].invalidacionTs,16000);
+  assert.equal(escrituras[0].vueltaInvalidada,false);
+});
+
 test("eventos Firebase patch actualizan rutas anidadas y eliminan valores nulos",()=>{
   const codigo=leer("mx-core.js"),ctx={};vm.createContext(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("function applySsePatch("),codigo.indexOf("function esPilotoActivo(")),ctx);

@@ -4,9 +4,11 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const vm=require("node:vm");
+const {cargarEmailAdminMx}=require("./test-helpers");
 function crear(fetch,ahora=1000) {
   const c={fetch,FB_API_KEY:"test",MX_ADMIN_UID:"admin",Date:{now:()=>ahora},Promise,Number,encodeURIComponent};
   vm.createContext(c);
+  cargarEmailAdminMx(c);
   vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-auth.js"),"utf8"),c);
   return {auth:c.mxCrearAuthAdmin(),context:c,avanzar(ms){ahora+=ms;}};
 }

@@ -18,6 +18,7 @@ var mxIngeniero = (function() {
   var secuenciaCharla = 0;
   var _geminiApiKey = "", _geminiConfigPromise = Promise.resolve();
   var _geminiConfigCargada = false, _geminiConfigEnCurso = false, _geminiConfigError = "";
+  var _geminiClaveModelos = "", _geminiModelos = null, _geminiModelo = "", _geminiCargaModelos = null;
   var _climaCache = null, _climaCacheTs = 0, _climaPeticion = null;
   var fuentes = [
     ["MX33","https://www.losi.com/product/pro-line-racing-1-4-dunlop-geomax-mx33-cr4-front-tire-mtd-black-promoto-mx/PRO1022910.html"],
@@ -201,6 +202,69 @@ var mxIngeniero = (function() {
       });
     });
   }
+  function listarModelosGemini(clave, signal, vigente) {
+    if(_geminiClaveModelos!==clave){_geminiClaveModelos=clave;_geminiModelos=null;_geminiModelo="";}
+    if(_geminiModelos && _geminiModelos.length)return Promise.resolve(_geminiModelos.slice());
+    var modelos=[],tokens=Object.create(null);
+    function pagina(token) {
+      var url="https://generativelanguage.googleapis.com/v1beta/models?key="+encodeURIComponent(clave)+"&pageSize=1000"+
+        (token?"&pageToken="+encodeURIComponent(token):"");
+      return fetch(url,{signal:signal}).then(function(res){
+        if(!res.ok){console.warn("Gemini devolvió un error HTTP:",res.status);throw new Error("HTTP "+res.status);}
+        return res.json();
+      }).then(function(datos){
+        if(!vigente())throw new Error("Timeout Gemini");
+        if(!datos || (datos.models!=null && !Array.isArray(datos.models)))throw new Error("Respuesta inválida de modelos Gemini");
+        (datos.models||[]).forEach(function(modelo){
+          if(modelo && typeof modelo.name==="string" && /^models\/gemini-[a-z0-9._-]+$/i.test(modelo.name) &&
+            Array.isArray(modelo.supportedGenerationMethods) && modelo.supportedGenerationMethods.indexOf("generateContent")>=0 &&
+            modelos.indexOf(modelo.name)<0)modelos.push(modelo.name);
+        });
+        var siguiente=datos.nextPageToken;
+        if(siguiente!=null && siguiente!=="") {
+          if(typeof siguiente!=="string" || tokens[siguiente])throw new Error("Respuesta inválida de modelos Gemini");
+          tokens[siguiente]=true;return pagina(siguiente);
+        }
+        function prioridad(nombre) {
+          var orden=["models/gemini-flash-lite-latest","models/gemini-3.1-flash-lite","models/gemini-3.5-flash-lite",
+            "models/gemini-flash-latest","models/gemini-2.5-flash-lite","models/gemini-2.5-flash","models/gemini-2.0-flash",
+            "models/gemini-2.0-flash-lite"];
+          var indice=orden.indexOf(nombre);
+          if(indice>=0)return indice;
+          return /flash/i.test(nombre)?orden.length:orden.length+1;
+        }
+        modelos.sort(function(a,b){return prioridad(a)-prioridad(b)||a.localeCompare(b);});
+        if(_geminiClaveModelos===clave && _geminiModelos!==null)modelos=_geminiModelos.slice();
+        if(!modelos.length)throw new Error("Gemini sin modelos compatibles");
+        if(_geminiClaveModelos===clave)_geminiModelos=modelos.slice();
+        return modelos;
+      });
+    }
+    return pagina("");
+  }
+  function asegurarModelosGemini(clave) {
+    if(_geminiClaveModelos===clave && _geminiModelos && _geminiModelos.length)return Promise.resolve(_geminiModelos.slice());
+    if(_geminiCargaModelos && _geminiCargaModelos.clave===clave)return _geminiCargaModelos.promesa;
+    var carga={clave:clave,promesa:null},controlador=typeof AbortController==="function"?new AbortController():null;
+    var timer,agotado=false;
+    _geminiCargaModelos=carga;
+    var peticion=Promise.resolve().then(function(){
+      return listarModelosGemini(clave,controlador?controlador.signal:undefined,function(){return !agotado;});
+    });
+    var timeout=new Promise(function(_,reject){timer=setTimeout(function(){
+      agotado=true;reject(new Error("Timeout Gemini"));if(controlador)controlador.abort();
+    },8000);});
+    carga.promesa=Promise.race([peticion,timeout]).finally(function(){
+      if(timer)clearTimeout(timer);
+      if(_geminiCargaModelos===carga)_geminiCargaModelos=null;
+    });
+    return carga.promesa;
+  }
+  function colaModelosGemini(modelos) {
+    var excluidos=/-(?:exp|preview|tts|image|live)|native-audio|thinking|omni|transcribe|robotics|computer-use|antigravity|deep-research|lyria|nano-banana|customtools|embedding|gemma/i;
+    var estables=modelos.filter(function(modelo){return !excluidos.test(modelo);});
+    return estables.length?estables:modelos.slice();
+  }
   function coordenadasGemini() {
     return new Promise(function(resolve){
       var circuito=cfg.coordenadas ? cfg.coordenadas() : null;
@@ -349,8 +413,12 @@ var mxIngeniero = (function() {
         sistema+=" Si hay [TELEMETRÍA HARDWARE REAL], interpreta únicamente los sensores y campos pertinentes a la categoría activa. Trata cualquier causa como hipótesis y no como diagnóstico seguro; indica incertidumbre, sensores ausentes, tara, montaje, latencia y precisión cuando afecten a la conclusión. No inventes medidas ni relaciones causales.";
       }
       var clave=_geminiApiKey;
-      return Promise.resolve().then(function(){
-      var intentos=["models/gemini-2.5-flash"];
+      return asegurarModelosGemini(clave).then(function(modelos){
+      var cola=colaModelosGemini(modelos);
+      if(_geminiClaveModelos===clave && cola.indexOf(_geminiModelo)>0)
+        cola=[_geminiModelo].concat(cola.filter(function(modelo){return modelo!==_geminiModelo;}));
+      var intentos=cola.slice(0,3);
+      if(!intentos.length)throw new Error("Gemini sin modelos compatibles");
       function pedir(modelo) {
         var controlador=typeof AbortController==="function"?new AbortController():null, signal=controlador?controlador.signal:undefined;
         var timer, agotado=false;
@@ -369,6 +437,10 @@ var mxIngeniero = (function() {
           if(!vigente())throw new Error("Timeout Gemini");
           if(!res.ok) {
             console.warn("Gemini devolvió un error HTTP:",res.status);
+            if(res.status===404 && _geminiClaveModelos===clave) {
+              if(_geminiModelo===modelo)_geminiModelo="";
+              if(_geminiModelos)_geminiModelos=_geminiModelos.filter(function(nombre){return nombre!==modelo;});
+            }
             throw new Error("HTTP "+res.status);
           }
           return res.json();
@@ -390,6 +462,7 @@ var mxIngeniero = (function() {
       function intentar(i) {
         var modelo=intentos[i];
         return pedir(modelo).then(function(respuesta){
+          if(_geminiClaveModelos===clave)_geminiModelo=modelo;
           return respuesta;
         },function(err){
           if(i+1>=intentos.length)throw err;
@@ -397,7 +470,7 @@ var mxIngeniero = (function() {
         });
       }
       return intentar(0);
-      })        .catch(function(err){
+        }).catch(function(err){
           var mensaje=err&&err.message||"";
           return fallback(/^HTTP \d{3}$/.test(mensaje)?"Gemini error "+mensaje:
             mensaje==="Timeout Gemini"?"tiempo agotado en Gemini":

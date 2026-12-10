@@ -106,11 +106,13 @@ test("el micrófono envía el texto al Ingeniero y se pausa durante la consulta"
   const crear=c.mxRadio.crearMicrofono;
   c.mxRadio.crearFeed=()=>({});c.mxRadio.crearMicrofono=cfg=>{config=cfg;return {taller:pausa=>pausas.push(pausa)};};
   const piloto=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8");
+  const codigoPiloto=fs.readFileSync(path.join(__dirname,"..","mx-piloto.js"),"utf8");
+  vm.runInContext(codigoPiloto.slice(codigoPiloto.indexOf("function normalizarAliasIngenieroP("),codigoPiloto.indexOf("function cargarAliasIngenieroP(")),c);
   vm.runInContext(piloto.slice(0,piloto.indexOf("window.mxRadioPausarVoz")),c);
   const micro=crear(config);micro.alternar();
-  rec.onresult({resultIndex:0,results:[{0:{transcript:"¿Qué estrategia sigo?"},isFinal:true}]});
+  rec.onresult({resultIndex:0,results:[{0:{transcript:"Jarvis, ¿qué estrategia sigo?"},isFinal:true}]});
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(consultas,[{texto:"¿Qué estrategia sigo?",voz:true}]);
+  assert.deepEqual(consultas,[{texto:"qué estrategia sigo?",voz:true}]);
   assert.deepEqual(pausas,[true,false]);
   micro.apagar();
 });
@@ -347,7 +349,7 @@ function entornoPiloto(){
     FB_ROOT:"/mx_pro",FB:"/mx_pro/circuitos/x",circId:"x",uid:"ana",miNom:"Ana",nombreIngenieroP:"Jarvis",
     rootCache:{sala:{estado:"EN_CURSO",monitor:{id:"m1",estado:"ACTIVO",participantes:{ana:{dorsal:"7",vueltas:1,tsUltimoPaso:9000}}}},pilotos:{},radioControl:{permitir:false}},
     amistosaCache:{},amistosaId:"",_soloIndividual:null,_mxSpeechActive:null,_ultimaBanderaPiloto:"",vozP:true,
-    usarSalaAmistosa:()=>false,ahoraSrv:()=>10000,mxProgramarSalida(){},vozConsultaIngenieroSegura:()=>true,
+    usarSalaAmistosa:()=>false,ahoraSrv:()=>10000,mxProgramarSalida(){},mxProgramarAudioPista(){},mxProgramarAudioPlan(){},vozConsultaIngenieroSegura:()=>true,
     getTratoPiloto:()=>"Jefa",performance:{now:()=>10000},
     hablarEnCola:(t,p)=>voces.push([t,p]),mxCancelarIngeniero(){},desbloquearAudioP(){},
     tandaActualParaCompartir:()=>({vueltaActiva:true}),

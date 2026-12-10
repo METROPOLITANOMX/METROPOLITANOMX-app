@@ -8,6 +8,7 @@ const path = require("node:path");
 
 const root = path.join(__dirname, "..");
 const now = 2000000000000;
+const {cargarCategoriasMx}=require("./test-helpers");
 
 function crearContexto(archivo) {
   const elementos = {};
@@ -28,6 +29,7 @@ function crearContexto(archivo) {
     confirm:() => true, alert() {}
   };
   vm.createContext(context);
+  cargarCategoriasMx(context);
   if (archivo === "mx-admin.js") vm.runInContext(fs.readFileSync(path.join(root, "mx-auth.js"), "utf8"), context);
   let source = fs.readFileSync(path.join(root, archivo), "utf8");
   if (archivo === "mx-index.js") source = source.slice(0, source.lastIndexOf("\naplicarIdioma();"));
@@ -78,16 +80,17 @@ test("la configuración guarda los límites independientes del Ingeniero y la Je
   const {context:c,elementos}=crearContexto("mx-admin.js"), llamadas=[];
   c.fbAdminJson=async(url,opt)=>{
     llamadas.push({url,opt});
-    return url.includes("geminiApiKey")?"clave-prueba":12;
+    return url.includes("geminiApiKey")?"clave-prueba":url.includes("jefaLimiteDiario")?12:null;
   };
   c.cargarConfiguracionGeminiAdmin();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(elementos.geminiApiKeyAdmin.value,"clave-prueba");
-  assert.equal(elementos.geminiLimiteDiarioAdmin.value,12);
+  assert.equal(elementos.jefaLimiteDiarioAdmin.value,12);
   c.guardarConfiguracionGeminiAdmin();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(llamadas.length,6);
-  assert.equal(llamadas.filter(x=>/jefaLimiteDiario/.test(x.url)).length,2);
+  const escrituras=llamadas.filter(x=>x.opt&&x.opt.method==="PUT");
+  assert.equal(escrituras.length,2);
+  assert.equal(escrituras.filter(x=>/jefaLimiteDiario/.test(x.url)).length,1);
   assert.match(elementos.estadoConfiguracionGeminiAdmin.textContent,/guardada/);
   assert.match(fs.readFileSync(path.join(root,"admin.html"),"utf8"),/jefaLimiteDiarioAdmin/);
 });
@@ -117,7 +120,7 @@ test("Admin informa qué partes de la configuración IA se han guardado",async()
     return null;
   };
   await c.guardarConfiguracionGeminiAdmin();
-  assert.match(elementos.estadoConfiguracionGeminiAdmin.textContent,/Guardado parcial \(2 de 3\)/);
+  assert.match(elementos.estadoConfiguracionGeminiAdmin.textContent,/Guardado parcial \(1 de 2\)/);
   assert.match(elementos.estadoConfiguracionGeminiAdmin.textContent,/límite compartido.*401/);
   assert.doesNotMatch(elementos.estadoConfiguracionGeminiAdmin.textContent,/clave-prueba/);
 });
@@ -220,13 +223,14 @@ test("las transacciones del monitor llevan el token Admin en las lecturas y escr
 });
 test("el ranking fuerza la actualización manual y descarta respuestas al salir",async()=>{
   const {context:c,elementos}=crearContexto("mx-index.js"), lecturas=[];
+  c.disc="MX";
   elementos.filSupMun=c.document.getElementById("filSupMun");elementos.filSupMun.value="MX";
   elementos.ordMun=c.document.getElementById("ordMun");elementos.ordMun.value="TEO";
   c.mxCabeceraTv=()=>"";c.mxFirebaseCache={leer:(url,forzar)=>{lecturas.push({url,forzar});return Promise.resolve(null);}};
   c.verSubGlobal("MUN");await new Promise(r=>setImmediate(r));
   assert.match(elementos.listaMundial.innerHTML,/Sin registros/);
   c.cargarMundial(true);await new Promise(r=>setImmediate(r));
-  assert.equal(lecturas.length,4);assert.ok(lecturas.slice(2).every(x=>x.forzar));
+  assert.equal(lecturas.length,6);assert.ok(lecturas.slice(3).every(x=>x.forzar));
   let terminar;
   c.mxFirebaseCache.leer=()=>new Promise(resolve=>{terminar=resolve;});
   elementos.filSupMun.value="RALLY";c.cargarMundial();

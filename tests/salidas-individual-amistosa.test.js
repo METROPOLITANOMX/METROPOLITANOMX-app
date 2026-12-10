@@ -39,6 +39,31 @@ test("salida individual espera primer paso y descarta vueltas que superan el lí
   assert.equal(sesion.vueltas,3); assert.equal(sesion.ultima,7000);
 });
 
+test("el modo Solo Libre conserva el tiempo máximo configurado",()=>{
+  const elementos={};
+  function elemento(id){
+    if(!elementos[id])elementos[id]={value:id==="selModoSolo"?"LIBRE":"",style:{},classList:{remove(){}},
+      setAttribute(){},appendChild(){},textContent:"",disabled:false};
+    return elementos[id];
+  }
+  const ctx={
+    _soloIndividual:null,_resultadoIndividualPendiente:null,_modoOfflineP:true,_tCal10:null,_soloHeartbeatP:0,
+    uid:"ana",circId:"circuito",rootCache:{sala:{maxLapSec:12}},amistosaId:"",
+    window:{isSecureContext:true},location:{origin:"https://local"},document:{visibilityState:"visible",getElementById:elemento,createElement:()=>elemento("iframe")},
+    localStorage:{getItem:()=>null,setItem(){}},performance:{now:()=>1000},mxMonitor:{maximoVuelta:s=>Number(s.maxLapSec)*1000},
+    mxGar:{cerrarCamaras(){}},mxTrazadoGps:{usarMeta:()=>true},motoActivaSnapshot:()=>({setup:{},colores:[]}),
+    desbloquearAudioP(){},mxCancelarVoz(){},conexionDisponiblePiloto:()=>true,publicarEstadoSoloP(){},
+    pintarVueltasSoloP(){},textoTiemposIndividual:()=>"",actualizarModoOfflineUIP(){},pedirConfirmacionLipoSalidaP(){},actualizarSalidaIndividual(){},
+    vozP:false,mxHablar(){},getTratoPiloto:()=>"piloto",hablarEnCola(){},setInterval:()=>1
+  };
+  vm.createContext(ctx);
+  const inicio=codigo.indexOf("function modoSalidaIndividualP()");
+  vm.runInContext(codigo.slice(inicio,codigo.indexOf("function camaraIndividualLista(",inicio)),ctx);
+  ctx.prepararSalidaIndividual(true);
+  assert.equal(ctx._soloIndividual.modoSolo,"LIBRE");
+  assert.equal(ctx._soloIndividual.maxLapMs,12000);
+});
+
 test("Solo ignora pasos durante la pausa y descarta la vuelta interrumpida al reanudar", () => {
   let ahora=10000, mensaje;
   const iframe={contentWindow:{}}, elementos={};
@@ -199,6 +224,7 @@ test("parada desde pista y radio alcanza amistosa, manga oficial y sala legacy",
     document:{getElementById:id => elementos[id] ||= {}},
     finalizarMangaAmistosa:(motivo, piloto) => { llamado = motivo + ":" + piloto; return Promise.resolve(true); },
     mxMonitor:{finalizar:async (fb,id,forzar) => { llamado = id + ":" + forzar; return {cambiado:true,sala:{estado:"FINISHED"}}; }},
+    cerrarMonitorPiloto:monitor => ctx.mxMonitor.finalizar(ctx.FB,monitor.id,true),
     pintarSalaUI(){}, cmdSalaAmistosa:estado => { llamado = estado; }
   };
   vm.createContext(ctx);
@@ -588,7 +614,7 @@ test("HTTP 401 al cerrar una manga detiene el reintento automático y deja un es
   let recuperaciones=0;
   const ctx={usarSalaAmistosa:()=>false,rootCache:{sala},amistosaCache:{},uid:"ana",FB:"/circuito",
     ahoraSrv:()=>62000,Date:{now:()=>62000},_monitorFinP:false,_monitorFinReintentoP:0,_monitorFinAuthIdP:"",
-    _amFinReintento:0,mxMonitor:{limite:()=>1000,inicioCrono:()=>0},
+    _amFinReintento:0,mxMonitor:{limite:()=>1000,inicioCrono:()=>0,finalizar:()=>Promise.reject(new Error("HTTP 401"))},
     mxRecuperarPasosAntesDeCerrar:()=>{recuperaciones++;return Promise.reject(new Error("HTTP 401"));},
     manejarEventoAntena(){},pintarSalaUI(){},document:{getElementById:()=>estado},console};
   vm.createContext(ctx);

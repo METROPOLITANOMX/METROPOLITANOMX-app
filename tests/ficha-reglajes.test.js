@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const leer = nombre => fs.readFileSync(path.join(__dirname, "..", nombre), "utf8");
+const {cargarCategoriasMx}=require("./test-helpers");
 
 function entorno() {
   const elementos = {}, writes = [], avisos = [], compartidas = [], almacen = {};
@@ -24,6 +25,7 @@ function entorno() {
     fbJson: (url, opts) => { writes.push({url, data:JSON.parse(opts.body)}); return Promise.resolve({}); }
   };
   vm.createContext(ctx);
+  cargarCategoriasMx(ctx);
   const core = leer("mx-core.js");
   vm.runInContext(core.slice(core.indexOf("function esc("), core.indexOf("function mxMinLapValido")), ctx);
   vm.runInContext(leer("mx-garaje.js"), ctx);
@@ -189,11 +191,14 @@ test("los estados de neumáticos migran, se guardan por separado y se ocultan si
   assert.match(ctx.mxFichaHtml({disc:"MX",setup:publico}),/Estado neumático trasero.*🔴 Usado/);
 });
 test("el showroom refleja los reglajes guardados de la moto seleccionada",()=>{
-  const {ctx}=entorno(), nodos={showroomHud:{},showroomEscena:{},showroomSetup:{}};
+  const {ctx}=entorno(), nodos={showroomHud:{},showroomEscena:{setAttribute(){}},showroomSetup:{}};
   ctx.document.getElementById=id=>nodos[id];
   ctx.miNom="Ana";ctx.modoRally=false;ctx.mxPlacaTv=()=>"";ctx.mxHangarHtml=()=>"";ctx.mxFotoHangar=()=>"";
+  ctx.idCategoriaActualP=moto=>ctx.mxCategoriaId(moto&&moto.disc||"MX");
   ctx.actualizarCabeceraPilotoP=()=>{};ctx.actualizarVisor3DP=()=>{};ctx.actualizarControlesTallerP=()=>{};
   ctx.mxGar.actualizarRango=()=>({rng:"Pro"});
+  ctx.guardarCategoriaActivaNubeP=()=>{};ctx.pintarControlesDisciplinaP=()=>{};
+  ctx.consejoTecnicoCategoriaP=()=>"";ctx.cargarSetupsPublicosCategoriaP=()=>{};
   const piloto=leer("mx-piloto.js");
   vm.runInContext(piloto.slice(piloto.indexOf("function pintarShowroom()"),piloto.indexOf("function verFotoFinish()")),ctx);
   ctx.mxGar._s.motos[0].setup.ficha={ganancia:"45",modo:"Dirt",pinon:"21T",escPunch:"Nivel 2",aceiteDel:"200 cSt",aceiteTras:"650 cSt",neumaticoDel:"MX33",estadoNeumaticoDel:"🟢 Nuevo",neumaticoTras:"MX53",estadoNeumaticoTras:"Sin especificar"};

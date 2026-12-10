@@ -3633,7 +3633,7 @@ function prepararSalidaIndividual(lipoConfirmada) {
     fecha: Date.now(), inicio: 0, hora_inicio:0,hora_fin:0,sessionId:"individual:"+uid+":"+Date.now(),
     setup_snapshot:motoSnapshot.setup,moto_snapshot:motoSnapshot,
     ultimoPaso: 0, pasoRecibido: 0, ultimoAviso: -1, iframe: iframe, timer: null,
-    maxLapMs: modoSolo==="LIBRE" ? 0 : mxMonitor.maximoVuelta(rootCache.sala || {}), vueltaInvalidada: false, modoSolo:modoSolo,
+    maxLapMs: mxMonitor.maximoVuelta(rootCache.sala || {}), vueltaInvalidada: false, modoSolo:modoSolo,
     modoOffline:_modoOfflineP||!conexionDisponiblePiloto(), lipoConfirmada:!!lipoConfirmada,
     metaGps:modoSolo==="LIBRE" && typeof mxTrazadoGps!=="undefined" && mxTrazadoGps.usarMeta(),
     monitorIdInicio:(rootCache.sala&&rootCache.sala.monitor&&rootCache.sala.monitor.id)||""
@@ -3845,6 +3845,10 @@ function cerrarMonitorPiloto(monitor) {
     if (res.cambiado) {
       rootCache.sala = res.sala;
       pintarSalaUI();
+      if (res.resultado && res.resultado.cierrePendiente) {
+        document.getElementById("lblDeltaVivo").textContent = "⏳ Manga detenida; esperando 60 segundos para sincronizar los pasos.";
+        return res;
+      }
     }
     return mxMonitor.confirmarCierre(FB, monitor.id).then(function(cierre) {
       if (!cierre.cambiado) throw new Error("No se pudo publicar el cierre de la manga.");
@@ -4216,7 +4220,7 @@ function manejarEventoAntena(ev) {
     var s = rootCache.sala || {};
     if (!archivo&&!tardio&&s.estado === "RADAR") return;
     if (ev.antId === "radar" || ev.antId === "radar_a" || ev.antId === "radar_b" || /^sector_\d+$/.test(ev.antId)) return;
-    if (!ev.pilotoUid && !monitorEvento && ["EN_CURSO", "VALLA_MX", "SALIDA_30"].indexOf(s.estado) >= 0) return;
+    if (!ev.pilotoUid && (monitorEvento || ["EN_CURSO", "VALLA_MX", "SALIDA_30"].indexOf(s.estado) >= 0)) return;
     var dirOn = (s.dirTs && Math.abs(ahoraSrv() - Number(s.dirTs)) < 30000);
     var participantesEvento=monitorEvento&&monitorEvento.participantes;
     var target = ev.pilotoUid || "", ambiguo = false;
@@ -4407,9 +4411,11 @@ function actualizarCuentaMangaP() {
   var usaAmistosa = usarSalaAmistosa(), s = usaAmistosa ? (amistosaCache.sala || {}) : (rootCache.sala || {});
   if (!usaAmistosa && s.monitor && s.monitor.estado === "ACTIVO") {
     var limiteMonitor = mxMonitor.limite(s.monitor);
-    if (!s.monitor.requiereConfirmacionDireccion && limiteMonitor && ahoraSrv() >= limiteMonitor && !_monitorFinP && _monitorFinAuthIdP!==s.monitor.id && Date.now() >= _monitorFinReintentoP) {
+    if (!s.monitor.requiereConfirmacionDireccion && limiteMonitor && ahoraSrv() >= limiteMonitor + 60000 && !_monitorFinP && _monitorFinAuthIdP!==s.monitor.id && Date.now() >= _monitorFinReintentoP) {
       _monitorFinP = true;
-      mxMonitor.finalizar(FB, s.monitor.id, false).then(function(resultado) {
+      mxRecuperarPasosAntesDeCerrar(FB, s.monitor.id, function(){ return rootCache; }, manejarEventoAntena).then(function() {
+        return mxMonitor.finalizar(FB, s.monitor.id, false);
+      }).then(function(resultado) {
         if(!resultado || !resultado.sala || !resultado.sala.monitor || resultado.sala.monitor.estado !== "FINALIZADO") {
           _monitorFinReintentoP=Date.now()+5000;return;
         }

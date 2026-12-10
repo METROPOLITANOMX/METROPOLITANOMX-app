@@ -131,8 +131,11 @@ var mxMonitor = (function() {
   }
   function minimoVuelta(s, minMs, esManual) {
     var valor = Number(s && s.minLapSec), solicitado = Number(minMs);
-    var configurado = Number.isFinite(valor) && valor > 0 ? valor * 1000 : (esManual ? 4000 : 5000);
-    return Math.max(900, configurado, Number.isFinite(solicitado) && solicitado > 0 ? solicitado : 0);
+    var configurado = Number.isFinite(valor) && valor > 0 ? valor * 1000 : 0;
+    var pedido = Number.isFinite(solicitado) && solicitado > 0 ? solicitado : 0;
+    var minimo = Math.max(configurado, pedido);
+    if (!minimo) minimo = esManual ? 4000 : 5000;
+    return Math.max(900, minimo);
   }
   function actualizarLimitesMonitor(s, m) {
     if (!s || !m || !s.monitor || s.monitor.id !== m.id) return;
@@ -140,8 +143,8 @@ var mxMonitor = (function() {
     if (s.maxLapSec != null) m.maxLapSec = Number(s.maxLapSec);
   }
   function minimoMonitor(s, m, minMs, esManual) {
-    var usarMonitor = m && Object.prototype.hasOwnProperty.call(m,"minLapSec");
-    return minimoVuelta(usarMonitor ? m : s, usarMonitor ? 0 : minMs, esManual);
+    var usarMonitor = m && Number.isFinite(Number(m.minLapSec)) && Number(m.minLapSec) > 0;
+    return minimoVuelta(usarMonitor ? m : {}, minMs, esManual);
   }
   function maximoMonitor(s, m) {
     return maximoVuelta(m && m.maxLapSec != null ? m : s);
@@ -662,6 +665,8 @@ var mxMonitor = (function() {
   }
 
   function finalizar(base, id, forzar) {
+    if (colaEventos.some(function(item) { return item.base === base && item.id === id; }))
+      return Promise.reject(new Error("Hay pasos pendientes de sincronizar antes de finalizar la sesión"));
     return transaccion(base + "/sala.json", function(s) {
       if (!vigente(s, id)) return null;
       var m = s.monitor, fin = limite(m), ah = ahoraSrv();
@@ -670,7 +675,10 @@ var mxMonitor = (function() {
         return { cierrePendiente: true, fin: m.cierreTs };
       }
       if (m.requiereConfirmacionDireccion) return null;
-      if (!fin || ah < fin) return null;
+      if (!fin || ah < fin + 60000) return null;
+      if (pendientes(m).length) throw new Error("Espera al procesamiento automático de los pasos antiguos.");
+      if (colaEventos.some(function(item) { return item.base === base && item.id === id; }))
+        throw new Error("Hay pasos pendientes de sincronizar antes de finalizar la sesión");
       m.estado = "FINALIZADO";
       m.fin = fin;
       m.excluidosClasificacion = Object.assign({_capturada:true}, s.excluidos || {});
@@ -682,10 +690,15 @@ var mxMonitor = (function() {
   }
 
   function confirmarCierre(base,id) {
+    if (colaEventos.some(function(item){return item.base===base && item.id===id;}))
+      return Promise.reject(new Error("Hay pasos pendientes de sincronizar; espera y vuelve a confirmar."));
     return transaccion(base+"/sala.json",function(s){
       if(!vigente(s,id))throw new Error("La sesión ya no está activa.");
       var m=s.monitor, corte=limite(m), ahora=ahoraSrv();
       if(!corte || ahora<corte)throw new Error("La sesión todavía no ha llegado al límite.");
+      if(pendientes(m).length)throw new Error("Espera al procesamiento automático de los pasos antiguos.");
+      if(colaEventos.some(function(item){return item.base===base && item.id===id;}))
+        throw new Error("Hay pasos pendientes de sincronizar; espera y vuelve a confirmar.");
       m.estado="FINALIZADO";m.fin=ahora;m.corteTiempo=corte;
       Object.keys(m.participantes||{}).forEach(function(pid){
         var p=m.participantes[pid];

@@ -8,6 +8,7 @@ const leer=n=>fs.readFileSync(path.join(__dirname,"..",n),"utf8");
 
 function entorno(procesarNotaVoz, opciones={}) {
   const elementos={}, voces=[], listeners={}, ventana={}, moto={id:1,disc:"MX",setup:{ficha:{precargaTras:"7 mm"}}};
+  const cuotasFirebase=new Map(), revisionesFirebase=new Map();
   let actual=moto, garaje=true, seguro=true, pista=false, rec;
   const document={visibilityState:"visible",getElementById:id=>elementos[id]||null,addEventListener:(k,f)=>listeners[k]=f};
   class SR {constructor(){rec=this;} start(){this.iniciado=true;} stop(){this.onend();} abort(){this.abortado=true;if(this.onend)this.onend();} }
@@ -23,7 +24,23 @@ function entorno(procesarNotaVoz, opciones={}) {
         {name:"models/gemini-2.5-flash",supportedGenerationMethods:["generateContent"]}
       ]})})) : opciones.fetch(url,opt)),
     localStorage:opciones.localStorage||{_data:{},getItem(k){return this._data[k]||null;},setItem(k,v){this._data[k]=String(v);}}};
-  ctx.mxAuthAnonimo={fetch:(url,opt)=>typeof ctx.fetch==="function"?ctx.fetch(url,opt):Promise.reject(new Error("Firebase no disponible"))};
+  ctx.mxAuthAnonimo={fetch:(url,opt)=>{
+    const ruta=String(url).split("?")[0];
+    if(ruta.indexOf("/configuracionGlobal/estadoCategorias/")>=0)
+      return Promise.resolve({ok:true,json:async()=>null});
+    if(ruta.endsWith("/cuentas_idx.json"))
+      return Promise.resolve({ok:true,json:async()=>opciones.cuentasIndex||{"piloto-test":{nombre:"Piloto",rol:"PILOTO"}}});
+    if(/\/(?:cuotasUsuario|estadisticasIA)\//.test(ruta)){
+      const revision=revisionesFirebase.get(ruta)||0;
+      if(opt&&opt.method==="PUT"){
+        if(opt.headers["if-match"]!==String(revision))return Promise.resolve({ok:false,status:412});
+        cuotasFirebase.set(ruta,JSON.parse(opt.body));revisionesFirebase.set(ruta,revision+1);
+        return Promise.resolve({ok:true,status:200});
+      }
+      return Promise.resolve({ok:true,headers:{get:()=>String(revision)},json:async()=>cuotasFirebase.has(ruta)?cuotasFirebase.get(ruta):null});
+    }
+    return typeof ctx.fetch==="function"?ctx.fetch(url,opt):Promise.reject(new Error("Firebase no disponible"));
+  }};
   vm.createContext(ctx);
   const core=leer("mx-core.js");
   vm.runInContext(core.slice(core.indexOf("var MX_FICHA_GRUPOS"),core.indexOf("var MX_FICHA_LEGACY")),ctx);
@@ -41,7 +58,7 @@ function entorno(procesarNotaVoz, opciones={}) {
     offline:opciones.offline||(()=>false),telemetria:opciones.telemetria,
     contextoPista:opciones.contextoPista,contextoEquipo:opciones.contextoEquipo,coordenadas:opciones.coordenadas,estadoRadio:opciones.estadoRadio,alResponder:opciones.alResponder,
     estiloVozPersonalizado:opciones.estiloVozPersonalizado});
-  return {ctx,el:elementos,voces,listeners,get rec(){return rec;},setMoto:m=>actual=m,setGaraje:v=>garaje=v,setSeguro:v=>seguro=v,setPista:v=>pista=v,
+  return {ctx,el:elementos,voces,listeners,cuotasFirebase,get rec(){return rec;},setMoto:m=>actual=m,setGaraje:v=>garaje=v,setSeguro:v=>seguro=v,setPista:v=>pista=v,
     accion(t){return ctx.mxIngeniero.procesarAccion(t,true);}};
 }
 test("el Ingeniero no abre conexiones ni consulta la cuota eliminada",async()=>{
@@ -333,18 +350,18 @@ test("las voces instaladas se distinguen y el estilo se combina con la voz en pr
   assert.match(els.vozIngenieroP.children[2].textContent,/Voz Sistema 2 \(es_MX\).*Segunda/);
   assert.notEqual(els.vozIngenieroP.children[1].value,els.vozIngenieroP.children[2].value);
   assert.equal(els.estiloIngenieroP.children.length,5);
-  const estilos={jefa:[1.03,1.05],supercross:[1.18,1.22],mecanico:[0.90,0.78],androide:[1.08,0.65],spotter:[1.28,1.10]};
+  const estilos={jefa:[1.14,1],supercross:[1.18,1.22],mecanico:[0.90,0.78],androide:[1.08,0.65],spotter:[1.28,1.10]};
   for(const [id,[rate,pitch]] of Object.entries(estilos)){
     const seleccion=ctx.vozIngenieroSeleccionadaP(els.vozIngenieroP.children[2].value,id);
     assert.equal(seleccion.voice,voces[1]);assert.equal(seleccion.rate,rate);assert.equal(seleccion.pitch,pitch);
   }
   els.vozIngenieroP.value=els.vozIngenieroP.children[2].value;els.estiloIngenieroP.value="androide";
-  ctx.probarRadioP();assert.equal(habladas[0].voice,voces[1]);assert.equal(habladas[0].rate,1.02);assert.equal(habladas[0].pitch,0.65);
+  ctx.probarRadioP();assert.equal(habladas[0].voice,voces[1]);assert.equal(habladas[0].rate,1.08);assert.equal(habladas[0].pitch,0.65);
   habladas[0].onend();
   datos.vozIngeniero=els.vozIngenieroP.children[2].value;
   ctx.window.mxVozPiloto=ctx.vozIngenieroSeleccionadaP;
   els.vozIngenieroP.value="auto";
-  ctx.probarRadioP();assert.equal(habladas[1].voice,undefined);
+  ctx.probarRadioP();assert.equal(habladas[1].voice,voces[0]);
   habladas[1].onend();
   assert.equal(datos.vozIngeniero,els.vozIngenieroP.children[2].value);assert.equal(datos.estiloIngeniero,undefined);
   datos.vozIngeniero=els.vozIngenieroP.children[2].value;datos.estiloIngeniero="spotter";
@@ -390,7 +407,7 @@ test("las respuestas del ingeniero respetan el estilo elegido sin cambiar las op
   assert.ok(personalizado.voces.length);assert.equal(personalizado.voces[0].o.pitch,undefined);assert.equal(personalizado.voces[0].o.rate,undefined);
   const anterior=entorno(null,{estiloVozPersonalizado:()=>false});
   anterior.accion("me recibes");
-  assert.equal(anterior.voces[0].o.pitch,0.86);assert.equal(anterior.voces[0].o.rate,1.02);
+  assert.equal(anterior.voces[0].o.pitch,1);assert.equal(anterior.voces[0].o.rate,1.14);
 });
 test("el cierre cuenta solo vueltas válidas y las caídas respetan la personalidad elegida",()=>{
   const piloto=leer("mx-piloto.js"), radio=leer("mx-radio-piloto.js"), voces=[], respuestas=[];
@@ -491,6 +508,8 @@ test("consulta abierta revisa coherencia separando neumáticos MX y SM",()=>{
 });
 test("consultarIA usa el contexto ampliado y respeta la cuota diaria",async()=>{
   const llamadas=[],storage={_data:{},getItem(k){return this._data[k]||null;},setItem(k,v){this._data[k]=String(v);}};
+  const cuentasIndex={"piloto-test":{nombre:"Piloto",rol:"PILOTO"}};
+  for(let i=0;i<1499;i++)cuentasIndex["cuenta-"+i]={nombre:"Piloto "+i,rol:"PILOTO"};
   const fetch=async(url,opt)=>{
     llamadas.push({url,opt});
     if(url.includes("geminiApiKey.json"))return {ok:true,json:async()=>"clave-prueba"};
@@ -499,7 +518,7 @@ test("consultarIA usa el contexto ampliado y respeta la cuota diaria",async()=>{
     if(url.includes("generateContent"))return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({respuesta:"Ajusta MS6X al 65%.",ajustes:{ganancia:"65"}})}]}}]})};
     throw new Error("URL externa inesperada");
   };
-  const e=entorno(null,{fetch,localStorage:storage,contextoEquipo:()=>({lipo:{tiempoUsoMs:120000}}),
+  const e=entorno(null,{fetch,localStorage:storage,cuentasIndex,contextoEquipo:()=>({lipo:{tiempoUsoMs:120000}}),
     contextoPista:()=>({bateriaLipoMinutos:12,posicion:2,totalPilotos:5,gapDelanteMs:850,banderaActiva:"AMARILLA"}),
     telemetria:()=>({vueltas:[30000],ultimaVueltaMs:30000,mejorVueltaMs:30000})});
   await new Promise(resolve=>setImmediate(resolve));
@@ -510,17 +529,17 @@ test("consultarIA usa el contexto ampliado y respeta la cuota diaria",async()=>{
   const gemini=llamadas.find(x=>x.url.includes("generateContent"));
   assert.ok(gemini);assert.match(gemini.url,/gemini-2\.5-flash:generateContent\?key=clave-prueba/);
   const body=JSON.parse(gemini.opt.body),prompt=body.contents[0].parts[0].text;
-  assert.match(body.systemInstruction.parts[0].text,/máximo 3 frases/);
+  assert.match(body.systemInstruction.parts[0].text,/explicación más completa, detallada y analítica/);
   assert.match(prompt,/bateriaLipoMinutos/);assert.match(prompt,/gapDelanteMs/);
   assert.match(prompt,/"precargaTras":"7 mm"/);assert.match(prompt,/120000/);
-  assert.match(body.systemInstruction.parts[0].text,/Ingeniero de Pista/);
+  assert.match(body.systemInstruction.parts[0].text,/Ingeniero de competición RC/);
   assert.equal(respuesta.respuesta,"Ajusta MS6X al 65%.");
   assert.equal(respuesta.campos.ganancia,"65");
   let motivo;
   assert.equal(await e.ctx.mxIngeniero.consultarIA("segunda consulta",{onFallback:m=>motivo=m}),null);
   assert.equal(llamadas.filter(x=>x.url.includes("generateContent")).length,1);
-  assert.match(motivo,/límite diario alcanzado/);
-  assert.deepEqual(JSON.parse(storage._data["mx_gemini_uso_piloto-test"]),{fecha:new Date().getFullYear()+"-"+String(new Date().getMonth()+1).padStart(2,"0")+"-"+String(new Date().getDate()).padStart(2,"0"),consultas:1});
+  assert.match(motivo,/Se ha alcanzado la cuota diaria por piloto \(1\)/);
+  assert.equal(Array.from(e.cuotasFirebase.entries()).find(([ruta])=>ruta.includes("/cuotasUsuario/"))[1],1);
 });
 test("consultarIA espera una clave de Firebase todavía pendiente",async()=>{
   const llamadas=[];let liberarClave;
@@ -878,7 +897,7 @@ test("briefing post-manga usa el resumen local inmediatamente y no consulta Gemi
   assert.equal(peticion,undefined);
   assert.equal(resultado.gemini,false);assert.equal(completado.gemini,false);
   assert.equal(completado.texto,"Resumen local");
-  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,0.86);assert.equal(e.voces[0].o.rate,1.02);
+  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,1);assert.equal(e.voces[0].o.rate,1.14);
   assert.match(e.voces[0].t,/Resumen local/);assert.equal(cancelaciones,0);
 });
 test("briefing post-manga sin conexión usa y locuta solo el resumen local",async()=>{
@@ -886,7 +905,7 @@ test("briefing post-manga sin conexión usa y locuta solo el resumen local",asyn
   const resultado=await e.ctx.mxIngeniero.briefingPostManga({vueltas:[30000,32000]},"Resumen local",true,
     (texto,gemini)=>{completado={texto,gemini};});
   assert.equal(resultado.gemini,false);assert.equal(completado.texto,"Resumen local");assert.equal(completado.gemini,false);
-  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,0.86);assert.equal(e.voces[0].o.rate,1.02);
+  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,1);assert.equal(e.voces[0].o.rate,1.14);
   assert.match(e.el.ingenieroRespuesta.textContent,/📊 Local/);
 });
 test("el diagnóstico añade desgaste de mantenimiento y telemetría de la tanda",()=>{

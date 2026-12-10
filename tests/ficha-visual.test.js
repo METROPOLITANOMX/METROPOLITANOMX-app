@@ -5,6 +5,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 const vm=require("node:vm");
 const leer=nombre=>fs.readFileSync(path.join(__dirname,"..",nombre),"utf8");
+const {cargarCategoriasMx}=require("./test-helpers");
 
 function entorno() {
   const canvases=[],imagenes=[];
@@ -26,6 +27,7 @@ function entorno() {
     mxColorTv:()=>({fondo:"#00e5ff",texto:"#111"}),fmt:ms=>(ms/1000).toFixed(2)+"s",
     mxFotoHangar:m=>(m.fotosRecortadas||[]).find(Boolean)||(m.fotos||[]).find(Boolean)||""};
   vm.createContext(ctx);
+  cargarCategoriasMx(ctx);
   const core=leer("mx-core.js");
   vm.runInContext(core.slice(core.indexOf("function esc("),core.indexOf("function mxMinLapValido")),ctx);
   vm.runInContext(core.slice(core.indexOf("function formatearMinutosSegundos("),core.indexOf("function hashTxt(")),ctx);

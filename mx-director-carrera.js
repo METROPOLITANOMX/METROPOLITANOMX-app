@@ -365,6 +365,10 @@ function nuevaMangaDir() {
 function guardarMangaCamp() {
   if (rootCache.sala && rootCache.sala.modoJuego === "ENTRENAMIENTO") { alert("El entrenamiento se guarda en el historial local del Puesto de Mando, no en el campeonato."); return; }
   if (rootCache.sala && rootCache.sala.monitor && rootCache.sala.monitor.estado !== "FINALIZADO") { alert("Finaliza la manga antes de guardarla en el campeonato."); return; }
+  if (rootCache.sala && rootCache.sala.monitor && rootCache.sala.monitor.holeshotPendienteManual) {
+    alert("Confirma primero el Holeshot pendiente para guardar la clasificación.");
+    return;
+  }
   if (rootCache.sala && rootCache.sala.monitor && typeof mxMonitor.guardarClasificacion === "function") {
     return mxMonitor.guardarClasificacion(FB, rootCache.sala.monitor.id).then(function(guardado) {
       if (!guardado || guardado.vacia) { alert("No hay una clasificación válida para guardar."); return; }
