@@ -642,7 +642,7 @@ var perfilesVozIngenieroP = {
   perfil_femenina:{texto:"🎧 Ingeniera de Pista (Voz Clara / Femenina)",pitch:1,rate:1.03}
 };
 var estilosRadioIngenieroP = {
-  jefa:{texto:"🎙️ Ingeniera de Pista (Equilibrada)",rate:1.14,pitch:1},
+  jefa:{texto:"🎙️ Ingeniera de Pista (Equilibrada)",rate:1.22,pitch:1},
   supercross:{texto:"🏁 Comentarista Supercross (Enérgica)",rate:1.18,pitch:1.22},
   mecanico:{texto:"🔧 Mecánico Veterano (Pausado / Grave)",rate:0.90,pitch:0.78},
   androide:{texto:"🤖 IA Futurista / Androide",rate:1.08,pitch:0.65},

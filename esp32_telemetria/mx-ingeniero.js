@@ -374,7 +374,7 @@ var mxIngeniero = (function() {
           if(!extraida.respuesta)throw new Error("Gemini sin respuesta");
           return extraida;
         });
-        var timeout=new Promise(function(_,reject){timer=setTimeout(function(){agotado=true;reject(new Error("Timeout Gemini"));if(controlador)controlador.abort();},15000);});
+        var timeout=new Promise(function(_,reject){timer=setTimeout(function(){agotado=true;reject(new Error("Timeout Gemini"));if(controlador)controlador.abort();},10000);});
         return Promise.race([peticion,timeout]).finally(function(){if(timer)clearTimeout(timer);});
       }
       function intentar(i) {
@@ -384,7 +384,7 @@ var mxIngeniero = (function() {
           return respuesta;
         },function(err){
           if(i+1>=intentos.length)throw err;
-          return new Promise(function(resolve){setTimeout(resolve,400);}).then(function(){return intentar(i+1);});
+          return new Promise(function(resolve){setTimeout(resolve,250);}).then(function(){return intentar(i+1);});
         });
       }
       return intentar(0);
@@ -1045,7 +1045,7 @@ var mxIngeniero = (function() {
       return seguro;
     }};
     if(!cfg.estiloVozPersonalizado || !cfg.estiloVozPersonalizado()) {
-      opciones.pitch=etiqueta==="✨ IA"?1.05:0.86;opciones.rate=1.02;
+      opciones.pitch=etiqueta==="✨ IA"?1.05:0.86;opciones.rate=1.10;
     }
     if(esperarMicro)opciones.onfinish=reanudarRadioConsulta;
     var breve=etiqueta==="✨ IA" ? texto : (limitarFrases(texto,2) || texto);
