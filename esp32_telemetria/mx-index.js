@@ -745,11 +745,12 @@ function guardarCredencialDirector(usuario, clave) {
   if (typeof navigator === "undefined" || !navigator.credentials ||
       typeof PasswordCredential === "undefined") return Promise.resolve();
   try {
-    return navigator.credentials.store(new PasswordCredential({
+    var solicitud = navigator.credentials.store(new PasswordCredential({
       id: usuario, password: clave, name: usuario
     })).catch(function(err) {
       console.warn("El navegador no pudo guardar la credencial de Dirección:", err);
     });
+    return Promise.race([solicitud, new Promise(function(resolve) { setTimeout(resolve, 700); })]);
   } catch (err) {
     console.warn("El navegador no admite guardar la credencial de Dirección:", err);
     return Promise.resolve();
@@ -761,6 +762,9 @@ function entrarDir() {
   var uid = nom.toLowerCase().replace(/[^a-z0-9]/g, "");
   var clv = document.getElementById("dClv").value.trim(), md = document.getElementById("mDir");
   var boton = document.getElementById("btnDirOk");
+  var cuentasLocales = {};
+  try { cuentasLocales = JSON.parse(localStorage.getItem("mxp_cuentas_loc") || "{}"); }
+  catch (err) { console.warn("No se pudo leer la caché local de cuentas:", err); }
   if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
     md.style.color = "#ff4d5e"; md.textContent = "Esta instalación no tiene licencia de Dirección activa."; return;
   }
@@ -772,14 +776,23 @@ function entrarDir() {
       fbJson(FB_ROOT + "/cuentas/" + uid + ".json"),
       fbJson(FB_ROOT + "/cuentas_idx/" + uid + ".json").catch(function(){ return null; })
     ]).then(function(respuestas) {
-      var cuenta = respuestas[0], indice = respuestas[1];
+      return { cuenta: respuestas[0], indice: respuestas[1] };
+    }).catch(function(err) {
+      if (err && /^HTTP 401/.test(err.message || "")) throw err;
+      var local = cuentasLocales[uid];
+      if (local && local.bloqueado) throw new Error("La cuenta está bloqueada. Contacta con Dirección.");
+      if (local && ((local.claveHash && local.claveHash === hash) || local.clave === clv))
+        return { cuenta: local, indice: null };
+      throw err;
+    }).then(function(respuestas) {
+      var cuenta = respuestas.cuenta, indice = respuestas.indice;
       var passwordOk = cuenta && ((cuenta.claveHash && cuenta.claveHash === hash) || cuenta.clave === clv);
       if (!passwordOk) throw new Error("Cuenta o contraseña incorrecta.");
       if (cuenta.bloqueado || (indice && indice.bloqueado))
         throw new Error("La cuenta está bloqueada. Contacta con Dirección.");
       var nombre = String(cuenta.nombre || nom).slice(0, 40);
       md.style.color = "#0dcaf0";
-      md.textContent = "Acceso correcto. Guardando la credencial en el navegador...";
+      md.textContent = "Acceso correcto. Abriendo Dirección...";
       return guardarCredencialDirector(nom, clv).then(function() {
         localStorage.setItem("mxp_dir_rec_nom", nom);
         localStorage.setItem("mxp_uid", uid);
