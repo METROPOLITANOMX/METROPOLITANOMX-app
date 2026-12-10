@@ -135,7 +135,7 @@ function ajustarMarcoImagenAnt() {
   var video = document.getElementById("vid"), marco = document.getElementById("visorImagen");
   var ancho = video.clientWidth, alto = video.clientHeight;
   if (video.videoWidth && video.videoHeight && ancho && alto) {
-    var escala = Math.min(ancho / video.videoWidth, alto / video.videoHeight);
+    var escala = Math.max(ancho / video.videoWidth, alto / video.videoHeight);
     var w = video.videoWidth * escala, h = video.videoHeight * escala;
     marco.style.left = ((ancho - w) / 2) + "px"; marco.style.top = ((alto - h) / 2) + "px";
     marco.style.width = w + "px"; marco.style.height = h + "px";
@@ -301,9 +301,14 @@ function toggleVoz() { desbloquearAudio(false); vozOn = !vozOn; var b = document
 
 function pintarOverlaysVisor() {
   var r = cfg.roi || { posX: 50, x: 30, y: 15, w: 25, h: 65 }, lin = document.getElementById("lin");
-  if (cfg.orientacion === "H") { lin.style.left = "0"; lin.style.right = "0"; lin.style.width = "100%"; lin.style.height = "4px"; lin.style.top = (r.posX || 50) + "%"; lin.style.bottom = "auto"; }
-  else { lin.style.top = "0"; lin.style.bottom = "0"; lin.style.height = "100%"; lin.style.width = "4px"; lin.style.left = (r.posX || 50) + "%"; lin.style.right = "auto"; }
-  var rb = document.getElementById("roiBox"); rb.style.left = (r.x || 0) + "%"; rb.style.top = (r.y || 0) + "%"; rb.style.width = (r.w || 25) + "%"; rb.style.height = (r.h || 65) + "%";
+  var posX = Number.isFinite(Number(r.posX)) ? Number(r.posX) : 50;
+  var x = Number.isFinite(Number(r.x)) ? Number(r.x) : 30;
+  var y = Number.isFinite(Number(r.y)) ? Number(r.y) : 15;
+  var w = Number.isFinite(Number(r.w)) ? Number(r.w) : 25;
+  var h = Number.isFinite(Number(r.h)) ? Number(r.h) : 65;
+  if (cfg.orientacion === "H") { lin.style.left = "0"; lin.style.right = "0"; lin.style.width = "100%"; lin.style.height = "4px"; lin.style.top = posX + "%"; lin.style.bottom = "auto"; }
+  else { lin.style.top = "0"; lin.style.bottom = "0"; lin.style.height = "100%"; lin.style.width = "4px"; lin.style.left = posX + "%"; lin.style.right = "auto"; }
+  var rb = document.getElementById("roiBox"); rb.style.left = x + "%"; rb.style.top = y + "%"; rb.style.width = w + "%"; rb.style.height = h + "%";
 }
 
 function calibrarFondo(ordenId) {

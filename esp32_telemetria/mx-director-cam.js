@@ -14,7 +14,7 @@ function antenaVideoEnVivo(a, aid) {
 }
 document.getElementById("dualCamsSlot").innerHTML = _puestosCamDir.map(function(aid, ix) {
   var tit = { ant_1:"📡 ANTENA 1 (META)", ant_2:"📡 ANTENA 2 (REFUERZO)", radar:"🚀 RADAR ANTERIOR", radar_a:"📡 RADAR A", radar_b:"📡 RADAR B" }[aid], col = ix === 0 ? "#38d9a9" : "#3bc9db";
-  var fields = [["rx", "TUNEL X", 30, 0, 85], ["ry", "TUNEL Y", 15, 0, 85], ["rw", "ANCHO W", 25, 10, 80], ["rh", "ALTO H", 65, 10, 85]];
+  var fields = [["rx", "TUNEL X", 30, 0, 100], ["ry", "TUNEL Y", 15, 0, 100], ["rw", "ANCHO W", 25, 0, 100], ["rh", "ALTO H", 65, 0, 100]];
   return '<div class="cam-card" id="camara_' + aid + '"' + (ix ? ' hidden' : '') + '>' +
     '<div style="display:flex;justify-content:space-between;align-items:center"><b style="color:' + col + ';font-size:12px">' + tit + '</b><button onclick="vibrar();calibrarUna(\'' + aid + '\')" style="background:' + col + ';color:#000;padding:5px 8px;font-size:10px">📍 CALIBRAR ' + (ix < 2 ? ix + 1 : tit) + '</button></div>' +
     '<div class="visor-dir"><img id="img_' + aid + '" alt="Sin señal"><div id="zonaMarco_' + aid + '" class="zona-marco-dir"><div id="zonaCaja_' + aid + '" class="zona-pista-dir"><span>🟩 ZONA DE PISTA</span></div></div><div id="trig_' + aid + '" class="trig-line"></div><div id="roi_' + aid + '" class="roi-tunnel"><span class="roi-lbl">TUNEL ROI</span></div><div id="tel_' + aid + '" class="tel-bar">Esperando antena...</div></div>' +
@@ -245,9 +245,13 @@ function stepRoi(aid, campo, d) {
   previewRoi(aid); enviarRoiAnt(aid);
 }
 
+function valorRoi(aid, campo, defecto) {
+  var valor = Number(document.getElementById(campo + "_" + aid).value);
+  return Number.isFinite(valor) ? valor : defecto;
+}
 function previewRoi(aid) {
   var ori = (rootCache.sala && rootCache.sala.orientacion) || "V";
-  var pos = Number(document.getElementById("pos_" + aid).value || 50), rx = Number(document.getElementById("rx_" + aid).value || 30), ry = Number(document.getElementById("ry_" + aid).value || 15), rw = Number(document.getElementById("rw_" + aid).value || 25), rh = Number(document.getElementById("rh_" + aid).value || 65);
+  var pos = valorRoi(aid, "pos", 50), rx = valorRoi(aid, "rx", 30), ry = valorRoi(aid, "ry", 15), rw = valorRoi(aid, "rw", 25), rh = valorRoi(aid, "rh", 65);
   document.getElementById("lblPos_" + aid).textContent = pos + "%"; document.getElementById("lblRx_" + aid).textContent = rx + "%"; document.getElementById("lblRy_" + aid).textContent = ry + "%"; document.getElementById("lblRw_" + aid).textContent = rw + "%"; document.getElementById("lblRh_" + aid).textContent = rh + "%";
   var tr = document.getElementById("trig_" + aid);
   if (ori === "H") { tr.style.left = "0"; tr.style.right = "0"; tr.style.width = "100%"; tr.style.height = "4px"; tr.style.top = pos + "%"; tr.style.bottom = "auto"; }
@@ -256,13 +260,13 @@ function previewRoi(aid) {
   pintarZonaPistaDir();
 }
 function presetTunel(aid, lado) {
-  var pos = Number(document.getElementById("pos_" + aid).value || 50), ori = (rootCache.sala && rootCache.sala.orientacion) || "V", rx = 30, ry = 15, rw = 26, rh = 68;
-  if (ori === "V") { rx = lado === "IZQ" ? Math.max(2, pos - rw - 4) : (lado === "DER" ? Math.min(85, pos + 4) : Math.max(2, Math.min(85, Math.round(pos - rw / 2)))); }
-  else { rx = 16; rw = 68; rh = 26; ry = lado === "IZQ" ? Math.max(2, pos - rh - 4) : (lado === "DER" ? Math.min(85, pos + 4) : Math.max(2, Math.min(85, Math.round(pos - rh / 2)))); }
+  var pos = valorRoi(aid, "pos", 50), ori = (rootCache.sala && rootCache.sala.orientacion) || "V", rx = 30, ry = 15, rw = 26, rh = 68;
+  if (ori === "V") { rx = lado === "IZQ" ? Math.max(0, pos - rw - 4) : (lado === "DER" ? Math.min(100 - rw, pos + 4) : Math.max(0, Math.min(100 - rw, Math.round(pos - rw / 2)))); }
+  else { rx = 16; rw = 68; rh = 26; ry = lado === "IZQ" ? Math.max(0, pos - rh - 4) : (lado === "DER" ? Math.min(100 - rh, pos + 4) : Math.max(0, Math.min(100 - rh, Math.round(pos - rh / 2)))); }
   document.getElementById("rx_" + aid).value = rx; document.getElementById("ry_" + aid).value = ry; document.getElementById("rw_" + aid).value = rw; document.getElementById("rh_" + aid).value = rh;
   previewRoi(aid); enviarRoiAnt(aid);
 }
-function leerRoiObj(aid) { return { posX: Number(document.getElementById("pos_" + aid).value || 50), x: Number(document.getElementById("rx_" + aid).value || 30), y: Number(document.getElementById("ry_" + aid).value || 15), w: Number(document.getElementById("rw_" + aid).value || 25), h: Number(document.getElementById("rh_" + aid).value || 65) }; }
+function leerRoiObj(aid) { return { posX: valorRoi(aid, "pos", 50), x: valorRoi(aid, "rx", 30), y: valorRoi(aid, "ry", 15), w: valorRoi(aid, "rw", 25), h: valorRoi(aid, "rh", 65) }; }
 function enviarRoiAnt(aid) {
   var roi = leerRoiObj(aid);
   fetchCmdCamDir(FB + "/sala/roi/" + aid + ".json", { method: "PUT", body: JSON.stringify(roi) }, "Guardar ROI").catch(function(){});

@@ -744,7 +744,9 @@ function sincronizarCronosDireccion() {
 
 prepararSubtabsDireccion();
 if (typeof mxDemoDireccionSolicitada!=="undefined" && mxDemoDireccionSolicitada) {
-  document.getElementById("avisoSimulacionDir").hidden=false;
+  var avisoDemoDir=document.getElementById("avisoSimulacionDir");
+  avisoDemoDir.hidden=false;
+  setTimeout(function(){ avisoDemoDir.hidden=true; },5000);
   iniciarDirector();
 }
 else if (_directorBloqueadoRol) location.replace("index.html");

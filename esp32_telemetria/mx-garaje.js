@@ -143,6 +143,35 @@ var mxGar = (function() {
     if(m.bleAlias)datos.bleAlias=String(m.bleAlias).slice(0,60);
     return datos;
   }
+  function datosMotoGuardada(remoto, disc) {
+    var datos={
+      modelo:String(remoto.modelo||"").slice(0,60),dorsal:String(remoto.dorsal||"1").slice(0,20),
+      disc:disc,colores:Array.isArray(remoto.colores)?remoto.colores:[],setup:remoto.setup
+    };
+    if(remoto.bleAlias)datos.bleAlias=String(remoto.bleAlias).slice(0,60);
+    if(Array.isArray(remoto.fotos))datos.fotos=remoto.fotos.slice(0,4);
+    if(Array.isArray(remoto.fotosRecortadas))datos.fotosRecortadas=remoto.fotosRecortadas.slice(0,4);
+    if(remoto.fotoShowroomSlot!==undefined)datos.fotoShowroomSlot=remoto.fotoShowroomSlot;
+    if(remoto.setupTxt)datos.setupTxt=String(remoto.setupTxt).slice(0,600);
+    if(remoto.vtas!==undefined)datos.vtas=Number(remoto.vtas)||0;
+    return datos;
+  }
+  function fusionarMotoGuardada(local, remoto) {
+    var fotosLocales=Array.isArray(local.fotos)?local.fotos:[];
+    var fotosRemotas=Array.isArray(remoto.fotos)?remoto.fotos:[];
+    var setupLocal=local.setup&&typeof local.setup==="object"?local.setup:{};
+    var setupRemoto=remoto.setup&&typeof remoto.setup==="object"?remoto.setup:{};
+    var fichaLocal=setupLocal.ficha&&typeof setupLocal.ficha==="object"?setupLocal.ficha:{};
+    var fichaRemota=setupRemoto.ficha&&typeof setupRemoto.ficha==="object"?setupRemoto.ficha:{};
+    Object.assign(local,remoto);
+    if(!fotosRemotas.some(Boolean)&&fotosLocales.some(Boolean))local.fotos=fotosLocales;
+    if(!remoto.setup)local.setup=setupLocal;
+    else {
+      local.setup=Object.assign({},setupLocal,setupRemoto);
+      local.setup.ficha=Object.assign({},fichaLocal,fichaRemota);
+    }
+    migrarReglajesLosi(local);
+  }
   function estadoCategorias(texto) {
     var el=document.getElementById("estadoCategoriasP");if(el)el.textContent=texto;
   }
@@ -205,18 +234,37 @@ var mxGar = (function() {
       var cambios=false, conflictos=0;
       Object.keys(categorias||{}).forEach(function(disc){
         if(!Object.prototype.hasOwnProperty.call(modelosCategoria,disc))return;
-        var vehiculos=categorias[disc] && categorias[disc].vehiculos || {};
+        var nodo=categorias[disc] || {}, vehiculos=Object.assign({},nodo.vehiculos||{});
+        if(nodo&&typeof nodo==="object"&&typeof nodo.modelo==="string"&&nodo.setup)vehiculos["legacy_"+disc]=nodo;
+        if(Array.isArray(nodo.motos))nodo.motos.forEach(function(moto,ix){
+          if(moto&&typeof moto.modelo==="string"&&moto.setup)vehiculos["legacy_"+disc+"_"+ix]=moto;
+        });
+        if(Array.isArray(nodo))nodo.forEach(function(moto,ix){
+          if(moto&&typeof moto.modelo==="string"&&moto.setup)vehiculos["legacy_"+disc+"_"+ix]=moto;
+        });
         Object.keys(vehiculos).forEach(function(id){
           var remoto=vehiculos[id];
           if(!remoto || remoto.disc!==disc || typeof remoto.modelo!=="string" || !remoto.setup)return;
+          var esDirecto=id.indexOf("legacy_")===0;
           var local=_s.motos.find(function(m){return m.mxVehiculoId===id;});
-          var datos={modelo:remoto.modelo,dorsal:remoto.dorsal||"1",disc:disc,colores:remoto.colores||[],setup:remoto.setup};
-          if(remoto.bleAlias)datos.bleAlias=String(remoto.bleAlias).slice(0,60);
+          if(esDirecto&&!local)local=_s.motos.find(function(m){
+            return m.disc===disc&&String(m.modelo||"")===String(remoto.modelo||"")&&String(m.dorsal||"1")===String(remoto.dorsal||"1");
+          });
+          var datos=datosMotoGuardada(remoto,disc);
           var firma=JSON.stringify(datos);
           if(!local){
-            local=migrarReglajesLosi(Object.assign({},datos,{mxVehiculoId:id,fotos:["","","",""],vtas:0}));
+            local=migrarReglajesLosi(Object.assign({},{fotos:["","","",""],vtas:0},datos,{mxVehiculoId:id}));
             local.mxSyncCategoriaTs=Number(remoto.actualizadoTs)||0;local.mxSyncCategoriaFirma=JSON.stringify(datosCategoria(local));
             _s.motos.push(local);cambios=true;
+          } else if(esDirecto) {
+            var firmaLocal=JSON.stringify(datosMotoGuardada(local,disc));
+            if(firmaLocal!==firma) {
+              if(!local.mxVehiculoId)local.mxVehiculoId=id;
+              fusionarMotoGuardada(local,datos);
+              local.mxSyncCategoriaTs=Number(remoto.actualizadoTs)||0;
+              local.mxSyncCategoriaFirma=JSON.stringify(datosCategoria(local));
+              cambios=true;
+            }
           } else if(Number(remoto.actualizadoTs)>Number(local.mxSyncCategoriaTs||0)){
             var editando=local===_s.motos[_s.idx] && document.getElementById("sec_garaje") && document.getElementById("sec_garaje").style.display!=="none";
             if(!editando && local.mxSyncCategoriaFirma && JSON.stringify(datosCategoria(local))===local.mxSyncCategoriaFirma){
@@ -391,11 +439,11 @@ var mxGar = (function() {
           '<div id="boxCapGar" style="display:none;background:#1a1d24;border:2px solid #0dcaf0;border-radius:10px;padding:10px;margin-bottom:10px">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span id="txtPasoCap" style="font-size:11px;color:#ffc107;font-weight:bold">PASO 1 DE 2: ENFOCA TU MOTO EN DIRECTO</span><button onclick="vibrar();mxGar.cerrarCapColor()" style="background:#333;color:#fff;padding:4px 8px;font-size:10px">✕</button></div>' +
             '<div style="font-size:10px;color:#0dcaf0;background:#101820;border:1px solid #1c3b57;border-radius:6px;padding:6px;margin-bottom:6px">💡 <b>Consejo:</b> Buena luz y colores vivos en casco/carenado ofrecen la maxima precision frente al suelo y sombras.</div>' +
-            '<div id="visorVivoCol" class="cam-visor" style="height:195px"><video id="vidGarCol" autoplay playsinline muted></video><div class="cam-guia"></div><div class="cam-div"></div></div>' +
+            '<div id="visorVivoCol" class="cam-visor" style="height:clamp(320px,65vh,620px)"><video id="vidGarCol" autoplay playsinline muted></video><div class="cam-guia"></div><div class="cam-div"></div></div>' +
             '<div id="boxRecorteMagico" style="display:none;margin-bottom:8px">' +
               '<div id="lblCalidadFrame" style="font-size:11px;font-weight:bold;margin-bottom:4px"></div>' +
               '<div style="font-size:10px;color:#ffc107;margin-bottom:4px">🪄 <b>VARITA MÁGICA:</b> Toca el fondo sobrante para borrarlo</div>' +
-              '<canvas id="cnvCapEdit" width="240" height="160" class="checker" style="width:100%;max-width:300px;border-radius:8px;border:2px solid #ffc107;cursor:crosshair;touch-action:none"></canvas>' +
+              '<canvas id="cnvCapEdit" width="240" height="160" class="checker" style="width:100%;max-width:none;height:auto;border-radius:8px;border:2px solid #ffc107;cursor:crosshair;touch-action:none"></canvas>' +
               '<div style="display:flex;align-items:center;gap:5px;margin-top:6px"><span style="font-size:10px;color:#aaa">Fondo:</span><button class="btn-step" onclick="mxGar.stepBgTol(-4)">-</button><input id="rngBgTol" type="range" min="15" max="75" value="38" oninput="mxGar.reaplicarRecorte()" style="margin:0;flex:1"><button class="btn-step" onclick="mxGar.stepBgTol(4)">+</button><button onclick="vibrar();mxGar.deshacer()" style="background:#333;color:#fff;padding:5px 8px;font-size:10px">↩️</button></div>' +
               '<div class="grid2" style="margin-top:6px"><button onclick="vibrar(25);mxGar.extraerColores()" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;font-size:11px">✅ EXTRAER COLORES</button><button onclick="vibrar();mxGar.volverCam()" style="background:#2b2b2b;color:#fff;font-size:11px">📷 REPETIR</button></div>' +
             '</div>' +
@@ -571,7 +619,8 @@ var mxGar = (function() {
         '<button type="button" class="garaje-ficha-titulo" aria-pressed="' + (i === _s.idx) + '" onclick="event.stopPropagation();mxGar.seleccionarMotoCarrusel(' + i + ')">' + esc(moto.modelo || "Moto") + ' · #' + esc(moto.dorsal || "--") + '</button>' +
         (i === _s.idx && _s.cfg.mostrarModelos3D !== false ? '<div id="selectorModelo3DGar" class="selector-modelo3d"></div>' : '') +
         '<div class="garaje-ficha-imagen">' + imagen + '</div>' +
-        (i === _s.idx ? '<div class="garaje-ficha-acciones-foto"><button type="button" onclick="event.stopPropagation();mxGar.alternarFotoCarrusel(-1)"' + (slots.length < 2 ? ' disabled' : '') + '>‹ Foto anterior</button><button type="button" onclick="event.stopPropagation();mxGar.alternarFotoCarrusel(1)"' + (slots.length < 2 ? ' disabled' : '') + '>Foto siguiente ›</button></div>' +
+        (i === _s.idx ? '<div class="garaje-ficha-acciones-principales"><button type="button" onclick="event.stopPropagation();mxGar.abrirSeccionGaraje(\'setup\')">🔧 ABRIR SETUP COMPLETO</button><button type="button" onclick="event.stopPropagation();mxGar.abrirSeccionGaraje(\'fotos\')">📸 FOTOS Y FIRMA DE COLOR</button></div>' +
+          '<div class="garaje-ficha-acciones-foto"><button type="button" onclick="event.stopPropagation();mxGar.alternarFotoCarrusel(-1)"' + (slots.length < 2 ? ' disabled' : '') + '>‹ Foto anterior</button><button type="button" onclick="event.stopPropagation();mxGar.alternarFotoCarrusel(1)"' + (slots.length < 2 ? ' disabled' : '') + '>Foto siguiente ›</button></div>' +
           '<div class="garaje-valoracion"></div><div class="garaje-ficha-detalle"></div>' : '') + '</article>';
     }).join("");
     actualizarFichaCarrusel();
@@ -807,6 +856,13 @@ var mxGar = (function() {
       if (!Number.isInteger(indice) || indice < 0 || indice >= _s.motos.length) throw new RangeError("Moto no válida.");
       if (indice !== _s.idx) this.cambiarMoto(indice);
       else centrarMotoCarrusel();
+    },
+    abrirSeccionGaraje: function(seccion) {
+      var clase = seccion === "fotos" ? ".garaje-fotos" : (seccion === "setup" ? ".garaje-setup" : "");
+      var detalle = clase ? document.querySelector(clase) : null;
+      if (!detalle) return;
+      detalle.open = true;
+      if (typeof detalle.scrollIntoView === "function") detalle.scrollIntoView({behavior:"smooth",block:"start"});
     },
     desplazarCarrusel: function() {
       if (_timerCarrusel) clearTimeout(_timerCarrusel);

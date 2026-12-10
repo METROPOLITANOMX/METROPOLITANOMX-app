@@ -778,18 +778,32 @@ body.piloto-hud #sec_garaje>button{display:none}
 body.piloto-hud #sec_garaje #selMotoGar,body.piloto-hud #sec_garaje .setup-tools>button:first-child{display:none}
 body.piloto-hud .garaje-carrusel{
   display:flex;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;
-  padding:4px 0 10px;align-items:flex-start
+  padding:6px 0 14px;align-items:flex-start
 }
 body.piloto-hud .garaje-carrusel::before,body.piloto-hud .garaje-carrusel::after{content:"";flex:0 0 max(0px,calc(5% - 12px))}
 body.piloto-hud .garaje-ficha-moto{
-  flex:0 0 90%;min-width:0;scroll-snap-align:center;padding:8px;
+  flex:0 0 min(26%,260px);min-width:0;scroll-snap-align:start;padding:8px;
   background:rgba(7,15,25,.78);border:1px solid #6298bd;border-radius:9px;color:#fff;cursor:pointer
 }
-body.piloto-hud .garaje-ficha-moto.activa{border-color:#ffdc47}
+body.piloto-hud .garaje-ficha-moto.activa{
+  flex-basis:min(72%,720px);scroll-snap-align:center;border-color:#ffdc47;
+  padding:12px;box-shadow:0 8px 28px rgba(0,0,0,.48)
+}
 body.piloto-hud .garaje-ficha-titulo{display:block;width:100%;padding:0;text-align:left;overflow-wrap:anywhere;margin:0 0 5px;color:#ffdc47;background:transparent;border:0;box-shadow:none;font-weight:bold}
 body.piloto-hud .garaje-ficha-imagen{background:rgba(0,0,0,.4);border-radius:6px;overflow:hidden}
+body.piloto-hud .garaje-ficha-imagen{height:clamp(110px,18vw,220px)}
+body.piloto-hud .garaje-ficha-moto.activa .garaje-ficha-imagen{height:clamp(280px,58vh,560px)}
 body.piloto-hud .garaje-ficha-imagen img{width:100%;height:100%;object-fit:contain}
 body.piloto-hud .garaje-carrusel-sin-foto{display:grid;place-items:center;height:100%;color:#bbb}
+body.piloto-hud .garaje-ficha-acciones-principales{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+body.piloto-hud .garaje-ficha-acciones-principales button{min-height:48px;padding:8px;font-size:14px;font-weight:bold}
+@media(max-width:600px){
+  body.piloto-hud .garaje-ficha-moto{flex-basis:min(34%,210px)}
+  body.piloto-hud .garaje-ficha-moto.activa{flex-basis:min(82%,520px)}
+  body.piloto-hud .garaje-ficha-imagen{height:clamp(100px,28vw,170px)}
+  body.piloto-hud .garaje-ficha-moto.activa .garaje-ficha-imagen{height:clamp(240px,52vh,430px)}
+  body.piloto-hud .garaje-ficha-acciones-principales{grid-template-columns:1fr}
+}
 body.piloto-hud .garaje-ficha-acciones-foto{display:flex;gap:5px;margin:6px 0}
 body.piloto-hud .garaje-ficha-acciones-foto button{flex:1;min-width:0;padding:6px;font-size:14px}
 body.piloto-hud .garaje-valoracion{margin:6px 0;padding:7px;background:rgba(18,65,75,.7);border-radius:6px;font-size:14px;line-height:1.35}
@@ -897,7 +911,7 @@ body.piloto-hud.radio-en-solo #sec_ingeniero{position:fixed;z-index:10;inset:80p
 body.sol .foto-card{background:#fff;border-color:#789}body.sol .foto-card>b,body.sol #estadoFotosGar{color:#164654}
 .foto-editor{max-height:calc(100dvh - 28px);overflow-y:auto;text-align:center}
 .foto-editor p{font-size:14px;line-height:1.4;color:#c1d9e1}
-.foto-editor canvas{display:block;width:100%;max-width:480px;height:auto;margin:8px auto;border:2px solid #00e5ff;border-radius:8px;touch-action:none;cursor:crosshair}
+.foto-editor canvas{display:block;width:100%;max-width:none;height:auto;margin:8px auto;border:2px solid #00e5ff;border-radius:8px;touch-action:none;cursor:crosshair}
 .foto-editor label{display:block;font-size:14px;text-align:left}
 .foto-editor-save{width:100%;margin-top:8px;background:#00e676;color:#04170d}
 body.sol .foto-editor p{color:#17232b}
