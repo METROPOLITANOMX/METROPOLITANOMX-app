@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612160910-garaje-fotos";
+var CACHE_NAME = "mxp-cache-v202612160911-antena-compacta";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
