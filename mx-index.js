@@ -226,6 +226,8 @@ function mostrarAccesoLicenciado(clave, pruebaActiva, rolForzado, puestoAntena) 
   document.getElementById("avisoCaducidad").style.display = "none";
   clearTimeout(avisoCaducidadTimer);
   localStorage.setItem("mxp_inst_role", rol);
+  if (rol === "DIRECCION") localStorage.setItem("mxp_dir_ok", "1");
+  else localStorage.removeItem("mxp_dir_ok");
   if (rol === "ANTENA" && puestoAntena) localStorage.setItem("mxp_ant_slot", puestoAntena);
   else localStorage.removeItem("mxp_ant_slot");
   if (clave) localStorage.setItem("mxp_inv_ok", clave);
@@ -510,10 +512,10 @@ function irAntenas() {
 
 function abrirDirModal() {
   if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") return;
-  var recD = localStorage.getItem("mxp_rec_dir");
-  if (recD) { document.getElementById("dClv").value = b64Dec(recD); document.getElementById("chkRecDir").checked = true; }
-  else { document.getElementById("dClv").value = ""; document.getElementById("chkRecDir").checked = false; }
-  abrir("pDir");
+  localStorage.setItem("mxp_dir_ok", "1");
+  localStorage.setItem("mxp_circ_id", circAct);
+  localStorage.setItem("mxp_circ_nom", circNom);
+  location.href = "director.html";
 }
 
 function abrirAuth(rol) {
