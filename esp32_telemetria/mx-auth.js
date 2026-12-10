@@ -260,7 +260,7 @@ function mxCrearAuthAnonima() {
     }
     return token().then(function(actual) { return pedir(actual, false); });
   }
-  return {token:token, fetch:fetchAutenticado, salir:limpiar};
+  return {token:token, uid:function(){ return uid; }, fetch:fetchAutenticado, salir:limpiar};
 }
 
 var mxAuthAnonimo = mxCrearAuthAnonima();
