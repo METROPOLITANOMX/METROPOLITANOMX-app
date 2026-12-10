@@ -89,21 +89,25 @@ test("Director-Piloto usa la misma inscripción y cambia de vista sin desconecta
   assert.equal(elemento("btnDirPiloto").disabled,false);
 });
 
-test("la cuenta de piloto vuelve a Dirección después de iniciar sesión",()=>{
-  const codigo=leer("mx-index.js"), valores={mxp_inst_role:"DIRECCION",mxp_dir_ok:"1"}, location={search:"?directorPiloto=1",href:""};
-  const ctx={localStorage:{setItem:(k,v)=>{valores[k]=v;},getItem:k=>valores[k]},location,URLSearchParams,rolSel:"PILOTO",registrarVisita(){}};
+test("la cuenta de piloto vuelve a Dirección después de iniciar sesión con sesión de director",()=>{
+  const codigo=leer("mx-index.js"), valores={mxp_inst_role:"DIRECCION",mxp_dir_ok:"1",mxp_uid:"director"}, sesion={mxp_dir_auth_uid:"director"}, location={search:"?directorPiloto=1",href:""};
+  const ctx={localStorage:{setItem:(k,v)=>{valores[k]=v;},getItem:k=>valores[k],removeItem:k=>{delete valores[k];}},
+    sessionStorage:{getItem:k=>sesion[k]||null,setItem:(k,v)=>{sesion[k]=v;},removeItem:k=>{delete sesion[k];}},
+    location,URLSearchParams,rolSel:"PILOTO",registrarVisita(){}};
   vm.createContext(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("function finalizarAcceso("),codigo.indexOf("function recuperarClave()")),ctx);
   ctx.finalizarAcceso("ana",{nombre:"Ana"});
   assert.equal(valores.mxp_uid,"ana");assert.equal(valores.mxp_nom,"Ana");
   assert.equal(valores.mxp_sesion_piloto,"ana");
+  assert.equal(sesion.mxp_dir_auth_uid,"ana");
   assert.equal(location.href,"director.html");
 });
 
 test("el acceso desde Dirección abre el formulario normal de piloto",()=>{
-  const codigo=leer("mx-index.js"), elementos={};
+  const codigo=leer("mx-index.js"), elementos={}, valores={mxp_inst_role:"DIRECCION",mxp_dir_ok:"1",mxp_uid:"director"};
   const ctx={_accesoDirPilotoAbierto:false,_presenciaIdx:{},accesoLiberado:false,avisoCaducidadTimer:null,
-    localStorage:{getItem:k=>k==="mxp_dir_ok"?"1":null,setItem(){},removeItem(){}},
+    localStorage:{getItem:k=>valores[k]||null,setItem:(k,v)=>{valores[k]=v;},removeItem:k=>{delete valores[k];}},
+    sessionStorage:{getItem:k=>k==="mxp_dir_auth_uid"?"director":null,removeItem(){}},
     document:{getElementById:id=>elementos[id] ||= {style:{}},querySelector:()=>({style:{}})},
     location:{search:"?directorPiloto=1",hash:""},URLSearchParams,clearTimeout(){},
     aplicarRestriccionesInstalacion(){},activarPwaSiPermitido(){},abrirAuth:rol=>{ctx.rolAbierto=rol;}};

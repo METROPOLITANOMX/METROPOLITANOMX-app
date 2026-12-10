@@ -28,7 +28,9 @@ var miNom = String(localStorage.getItem("mxp_nom") || "").trim().slice(0, 40) ||
 localStorage.setItem("mxp_uid", uid); localStorage.setItem("mxp_nom", miNom);
 document.getElementById("txtCircDir").textContent = "🏁 " + circNom;
 
-var esDirOk = (localStorage.getItem("mxp_dir_ok") === "1");
+var uidSesionDirector = localStorage.getItem("mxp_uid") || "";
+var esDirOk = localStorage.getItem("mxp_dir_ok") === "1" &&
+  !!uidSesionDirector && sessionStorage.getItem("mxp_dir_auth_uid") === uidSesionDirector;
 var _directorBloqueadoRol = localStorage.getItem("mxp_inst_role") !== "DIRECCION";
 var dirPilotoOn = false;
 localStorage.removeItem("mxp_dir_piloto");
@@ -271,7 +273,11 @@ function salirDirector() {
   if (dirPilotoOn) {
     ops.push(fetchDirectorFirebase(FB + "/pilotos/" + encodeURIComponent(uid) + ".json", { method: "PATCH", body: JSON.stringify({ enPista: false, tsActivo: 0 }) }).catch(function(err){console.error("No se pudo actualizar la señal de Dirección-Piloto:",err);}));
   }
-  Promise.all(ops).finally(function(){ localStorage.removeItem("mxp_dir_ok"); location.href = "index.html"; });
+  Promise.all(ops).finally(function(){
+    localStorage.removeItem("mxp_dir_ok");
+    sessionStorage.removeItem("mxp_dir_auth_uid");
+    location.href = "index.html";
+  });
 }
 function ayudaDir() {
   alert("DIRECCION PRO:\n1. Antes de lanzar VALLA MX, completa la checklist: la cámara Meta debe transmitir en directo y estar calibrada, debe haber un piloto activo y una firma de color si el modo la necesita. La cámara de refuerzo es opcional; «Normal» es el perfil de luz predeterminado.\n2. En el laboratorio ajusta el tunel ROI y calibra. TEST VIVO permite probar el color; activa «Guardar muestras» si quieres asignarlas luego a un piloto.\n3. En carrera, Color garaje usa solo el garaje y Firmas Warm-Up solo las firmas de Warm-Up. Híbrido usa la fuente preferida o, si falta, otra disponible. Cualquier paso detecta movimiento sin identificar por color.\n4. Sensibilidad, color, contraste, luz y orientacion se ajustan por separado; en interior deja el control de viento en OFF.\n5. WARM-UP dura 3 minutos y al terminar llama a los pilotos a parrilla. VALLA MX es la unica salida de Direccion y baja en un momento aleatorio. Para Radar, activa el tercer móvil y mide su distancia a Meta. Configura los sectores desde Admin; con color se guardan parciales por piloto y con «Cualquier paso» los cruces son anónimos.");

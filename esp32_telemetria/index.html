@@ -166,10 +166,10 @@ if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION
   </div>
 
   <div id="pDir" class="card">
-    <h3 id="titDir" style="color:#0dcaf0;margin:0 0 10px;text-align:center">ACCESO DIRECCION</h3>
-    <form onsubmit="event.preventDefault();vibrar();entrarDir()">
-      <input id="dClv" type="password" autocomplete="current-password" placeholder="Clave de Direccion">
-      <label class="chk-inline"><input id="chkRecDir" type="checkbox"> <span id="lblRecDir">Recordar clave en este movil</span></label>
+    <h3 id="titDir" style="color:#0dcaf0;margin:0 0 10px;text-align:center">ACCESO DIRECCIÓN</h3>
+    <form id="formDirAuth" autocomplete="on" onsubmit="event.preventDefault();vibrar();entrarDir()">
+      <input id="dNom" name="username" type="text" autocomplete="username" placeholder="Cuenta del director">
+      <input id="dClv" name="password" type="password" autocomplete="current-password" placeholder="Contraseña">
       <button id="btnDirOk" type="submit" style="background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000;padding:13px;box-shadow:0 4px 0 #087990">ENTRAR A CONTROL</button>
     </form>
     <button class="btn-volver" style="background:#2b2b2b;color:#fff;margin-top:8px;padding:11px;font-size:15px" onclick="vibrar();abrir('menu')">VOLVER</button>
@@ -299,7 +299,7 @@ if (demoEntrada === null && localStorage.getItem("mxp_inst_role") !== "DIRECCION
 
 <script>
 if (demoEntrada === null) {
-  ["mx-core.js?v=202612140900","mx-auth.js?v=202612160400","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-telemetria-visual.js?v=202612071900","mx-telemetria-vueltas.js?v=202612071900","mx-index.js?v=202612160700"].forEach(function(src){
+  ["mx-core.js?v=202612140900","mx-auth.js?v=202612160400","mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200","mx-telemetria-visual.js?v=202612071900","mx-telemetria-vueltas.js?v=202612071900","mx-index.js?v=202612160903"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
 }

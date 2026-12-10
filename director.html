@@ -19,6 +19,12 @@ if (parametroDemoDireccion !== null && !mxDemoDireccionSolicitada) {
 } else if (!mxDemoDireccionSolicitada && localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
   document.documentElement.classList.add("mx-install-block");
   location.replace("index.html");
+} else if (!mxDemoDireccionSolicitada &&
+    (localStorage.getItem("mxp_dir_ok") !== "1" ||
+     !localStorage.getItem("mxp_uid") ||
+     sessionStorage.getItem("mxp_dir_auth_uid") !== localStorage.getItem("mxp_uid"))) {
+  document.documentElement.classList.add("mx-install-block");
+  location.replace("index.html?directorAuth=1");
 }
 </script>
 <script>if(mxDemoDireccionSolicitada)document.write('<script src="mx-demo-direccion.js"><\/script>');</script>
@@ -571,7 +577,7 @@ if (parametroDemoDireccion === null || (mxDemoDireccionSolicitada && window.mxDe
    "mx-monitor.js?v=202612160600","mx-garaje.js?v=202612160300","mx-garaje-color.js?v=202612070600",
    "mx-tiempos.js?v=202612160100","mx-director-cam.js?v=202612121700","mx-director-carrera.js?v=202612160200",
    "mx-director-admin.js?v=202612160500","mx-director-radio.js?v=202612160900",
-   "mx-director-monitor.js?v=202612160200","mx-director-main.js?v=202612160500",
+   "mx-director-monitor.js?v=202612160200","mx-director-main.js?v=202612160901",
    "mx-radio-vistas.js?v=202611301400"].forEach(function(src){document.write('<script src="'+src+'"><\/script>');});
 } else if(mxDemoDireccionSolicitada) {
   document.body.textContent="No se pudo aislar la demo de Dirección. No se ha iniciado la consola.";

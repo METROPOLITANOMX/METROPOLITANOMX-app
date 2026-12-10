@@ -226,8 +226,14 @@ function mostrarAccesoLicenciado(clave, pruebaActiva, rolForzado, puestoAntena) 
   document.getElementById("avisoCaducidad").style.display = "none";
   clearTimeout(avisoCaducidadTimer);
   localStorage.setItem("mxp_inst_role", rol);
-  if (rol === "DIRECCION") localStorage.setItem("mxp_dir_ok", "1");
-  else localStorage.removeItem("mxp_dir_ok");
+  var uidDirector = localStorage.getItem("mxp_uid") || "";
+  if (rol === "DIRECCION" && uidDirector &&
+      sessionStorage.getItem("mxp_dir_auth_uid") === uidDirector) {
+    localStorage.setItem("mxp_dir_ok", "1");
+  } else {
+    localStorage.removeItem("mxp_dir_ok");
+    sessionStorage.removeItem("mxp_dir_auth_uid");
+  }
   if (rol === "ANTENA" && puestoAntena) localStorage.setItem("mxp_ant_slot", puestoAntena);
   else localStorage.removeItem("mxp_ant_slot");
   if (clave) localStorage.setItem("mxp_inv_ok", clave);
@@ -250,6 +256,11 @@ function mostrarAccesoLicenciado(clave, pruebaActiva, rolForzado, puestoAntena) 
       rol === "DIRECCION" && localStorage.getItem("mxp_dir_ok") === "1") {
     _accesoDirPilotoAbierto = true;
     abrirAuth("PILOTO");
+  } else if (rol === "DIRECCION" && new URLSearchParams(location.search).get("directorAuth") === "1" &&
+      localStorage.getItem("mxp_dir_ok") !== "1") {
+    document.getElementById("dNom").value = localStorage.getItem("mxp_dir_rec_nom") || "";
+    abrir("pDir");
+    rellenarCredencialDirector();
   }
 }
 
@@ -469,16 +480,16 @@ function aplicarIdioma() {
   document.getElementById("btnGlobal").textContent = "🌍 WORLD RANKING & PADDOCK";
   document.getElementById("btnReportar").textContent = "📬 INBOX";
   document.getElementById("tReg").textContent = "SIGN UP";
+  document.getElementById("dNom").placeholder = "Director account";
+  document.getElementById("dClv").placeholder = "Password";
   document.getElementById("aNom").placeholder = "Rider name";
   document.getElementById("aClv").placeholder = "Password";
   document.getElementById("aPin").placeholder = "Recovery PIN (4 digits)";
   document.getElementById("lblRecClv").textContent = "Remember user & password";
-  document.getElementById("lblRecDir").textContent = "Remember password on this phone";
   document.getElementById("bEntrar").textContent = "SIGN IN";
   document.getElementById("lnkOlv").textContent = "Forgot password?";
   document.getElementById("lnkOtraPista").textContent = "🌍 Create local track";
   document.getElementById("titDir").textContent = "RACE DIRECTION";
-  document.getElementById("dClv").placeholder = "Direction Password";
   document.getElementById("btnDirOk").textContent = "ENTER CONTROL";
   document.getElementById("tabGMun").textContent = "🌍 WORLD RANKING";
   document.getElementById("tabGPad").textContent = "🏍️ PADDOCK";
@@ -512,10 +523,27 @@ function irAntenas() {
 
 function abrirDirModal() {
   if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") return;
-  localStorage.setItem("mxp_dir_ok", "1");
   localStorage.setItem("mxp_circ_id", circAct);
   localStorage.setItem("mxp_circ_nom", circNom);
-  location.href = "director.html";
+  document.getElementById("dNom").value = localStorage.getItem("mxp_dir_rec_nom") || "";
+  abrir("pDir");
+  rellenarCredencialDirector();
+}
+
+function rellenarCredencialDirector() {
+  if (typeof navigator === "undefined" || !navigator.credentials ||
+      typeof navigator.credentials.get !== "function") return;
+  navigator.credentials.get({ password: true, mediation: "optional" }).then(function(credencial) {
+    if (!credencial || !credencial.password || !credencial.id) return;
+    var nom = document.getElementById("dNom"), clv = document.getElementById("dClv");
+    var esperado = nom.value.toLowerCase().replace(/[^a-z0-9]/g, "");
+    var guardado = String(credencial.id).toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (esperado && esperado !== guardado) return;
+    nom.value = credencial.id;
+    clv.value = credencial.password;
+  }).catch(function(err) {
+    console.warn("El navegador no pudo recuperar la credencial de Dirección:", err);
+  });
 }
 
 function abrirAuth(rol) {
@@ -649,6 +677,17 @@ function procesarAuth() {
 }
 
 function finalizarAcceso(uid, u) {
+  var uidDirectorPrevio = localStorage.getItem("mxp_uid") || "";
+  var reanudarDirectorPiloto = rolSel === "PILOTO" &&
+    new URLSearchParams(location.search).get("directorPiloto") === "1" &&
+    localStorage.getItem("mxp_inst_role") === "DIRECCION" &&
+    localStorage.getItem("mxp_dir_ok") === "1" &&
+    !!uidDirectorPrevio && sessionStorage.getItem("mxp_dir_auth_uid") === uidDirectorPrevio;
+  if (reanudarDirectorPiloto) sessionStorage.setItem("mxp_dir_auth_uid", uid);
+  else {
+    localStorage.removeItem("mxp_dir_ok");
+    sessionStorage.removeItem("mxp_dir_auth_uid");
+  }
   localStorage.setItem("mxp_rec_nom", u.nombre);
   localStorage.setItem("mxp_uid", uid);
   localStorage.setItem("mxp_nom", u.nombre);
@@ -702,26 +741,63 @@ function recuperarClave() {
   }).catch(function(){ msg.style.color = "#ff4d5e"; msg.textContent = "Error de red"; });
 }
 
+function guardarCredencialDirector(usuario, clave) {
+  if (typeof navigator === "undefined" || !navigator.credentials ||
+      typeof PasswordCredential === "undefined") return Promise.resolve();
+  try {
+    return navigator.credentials.store(new PasswordCredential({
+      id: usuario, password: clave, name: usuario
+    })).catch(function(err) {
+      console.warn("El navegador no pudo guardar la credencial de Dirección:", err);
+    });
+  } catch (err) {
+    console.warn("El navegador no admite guardar la credencial de Dirección:", err);
+    return Promise.resolve();
+  }
+}
+
 function entrarDir() {
+  var nom = document.getElementById("dNom").value.trim().slice(0, 40);
+  var uid = nom.toLowerCase().replace(/[^a-z0-9]/g, "");
   var clv = document.getElementById("dClv").value.trim(), md = document.getElementById("mDir");
-  if (!clv) { md.style.color = "#ff4d5e"; md.textContent = "Introduce la clave"; return; }
-  if (document.getElementById("chkRecDir").checked) localStorage.setItem("mxp_rec_dir", b64Enc(clv));
-  else localStorage.removeItem("mxp_rec_dir");
+  var boton = document.getElementById("btnDirOk");
+  if (localStorage.getItem("mxp_inst_role") !== "DIRECCION") {
+    md.style.color = "#ff4d5e"; md.textContent = "Esta instalación no tiene licencia de Dirección activa."; return;
+  }
+  if (!uid || !clv) { md.style.color = "#ff4d5e"; md.textContent = "Introduce la cuenta del director y su contraseña."; return; }
   md.style.color = "#0dcaf0"; md.textContent = "Verificando...";
-  hashTxt(clv).then(function(h) {
-    return mxAuthAnonimo.fetch(FB_ROOT + "/config/dirHash.json").then(function(res) {
-      if (!res.ok) throw new Error("No se pudo consultar la clave de Dirección (HTTP " + res.status + ").");
-      return res.json();
-    }).then(function(srvHash) {
-      var ok = srvHash ? (h === srvHash) : (clv.split("").map(function(c){ return c.charCodeAt(0) ^ 7; }).join("-") === "53-55-53-49");
-      if (!ok) { md.style.color = "#ff4d5e"; md.textContent = "Clave incorrecta"; return; }
-      localStorage.setItem("mxp_dir_ok", "1");
-      if (!localStorage.getItem("mxp_uid")) { localStorage.setItem("mxp_uid", "director"); localStorage.setItem("mxp_nom", "Director MX"); }
-      location.href = "director.html";
+  boton.disabled = true;
+  hashTxt(clv).then(function(hash) {
+    return Promise.all([
+      fbJson(FB_ROOT + "/cuentas/" + uid + ".json"),
+      fbJson(FB_ROOT + "/cuentas_idx/" + uid + ".json").catch(function(){ return null; })
+    ]).then(function(respuestas) {
+      var cuenta = respuestas[0], indice = respuestas[1];
+      var passwordOk = cuenta && ((cuenta.claveHash && cuenta.claveHash === hash) || cuenta.clave === clv);
+      if (!passwordOk) throw new Error("Cuenta o contraseña incorrecta.");
+      if (cuenta.bloqueado || (indice && indice.bloqueado))
+        throw new Error("La cuenta está bloqueada. Contacta con Dirección.");
+      if (String(cuenta.rol || "").toUpperCase() !== "DIRECCION")
+        throw new Error("Esta cuenta no tiene permisos de Dirección.");
+      var nombre = String(cuenta.nombre || nom).slice(0, 40);
+      md.style.color = "#0dcaf0";
+      md.textContent = "Acceso correcto. Guardando la credencial en el navegador...";
+      return guardarCredencialDirector(nom, clv).then(function() {
+        localStorage.setItem("mxp_dir_rec_nom", nom);
+        localStorage.setItem("mxp_uid", uid);
+        localStorage.setItem("mxp_nom", nombre);
+        localStorage.setItem("mxp_dir_ok", "1");
+        sessionStorage.setItem("mxp_dir_auth_uid", uid);
+        location.href = new URLSearchParams(location.search).get("directorPiloto") === "1"
+          ? "index.html?directorPiloto=1"
+          : "director.html";
+      });
     });
   }).catch(function(err) {
     md.style.color = "#ff4d5e";
     md.textContent = "No se pudo verificar el acceso: " + (err.message || "error");
+  }).finally(function() {
+    boton.disabled = false;
   });
 }
 
