@@ -21,6 +21,23 @@ function toggleSeccionAdmin(boton, id) {
   boton.querySelector("span").textContent = abrir ? "▼" : "▶";
 }
 
+function activarPanelAdmin() {
+  document.getElementById("inpAdminClave").value = "";
+  document.getElementById("modalAdminAuth").style.display = "none";
+  document.getElementById("adminApp").style.display = "block";
+  cargarRaizAdmin();
+  actualizarEstadoServiciosAdmin();
+  cargarSolicitudesPagoAdmin();
+  cargarCodigosActivosAdmin();
+  cargarPruebasGratisAdmin();
+  cargarModoDescargaAdmin();
+  cargarPreciosLicenciaAdmin();
+  cargarConfiguracionGeminiAdmin();
+  cargarConfiguracionPushAdmin();
+  solicitarRecalculoBoteAdmin();
+  cargarSectoresAdmin();
+}
+
 function entrarAdmin() {
   var email = document.getElementById("inpAdminEmail").value.trim();
   var clave = document.getElementById("inpAdminClave").value;
@@ -28,26 +45,23 @@ function entrarAdmin() {
   if (!FB_API_KEY) { msg.style.color = "#ff4d5e"; msg.textContent = "Falta configurar la Web API Key de Firebase en mx-core.js."; return; }
   if (!email || !clave) { msg.style.color = "#ff4d5e"; msg.textContent = "Introduce correo y contraseña de Firebase Authentication."; return; }
   msg.style.color = "#0dcaf0"; msg.textContent = "Verificando...";
-  adminAuth.entrar(email, clave).then(function() {
-    document.getElementById("inpAdminClave").value = "";
-    document.getElementById("modalAdminAuth").style.display = "none";
-    document.getElementById("adminApp").style.display = "block";
-    cargarRaizAdmin();
-    actualizarEstadoServiciosAdmin();
-    cargarSolicitudesPagoAdmin();
-    cargarCodigosActivosAdmin();
-    cargarPruebasGratisAdmin();
-    cargarModoDescargaAdmin();
-    cargarPreciosLicenciaAdmin();
-    cargarConfiguracionGeminiAdmin();
-    cargarConfiguracionPushAdmin();
-    solicitarRecalculoBoteAdmin();
-    cargarSectoresAdmin();
-  }).catch(function(err) {
+  adminAuth.entrar(email, clave).then(activarPanelAdmin).catch(function(err) {
     msg.style.color = "#ff4d5e";
     msg.textContent = "No se pudo autenticar: " + (err && err.message ? err.message : "error de conexión");
   });
 }
+
+function restaurarSesionAdmin() {
+  adminAuth.token().then(activarPanelAdmin).catch(function(err) {
+    if (!/Sesión administrativa no iniciada/.test(String(err && err.message || err))) {
+      var msg = document.getElementById("msgAdminAuth");
+      msg.style.color = "#ff4d5e";
+      msg.textContent = "No se pudo restaurar la sesión administrativa: " + (err && err.message ? err.message : "error de conexión");
+      console.error("No se pudo restaurar la sesión administrativa:", err);
+    }
+  });
+}
+restaurarSesionAdmin();
 
 function cerrarSesionAdmin() {
   adminAuth.salir();

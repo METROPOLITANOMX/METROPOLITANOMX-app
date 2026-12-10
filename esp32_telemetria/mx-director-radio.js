@@ -10,26 +10,25 @@ function pintarControlRadioDir() {
   boton.setAttribute("aria-pressed", String(configurado && control.permitir));
   if (_radioError) estado.textContent = _radioError;
   else if (_radioAccediendo) estado.textContent = "Verificando cuenta Firebase...";
-  else if (!_radioAutenticado) estado.textContent = "Inicia sesión con la cuenta Firebase administradora para cambiar este control.";
+  else if (!_radioAutenticado) estado.textContent = "Control protegido. Se reutiliza la sesión administrativa iniciada en esta pestaña.";
   else if (!configurado) estado.textContent = "La radio aún no está configurada en este circuito. Actívala después de publicar las reglas.";
   else estado.textContent = control.permitir ? "Radio de pilotos activada." : "Radio de pilotos bloqueada.";
   var estadoDirecto = document.getElementById("estadoRadioDirectoDir");
-  if (estadoDirecto) estadoDirecto.textContent = !_radioAutenticado && !_radioError ? "Para cambiar la radio, inicia sesión Firebase desde SALA." : estado.textContent;
+  if (estadoDirecto) estadoDirecto.textContent = !_radioAutenticado && !_radioError ? "Radio protegida: inicia sesión en Admin una vez y vuelve a Dirección." : estado.textContent;
 }
-function entrarRadioDir() {
-  if (_radioAccediendo) return;
-  var email = document.getElementById("emailRadioDir").value.trim();
-  var clave = document.getElementById("claveRadioDir").value;
-  _radioAccediendo = true; _radioAutenticado = false; _radioError = ""; pintarControlRadioDir();
-  return _radioAuth.entrar(email, clave).then(function() {
+function restaurarSesionRadioDir() {
+  if (_radioAutenticado) { pintarControlRadioDir(); return Promise.resolve(); }
+  _radioAccediendo = true; _radioError = ""; pintarControlRadioDir();
+  return _radioAuth.token().then(function() {
     _radioAutenticado = true;
   }).catch(function(err) {
     _radioAutenticado = false;
-    _radioError = "No se pudo iniciar sesión: " + err.message;
-    console.error("Autenticación de radio de Dirección:", err);
+    if (!/Sesión administrativa no iniciada/.test(String(err && err.message || err))) {
+      _radioError = "No se pudo restaurar la sesión administrativa: " + err.message;
+      console.error("No se pudo restaurar la sesión administrativa para la radio:", err);
+    }
   }).finally(function() {
     _radioAccediendo = false;
-    document.getElementById("claveRadioDir").value = "";
     pintarControlRadioDir();
   });
 }
@@ -41,7 +40,7 @@ function cambiarRadioDir() {
   if (!_radioAutenticado) {
     abrirPanelDireccion("sala");
     document.getElementById("configRadioDireccion").open = true;
-    document.getElementById("estadoRadioDir").textContent = "Inicia sesión con la cuenta Firebase administradora para cambiar la radio.";
+    document.getElementById("estadoRadioDir").textContent = "Inicia sesión una vez en Admin desde esta pestaña y vuelve a Dirección. No se piden credenciales aquí.";
     return;
   }
   if (_radioGuardando) return;
@@ -65,3 +64,4 @@ function cambiarRadioDir() {
     _radioError = "No se pudo cambiar el control: " + err.message;
   }).finally(function(){ _radioGuardando = false; pintarControlRadioDir(); });
 }
+restaurarSesionRadioDir();

@@ -8,7 +8,51 @@ function mxFirebaseUrlConToken(url, token) {
 
 function mxCrearAuthAdmin() {
   var idToken = "", refreshToken = "", uidAdmin = "", expira = 0, renovacion = null, revision = 0;
-  function limpiar() { idToken = ""; refreshToken = ""; uidAdmin = ""; expira = 0; renovacion = null; revision++; }
+  var almacenamiento = null, claveSesion = "mxp_admin_auth_session", sesionRestaurada = false;
+  if (typeof window !== "undefined") {
+    try { almacenamiento = window.sessionStorage; } catch (err) {
+      if (typeof console !== "undefined") console.warn("No se pudo acceder a la sesión administrativa de esta pestaña:", err);
+    }
+  }
+  function borrarSesionGuardada() {
+    if (!almacenamiento) return;
+    try { almacenamiento.removeItem(claveSesion); } catch (err) {
+      if (typeof console !== "undefined") console.warn("No se pudo borrar la sesión administrativa de esta pestaña:", err);
+    }
+  }
+  function guardarSesion() {
+    if (!almacenamiento) return;
+    try {
+      if (refreshToken && uidAdmin) almacenamiento.setItem(claveSesion, JSON.stringify({refreshToken:refreshToken,uid:uidAdmin}));
+      else borrarSesionGuardada();
+    } catch (err) {
+      if (typeof console !== "undefined") console.warn("No se pudo conservar la sesión administrativa en esta pestaña:", err);
+    }
+  }
+  function restaurarSesion() {
+    if (!almacenamiento) return;
+    try {
+      var guardada = almacenamiento.getItem(claveSesion);
+      if (!guardada) return;
+      var sesion = JSON.parse(guardada);
+      if (!sesion || typeof sesion.refreshToken !== "string" || !sesion.refreshToken ||
+          typeof sesion.uid !== "string" || !sesion.uid) {
+        borrarSesionGuardada();
+        return;
+      }
+      refreshToken = sesion.refreshToken;
+      uidAdmin = sesion.uid;
+      sesionRestaurada = true;
+    } catch (err) {
+      borrarSesionGuardada();
+      if (typeof console !== "undefined") console.warn("No se pudo restaurar la sesión administrativa de esta pestaña:", err);
+    }
+  }
+  restaurarSesion();
+  function limpiar() {
+    idToken = ""; refreshToken = ""; uidAdmin = ""; expira = 0; renovacion = null; sesionRestaurada = false; revision++;
+    borrarSesionGuardada();
+  }
   function normalizarEmail(email) { return String(email || "").trim().toLowerCase(); }
   function leerRespuesta(res) {
     return res.json().then(function(data) {
@@ -27,6 +71,20 @@ function mxCrearAuthAdmin() {
     var duracion = Number(segundos);
     if (!id || !refresh || !Number.isFinite(duracion) || duracion <= 0) throw new Error("Respuesta de autenticación incompleta.");
     idToken = id; refreshToken = refresh; expira = Date.now() + duracion * 1000;
+    guardarSesion();
+  }
+  function validarCuentaAdmin(token, uidEsperado) {
+    return mxFetchNativo("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + encodeURIComponent(FB_API_KEY), {
+      method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify({idToken:token})
+    }).then(leerRespuesta).then(function(data) {
+      var cuenta = data && data.users && data.users[0];
+      if (!cuenta || cuenta.localId !== uidEsperado ||
+          (cuenta.localId !== MX_ADMIN_UID && normalizarEmail(cuenta.email) !== normalizarEmail(MX_ADMIN_EMAIL))) {
+        limpiar();
+        throw new Error("La sesión recuperada no pertenece a la cuenta administradora.");
+      }
+      return cuenta.localId;
+    });
   }
   function entrar(email, clave) {
     if (!FB_API_KEY) return Promise.reject(new Error("Falta configurar la Web API Key de Firebase."));
@@ -60,6 +118,17 @@ function mxCrearAuthAdmin() {
     }).then(leerRespuesta).then(function(data) {
       if (revision !== intento || refreshToken !== usado) throw new Error("La sesión cambió durante la renovación.");
       if (!uidAdmin || data.user_id !== uidAdmin) { limpiar(); throw new Error("La sesión renovada no pertenece a la cuenta administradora."); }
+      if (sesionRestaurada) {
+        refreshToken = data.refresh_token || usado;
+        guardarSesion();
+        return validarCuentaAdmin(data.id_token, uidAdmin).then(function(uidValidado) {
+          if (revision !== intento || refreshToken === "") throw new Error("La sesión cambió durante la validación.");
+          uidAdmin = uidValidado;
+          sesionRestaurada = false;
+          guardar(data.id_token, refreshToken, data.expires_in);
+          return idToken;
+        });
+      }
       guardar(data.id_token, data.refresh_token || usado, data.expires_in);
       return idToken;
     }).catch(function(err) {
