@@ -777,8 +777,6 @@ function entrarDir() {
       if (!passwordOk) throw new Error("Cuenta o contraseña incorrecta.");
       if (cuenta.bloqueado || (indice && indice.bloqueado))
         throw new Error("La cuenta está bloqueada. Contacta con Dirección.");
-      if (String(cuenta.rol || "").toUpperCase() !== "DIRECCION")
-        throw new Error("Esta cuenta no tiene permisos de Dirección.");
       var nombre = String(cuenta.nombre || nom).slice(0, 40);
       md.style.color = "#0dcaf0";
       md.textContent = "Acceso correcto. Guardando la credencial en el navegador...";
