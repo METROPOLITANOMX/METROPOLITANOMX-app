@@ -38,6 +38,7 @@ static const uint32_t SENSOR_TIMEOUT_MS = 3000;
 static const uint32_t GPS_TIMEOUT_MS = 6000;
 
 struct Pulse {
+  uint8_t pin;
   volatile uint32_t start;
   volatile uint32_t last;
   volatile uint16_t width;
@@ -49,7 +50,7 @@ void IRAM_ATTR pulseEdge(void *arg) {
   Pulse *p = static_cast<Pulse *>(arg);
   uint32_t now = micros();
   portENTER_CRITICAL_ISR(&pulseMux);
-  if (digitalRead(PWM_PINS[p - pulses])) {
+  if (digitalRead(p->pin)) {
     p->start = now;
   } else {
     uint32_t width = now - p->start;
@@ -547,8 +548,9 @@ void setup() {
   pinMode(LED_PIN, OUTPUT);
   digitalWrite(LED_PIN, HIGH);
   for (size_t i = 0; i < 3; ++i) {
-    pinMode(PWM_PINS[i], INPUT);
-    attachInterruptArg(PWM_PINS[i], pulseEdge, &pulses[i], CHANGE);
+    pulses[i].pin = PWM_PINS[i];
+    pinMode(PWM_PINS[i], INPUT_PULLUP);
+    attachInterruptArg(digitalPinToInterrupt(PWM_PINS[i]), pulseEdge, &pulses[i], CHANGE);
   }
   gpsSerial.begin(9600, SWSERIAL_8N1, 6, 7, false, 256);
   if (!gpsSerial || !gpsSerial.isListening()) Monitor.println("GPS: error al iniciar SoftwareSerial en GPIO6/7");

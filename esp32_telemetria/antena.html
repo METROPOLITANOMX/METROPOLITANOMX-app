@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Antena Meta Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202612160911">
+<link rel="stylesheet" href="mx.css?v=202612160912">
 <style>html.mx-install-block body{display:none!important}</style>
 <script>
 var paramsInst = new URLSearchParams(location.search);
@@ -35,12 +35,9 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
   .top #lblCircAntTop{font-size:10px!important;line-height:1.1}
   .top>div:last-child{gap:2px!important}
   .top button{height:28px!important;min-height:28px!important;padding:4px 6px!important;margin:0!important;font-size:11px!important;line-height:1!important;border-radius:8px!important}
-  .panel{position:fixed;left:50%;right:auto;bottom:6px;transform:translateX(-50%);width:min(94%,420px);z-index:2;background:rgba(21,23,30,.92);border:1px solid #353b47;border-radius:8px;padding:6px!important}
-  .panel #lblEstado{font-size:12px!important;margin-bottom:2px!important}
-  .panel button{height:28px!important;min-height:28px!important;padding:4px 6px!important;margin-bottom:2px!important;font-size:11px!important;line-height:1!important}
-  .panel #lblDatos{font-size:11px!important}
-  .panel #lblMegaAnt{font-size:11px!important;margin-top:2px!important;min-height:12px!important}
-  .panel>div:last-child{font-size:10px!important;margin-top:2px!important}
+  .panel{position:fixed;left:50%;right:auto;bottom:3px;transform:translateX(-50%);width:min(94%,420px);z-index:2;background:rgba(21,23,30,.92);border:1px solid #353b47;border-radius:6px;padding:3px 8px!important}
+  .panel>*:not(#lblEstado){display:none!important}
+  .panel #lblEstado{display:block!important;font-size:11px!important;line-height:1.1!important;margin:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #oledBlack{display:none;position:fixed;inset:0;background:#000;z-index:990;flex-direction:column;justify-content:center;align-items:center;color:#2b2b2b;user-select:none}
   .mx-solo-piloto .top,.mx-solo-piloto #banBanderaAnt,.mx-solo-piloto .panel button:not(.solo-control-button){display:none}
   .mx-solo-piloto .visor{height:100dvh}
@@ -118,6 +115,6 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
 <script src="mx-zona-pista.js?v=202612100500"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
 <script src="mx-antena-ocr.js?v=202612100100"></script>
-<script src="mx-antena.js?v=202612160911"></script>
+<script src="mx-antena.js?v=202612160912"></script>
 </body>
 </html>
