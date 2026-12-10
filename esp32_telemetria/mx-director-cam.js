@@ -627,7 +627,7 @@ function refrescarWarmupManual() {
     document.getElementById("estadoCapturasDir").textContent = "No se pudieron actualizar las capturas: " + (err.message || "sin conexión");
   });
 }
-var _capturasSeleccionadasDir = {}, _capturasAsignandoDir = {};
+var _capturasSeleccionadasDir = {}, _capturasAsignandoDir = {}, _firmasEliminandoDir = {};
 function nombreColorCapturaDir(garaje) {
   var colores = Array.isArray(garaje.colores) ? garaje.colores.slice() : [];
   if (!colores.length) ["firmasWarmup", "firmasVivo"].forEach(function(campo) {
@@ -638,6 +638,24 @@ function nombreColorCapturaDir(garaje) {
   });
   var nombres = colores.map(function(c) { return c && (c.nom || c.nombre || c.hex) || ""; }).filter(Boolean);
   return nombres.length ? Array.from(new Set(nombres)).slice(0, 3).join(" + ") : "Sin color";
+}
+function pintarFirmasAsignadasDir(pUid, campo, aid, firmas) {
+  if (!Array.isArray(firmas)) return "";
+  var fuente = campo === "firmasWarmup" ? "WARM-UP" : "TEST VIVO";
+  var antena = aid === "ant_1" ? "ANTENA 1" : "ANTENA 2";
+  return firmas.map(function(firma, indice) {
+    if (!firma || typeof firma !== "object") return "";
+    var colores = (Array.isArray(firma.colores) ? firma.colores : []).map(function(color) {
+      return color && (color.nom || color.nombre || color.hex) || "";
+    }).filter(Boolean).map(esc).join(" · ");
+    var ts = Number(firma.ts) || 0;
+    var fecha = ts ? new Date(ts).toLocaleString("es-ES") : "Muestra " + (indice + 1);
+    return '<div class="fila" style="gap:6px;margin-top:4px"><span><b>' + fuente + " · " + antena + '</b> · ' + esc(fecha) +
+      (colores ? '<br><span style="font-size:11px;color:#aaa">' + colores + '</span>' : '') +
+      '</span><button type="button" data-piloto="' + esc(pUid) + '" data-campo="' + campo + '" data-antena="' + aid +
+      '" data-captura="' + esc(firma.idCaptura || "") + '" data-ts="' + ts + '" data-indice="' + indice +
+      '" onclick="vibrar();borrarFirmaWuPiloto(this)" style="background:#3a1c1c;color:#ff6b6b;padding:4px 7px;font-size:11px;white-space:nowrap">🗑 ELIMINAR</button></div>';
+  }).join("");
 }
 function pintarBandejasWarmup() {
   var actEl = document.activeElement; if (actEl && actEl.id && actEl.id.indexOf("selCap_") === 0) return;
@@ -672,7 +690,7 @@ function pintarBandejasWarmup() {
         return '<button type="button" data-captura="' + esc(cid) + '" data-piloto="' + esc(id) + '" onclick="vibrar(25);asignarCapturaPiloto(this.dataset.captura,this.dataset.piloto)">' +
           '#' + esc(piloto.dorsal || "--") + ' ' + esc(piloto.nombre) + ' · ' + coloresMonitor(garaje, "TODO") + ' ' + esc(nombreColorCapturaDir(garaje)) + '</button>';
       }).join("");
-      return '<div class="cap-card"><div class="cap-row">' + (mxFotoDataValida(c.img) ? '<img src="' + c.img + '" alt="Captura de color">' : '') + '<div style="min-width:0"><label class="chk-inline" style="font-size:13px"><input type="checkbox" data-captura="' + esc(cid) + '" onchange="seleccionarCapturaDir(this)"' + (_capturasSeleccionadasDir[cid] ? ' checked' : '') + '> Seleccionar captura</label><div style="font-size:13px;color:#0dcaf0;margin-bottom:3px">' + (c.fuente === "VIVO" ? "🧪 TEST VIVO • " : "🔥 WARM-UP • ") + esc(c.antNom || c.antId) + ' • ' + new Date(c.ts || Date.now()).toLocaleTimeString("es-ES") + '</div><div>' + cols + colTxt + '</div><div class="cap-pilotos-dir">' + (botonesPilotos || "Sin pilotos inscritos.") + '</div><details><summary>Otras opciones de asignación</summary><select id="selCap_' + esc(cid) + '">' + optsP + '</select><button data-captura="' + esc(cid) + '" onclick="vibrar(25);asignarCapturaPiloto(this.dataset.captura)">+ ASIGNAR</button></details><button data-captura="' + esc(cid) + '" onclick="vibrar();descartarCaptura(this.dataset.captura)" style="background:#3a1c1c;color:#ff4d5e">✕ DESCARTAR</button></div></div></div>';
+      return '<div class="cap-card"><div class="cap-row">' + (mxFotoDataValida(c.img) ? '<img src="' + c.img + '" alt="Captura de color">' : '') + '<div style="min-width:0"><label class="chk-inline" style="font-size:13px"><input type="checkbox" data-captura="' + esc(cid) + '" onchange="seleccionarCapturaDir(this)"' + (_capturasSeleccionadasDir[cid] ? ' checked' : '') + '> Seleccionar captura</label><div style="font-size:13px;color:#0dcaf0;margin-bottom:3px">' + (c.fuente === "VIVO" ? "🧪 TEST VIVO • " : "🔥 WARM-UP • ") + esc(c.antNom || c.antId) + ' • ' + new Date(c.ts || Date.now()).toLocaleTimeString("es-ES") + '</div><div>' + cols + colTxt + '</div><div class="cap-pilotos-dir">' + (botonesPilotos || "Sin pilotos inscritos.") + '</div><details><summary>Otras opciones de asignación</summary><select id="selCap_' + esc(cid) + '">' + optsP + '</select><button type="button" data-captura="' + esc(cid) + '" onclick="vibrar(25);asignarCapturaPiloto(this.dataset.captura)">+ ASIGNAR</button></details><button type="button" data-captura="' + esc(cid) + '" onclick="vibrar();descartarCaptura(this.dataset.captura)" style="background:#3a1c1c;color:#ff4d5e">🗑 ELIMINAR CAPTURA</button></div></div></div>';
     }).join("") : '<div style="color:#777;font-size:11px">Sin capturas.</div>';
   });
   var res = Object.keys(gar).filter(function(k){ return gar[k] && (gar[k].firmasWarmup || gar[k].firmasVivo); }).map(function(k){
@@ -680,7 +698,11 @@ function pintarBandejasWarmup() {
     var c1 = Array.isArray(fw.ant_1) ? fw.ant_1.length : 0, c2 = Array.isArray(fw.ant_2) ? fw.ant_2.length : 0;
     var v1 = Array.isArray(fv.ant_1) ? fv.ant_1.length : 0, v2 = Array.isArray(fv.ant_2) ? fv.ant_2.length : 0;
     if (!c1 && !c2 && !v1 && !v2) return "";
-    return '<div class="fila"><span><b>#' + esc((pils[k] && pils[k].dorsal) || gar[k].dorsal || "1") + ' ' + esc((pils[k] && pils[k].nombre) || k) + '</b> — WU ' + c1 + '/' + c2 + ' • TEST ' + v1 + '/' + v2 + '</span><button onclick="vibrar();borrarFirmasWuPiloto(\'' + esc(k) + '\')" style="background:#3a1c1c;color:#ff4d5e;padding:3px 7px;font-size:10px">Limpiar</button></div>';
+    var firmas = pintarFirmasAsignadasDir(k, "firmasWarmup", "ant_1", fw.ant_1) +
+      pintarFirmasAsignadasDir(k, "firmasWarmup", "ant_2", fw.ant_2) +
+      pintarFirmasAsignadasDir(k, "firmasVivo", "ant_1", fv.ant_1) +
+      pintarFirmasAsignadasDir(k, "firmasVivo", "ant_2", fv.ant_2);
+    return '<div class="box-sub" style="margin-top:5px"><div class="fila"><span><b>#' + esc((pils[k] && pils[k].dorsal) || gar[k].dorsal || "1") + ' ' + esc((pils[k] && pils[k].nombre) || k) + '</b> — WU ' + c1 + '/' + c2 + ' • TEST ' + v1 + '/' + v2 + '</span><button type="button" onclick="vibrar();borrarFirmasWuPiloto(\'' + esc(k) + '\')" style="background:#3a1c1c;color:#ff4d5e;padding:3px 7px;font-size:10px">Limpiar todas</button></div>' + firmas + '</div>';
   }).filter(Boolean).join("");
   document.getElementById("resumenFirmasWarmup").innerHTML = res || "Ninguna asignada.";
 }
@@ -750,10 +772,78 @@ function asignarCapturasSeleccionadasDir() {
 }
 function descartarCaptura(cid) {
   if (_capturasAsignandoDir[cid]) { alert("Espera a que termine la asignación."); return; }
-  fetchFirebaseCamDir(FB_WU + "/" + encodeURIComponent(cid) + ".json", { method:"DELETE" }).then(function(r){
+  if (!warmupCaps[cid]) return;
+  return fetchFirebaseCamDir(FB_WU + "/" + encodeURIComponent(cid) + ".json", { method:"DELETE", cache:"no-store" }).then(function(r){
     if (!r.ok) throw new Error("HTTP "+r.status);
     delete _capturasSeleccionadasDir[cid]; delete warmupCaps[cid]; _lastWuSig=""; pintarBandejasWarmup();
+    var estado = document.getElementById("estadoCapturasDir");
+    if (estado) estado.textContent = "Captura eliminada de la bandeja.";
   }).catch(function(err){console.error("No se pudo descartar la captura:",err);alert("No se pudo descartar la captura: "+err.message);});
+}
+function borrarFirmaWuPiloto(control) {
+  var pUid = control && control.dataset.piloto || "";
+  var campo = control && control.dataset.campo || "";
+  var aid = control && control.dataset.antena || "";
+  var idCaptura = control && control.dataset.captura || "";
+  var ts = Number(control && control.dataset.ts) || 0;
+  var indice = Number(control && control.dataset.indice);
+  if (!pUid || ["firmasWarmup", "firmasVivo"].indexOf(campo) < 0 ||
+      ["ant_1", "ant_2"].indexOf(aid) < 0 || !Number.isInteger(indice)) {
+    alert("No se pudo identificar la captura que quieres eliminar.");
+    return;
+  }
+  var clave = pUid + "|" + campo + "|" + aid + "|" + (idCaptura || ts || indice);
+  if (_firmasEliminandoDir[clave]) return;
+  _firmasEliminandoDir[clave] = true;
+  var url = FB + "/garaje/" + encodeURIComponent(pUid) + "/" + campo + "/" + aid + ".json";
+  function eliminar(intento) {
+    if (intento >= 15) return Promise.reject(new Error("Hay demasiados cambios simultáneos; vuelve a intentarlo."));
+    return fetchFirebaseCamDir(url, { headers:{"X-Firebase-ETag":"true"}, cache:"no-store" }).then(function(r) {
+      if (!r.ok) throw new Error("Lectura de firmas: HTTP " + r.status);
+      var etag = r.headers.get("ETag");
+      if (!etag) throw new Error("Firebase no devolvió ETag para las firmas.");
+      return r.json().then(function(actual) {
+        if (actual && !Array.isArray(actual)) throw new Error("Las firmas guardadas tienen un formato inválido.");
+        var firmas = actual || [];
+        var pos = firmas.findIndex(function(firma, ix) {
+          if (!firma) return false;
+          if (idCaptura) return String(firma.idCaptura || "") === idCaptura;
+          if (ts) return Number(firma.ts) === ts;
+          return ix === indice;
+        });
+        if (pos < 0) return { firmas:firmas, eliminada:false };
+        var restantes = firmas.slice();
+        restantes.splice(pos, 1);
+        return fetchFirebaseCamDir(url, {
+          method:restantes.length ? "PUT" : "DELETE",
+          headers:{"if-match":etag},
+          body:restantes.length ? JSON.stringify(restantes) : undefined
+        }).then(function(res) {
+          if (res.status === 412) return eliminar(intento + 1);
+          if (!res.ok) throw new Error("Eliminación: HTTP " + res.status);
+          return { firmas:restantes, eliminada:true };
+        });
+      });
+    });
+  }
+  return eliminar(0).then(function(res) {
+    if (!rootCache.garaje) rootCache.garaje = {};
+    if (!rootCache.garaje[pUid]) rootCache.garaje[pUid] = {};
+    var garaje = rootCache.garaje[pUid];
+    if (!garaje[campo]) garaje[campo] = {};
+    if (res.firmas.length) garaje[campo][aid] = res.firmas;
+    else delete garaje[campo][aid];
+    if (!Object.keys(garaje[campo]).length) delete garaje[campo];
+    _lastWuSig = "";
+    pintarBandejasWarmup();
+    var estado = document.getElementById("estadoCapturasDir");
+    if (estado) estado.textContent = res.eliminada ? "Captura asignada eliminada." : "La captura ya no estaba asignada.";
+  }).catch(function(err) {
+    console.error("No se pudo eliminar la captura asignada:", err);
+    alert("No se pudo eliminar la captura asignada: " + err.message);
+  }).finally(function() {
+    delete _firmasEliminandoDir[clave];
+  });
 }
 function limpiarBandejaWarmup() {
   if (Object.keys(_capturasAsignandoDir).length) { alert("Espera a que terminen las asignaciones."); return; }
