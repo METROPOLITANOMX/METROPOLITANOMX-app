@@ -105,12 +105,14 @@ test("el micrófono envía el texto al Ingeniero y se pausa durante la consulta"
   vm.createContext(c);vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),c);
   const crear=c.mxRadio.crearMicrofono;
   c.mxRadio.crearFeed=()=>({});c.mxRadio.crearMicrofono=cfg=>{config=cfg;return {taller:pausa=>pausas.push(pausa)};};
+  const codigoPiloto=fs.readFileSync(path.join(__dirname,"..","mx-piloto.js"),"utf8");
+  vm.runInContext(codigoPiloto.slice(codigoPiloto.indexOf("function normalizarAliasIngenieroP("),codigoPiloto.indexOf("function cargarAliasIngenieroP(")),c);
   const piloto=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8");
   vm.runInContext(piloto.slice(0,piloto.indexOf("window.mxRadioPausarVoz")),c);
   const micro=crear(config);micro.alternar();
-  rec.onresult({resultIndex:0,results:[{0:{transcript:"¿Qué estrategia sigo?"},isFinal:true}]});
+  rec.onresult({resultIndex:0,results:[{0:{transcript:"Jarvis, ¿qué estrategia sigo?"},isFinal:true}]});
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(consultas,[{texto:"¿Qué estrategia sigo?",voz:true}]);
+  assert.deepEqual(consultas,[{texto:"qué estrategia sigo?",voz:true}]);
   assert.deepEqual(pausas,[true,false]);
   micro.apagar();
 });

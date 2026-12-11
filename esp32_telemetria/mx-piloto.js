@@ -356,6 +356,21 @@ function registrarRepostajeNitroP() {
   if(!guardarNitroP()){_nitroEstadoP=anterior;return;}
   actualizarNitroP();
 }
+function registrarRepostajeIngenieroP() {
+  if(esNitroP()) {
+    actualizarNitroP();
+    if(!_nitroEstadoP||_nitroBloqueadoP)return Promise.reject(new Error("El contador de depósito no está disponible."));
+    var anterior=Object.assign({},_nitroEstadoP);
+    _nitroEstadoP.ms=0;_nitroEstadoP.repostajes++;_nitroEstadoP.avisada=false;_nitroMarcaP=performance.now();
+    if(!guardarNitroP()){_nitroEstadoP=anterior;return Promise.reject(new Error("No se pudo guardar el repostaje."));}
+    actualizarNitroP();
+    return Promise.resolve("Depósito reiniciado; repostaje anotado.");
+  }
+  var ctx=radioContextoP();
+  if(!ctx||!ctx.id)return Promise.reject(new Error("No hay sesión para marcar la entrada en boxes."));
+  marcarBoxesLipoP(ctx);
+  return Promise.resolve("Entrada en boxes marcada.");
+}
 function guardarLipoP() {
   _lipoUltimoGuardadoP=performance.now();
   try {
@@ -1062,6 +1077,7 @@ function cantarVueltaAmistosa(s, piloto, salaId) {
   }
 }
 function evaluarIngeniero(id, valores, paso, activo, reloj, esManual) {
+  if(typeof window!=="undefined"&&window.mxAvisosIngenieroSilenciadosP)return;
   if(!id || !activo){ if(_ingenieroSesion){mxCancelarIngeniero();_ingenieroSesion="";_ingenieroPaso=0;} return; }
   if(_ingenieroSesion!==id){mxCancelarIngeniero();_ingenieroSesion=id;_ingenieroPaso=0;_ingenieroUltimoConsejo=-3;}
   if(!paso || paso===_ingenieroPaso)return;
@@ -4558,14 +4574,36 @@ function ingenieroEnPistaP() {
   return !(typeof mxRadio!=="undefined" && typeof _radioDatosP!=="undefined" &&
     mxRadio.enBoxes(_radioDatosP,uid,p.tsUltimoPaso,ctx.salaId));
 }
+function mejorVueltaLocalIngenieroP() {
+  var mejor=Infinity;
+  (mxGar._s.hist||[]).forEach(function(dia){
+    var vueltas=Array.isArray(dia.vtas)?dia.vtas:[];
+    (dia.tandas||[]).forEach(function(t){
+      if(t.circId!==circId)return;
+      var inicio=Math.max(0,Number(t.desde)||0),fin=Number.isFinite(Number(t.hasta))?Math.min(vueltas.length,Number(t.hasta)):vueltas.length;
+      for(var i=inicio;i<fin;i++){
+        var dato=vueltas[i],ms=dato&&typeof dato==="object"?Number(dato.ms):Number(dato);
+        if(!Number.isFinite(ms)||ms<=0||(t.incidentes||[])[i]||dato&&typeof dato==="object"&&(dato.manual||dato.invalidada||dato.incidente))continue;
+        mejor=Math.min(mejor,ms);
+      }
+    });
+  });
+  return mejor<Infinity?mejor:null;
+}
 function telemetriaIngenieroP() {
   try {
     var ctx=typeof radioContextoP==="function"&&radioContextoP(),p=ctx&&ctx.piloto;
     if(!p)return null;
     var clasificacion=ctx.solo?{lista:[],indice:-1}:radioClasificacionP(ctx);
     var lista=clasificacion.lista,pos=clasificacion.indice;
+    var tanda=tandaActualParaCompartir(), inicio=Number(tanda&&tanda.inicio), fin=Number(tanda&&tanda.fin);
     return {vueltas:vueltasValidasIngeniero(p.tiempos),vueltasTotales:Number(p.vueltas)||0,
       ultimaVueltaMs:Number(p.ultimaMs)||0,mejorVueltaMs:Number(p.mejorMs)||0,
+      tiempoTranscurridoMs:inicio>0?Math.max(0,(fin>0?fin:ahoraSrv())-inicio):0,
+      lecturaActual:typeof mxTelemetriaBLE!=="undefined"?mxTelemetriaBLE.lecturaIngeniero():null,
+      velocidadMaxima:typeof mxTelemetriaBLE!=="undefined"?mxTelemetriaBLE.velocidadMaximaTanda():null,
+      recordCircuitoMs:mejorVueltaLocalIngenieroP(),
+      sesionId:tanda&&tanda.id||ctx.salaId||"solo",
       posicion:pos>=0?pos+1:null,totalPilotos:lista.length||null,
       gapDelanteMs:pos>0?radioDiferenciaP(lista[pos],lista[pos-1]):null,
       gapDetrasMs:pos>=0&&pos<lista.length-1?radioDiferenciaP(lista[pos],lista[pos+1]):null,
@@ -4613,10 +4651,24 @@ mxIngeniero.init({demo:modoDemo,nombre:function(){return nombreIngenieroP;},trat
     if(!guia)return false;
     escucharComandosIngenieroP(guia.categoria);return true;
   },
+  abrirEscuchaCaida:function(){
+    if(typeof _radioMicroP==="undefined"||propulsionNitroRadioP())return;
+    var boton=document.getElementById("btnMicroRadioP");
+    if(boton&&boton.getAttribute("aria-pressed")!=="true")_radioMicroP.alternar();
+  },
+  registrarCaida:function(){return radioMarcarIncidenteP(radioContextoP(),"caida");},
+  repostaje:registrarRepostajeIngenieroP,
   alResponder:mostrarUltimaRespuestaIngenieroP,
   procesarNotaVoz:procesarNotaIngenieroP,telemetria:telemetriaIngenieroP,contextoEquipo:contextoEquipoIngenieroP,
   telemetriaHardware:function(){return typeof mxTelemetriaBLE!=="undefined"?mxTelemetriaBLE.resumenIngeniero():null;},
-  contextoPista:function(){return {bateriaLipoMinutos:esNitroP()?null:Math.round((Number(_lipoP.ms)||0)/60000),modoOffline:_modoOfflineP===true};}});
+  contextoPista:function(){
+    var nitro=esNitroP(),moto=mxGar._s.motos[mxGar._s.idx]||{},ficha=moto.setup&&moto.setup.ficha||{};
+    if(nitro)actualizarNitroP();
+    var limite=Number(String(ficha.depositoMin||"").replace(",","."));
+    return {nitro:nitro,depositoMs:nitro&&_nitroEstadoP?Number(_nitroEstadoP.ms):null,
+      depositoMin:Number.isFinite(limite)&&limite>0?limite:null,repostajes:nitro&&_nitroEstadoP?Number(_nitroEstadoP.repostajes):null,
+      bateriaLipoMinutos:nitro?null:Math.round((Number(_lipoP.ms)||0)/60000),modoOffline:_modoOfflineP===true};
+  }});
 mxGar.init({
   uid: uid, circId: circId, circNom: circNom, fbCirc: FB, allowEditNom: false, demo:modoDemo,
   motoInicial:_pilotoEnDireccion ? window.parent.mxGar._s.idx : 0,

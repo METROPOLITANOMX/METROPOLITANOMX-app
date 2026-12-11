@@ -710,6 +710,12 @@ var mxTelemetriaBLE = (function() {
         circuito:trazado,incidentesBLE:idResumen?resumenIncidentes(idResumen):null,
         nota:"Medias por muestra; signos de roll, pitch y G según el montaje. No se incluyen coordenadas. Gz solo calibrada; incidentes y tiempo observado son aproximados y no equivalen a pérdida competitiva exacta."};
     }
+    function lecturaIngeniero() {
+      if(!dispositivo||!dispositivo.gatt.connected||!caracteristica||!ultimaMuestra||Date.now()-ultimaMuestraTs>5000||
+        vehiculoConectado!==vehiculo().mxVehiculoId)return null;
+      return {v:ultimaMuestra.v,t1:ultimaMuestra.t1,t2:ultimaMuestra.t2,spd:ultimaMuestra.spd,
+        roll:ultimaMuestra.roll,pitch:ultimaMuestra.pitch,gx:ultimaMuestra.gx,gy:ultimaMuestra.gy,gz:ultimaMuestra.gz};
+    }
   function procesarObjeto(obj,tanda) {
     if(!obj || typeof obj!=="object" || Array.isArray(obj))throw new Error("El paquete BLE no es un objeto JSON.");
     var cruda={};Object.keys(rangos).forEach(function(k){
@@ -755,12 +761,12 @@ var mxTelemetriaBLE = (function() {
       while((pos=buffer.indexOf("\n"))>=0){
         var linea=buffer.slice(0,pos).trim();buffer=buffer.slice(pos+1);
         if(!linea)continue;
-        try {var procesada=procesarLinea(linea,tanda);if(procesada && !procesada.retrasada){ultima=procesada;mxTrazadoGps.muestra(procesada.muestra,procesada.tiempo);detectarIncidente(procesada.muestra,procesada.tiempo,tanda);}}catch(err){console.error("No se pudo procesar una línea BLE:",err);aviso("No se pudo procesar una línea BLE: "+err.message);}
+        try {var procesada=procesarLinea(linea,tanda);if(procesada && !procesada.retrasada){ultima=procesada;if(typeof mxIngeniero!=="undefined"&&typeof mxIngeniero.actualizarSensores==="function")mxIngeniero.actualizarSensores(procesada.muestra,procesada.tiempo);mxTrazadoGps.muestra(procesada.muestra,procesada.tiempo);detectarIncidente(procesada.muestra,procesada.tiempo,tanda);}}catch(err){console.error("No se pudo procesar una línea BLE:",err);aviso("No se pudo procesar una línea BLE: "+err.message);}
       }
       if(buffer.trim()) {
         var completa=false;
         try {JSON.parse(buffer);completa=true;}catch(err){if(!(err instanceof SyntaxError))throw err;}
-        if(completa){var paquete=buffer;buffer="";var procesadaFinal=procesarLinea(paquete,tanda);if(procesadaFinal && !procesadaFinal.retrasada){ultima=procesadaFinal;mxTrazadoGps.muestra(procesadaFinal.muestra,procesadaFinal.tiempo);detectarIncidente(procesadaFinal.muestra,procesadaFinal.tiempo,tanda);}}
+        if(completa){var paquete=buffer;buffer="";var procesadaFinal=procesarLinea(paquete,tanda);if(procesadaFinal && !procesadaFinal.retrasada){ultima=procesadaFinal;if(typeof mxIngeniero!=="undefined"&&typeof mxIngeniero.actualizarSensores==="function")mxIngeniero.actualizarSensores(procesadaFinal.muestra,procesadaFinal.tiempo);mxTrazadoGps.muestra(procesadaFinal.muestra,procesadaFinal.tiempo);detectarIncidente(procesadaFinal.muestra,procesadaFinal.tiempo,tanda);}}
       }
       if(buffer.length>65536){buffer="";decoder=new TextDecoder();throw new Error("Paquete BLE incompleto demasiado largo.");}
       if(ultima){ultimaMuestra=ultima.muestra;ultimaCruda=ultima.cruda;ultimaMedicion=ultima.datos;ultimaMuestraTs=Date.now();
@@ -942,6 +948,8 @@ var mxTelemetriaBLE = (function() {
     },
     cambiarPrivacidad:cambiarPrivacidad,
     resumenIngeniero:resumenIngeniero,
+    lecturaIngeniero:lecturaIngeniero,
+    velocidadMaximaTanda:function(){return vmaxValido(vmaxSesion)?vmaxSesion:null;},
     velocidadActual:velocidadActual,
     resumenIncidentes:resumenIncidentes,
     anotarVueltas:anotarVueltas,
@@ -1057,8 +1065,12 @@ function extraerConsultaWakeIngenieroP(texto) {
   for(var c=0;c<candidatos.length;c++) {
     var nombre=candidatos[c];
     for(var i=0;i<=palabras.length-nombre.length;i++) {
-      var coincide=true;
-      for(var j=0;j<nombre.length;j++)if(palabras[i+j].texto!==nombre[j]){coincide=false;break;}
+      var coincide=true,diferencias=0;
+      for(var j=0;j<nombre.length;j++) {
+        var palabra=palabras[i+j].texto;
+        if(palabra===nombre[j])continue;
+        if(palabra.length<4||nombre[j].length<4||distanciaWakeP(palabra,nombre[j])>1||++diferencias>1){coincide=false;break;}
+      }
       if(!coincide)continue;
       var inicio=palabras[i].inicio, fin=palabras[i+nombre.length-1].fin;
       if(i>0 && atencion.indexOf(palabras[i-1].texto)>=0)inicio=palabras[i-1].inicio;
@@ -1070,10 +1082,28 @@ function extraerConsultaWakeIngenieroP(texto) {
   }
   return "";
 }
+function distanciaWakeP(a,b) {
+  if(Math.abs(a.length-b.length)>1)return 2;
+  var i=0,j=0,diferencias=0;
+  while(i<a.length&&j<b.length) {
+    if(a[i]===b[j]){i++;j++;continue;}
+    if(++diferencias>1)return diferencias;
+    if(a.length===b.length){i++;j++;}
+    else if(a.length>b.length)i++;
+    else j++;
+  }
+  if(i<a.length||j<b.length)diferencias++;
+  return diferencias;
+}
 var _radioMicroP = mxRadio.crearMicrofono({
   cierreRapido:true,
   reinicioPersistente:true,
   consultaDirecta:function(texto){
+    if(typeof mxIngeniero.preguntaCaidaPendiente==="function"&&mxIngeniero.preguntaCaidaPendiente()) {
+      return Promise.resolve(_radioMicroP.taller(true)).then(function(){
+        return mxIngeniero.responderCaidaPendiente(texto,vozP);
+      }).finally(function(){return _radioMicroP.taller(false);});
+    }
     var consulta=extraerConsultaWakeIngenieroP(texto);
     if(!consulta)return Promise.resolve();
     return Promise.resolve(_radioMicroP.taller(true)).then(function(){

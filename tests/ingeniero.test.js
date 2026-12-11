@@ -328,6 +328,52 @@ test("el intervalo comienza al iniciar la voz, no al encolarla",()=>{
   assert.equal(c.ctx.ultimoUsoNombreMs,0);
   c.tick(4000);locucion.onstart();assert.equal(c.ctx.ultimoUsoNombreMs,104000);
 });
+function logicaCaidaIngeniero() {
+  const codigo=leer("mx-ingeniero.js"),frases=[],temporizadores=[];
+  let caidas=0,datos={sesionId:"tanda-1",lecturaActual:null,velocidadMaxima:18.4,vueltasTotales:3,tiempoTranscurridoMs:45000};
+  const c={cfg:{enPista:()=>true,telemetria:()=>datos,contextoPista:()=>({}),registrarCaida:()=>{caidas++;return Promise.resolve();}},
+    window:{},console,Number,Math,String,Date,Promise,
+    setTimeout:(fn,ms)=>{temporizadores.push({fn,ms,activo:true});return temporizadores.length;},
+    clearTimeout:id=>{if(temporizadores[id-1])temporizadores[id-1].activo=false;},
+    responder:texto=>frases.push(texto),notificarEstadoRadio(){},estado(){}};
+  vm.createContext(c);
+  const vars=codigo.slice(codigo.indexOf("var preguntaCaida = null"),codigo.indexOf("var _geminiApiKey"));
+  const funcs=codigo.slice(codigo.indexOf("function normalizar(s)"),codigo.indexOf("function terrenoTexto("));
+  vm.runInContext(vars+funcs,c);
+  return {c,frases,temporizadores,get caidas(){return caidas;},datos};
+}
+test("la caída pide confirmación, registra una sola vez y desbloquea al volver a rodar",async()=>{
+  const x=logicaCaidaIngeniero(),m={roll:70,spd:0,gx:0,gy:0,gz:1};
+  x.c.actualizarSensores(m,1000);x.c.actualizarSensores(m,2500);
+  assert.deepEqual(x.frases,["¿Es una caída?"]);
+  assert.notEqual(x.c.preguntaCaida,null);
+  assert.equal(x.c.resolverPreguntaCaida("Sí",true,true),true);
+  await new Promise(setImmediate);
+  assert.equal(x.caidas,1);assert.equal(x.frases[1],"Caída anotada");
+  x.c.actualizarSensores(m,3000);assert.equal(x.caidas,1);
+  x.c.actualizarSensores({roll:0,spd:6,gx:0,gy:0,gz:1},4000);
+  x.c.actualizarSensores({roll:0,spd:6,gx:0,gy:0,gz:1},4700);
+  assert.equal(x.c.preguntaCaida,null);
+  x.c.actualizarSensores(m,4800);x.c.actualizarSensores(m,6300);
+  assert.notEqual(x.c.preguntaCaida,null);
+});
+test("los comandos rápidos contestan con datos locales sin consultar Gemini",()=>{
+  const x=logicaCaidaIngeniero();
+  assert.equal(x.c.comandoRapido("velocidad",true,true),true);
+  assert.match(x.frases[0],/18\.4 kilómetros por hora/);
+  assert.equal(x.c.comandoRapido("caída",true,true),true);
+  return new Promise(setImmediate).then(()=>{
+    assert.equal(x.caidas,1);assert.equal(x.frases[1],"Caída anotada");
+  });
+});
+test("las respuestas de pista quedan limitadas a una frase de hasta 15 palabras",()=>{
+  const codigo=leer("mx-ingeniero.js"),c={String};
+  vm.createContext(c);
+  vm.runInContext(codigo.slice(codigo.indexOf("function limitarFrases("),codigo.indexOf("function motivoBloqueoGemini(")),c);
+  const respuesta=c.limitarPalabrasEnPista("Velocidad actual 18.4 km/h. Mantén el ritmo y revisa la batería después de la manga.",15);
+  assert.ok(respuesta.trim().split(/\s+/).length<=15);
+  assert.equal((respuesta.match(/[.!?](?:\s|$)/g)||[]).length,1);
+});
 test("el récord de tanda exige mejorar una vuelta válida anterior",()=>{
   const codigo=leer("mx-piloto.js"),ctx={Number,Array,Math};vm.createContext(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("function esRecordTandaP("),codigo.indexOf("function cantarVueltaAmistosa(")),ctx);

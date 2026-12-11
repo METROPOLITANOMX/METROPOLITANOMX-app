@@ -16,6 +16,8 @@ var mxIngeniero = (function() {
   };
   var cfg = null, reconocimiento = null, liberandoReconocimiento = null, timerParcial = null, secuencia = 0, ultima = null, esperandoRadio = false, disciplinaVisual = "";
   var secuenciaCharla = 0;
+  var preguntaCaida = null, bloqueoCaida = false, inicioRollAlto = 0, impactoHasta = 0, inicioQuietud = 0, inicioRecuperacion = 0;
+  var sesionSensores = "", inclinacionIzqMax = 0, inclinacionDerMax = 0, avisosAutomaticosSilenciados = false;
   var _geminiApiKey = "", _geminiLimiteDiario = 15, _geminiConfigPromise = Promise.resolve();
   var _geminiConfigCargada = false, _geminiConfigEnCurso = false, _geminiConfigError = "";
   var _geminiClaveModelos = "", _geminiModelos = null, _geminiModelo = "", _geminiCargaModelos = null;
@@ -29,6 +31,157 @@ var mxIngeniero = (function() {
     ["Hot Lap","https://www.losi.com/product/pro-line-racing-1-4-hot-lap-mx-m3-front-tire-promoto-mx-sm/PRO1024402.html"]
   ];
   function normalizar(s) { return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[,]/g," "); }
+  function comandoVoz(s) { return normalizar(s).replace(/[¿?¡!.,;:]/g," ").replace(/\s+/g," ").trim(); }
+  function tiempoVoz(ms) { return Number(ms)>0 && typeof fmtVoz==="function" ? fmtVoz(Number(ms)) : "sin dato"; }
+  function telemetriaActual() {
+    try { return cfg && typeof cfg.telemetria==="function" ? cfg.telemetria() || {} : {}; }
+    catch(err) { console.error("No se pudo leer la telemetría del Ingeniero:",err);return {}; }
+  }
+  function responderLocal(texto, vozPermitida, desdeRadio) {
+    responder(texto,vozPermitida,false,"nunca",null,"📊 Local",true);
+    notificarEstadoRadio(desdeRadio,texto,"📊 Local");
+  }
+  function registrarCaidaConfirmada(vozPermitida,desdeRadio) {
+    if(preguntaCaida)clearTimeout(preguntaCaida.timer);
+    bloqueoCaida=true;preguntaCaida=null;
+    if(typeof cfg.registrarCaida!=="function") {
+      responderLocal("No está disponible el registro de caídas.",vozPermitida,desdeRadio);
+      return;
+    }
+    Promise.resolve().then(function(){return cfg.registrarCaida();}).then(function(){
+      responderLocal("Caída anotada",vozPermitida,desdeRadio);
+    }).catch(function(err){
+      console.error("No se pudo registrar la caída confirmada:",err);
+      responderLocal("No se pudo anotar la caída: "+err.message,vozPermitida,desdeRadio);
+    });
+  }
+  function resolverPreguntaCaida(texto,vozPermitida,desdeRadio) {
+    if(!preguntaCaida)return false;
+    var t=comandoVoz(texto), afirmativa=/^(?:si|afirmativo|caida)(?:\b|$)/.test(t),
+      negativa=/^(?:no|falsa alarma|boxes)(?:\b|$)/.test(t);
+    if(!afirmativa&&!negativa)return false;
+    clearTimeout(preguntaCaida.timer);preguntaCaida=null;bloqueoCaida=true;
+    if(afirmativa)registrarCaidaConfirmada(vozPermitida,desdeRadio);
+    else responderLocal("Entendido, no anoto ninguna caída.",vozPermitida,desdeRadio);
+    return true;
+  }
+  function preguntarCaida(vozPermitida,desdeRadio) {
+    if(preguntaCaida||bloqueoCaida)return;
+    if(avisosAutomaticosSilenciados) {
+      bloqueoCaida=true;
+      estado("Posible caída detectada; avisos automáticos silenciados.");
+      return;
+    }
+    var pendiente={timer:null};
+    preguntaCaida=pendiente;
+    pendiente.timer=setTimeout(function(){
+      if(preguntaCaida!==pendiente)return;
+      preguntaCaida=null;bloqueoCaida=true;
+      estado("Sin respuesta en 6 segundos; caída no anotada. Esperando a volver a rodar.");
+    },6000);
+    responder("¿Es una caída?",vozPermitida,false,"nunca",function(){return preguntaCaida===pendiente;},"🚨 IMU + GPS",true);
+    notificarEstadoRadio(desdeRadio,"¿Es una caída?","🚨 IMU + GPS");
+    if(cfg.abrirEscuchaCaida)Promise.resolve().then(function(){return cfg.abrirEscuchaCaida();}).catch(function(err){
+      console.error("No se pudo abrir la escucha directa para confirmar la caída:",err);
+      estado("No se pudo abrir el micrófono para confirmar la caída: "+err.message);
+    });
+  }
+  function actualizarSensores(m,ts) {
+    if(!m||typeof m!=="object")return;
+    var ahora=Number.isFinite(ts)?ts:Date.now(), datos=telemetriaActual(), sesion=String(datos.sesionId||datos.salaId||"");
+    if(sesionSensores && sesion && sesionSensores!==sesion) {
+      if(preguntaCaida)clearTimeout(preguntaCaida.timer);
+      preguntaCaida=null;bloqueoCaida=false;inicioRollAlto=0;impactoHasta=0;inicioQuietud=0;inicioRecuperacion=0;
+      inclinacionIzqMax=0;inclinacionDerMax=0;
+    }
+    if(sesion)sesionSensores=sesion;
+    var roll=typeof m.roll==="number"?m.roll:NaN,velocidad=typeof m.spd==="number"?m.spd:NaN;
+    if(Number.isFinite(roll)) {
+      if(roll<0)inclinacionIzqMax=Math.max(inclinacionIzqMax,Math.abs(roll));
+      else inclinacionDerMax=Math.max(inclinacionDerMax,roll);
+    }
+    if(bloqueoCaida||preguntaCaida) {
+      if(Number.isFinite(roll)&&Math.abs(roll)<35&&Number.isFinite(velocidad)&&velocidad>5) {
+        if(!inicioRecuperacion)inicioRecuperacion=ahora;
+        if(ahora-inicioRecuperacion>=700) {
+          if(preguntaCaida)clearTimeout(preguntaCaida.timer);
+          preguntaCaida=null;bloqueoCaida=false;inicioRecuperacion=0;inicioRollAlto=0;impactoHasta=0;inicioQuietud=0;
+          estado("Moto en marcha; detección de caídas reactivada.");
+        }
+      } else inicioRecuperacion=0;
+      return;
+    }
+    if(!cfg||!cfg.enPista||!cfg.enPista()||!Number.isFinite(velocidad)) {
+      inicioRollAlto=0;inicioQuietud=0;return;
+    }
+    if(Number.isFinite(roll)&&Math.abs(roll)>65) {
+      if(!inicioRollAlto)inicioRollAlto=ahora;
+    } else inicioRollAlto=0;
+    if(Number.isFinite(m.gx)&&Number.isFinite(m.gy)&&Number.isFinite(m.gz)&&
+      Math.sqrt(m.gx*m.gx+m.gy*m.gy+m.gz*m.gz)>=3.2)impactoHasta=ahora+4000;
+    if(velocidad<3) {
+      if(!inicioQuietud)inicioQuietud=ahora;
+    } else inicioQuietud=0;
+    if((inicioRollAlto&&ahora-inicioRollAlto>=1500&&velocidad<3)||
+      (impactoHasta>=ahora&&inicioQuietud&&ahora-inicioQuietud>=1000))preguntarCaida(true,true);
+  }
+  function comandoRapido(texto,vozPermitida,desdeRadio) {
+    var t=comandoVoz(texto), datos=telemetriaActual(), lectura=datos.lecturaActual||{}, contexto={};
+    try { contexto=cfg&&typeof cfg.contextoPista==="function"?cfg.contextoPista()||{}:{}; }
+    catch(err) { console.error("No se pudo leer el estado del vehículo:",err); }
+    if(/^(?:silencio|callate|callar)(?:\b|$)/.test(t)) {
+      avisosAutomaticosSilenciados=true;window.mxAvisosIngenieroSilenciadosP=true;
+      responderLocal("Avisos automáticos silenciados hasta que vuelvas a llamarme.",vozPermitida,desdeRadio);return true;
+    }
+    avisosAutomaticosSilenciados=false;window.mxAvisosIngenieroSilenciadosP=false;
+    if(/^(?:caida|anota caida|me he caido|me cai|he tenido una caida)(?:\b|$)/.test(t)) {
+      if(bloqueoCaida||preguntaCaida){responderLocal("La detección de caída está bloqueada hasta que vuelvas a rodar.",vozPermitida,desdeRadio);return true;}
+      registrarCaidaConfirmada(vozPermitida,desdeRadio);return true;
+    }
+    if(/^(?:tiempo|ultima vuelta|como voy)(?:\b|$)/.test(t)) {
+      var ultima=Number(datos.ultimaVueltaMs),mejor=Number(datos.mejorVueltaMs),delta=ultima&&mejor?ultima-mejor:null;
+      var texto=ultima?"Última vuelta "+tiempoVoz(ultima)+(delta===null?"":delta===0?", igual a tu mejor":", "+tiempoVoz(Math.abs(delta))+(delta<0?" por debajo":" sobre")+" tu mejor")+".":"No hay una última vuelta registrada.";
+      responderLocal(texto,vozPermitida,desdeRadio);return true;
+    }
+    if(/^(?:mejor vuelta|record)(?:\b|$)/.test(t)) {
+      var mejorSesion=Number(datos.mejorVueltaMs),recordCircuito=Number(datos.recordCircuitoMs);
+      responderLocal((mejorSesion?"Mejor de la sesión: "+tiempoVoz(mejorSesion)+". ":"No hay mejor vuelta de sesión.")+
+        (recordCircuito>0?"Récord local del circuito: "+tiempoVoz(recordCircuito)+".":"Récord del circuito no disponible en el historial local."),vozPermitida,desdeRadio);return true;
+    }
+    if(/^(?:bateria|voltaje|lipo|gasolina)(?:\b|$)/.test(t)) {
+      var textoBateria;
+      if(contexto.nitro) {
+        var limiteDeposito=Number(contexto.depositoMin),usoDeposito=Number(contexto.depositoMs);
+        textoBateria=Number.isFinite(limiteDeposito)&&limiteDeposito>0&&Number.isFinite(usoDeposito)?
+          "Autonomía estimada: "+tiempoVoz(Math.max(0,limiteDeposito*60000-usoDeposito))+".":
+          "Uso de depósito: "+tiempoVoz(usoDeposito)+"; configura una referencia de duración para estimar la autonomía.";
+        if(typeof contexto.repostajes==="number"&&Number.isFinite(contexto.repostajes))textoBateria+=" Repostajes: "+contexto.repostajes+".";
+      } else textoBateria=typeof lectura.v==="number"&&Number.isFinite(lectura.v)?"LiPo a "+lectura.v.toFixed(2)+" voltios.":"Voltaje LiPo en vivo no disponible.";
+      responderLocal(textoBateria,vozPermitida,desdeRadio);return true;
+    }
+    if(/^(?:temperatura|motor)(?:\b|$)/.test(t)) {
+      responderLocal(typeof lectura.t1==="number"&&Number.isFinite(lectura.t1)&&typeof lectura.t2==="number"&&Number.isFinite(lectura.t2)?
+        "Motor "+lectura.t1.toFixed(1)+" grados; ESC "+lectura.t2.toFixed(1)+" grados.":
+        "Temperaturas actuales de motor y ESC no disponibles.",vozPermitida,desdeRadio);return true;
+    }
+    if(/^(?:velocidad|punta)(?:\b|$)/.test(t)) {
+      responderLocal(typeof datos.velocidadMaxima==="number"&&Number.isFinite(datos.velocidadMaxima)&&datos.velocidadMaxima>0?"V-MAX de la tanda: "+datos.velocidadMaxima.toFixed(1)+" kilómetros por hora.":
+        "V-MAX de la tanda no disponible.",vozPermitida,desdeRadio);return true;
+    }
+    if(/^(?:inclinacion|angulo)(?:\b|$)/.test(t)) {
+      responderLocal("Máxima izquierda "+inclinacionIzqMax.toFixed(1)+" grados; derecha "+inclinacionDerMax.toFixed(1)+" grados.",vozPermitida,desdeRadio);return true;
+    }
+    if(/^(?:vueltas|cuantas llevo)(?:\b|$)/.test(t)) {
+      responderLocal((Number(datos.vueltasTotales)||0)+" vueltas completadas; tiempo transcurrido "+tiempoVoz(datos.tiempoTranscurridoMs)+".",vozPermitida,desdeRadio);return true;
+    }
+    if(/^(?:repostaje|box|boxes)(?:\b|$)/.test(t)) {
+      if(!cfg||typeof cfg.repostaje!=="function"){responderLocal("No está disponible el registro de repostaje o boxes.",vozPermitida,desdeRadio);return true;}
+      Promise.resolve().then(function(){return cfg.repostaje();}).then(function(texto){responderLocal(texto||"Repostaje o entrada en boxes anotados.",vozPermitida,desdeRadio);})
+        .catch(function(err){console.error("No se pudo registrar el repostaje o entrada en boxes:",err);responderLocal("No se pudo registrar: "+err.message,vozPermitida,desdeRadio);});
+      return true;
+    }
+    return false;
+  }
   function terrenoTexto(t) {
     if(/\b(arena|barro|lodo)\b/.test(t))return "arena";
     if(/\b(asfalto|supermoto|karting|pavimento)\b/.test(t))return "asfalto";
@@ -218,6 +371,10 @@ var mxIngeniero = (function() {
   function limitarFrases(texto,maximo) {
     var frases=String(texto||"").match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)/g)||[];
     return frases.map(function(f){return f.trim();}).filter(Boolean).slice(0,maximo).join(" ");
+  }
+  function limitarPalabrasEnPista(texto,maximo) {
+    var frase=limitarFrases(texto,1), palabras=frase.match(/\S+/g)||[];
+    return palabras.length>maximo?palabras.slice(0,maximo).join(" ").replace(/[,:;]+$/,"")+".":frase;
   }
   function motivoBloqueoGemini(cuotaCompartida) {
     if(cfg.demo)return "Modo Demo: Gemini no disponible";
@@ -1144,7 +1301,7 @@ var mxIngeniero = (function() {
       notificarEstadoRadio(desdeRadio,demoRespuesta,"📊 Ejemplo local");
       return Promise.resolve();
     }
-    var motivo="no disponible", contextoAccion=window.mxContextoAccionGeminiP();
+    var enPista=estadoEnPista(), motivo="no disponible", contextoAccion=window.mxContextoAccionGeminiP();
     estado("Consultando al Ingeniero...");
     notificarEstadoRadio(desdeRadio,"Consultando al Ingeniero.");
     return consultarIA(texto,{
@@ -1155,7 +1312,7 @@ var mxIngeniero = (function() {
         if(typeof mxJefa==="undefined")throw new Error("La cuota compartida no está disponible");
         return mxJefa.reservar();
       },
-      sistema:"Eres "+JSON.stringify(window.mxNombreIngenieroGeminiP())+", especialista de pista de competición. Habla en español con tono directo, cercano y natural de box, sin sermones ni paternalismo. "+(cfg.enPista && cfg.enPista() ? "El piloto está en pista: responde en una o dos frases directas." : "El piloto está en boxes: responde al grano y, si pregunta por reglajes, ofrece algo más de detalle.")+" "+(especialidadActiva()||"Especialista en motos RC Losi Promoto. Usa cuando corresponda vocabulario real de paddock: apoyo en curva, recepción de salto, abrir gas, rebote, tracción y frenada. Dominas el volante de inercia electrónico y el giroscopio MS6X, aceite y muelles de horquilla delantera, amortiguador trasero, regulación en milímetros de Lean Bars, tensión de cadena, desarrollo piñón/corona y neumáticos. Adapta tus consejos a la modalidad activa indicada en ficha.disc o equipo.moto.disc: para MX (tierra), prioriza saltos, recepción sin hacer tope, dubbies, roderas, tracción en tierra suelta y mantenimiento de cadena; para SM (asfalto), prioriza frenada apurada, paso rápido por curva, ajuste fino de Lean Bars para inclinar sin rozar, agarre de slicks y estabilidad a alta velocidad.")+" Conversa también sobre cualquier tema general como una persona. Usa los datos disponibles del piloto y la pista cuando sean pertinentes; si faltan, usa conocimiento general sin inventar mediciones ni mencionar errores de telemetría. No afirmes haber realizado acciones. Devuelve únicamente JSON con la propiedad respuesta."+(window.mxInstruccionesAccionesGeminiP||""),
+      sistema:"Eres "+JSON.stringify(window.mxNombreIngenieroGeminiP())+", especialista de competición RC. Habla en español con tono directo, cercano y natural, sin sermones ni paternalismo. "+(enPista?"El piloto está rodando: responde en una sola frase de máximo 15 palabras, sin saludos ni relleno, usando únicamente datos actuales reales de telemetría y tiempos incluidos en el contexto. Si faltan datos, dilo; no des consejos genéricos ni inventes mediciones.":"El piloto está parado en boxes: puedes dar una explicación más completa usando los datos disponibles y señalando incertidumbres.")+" No afirmes haber realizado acciones. Devuelve únicamente JSON con la propiedad respuesta."+(window.mxInstruccionesAccionesGeminiP||""),
       onFallback:function(razon){motivo=razon;}
     }).then(function(ia){
       if(turno!==secuenciaCharla)return;
@@ -1166,6 +1323,7 @@ var mxIngeniero = (function() {
       }
       return Promise.resolve(window.mxEjecutarAccionesGeminiP(String(ia.respuesta).trim(),texto,contextoAccion,function(){return turno===secuenciaCharla;})).then(function(respuesta){
         if(turno!==secuenciaCharla)return;
+        if(enPista)respuesta=limitarPalabrasEnPista(respuesta,15);
         responder(respuesta,vozPermitida,false,"nunca",function(){return turno===secuenciaCharla;},"✨ IA",true);
         notificarEstadoRadio(desdeRadio,respuesta,"✨ IA");
       });
@@ -1177,6 +1335,8 @@ var mxIngeniero = (function() {
   }
   function procesar(texto, motoInicial, tabInicial, vozPermitida, desdeRadio) {
     var turnoCharla=++secuenciaCharla;
+    if(resolverPreguntaCaida(texto,vozPermitida,!!desdeRadio))return Promise.resolve();
+    if(comandoRapido(texto,vozPermitida,!!desdeRadio))return Promise.resolve();
     return responderCharla(texto,vozPermitida,!!desdeRadio,turnoCharla);
   }
   function procesarAccionLocal(texto, motoInicial, tabInicial, vozPermitida, desdeRadio) {
@@ -1384,6 +1544,8 @@ var mxIngeniero = (function() {
       window.addEventListener("pagehide",function(){if(reconocimiento)cerrar();});
     },formulario:formulario,previsualizar:previsualizar,aplicarVisual:aplicarVisual,fichaActual:fichaActual,resumenSetup:resumenSetup,
     abrir:abrir,cerrar:cerrar,escuchar:escuchar,interrumpirEscucha:interrumpirEscucha,
+    actualizarSensores:actualizarSensores,responderCaidaPendiente:function(texto,vozPermitida){return resolverPreguntaCaida(texto,vozPermitida,true);},
+    preguntaCaidaPendiente:function(){return !!preguntaCaida;},
     escuchando:function(){return !!(reconocimiento || liberandoReconocimiento);},consultarTexto:consultarTexto,
     procesarAccion:function(texto,vozPermitida){return procesarAccionLocal(texto,cfg.moto(),cfg.enGaraje(),vozPermitida,true);},
     mostrarRespuesta:function(texto,etiqueta,hablar){responder(texto,hablar!==false,false,null,null,etiqueta);},

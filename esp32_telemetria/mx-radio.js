@@ -141,7 +141,10 @@ var mxRadio = (function() {
     function vigilar() {
       if (!activo || pausadoVoz || pausadoTaller || document.visibilityState !== "visible" || vozEnCurso()) return;
       if (rec && !escuchandoActivo && sinEscuchaDesde && Date.now() - sinEscuchaDesde >= 4000) {
-        apagar("El micrófono dejó de escuchar. Pulsa el botón para activarlo de nuevo.");
+        if(cfg.reinicioPersistente) {
+          estado("El reconocimiento se interrumpió; reconectando micrófono.");
+          detenerReconocimiento();
+        } else apagar("El micrófono dejó de escuchar. Pulsa el botón para activarlo de nuevo.");
         return;
       }
       if (!rec) reanudar();
@@ -234,7 +237,6 @@ var mxRadio = (function() {
         if (rec !== actual || actual.invalidado) return;
         if (ev.error === "aborted" || ev.error === "no-speech") {
           cierreSilencioso = true; escuchandoActivo = false; sinEscuchaDesde = Date.now();
-          if(cfg.reinicioPersistente)apagar("Micrófono en pausa por silencio. Pulsa el botón para volver a escuchar.");
           return;
         }
         activo = false; actual.invalidado = true;
@@ -248,7 +250,8 @@ var mxRadio = (function() {
         esperando.splice(0).forEach(function(resolver){ resolver(); });
         if (activo) {
           if (cfg.reinicioPersistente && !actual.invalidado && (cierreSilencioso || !huboResultado)) {
-            apagar("Micrófono en pausa por silencio. Pulsa el botón para volver a escuchar.");
+            estado("Silencio o ruido detectado; reconectando micrófono.");
+            reanudar(true);
             return;
           }
           if (!actual.invalidado && !(cfg.reinicioPersistente && cierreSilencioso) && Date.now() - inicio < 1500) cierresRapidos++;

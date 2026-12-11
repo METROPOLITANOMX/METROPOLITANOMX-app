@@ -43,6 +43,17 @@ test("los alias fonéticos no sustituyen el nombre configurado y se preservan ca
   assert.equal(analizarAlias("boxes entro",["boxes"]).tipo,"boxes");
   assert.equal(analizarAlias("pilotos pista limpia",["pilotos"]).tipo,"aviso");
 });
+test("el wake word admite una sola variación fonética cercana",()=>{
+  const codigo=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8"),c={
+    normalizarAliasIngenieroP:t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim(),
+    nombreIngenieroP:"Jarvis",cargarAliasIngenieroP:()=>[]
+  };
+  vm.createContext(c);
+  vm.runInContext(codigo.slice(codigo.indexOf("function extraerConsultaWakeIngenieroP("),codigo.indexOf("var _radioMicroP")),c);
+  assert.equal(c.extraerConsultaWakeIngenieroP("Jaryis velocidad"),"velocidad");
+  assert.equal(c.extraerConsultaWakeIngenieroP("oye Jarvis, batería"),"batería");
+  assert.equal(c.extraerConsultaWakeIngenieroP("jarvises velocidad"),"");
+});
 test("el ingeniero reconoce una prueba de recepción de radio",()=>{
   assert.deepEqual(analizar("Jarvis, me recibes","Jarvis"),{tipo:"prueba_radio"});
   assert.equal(analizar("Boxes, prueba de radio","Jarvis").tipo,"desconocido");
@@ -178,6 +189,25 @@ test("el micrófono se apaga ante permisos denegados y al ocultar la página",()
   eventos.visibilitychange();
   assert.equal(instancias[1].abortado,true);
   assert.equal(estados[estados.length-1][1],false);
+});
+test("el reconocimiento persistente se reinicia tras silencio sin desactivar el micrófono",()=>{
+  const instancias=[],estados=[];
+  class Reconocimiento {
+    constructor(){instancias.push(this);}
+    start(){this.iniciado=true;}
+    abort(){this.abortado=true;}
+  }
+  const c={window:{SpeechRecognition:Reconocimiento,addEventListener(){}},
+    document:{visibilityState:"visible",addEventListener(){}},console,setTimeout,clearTimeout,setInterval:()=>1,clearInterval};
+  vm.createContext(c);vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),c);
+  const micro=c.mxRadio.crearMicrofono({nombre:()=>"Jarvis",reinicioPersistente:true,
+    estado:(texto,activo)=>estados.push({texto,activo}),procesar(){}});
+  micro.alternar();instancias[0].onstart();
+  instancias[0].onerror({error:"no-speech"});instancias[0].onend();
+  assert.equal(instancias.length,2);
+  assert.equal(estados[estados.length-1].activo,true);
+  assert.match(estados[estados.length-1].texto,/activo|reconectando/i);
+  micro.apagar();
 });
 test("en móvil mantiene escucha continua y no repite el mensaje en cada reinicio",()=>{
   const instancias=[], temporizadores=[], estados=[];
