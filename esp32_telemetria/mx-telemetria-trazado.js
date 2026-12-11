@@ -1,9 +1,10 @@
 var mxTrazadoGps = (function() {
   var clave="mxp_trazado_gps_"+encodeURIComponent(circId), ruta=FB+"/trazadoGps.json";
   var guardado=null, puntos=[], puntosInterior=[], puntosExterior=[], saltos=[], vuelo=null, metros=0, aprendiendo=false, interrumpido=false, pendiente=false, publicando=false;
-  var modoAprendizaje="linea", posicionActual=null;
+  var modoAprendizaje="linea", posicionActual=null, idealActivo=false, idealCoords=[], idealMarcadores=[];
   var gpsDisponible=false, ultimaDirecta=0, ultimoDibujo=0, vistaActual="2d", giro=-0.65, inclinacion=0.8;
   var armado=false, ultimoPaso=0, sesionMeta=null, revision=0, arrastre=null;
+  var fusion={elevacion:0,pitch:0,roll:0,yaw:0,ts:0}, editorActivo=false, editorBordes=null, editorNodo=null, editorArrastre=null, editorMapa=null, editorTransform=null;
   var canvas=document.getElementById("bleTrazadoCircuito"), contexto=canvas.getContext("2d");
   function estado(texto){document.getElementById("bleTrazadoEstado").textContent=texto;}
   function distancia(a,b) {
@@ -56,6 +57,19 @@ var mxTrazadoGps = (function() {
     document.getElementById("bleCancelarTrazado").hidden=!aprendiendo;
     document.getElementById("blePublicarTrazado").hidden=!pendiente || !guardado;
     document.getElementById("blePublicarTrazado").disabled=publicando;
+    var editar=document.getElementById("bleEditarTrazado"), eliminar=document.getElementById("bleEliminarNodoTrazado"), guardar=document.getElementById("bleGuardarTrazadoManual");
+    if(editar){
+      editar.disabled=publicando || aprendiendo || !guardado || guardado.version!==2;
+      editar.textContent=editorActivo?"CANCELAR EDICIÓN":"✏️ EDITAR TRAZADO MANUALMENTE";
+      eliminar.hidden=!editorActivo || !editorNodo;
+      guardar.hidden=!editorActivo;
+    }
+    var ideal=document.getElementById("bleIdealTrazado");
+    if(ideal){
+      var categoria=categoriaActivaIdeal();
+      ideal.textContent=idealActivo?"OCULTAR TRAZADA IDEAL":"🏁 MOSTRAR TRAZADA IDEAL ("+categoria.nombre+")";
+      ideal.disabled=publicando || aprendiendo || !guardado || guardado.version!==2;
+    }
     document.getElementById("bleTrazadoMetros").textContent="Cuerda estimada: "+(aprendiendo?metros:guardado?guardado.metrosCuerda:NaN).toFixed(1).replace("NaN","--")+" m";
     var lista=aprendiendo?saltos:guardado && Array.isArray(guardado.saltos)?guardado.saltos:[];
     document.getElementById("bleSaltosInfo").textContent=lista.length?lista.map(function(s,i){
@@ -81,6 +95,39 @@ var mxTrazadoGps = (function() {
     }
     vuelo=null;
   }
+  function reiniciarFusion() {
+    fusion={elevacion:0,pitch:0,roll:0,yaw:0,ts:0};
+  }
+  function fusionarSensor(m, ts, distanciaGps) {
+    var numero=function(v){return typeof v==="number"&&Number.isFinite(v)?v:null;};
+    var pitch=numero(m.pitch), roll=numero(m.roll), yaw=numero(m.yaw), gx=numero(m.gx), gy=numero(m.gy), gz=numero(m.gz);
+    var rx=numero(m.rx), ry=numero(m.ry), dt=0;
+    if(Number.isFinite(ts) && fusion.ts>0)dt=Math.max(0,Math.min(1,(ts-fusion.ts)/1000));
+    var pitchSensor=Number.isFinite(gx)&&Number.isFinite(gy)&&Number.isFinite(gz)&&Math.abs(gz)>0.1?
+      Math.atan2(-gx,Math.sqrt(gy*gy+gz*gz))*180/Math.PI:null;
+    var rollSensor=Number.isFinite(gy)&&Number.isFinite(gz)&&Math.abs(gz)>0.1?
+      Math.atan2(gy,gz)*180/Math.PI:null;
+    var pitchActual=Number.isFinite(pitch)?pitch:pitchSensor;
+    var rollActual=Number.isFinite(roll)?roll:rollSensor;
+    if(pitchSensor!==null && Number.isFinite(pitch))pitchActual=pitch*0.70+pitchSensor*0.30;
+    if(rollSensor!==null && Number.isFinite(roll))rollActual=roll*0.70+rollSensor*0.30;
+    var pitchGyro=dt>0&&Number.isFinite(rx)?fusion.pitch+rx*dt:null;
+    var rollGyro=dt>0&&Number.isFinite(ry)?fusion.roll+ry*dt:null;
+    var yawGyro=dt>0&&Number.isFinite(yaw)?fusion.yaw+yaw*dt:null;
+    if(!Number.isFinite(pitchActual))pitchActual=fusion.pitch;
+    if(!Number.isFinite(rollActual))rollActual=fusion.roll;
+    if(pitchGyro!==null)pitchActual=pitchActual*0.82+pitchGyro*0.18;
+    if(rollGyro!==null)rollActual=rollActual*0.82+rollGyro*0.18;
+    pitchActual=Math.max(-80,Math.min(80,pitchActual));
+    rollActual=Math.max(-80,Math.min(80,rollActual));
+    var yawActual=Number.isFinite(yaw)?yaw:(yawGyro!==null?yawGyro:fusion.yaw);
+    if(yawGyro!==null)yawActual=yawActual*0.82+yawGyro*0.18;
+    fusion.pitch=pitchActual;fusion.roll=rollActual;fusion.yaw=yawActual;
+    fusion.elevacion+=distanciaGps*Math.tan(pitchActual*Math.PI/180);
+    fusion.ts=Number.isFinite(ts)?ts:fusion.ts;
+    return {pitch:pitchActual,roll:rollActual,yaw:yawActual,elevacion:fusion.elevacion,
+      pendiente:Math.tan(pitchActual*Math.PI/180)*100,peralte:rollActual,gx:gx,gy:gy,gz:gz,rx:rx,ry:ry};
+  }
   function recibir(m,ts) {
     if(document.visibilityState!=="visible"){perdida();return;}
     ultimaDirecta=Date.now();gpsDisponible=coordenadas(m);actualizarControles();
@@ -89,6 +136,9 @@ var mxTrazadoGps = (function() {
       detectarSalto(m,ts);
       var punto={lat:m.lat,lon:m.lon,pitch:m.pitch,roll:m.roll,gx:m.gx,gy:m.gy,gz:m.gz,rx:m.rx,ry:m.ry,yaw:m.yaw,gzCalibrado:m.gzCalibrado};
       var anterior=puntos[puntos.length-1], d=anterior?distancia(anterior,punto):0;
+      var sensor=fusionarSensor(m,ts,d);
+      punto.pitch=sensor.pitch;punto.roll=sensor.roll;punto.yaw=sensor.yaw;punto.elevacion=sensor.elevacion;
+      punto.pendiente=sensor.pendiente;punto.peralte=sensor.peralte;punto.gx=sensor.gx;punto.gy=sensor.gy;punto.gz=sensor.gz;punto.rx=sensor.rx;punto.ry=sensor.ry;
       if(!anterior || d>=0.5) {
         if(puntos.length>=1000){interrumpido=true;aprendiendo=false;estado("Límite de 1000 puntos alcanzado; vuelve a empezar el aprendizaje.");}
         else {puntos.push(punto);metros+=d;}
@@ -122,6 +172,7 @@ var mxTrazadoGps = (function() {
       if(!gpsDisponible || Date.now()-ultimaDirecta>5000){estado("Espera una posición GPS reciente antes de aprender el trazado.");actualizarControles();return;}
       if(_soloIndividual){estado("Finaliza la sesión individual antes de aprender otro trazado.");return;}
       puntos=[];saltos=[];vuelo=null;metros=0;interrumpido=false;aprendiendo=true;modoAprendizaje="linea";armado=false;
+      reiniciarFusion();
       estado("Grabando: recorre una vuelta completa por el centro y vuelve a la meta.");
       actualizarControles();dibujar();return;
     }
@@ -134,6 +185,7 @@ var mxTrazadoGps = (function() {
       if(!gpsDisponible || Date.now()-ultimaDirecta>5000){estado("Espera una posición GPS reciente antes de aprender el trazado.");actualizarControles();return;}
       if(_soloIndividual){estado("Finaliza la sesión individual antes de aprender otro trazado.");return;}
       puntos=[];saltos=[];vuelo=null;metros=0;interrumpido=false;aprendiendo=true;modoAprendizaje=tipo;armado=false;
+      reiniciarFusion();
       estado(tipo==="interior"?"Grabando borde interior: recorre una vuelta pegado al interior.":"Grabando borde exterior: recorre una vuelta pegado al exterior.");
       actualizarControles();dibujar();return;
     }
@@ -196,21 +248,32 @@ var mxTrazadoGps = (function() {
       var ratio=tramo?Math.max(0,Math.min(1,(objetivo-acumuladas[anterior])/tramo)):0;
       salida.push({lat:lista[anterior].lat+(lista[indice].lat-lista[anterior].lat)*ratio,
         lon:lista[anterior].lon+(lista[indice].lon-lista[anterior].lon)*ratio,
-        pitch:lista[indice].pitch,roll:lista[indice].roll});
+        pitch:lista[indice].pitch,roll:lista[indice].roll,elevacion:lista[indice].elevacion,
+        pendiente:lista[indice].pendiente,peralte:lista[indice].peralte,
+        gx:lista[indice].gx,gy:lista[indice].gy,gz:lista[indice].gz,
+        rx:lista[indice].rx,ry:lista[indice].ry,yaw:lista[indice].yaw});
     }
     return salida;
   }
   function crearTrazadoDobleBorde() {
-    var interior=muestrearBorde(puntosInterior,300), exterior=muestrearBorde(puntosExterior,300);
+    return crearTrazadoDesdeBordes(puntosInterior,puntosExterior);
+  }
+  function crearTrazadoDesdeBordes(interiorOriginal, exteriorOriginal) {
+    var interior=muestrearBorde(interiorOriginal,300), exterior=muestrearBorde(exteriorOriginal,300);
     if(interior.length<3 || exterior.length<3)return null;
     if(distancia(interior[0],exterior[exterior.length-1])<distancia(interior[0],exterior[0]))exterior.reverse();
     var centro=interior.map(function(p,i){
-      var e=exterior[i];return {lat:(p.lat+e.lat)/2,lon:(p.lon+e.lon)/2,pitch:p.pitch,roll:p.roll};
+      var e=exterior[i];
+      return {lat:(p.lat+e.lat)/2,lon:(p.lon+e.lon)/2,pitch:p.pitch,roll:p.roll,
+        elevacion:Number.isFinite(p.elevacion)&&Number.isFinite(e.elevacion)?(p.elevacion+e.elevacion)/2:p.elevacion,
+        pendiente:Number.isFinite(p.pendiente)&&Number.isFinite(e.pendiente)?(p.pendiente+e.pendiente)/2:p.pendiente,
+        peralte:Number.isFinite(p.peralte)&&Number.isFinite(e.peralte)?(p.peralte+e.peralte)/2:p.peralte,
+        yaw:p.yaw,gx:p.gx,gy:p.gy,gz:p.gz,rx:p.rx,ry:p.ry};
     });
     var longitud=0;
     for(var i=1;i<centro.length;i++)longitud+=distancia(centro[i-1],centro[i]);
     if(longitud<5)return null;
-    return {version:2,metrosCuerda:longitud,puntos:centro,puntosInterior:puntosInterior.slice(),puntosExterior:puntosExterior.slice(),
+    return {version:2,metrosCuerda:longitud,puntos:centro,puntosInterior:interiorOriginal.slice(),puntosExterior:exteriorOriginal.slice(),
       saltos:saltos.slice(),meta:{lat:centro[0].lat,lon:centro[0].lon,radio:8,enfriamiento:10000},
       actualizado:Date.now(),autor:String(uid||"").slice(0,128)};
   }
@@ -250,20 +313,173 @@ var mxTrazadoGps = (function() {
       !Array.isArray(guardado.puntosInterior) || !Array.isArray(guardado.puntosExterior))return null;
     var centro=guardado.puntos, interior=guardado.puntosInterior, exterior=guardado.puntosExterior;
     if(!centro.length || !interior.length || !exterior.length)return null;
-    var mejorDistancia=Infinity,dInterior=Infinity,dExterior=Infinity;
-    centro.forEach(function(p){var d=distancia(m,p);if(d<mejorDistancia)mejorDistancia=d;});
-    interior.forEach(function(p){var d=distancia(m,p);if(d<dInterior)dInterior=d;});
-    exterior.forEach(function(p){var d=distancia(m,p);if(d<dExterior)dExterior=d;});
+    var mejorCentro=centro[0], mejorDistancia=Infinity;
+    centro.forEach(function(p){var d=distancia(m,p);if(d<mejorDistancia){mejorDistancia=d;mejorCentro=p;}});
+    var mejorInterior=interior[0], mejorExterior=exterior[0], dInterior=Infinity, dExterior=Infinity;
+    interior.forEach(function(p){var d=distancia(m,p);if(d<dInterior){dInterior=d;mejorInterior=p;}});
+    exterior.forEach(function(p){var d=distancia(m,p);if(d<dExterior){dExterior=d;mejorExterior=p;}});
     var total=dInterior+dExterior;
     if(!Number.isFinite(total) || total<=0)return null;
     var porcentaje=Math.max(0,Math.min(100,Math.round(dInterior*100/total)));
-    return {lado:dInterior<=dExterior?"INTERIOR":"EXTERIOR",porcentaje:porcentaje,ancho:total};
+    return {lado:dInterior<=dExterior?"INTERIOR":"EXTERIOR",porcentaje:porcentaje,
+      ancho:Math.max(0,dInterior+dExterior),centro:mejorCentro,interior:mejorInterior,exterior:mejorExterior};
   }
+  function categoriaActivaIdeal() {
+    var moto=typeof mxGar==="undefined"||!mxGar._s?{}:(mxGar._s.motos[mxGar._s.idx]||mxGar._s.motos[0]||{});
+    var id=typeof mxCategoriaId==="function"?mxCategoriaId(moto.disc||"MX"):"mx";
+    var meta=typeof mxCategoriaMeta==="function"?mxCategoriaMeta(id):null;
+    return {id:id,nombre:meta&&meta.nombre||id.toUpperCase()};
+  }
+  function crearTrazadaIdeal() {
+    if(!guardado || guardado.version!==2 || !Array.isArray(guardado.puntosInterior) ||
+      !Array.isArray(guardado.puntosExterior) || !guardado.puntosInterior.length || !guardado.puntosExterior.length)return null;
+    var interior=muestrearBorde(guardado.puntosInterior,300), exterior=muestrearBorde(guardado.puntosExterior,300);
+    if(interior.length<3 || exterior.length<3)return null;
+    if(distancia(interior[0],exterior[exterior.length-1])<distancia(interior[0],exterior[0]))exterior.reverse();
+    var categoria=categoriaActivaIdeal().id, curva=[], puntos=[];
+    for(var i=0;i<interior.length;i++){
+      var anterior=interior[(i-1+interior.length)%interior.length], actual=interior[i], siguiente=interior[(i+1)%interior.length];
+      var a=Math.atan2(actual.lat-anterior.lat,actual.lon-anterior.lon), b=Math.atan2(siguiente.lat-actual.lat,siguiente.lon-actual.lon);
+      curva[i]=Math.abs(Math.atan2(Math.sin(b-a),Math.cos(b-a)));
+    }
+    for(i=0;i<interior.length;i++){
+      var p=interior[i], e=exterior[i], curvaActual=curva[i], factor=0.5, tipo="";
+      if(["sm","1_5pista","1_10touring","1_8gt"].indexOf(categoria)>=0){
+        factor=curvaActual>0.055?0.12:0.88;
+        tipo=curvaActual>0.055?"FRENADA":(curvaActual<0.018?"ACELERACIÓN":"");
+      } else if(["mx","1_8tt","1_10tt","rally"].indexOf(categoria)>=0){
+        var peralte=Number.isFinite(p.peralte)?Math.abs(p.peralte):0;
+        factor=peralte>15?0.82:(Number.isFinite(p.pitch)&&p.pitch>8?0.68:0.55);
+        tipo=peralte>15?"APOYO EXTERIOR":(Number.isFinite(p.pitch)&&p.pitch>8?"SALTO":"");
+      } else if(categoria==="1_10drift"){
+        factor=0.88;tipo=curvaActual>0.055?"CLIPPING EXTERIOR":"";
+      } else if(categoria==="1_10crawler"){
+        factor=0.5;tipo=Math.abs(Number(p.roll)||0)>20?"EVITAR INCLINACIÓN":"";
+      }
+      var lat=p.lat+(e.lat-p.lat)*factor,lon=p.lon+(e.lon-p.lon)*factor;
+      puntos.push({lat:lat,lon:lon,pitch:p.pitch,roll:p.roll,elevacion:p.elevacion,pendiente:p.pendiente,peralte:p.peralte,tipo:tipo});
+    }
+    return {puntos:puntos,marcadores:puntos.filter(function(p){return p.tipo;}).map(function(p){return {lat:p.lat,lon:p.lon,tipo:p.tipo};})};
+  }
+  function mostrarIdeal() {
+    if(idealActivo){idealActivo=false;idealCoords=[];idealMarcadores=[];estado("Trazada ideal ocultada.");actualizarControles();dibujar();return;}
+    var ideal=crearTrazadaIdeal();
+    if(!ideal){estado("La trazada ideal requiere un trazado de doble borde.");return;}
+    idealActivo=true;idealCoords=ideal.puntos;idealMarcadores=ideal.marcadores;
+    estado("Trazada ideal "+categoriaActivaIdeal().nombre+" mostrada.");actualizarControles();dibujar();
+  }
+  function editarTrazado() {
+    if(editorActivo){
+      editorActivo=false;editorBordes=null;editorNodo=null;editorArrastre=null;
+      estado("Edición cancelada.");actualizarControles();dibujar();return;
+    }
+    if(!guardado || guardado.version!==2 || !Array.isArray(guardado.puntosInterior) || !Array.isArray(guardado.puntosExterior)){
+      estado("La edición manual requiere un trazado de doble borde.");return;
+    }
+    editorActivo=true;editorBordes={interior:guardado.puntosInterior.map(function(p){return Object.assign({},p);}),
+      exterior:guardado.puntosExterior.map(function(p){return Object.assign({},p);})};
+    editorNodo=null;vistaActual="2d";
+    document.getElementById("bleVista2D").setAttribute("aria-pressed","true");
+    document.getElementById("bleVista3D").setAttribute("aria-pressed","false");
+    estado("Edición manual: arrastra un nodo; toca una línea para añadir; usa Eliminar nodo seleccionado.");
+    actualizarControles();dibujar();
+  }
+  function guardarCambiosEditor() {
+    if(!editorActivo || !editorBordes)return;
+    var compuesto=crearTrazadoDesdeBordes(editorBordes.interior,editorBordes.exterior);
+    if(!compuesto){estado("No se pudieron recalcular los bordes. Revisa los puntos.");return;}
+    compuesto.saltos=Array.isArray(guardado.saltos)?guardado.saltos.slice():[];
+    var anterior=guardado;
+    guardado=Object.assign({},anterior,compuesto,{actualizado:Date.now(),autor:String(uid||"").slice(0,128)});
+    pendiente=true;
+    try {almacenar();}
+    catch(err){guardado=anterior;pendiente=false;console.error("No se pudo guardar el trazado editado:",err);estado("No se pudo guardar el trazado editado: "+err.message);return;}
+    editorActivo=false;editorBordes=null;editorNodo=null;editorArrastre=null;
+    estado("Cambios de trazado guardados localmente.");actualizarControles();dibujar();
+  }
+  function eliminarNodoEditor() {
+    if(!editorActivo || !editorNodo || !editorBordes)return;
+    var lista=editorBordes[editorNodo.borde];
+    if(!lista || lista.length<=3)return;
+    lista.splice(editorNodo.indice,1);editorNodo=null;
+    estado("Nodo eliminado. El ancho y la línea central se recalculan al instante.");
+    actualizarControles();dibujar();
+  }
+  function eventoCanvas(e) {
+    var rect=canvas.getBoundingClientRect();
+    return {x:(e.clientX-rect.left)*canvas.width/rect.width,y:(e.clientY-rect.top)*canvas.height/rect.height};
+  }
+  function pantallaAGeo(x,y) {
+    var t=editorTransform;
+    if(!t)return null;
+    var localX=(x-t.cx)/t.escala+t.minX, localY=(y-t.cy)/t.escala+t.minY;
+    var lon=t.origen.lon+localX/(6371000*t.cos)*180/Math.PI;
+    var lat=t.origen.lat+(-localY)/6371000*180/Math.PI;
+    return {lat:lat,lon:lon};
+  }
+  function nodoCercano(x,y) {
+    if(!editorMapa)return null;
+    var mejor=null, distanciaMin=22;
+    ["interior","exterior"].forEach(function(borde){
+      editorMapa[borde].forEach(function(nodo,indice){
+        var d=Math.hypot(nodo.x-x,nodo.y-y);
+        if(d<distanciaMin){distanciaMin=d;mejor={borde:borde,indice:indice};}
+      });
+    });
+    return mejor;
+  }
+  function segmentoCercano(x,y) {
+    if(!editorMapa)return null;
+    var mejor=null, distanciaMin=24;
+    ["interior","exterior"].forEach(function(borde){
+      var puntos=editorMapa[borde];
+      for(var i=0;i<puntos.length-1;i++){
+        var a=puntos[i],b=puntos[i+1],dx=b.x-a.x,dy=b.y-a.y,den=dx*dx+dy*dy;
+        var ratio=den?Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/den)):0;
+        var px=a.x+dx*ratio,py=a.y+dy*ratio,d=Math.hypot(px-x,py-y);
+        if(d<distanciaMin){distanciaMin=d;mejor={borde:borde,indice:i};}
+      }
+    });
+    return mejor;
+  }
+  function iniciarEdicion(e) {
+    if(!editorActivo || vistaActual!=="2d")return;
+    var p=eventoCanvas(e), nodo=nodoCercano(p.x,p.y);
+    try {canvas.setPointerCapture(e.pointerId);} catch(err){}
+    if(nodo){
+      editorNodo=nodo;editorArrastre=nodo;
+      actualizarControles();dibujar();return;
+    }
+    var segmento=segmentoCercano(p.x,p.y), geo=pantallaAGeo(p.x,p.y);
+    if(!segmento || !geo)return;
+    var lista=editorBordes[segmento.borde], anterior=lista[segmento.indice], siguiente=lista[segmento.indice+1];
+    var pitchAnterior=Number.isFinite(Number(anterior.pitch))?Number(anterior.pitch):0, pitchSiguiente=Number.isFinite(Number(siguiente.pitch))?Number(siguiente.pitch):0;
+    var rollAnterior=Number.isFinite(Number(anterior.roll))?Number(anterior.roll):0, rollSiguiente=Number.isFinite(Number(siguiente.roll))?Number(siguiente.roll):0;
+    var elevAnterior=Number.isFinite(Number(anterior.elevacion))?Number(anterior.elevacion):0, elevSiguiente=Number.isFinite(Number(siguiente.elevacion))?Number(siguiente.elevacion):0;
+    var nuevo={lat:geo.lat,lon:geo.lon,pitch:(pitchAnterior+pitchSiguiente)/2,
+      roll:(rollAnterior+rollSiguiente)/2,elevacion:(elevAnterior+elevSiguiente)/2};
+    lista.splice(segmento.indice+1,0,nuevo);editorNodo={borde:segmento.borde,indice:segmento.indice+1};
+    estado("Punto añadido. Arrástralo para ajustar el borde.");
+    actualizarControles();dibujar();
+  }
+  function moverEdicion(e) {
+    if(!editorActivo || !editorArrastre || vistaActual!=="2d")return;
+    var p=eventoCanvas(e), geo=pantallaAGeo(p.x,p.y);
+    if(!geo)return;
+    var lista=editorBordes[editorArrastre.borde], nodo=lista[editorArrastre.indice];
+    if(!nodo)return;
+    nodo.lat=geo.lat;nodo.lon=geo.lon;
+    dibujar();
+  }
+  function terminarEdicion(){editorArrastre=null;}
   function dibujar() {
     if(!contexto)return;
-    var c=contexto,w=canvas.width,h=canvas.height,lista=aprendiendo?puntos:guardado?guardado.puntos:[],
-      listaInterior=!aprendiendo&&guardado&&guardado.version===2?guardado.puntosInterior:[],
-      listaExterior=!aprendiendo&&guardado&&guardado.version===2?guardado.puntosExterior:[];
+    var compuestoEditor=editorActivo&&editorBordes?crearTrazadoDesdeBordes(editorBordes.interior,editorBordes.exterior):null;
+    var c=contexto,w=canvas.width,h=canvas.height,lista=aprendiendo?puntos:compuestoEditor?compuestoEditor.puntos:guardado?guardado.puntos:[],
+      listaInterior=editorActivo&&editorBordes?editorBordes.interior:
+        !aprendiendo&&guardado&&guardado.version===2?guardado.puntosInterior:[],
+      listaExterior=editorActivo&&editorBordes?editorBordes.exterior:
+        !aprendiendo&&guardado&&guardado.version===2?guardado.puntosExterior:[];
     c.fillStyle="#0b1821";c.fillRect(0,0,w,h);
     if(!lista.length && !listaInterior.length && !listaExterior.length){c.fillStyle="#bfd0d0";c.font="16px sans-serif";c.fillText("Sin trazado aprendido",20,30);return;}
     var origen=lista[0]||listaInterior[0]||listaExterior[0],cos=Math.cos(origen.lat*Math.PI/180), relievePosible=true;
@@ -273,19 +489,29 @@ var mxTrazadoGps = (function() {
         var x=(p.lon-origen.lon)*Math.PI/180*6371000*cos, y=(p.lat-origen.lat)*Math.PI/180*6371000;
         if(i){
           var dist=distancia(origenLista[i-1],p);
-          if(relieve && Number.isFinite(origenLista[i-1].pitch) && Math.abs(origenLista[i-1].pitch)<80)z+=dist*Math.tan(origenLista[i-1].pitch*Math.PI/180);
+          if(Number.isFinite(p.elevacion))z=p.elevacion;
+          else if(relieve && Number.isFinite(origenLista[i-1].pitch) && Math.abs(origenLista[i-1].pitch)<80)z+=dist*Math.tan(origenLista[i-1].pitch*Math.PI/180);
           else relieve=false;
         }
+        if(i===0 && Number.isFinite(p.elevacion))z=p.elevacion;
         salida.push({x:x,y:y,z:relieve?z:null,p:p});
       });
       if(!relieve)relievePosible=false;
       return salida;
     }
     var coords=construir(lista), coordsInterior=construir(listaInterior), coordsExterior=construir(listaExterior);
+    var coordsIdeal=[];
+    if(idealActivo && idealCoords.length){
+      coordsIdeal=idealCoords.map(function(p){
+        var x=(p.lon-origen.lon)*Math.PI/180*6371000*cos,y=(p.lat-origen.lat)*Math.PI/180*6371000;
+        return {x:x,y:y,z:Number.isFinite(p.elevacion)?p.elevacion:null,p:p};
+      });
+    }
     function proyectar(p,sombra) {
       if(vistaActual==="2d")return [p.x,-p.y];
       var x=p.x*Math.cos(giro)-p.y*Math.sin(giro), y=p.x*Math.sin(giro)+p.y*Math.cos(giro);
-      return [x,y*Math.sin(inclinacion)-(sombra || p.z===null?0:p.z)*Math.cos(inclinacion)];
+      var peralte=Number.isFinite(Number(p.p.peralte))?Number(p.p.peralte):0;
+      return [x+peralte*0.08,y*Math.sin(inclinacion)-(sombra || p.z===null?0:p.z)*Math.cos(inclinacion)+peralte*0.04];
     }
     var conjuntos=[coords,coordsInterior,coordsExterior], proyecciones=[];
     conjuntos.forEach(function(conjunto){
@@ -294,7 +520,13 @@ var mxTrazadoGps = (function() {
     var minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
     proyecciones.forEach(function(p){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minY=Math.min(minY,p[1]);maxY=Math.max(maxY,p[1]);});
     var escala=Math.min((w-70)/(maxX-minX||1),(h-70)/(maxY-minY||1));
-    function pantalla(p,sombra){var v=proyectar(p,sombra);return [(w-(maxX-minX)*escala)/2+(v[0]-minX)*escala,(h-(maxY-minY)*escala)/2+(v[1]-minY)*escala];}
+    var cx=(w-(maxX-minX)*escala)/2,cy=(h-(maxY-minY)*escala)/2;
+    function pantalla(p,sombra){var v=proyectar(p,sombra);return [cx+(v[0]-minX)*escala,cy+(v[1]-minY)*escala];}
+    editorTransform={origen:origen,cos:cos,escala:escala,minX:minX,minY:minY,cx:cx,cy:cy};
+    if(editorActivo){
+      editorMapa={interior:coordsInterior.map(function(p){var v=pantalla(p,false);return {x:v[0],y:v[1]};}),
+        exterior:coordsExterior.map(function(p){var v=pantalla(p,false);return {x:v[0],y:v[1]};})};
+    } else editorMapa=null;
     function linea(conjunto,sombra,color,ancho,dash) {
       c.beginPath();c.strokeStyle=sombra?"#40515a":color;c.lineWidth=sombra?5:ancho;c.setLineDash(sombra?[5,5]:dash||[]);
       var iniciado=false;
@@ -302,6 +534,22 @@ var mxTrazadoGps = (function() {
         if(!sombra && vistaActual==="3d" && p.z===null){iniciado=false;return;}
         var v=pantalla(p,sombra);if(iniciado)c.lineTo(v[0],v[1]);else{c.moveTo(v[0],v[1]);iniciado=true;}
       });c.stroke();c.setLineDash([]);
+    }
+    function colorElevacion(p) {
+      var pendiente=Number.isFinite(Number(p.p.pendiente))?Number(p.p.pendiente):0;
+      var elevacion=Number.isFinite(Number(p.p.elevacion))?Number(p.p.elevacion):p.z;
+      var valor=Math.max(-18,Math.min(18,pendiente+(Number.isFinite(elevacion)?elevacion*0.35:0)));
+      var hue=Math.max(0,Math.min(210,210-valor*8));
+      return "hsl("+hue.toFixed(0)+",86%,58%)";
+    }
+    function lineaConColor(conjunto,color,ancho,dash) {
+      if(vistaActual!=="2d"){linea(conjunto,false,color,ancho,dash);return;}
+      c.lineWidth=ancho;c.setLineDash(dash||[]);
+      for(var i=1;i<conjunto.length;i++){
+        var a=pantalla(conjunto[i-1],false),b=pantalla(conjunto[i],false);
+        c.strokeStyle=colorElevacion(conjunto[i]);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();
+      }
+      c.setLineDash([]);
     }
     if(vistaActual==="3d")linea(coords,true,"#45e2a2",3);
     if(coordsInterior.length && coordsExterior.length) {
@@ -311,9 +559,27 @@ var mxTrazadoGps = (function() {
       var superficie=interior.concat(exterior);
       superficie.forEach(function(v,i){if(i)c.lineTo(v[0],v[1]);else c.moveTo(v[0],v[1]);});
       c.closePath();c.fill();
-      linea(coordsInterior,false,"#45c9ff",2,[4,3]);linea(coordsExterior,false,"#ff9f43",2,[4,3]);
+      lineaConColor(coordsInterior,"#45c9ff",2,[4,3]);lineaConColor(coordsExterior,"#ff9f43",2,[4,3]);
     }
-    linea(coords,false,"#45e2a2",3);
+    lineaConColor(coords,"#45e2a2",3);
+    if(coordsIdeal.length){
+      linea(coordsIdeal,false,"#00fff0",4);
+      idealMarcadores.forEach(function(m){
+        var x=(m.lon-origen.lon)*Math.PI/180*6371000*cos,y=(m.lat-origen.lat)*Math.PI/180*6371000;
+        var v=pantalla({x:x,y:y,z:0},false);
+        c.fillStyle=m.tipo==="ACELERACIÓN"?"#20c997":"#ff4d5e";
+        c.beginPath();c.arc(v[0],v[1],5,0,Math.PI*2);c.fill();
+        c.fillStyle="#fff";c.font="11px sans-serif";c.fillText(m.tipo,v[0]+7,v[1]-7);
+      });
+    }
+    if(editorActivo){
+      ["interior","exterior"].forEach(function(borde){
+        editorMapa[borde].forEach(function(p,i){
+          c.fillStyle=editorNodo&&editorNodo.borde===borde&&editorNodo.indice===i?"#fff":"#ffce53";
+          c.beginPath();c.arc(p.x,p.y,6,0,Math.PI*2);c.fill();
+        });
+      });
+    }
     c.font="18px sans-serif";
     coords.forEach(function(p,i){
       var anterior=coords[i-1], salto=Number.isFinite(p.p.pitch)&&Math.abs(p.p.pitch)>10 && (!anterior || !Number.isFinite(anterior.p.pitch)||Math.abs(anterior.p.pitch)<=10);
@@ -337,13 +603,17 @@ var mxTrazadoGps = (function() {
     }
     if(vistaActual==="3d" && !relievePosible){c.fillStyle="#ffc96b";c.font="13px sans-serif";c.fillText("Relieve incompleto: faltan muestras de pitch.",15,h-12);}
   }
-  canvas.addEventListener("pointerdown",function(e){if(vistaActual!=="3d")return;arrastre={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);});
+  canvas.addEventListener("pointerdown",function(e){
+    if(editorActivo){iniciarEdicion(e);return;}
+    if(vistaActual!=="3d")return;arrastre={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);
+  });
   canvas.addEventListener("pointermove",function(e){
+    if(editorActivo){moverEdicion(e);return;}
     if(!arrastre)return;giro+=(e.clientX-arrastre.x)*0.01;inclinacion=Math.max(0.15,Math.min(1.45,inclinacion+(e.clientY-arrastre.y)*0.01));
     arrastre={x:e.clientX,y:e.clientY};dibujar();
   });
-  canvas.addEventListener("pointerup",function(){arrastre=null;});
-  canvas.addEventListener("pointercancel",function(){arrastre=null;});
+  canvas.addEventListener("pointerup",function(){terminarEdicion();arrastre=null;});
+  canvas.addEventListener("pointercancel",function(){terminarEdicion();arrastre=null;});
   var temporizadorPerdida=null;
   function iniciarMonitorPerdida() {
     if(temporizadorPerdida)return;
@@ -358,7 +628,9 @@ var mxTrazadoGps = (function() {
   iniciarMonitorPerdida();
   recargarLocal();actualizarControles();dibujar();
   return {
-    muestra:recibir,perdida:perdida,abrir:abrir,alternar:alternar,borde:grabarBorde,publicar:publicar,
+    muestra:recibir,perdida:perdida,abrir:abrir,alternar:alternar,borde:grabarBorde,
+    editar:editarTrazado,guardarEdicion:guardarCambiosEditor,eliminarNodo:eliminarNodoEditor,
+    mostrarIdeal:mostrarIdeal,categoriaIdeal:categoriaActivaIdeal,publicar:publicar,
     cancelar:function(){aprendiendo=false;modoAprendizaje="linea";puntos=[];saltos=[];vuelo=null;metros=0;estado("Aprendizaje cancelado; se conserva el trazado guardado.");actualizarControles();dibujar();},
     resumen:function(){
       if(!guardado)return null;

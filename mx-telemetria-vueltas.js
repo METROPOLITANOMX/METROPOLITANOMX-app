@@ -219,6 +219,10 @@ var mxTelemetriaVueltas = (function() {
     return leerVuelta(uid,disc,circ,clave).then(function(v){if(revision===revisionVista)presentar(v,box);})
       .catch(function(err){if(revision!==revisionVista)return;console.error("No se pudo abrir la vuelta:",err);estado("No se pudo abrir la vuelta: "+err.message);});
   }
+  function abrirVueltaPublica(uid,disc,circ,id,fin) {
+    if(!uid || !disc || !circ || !id || !Number.isFinite(Number(fin)))return Promise.reject(new Error("Falta identificar la vuelta pública."));
+    return abrir(uid,disc,circ,String(Number(fin))+"_"+claveSesion(id));
+  }
   var estudioRevision=0, estudioOpciones={}, estudioVueltas=[null,null], estudioCursor=0, estudioPreparado=false;
   function estudioEstado(s){document.getElementById("bleEstudioEstado").textContent=s;}
   function estudioOpcion(select,valor,texto) {
@@ -382,5 +386,5 @@ var mxTelemetriaVueltas = (function() {
     document.getElementById("bleEstudioLectura").textContent="Progreso "+(estudioCursor*100).toFixed(1)+" % · A "+valor(va)+" km/h · B "+valor(vb)+" km/h · Δ A−B "+valor(va===null||vb===null?null:va-vb)+" km/h";
   }
   window.addEventListener("pagehide",parar);
-  return {crear:crear,publicar:publicar,publicarSesion:publicarSesion,eliminarGps:eliminarGps,listar:listar,estudioActualizar:estudioActualizar};
+  return {crear:crear,publicar:publicar,publicarSesion:publicarSesion,eliminarGps:eliminarGps,listar:listar,abrirVueltaPublica:abrirVueltaPublica,estudioActualizar:estudioActualizar};
 })();

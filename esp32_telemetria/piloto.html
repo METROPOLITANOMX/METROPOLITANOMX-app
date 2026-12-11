@@ -311,6 +311,12 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         <div id="bleTrazadoEstado" role="status" aria-live="polite"></div>
         <div id="bleTrazadoMetros">Cuerda estimada: -- m</div>
         <div id="bleSaltosInfo"></div>
+        <button id="bleIdealTrazado" type="button" onclick="mxTrazadoGps.mostrarIdeal()">🏁 MOSTRAR TRAZADA IDEAL</button>
+        <div class="ble-trazado-editor">
+          <button id="bleEditarTrazado" type="button" onclick="mxTrazadoGps.editar()">✏️ EDITAR TRAZADO MANUALMENTE</button>
+          <button id="bleEliminarNodoTrazado" type="button" hidden onclick="mxTrazadoGps.eliminarNodo()">🗑 ELIMINAR NODO SELECCIONADO</button>
+          <button id="bleGuardarTrazadoManual" type="button" hidden onclick="mxTrazadoGps.guardarEdicion()">💾 GUARDAR CAMBIOS DE TRAZADO</button>
+        </div>
         <canvas id="bleTrazadoCircuito" width="700" height="420" aria-label="Mapa del trazado y relieve estimado del circuito"></canvas>
         <p>Relieve y meta GPS aproximados; 🚀 posible salto · ↗ pendiente · 📐 peralte. Arrastra la vista 3D para girar.</p>
       </section>
@@ -664,8 +670,8 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   }
   ["mx-core.js?v=202612140900","mx-auth.js?v=202612160400","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612160913",
    "mx-radio.js?v=202612121400","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612160600",
-   "mx-garaje.js?v=202612160910","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612121500",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612110800","mx-telemetria-vueltas.js?v=202612110500","mx-piloto.js?v=202612160913","mx-telemetria-trazado.js?v=202612160915","mx-radio-piloto.js?v=202612121800",
+   "mx-garaje.js?v=202612160910","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612160917",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612110800","mx-telemetria-vueltas.js?v=202612160917","mx-piloto.js?v=202612160913","mx-telemetria-trazado.js?v=202612160917","mx-radio-piloto.js?v=202612121800",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612081320"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
