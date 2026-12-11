@@ -163,7 +163,11 @@ function confirmarCierreMonitorDir(automatico) {
   var m=(rootCache.sala||{}).monitor;
   if(!m || m.estado!=="ACTIVO" || _monitorFinPendiente)return;
   _monitorFinPendiente=true;
-  mxMonitor.confirmarCierre(FB,m.id)
+  Promise.resolve(mxMonitor.esperarCola(FB,m.id)).catch(function(err){
+    console.error("No se pudo esperar toda la cola de pasos; se publica el cierre:",err);
+  }).then(function(){
+    return mxMonitor.confirmarCierre(FB,m.id);
+  })
     .then(function(res){
       if(!res.cambiado)throw new Error("No se pudo confirmar el cierre.");
       rootCache.sala=res.sala;
