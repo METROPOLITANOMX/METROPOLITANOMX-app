@@ -20,7 +20,9 @@ function direccion() {
     fetchCmdCamDir:(url, opciones) => { enviados.push({ url, cuerpo:JSON.parse(opciones.body) }); return Promise.resolve({ ok:true }); }
   };
   vm.createContext(ctx);
-  vm.runInContext(extraer(leer("mx-director-cam.js"), "function solicitarVistaCamaraDir(", "var _zonaPistaDir"), ctx);
+  const codigo=leer("mx-director-cam.js");
+  vm.runInContext(extraer(codigo,"function fetchFirebaseCamDirConReintento(","function antenaVideoEnVivo("),ctx);
+  vm.runInContext(extraer(codigo, "function solicitarVistaCamaraDir(", "var _zonaPistaDir"), ctx);
   return { ctx, enviados, feeds, elementos };
 }
 
@@ -264,11 +266,37 @@ test("una petición de cámara reintenta un fallo temporal sin duplicar el coman
   };
   vm.createContext(ctx);
   const antena=leer("mx-director-cam.js");
+  vm.runInContext(extraer(antena,"function fetchFirebaseCamDirConReintento(","function antenaVideoEnVivo("),ctx);
   vm.runInContext(extraer(antena,"function mostrarErrorCmdCamDir(","function calibrarUna("),ctx);
   await ctx.fetchCmdCamDir("/comando",{method:"PUT",body:'{"calibrar":true}'},"Calibrar");
   assert.equal(intentos.length,2);
   assert.deepEqual(intentos[0],intentos[1]);
   assert.equal(errores.length,0);
+});
+
+test("eliminar una captura y vaciar la bandeja reintenta un fallo temporal de red", async () => {
+  const intentos=[], estado={textContent:""};
+  const ctx={
+    Promise, console, FB_WU:"/warmup_capturas", warmupCaps:{individual:{}},
+    _capturasAsignandoDir:{}, _capturasSeleccionadasDir:{}, _lastWuSig:"",
+    document:{getElementById:id=>id==="estadoCapturasDir"?estado:null},
+    pintarBandejasWarmup(){}, alert(){},
+    mxFetchConTimeout:(url,opciones) => {
+      intentos.push({url,method:opciones.method});
+      return intentos.length%2 ? Promise.reject(new TypeError("Failed to fetch")) : Promise.resolve({ok:true});
+    }
+  };
+  vm.createContext(ctx);
+  const antena=leer("mx-director-cam.js");
+  vm.runInContext(extraer(antena,"function fetchFirebaseCamDirConReintento(","function antenaVideoEnVivo("),ctx);
+  vm.runInContext(extraer(antena,"function descartarCaptura(","function borrarFirmaWuPiloto("),ctx);
+  vm.runInContext(extraer(antena,"function limpiarBandejaWarmup(","function borrarFirmasWuPiloto("),ctx);
+  await ctx.descartarCaptura("individual");
+  ctx.warmupCaps={restante:{}};
+  await ctx.limpiarBandejaWarmup();
+  assert.deepEqual(intentos.map(x=>x.method),["DELETE","DELETE","DELETE","DELETE"]);
+  assert.match(intentos[0].url,/individual\.json$/);
+  assert.match(intentos[2].url,/warmup_capturas\.json$/);
 });
 
 test("el movimiento en la franja de meta dentro de la zona dispara sin esperar al pico", () => {

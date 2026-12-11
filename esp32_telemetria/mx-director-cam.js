@@ -9,6 +9,19 @@ function fetchFirebaseCamDir(url, opciones, tiempoMs) {
   if (typeof mxDirectorFirebaseFetch === "function") return mxDirectorFirebaseFetch(url, opciones, tiempoMs);
   return fetch(url, opciones);
 }
+function fetchFirebaseCamDirConReintento(url, opciones, tiempoMs, antesDeReintentar) {
+  function pedir() {
+    return typeof mxDirectorFirebaseFetch === "function" ?
+      mxDirectorFirebaseFetch(url, opciones, tiempoMs) : mxFetchConTimeout(url, opciones, tiempoMs);
+  }
+  return pedir().catch(function(err) {
+    if (err && (err.name === "TimeoutError" || err.name === "TypeError")) {
+      if (antesDeReintentar) antesDeReintentar(err);
+      return pedir();
+    }
+    throw err;
+  });
+}
 function antenaVideoEnVivo(a, aid) {
   return mxAntenaVideoEnVivo(_dirAntenasObservadas, aid, a);
 }
@@ -282,17 +295,7 @@ function mostrarErrorCmdCamDir(accion, err) {
   if (estadoCam) estadoCam.textContent = "❌ " + msg;
 }
 function fetchCmdCamDir(url, opciones, accion, antesDeReintentar) {
-  function pedir() {
-    return typeof mxDirectorFirebaseFetch === "function" ?
-      mxDirectorFirebaseFetch(url, opciones, 7000) : mxFetchConTimeout(url, opciones, 7000);
-  }
-  return pedir().catch(function(err) {
-    if (err && (err.name === "TimeoutError" || err.name === "TypeError")) {
-      if (antesDeReintentar) antesDeReintentar(err);
-      return pedir();
-    }
-    throw err;
-  }).then(function(resp) {
+  return fetchFirebaseCamDirConReintento(url, opciones, 7000, antesDeReintentar).then(function(resp) {
     if (!resp.ok) return resp.text().then(function(texto) {
       var detalle = texto || "";
       try {
@@ -745,7 +748,7 @@ function guardarCapturaPilotoDir(cid, pUid) {
   var url = FB + "/garaje/" + encodeURIComponent(pUid) + "/" + campo + "/" + aid + ".json";
   function guardar(intento) {
     if (intento >= 15) return Promise.reject(new Error("Demasiados cambios simultáneos; vuelve a intentarlo."));
-    return fetchFirebaseCamDir(url, {headers:{"X-Firebase-ETag":"true"},cache:"no-store"}).then(function(r) {
+    return fetchFirebaseCamDirConReintento(url, {headers:{"X-Firebase-ETag":"true"},cache:"no-store"}, 7000).then(function(r) {
       if (!r.ok) throw new Error("Lectura de firmas: HTTP " + r.status);
       var etag=r.headers.get("ETag");
       if (!etag) throw new Error("Firebase no devolvió ETag para las firmas.");
@@ -755,7 +758,7 @@ function guardarCapturaPilotoDir(cid, pUid) {
         if (arr.some(function(f){return f && f.idCaptura === cid;})) return arr;
         if (arr.length >= 6) throw new Error("Ya hay 6 capturas para esa antena y tipo; limpia sus firmas antes de añadir más.");
         arr.push({idCaptura:cid,ts:c.ts || ahoraSrv(),colores:c.colores});
-        return fetchFirebaseCamDir(url,{method:"PUT",headers:{"if-match":etag},body:JSON.stringify(arr)}).then(function(res) {
+        return fetchFirebaseCamDirConReintento(url,{method:"PUT",headers:{"if-match":etag},body:JSON.stringify(arr)},7000).then(function(res) {
           if (res.status===412) return guardar(intento+1);
           if (!res.ok) throw new Error("Escritura de firmas: HTTP "+res.status);
           return arr;
@@ -768,7 +771,7 @@ function guardarCapturaPilotoDir(cid, pUid) {
     if (!rootCache.garaje[pUid]) rootCache.garaje[pUid]={};
     if (!rootCache.garaje[pUid][campo]) rootCache.garaje[pUid][campo]={};
     rootCache.garaje[pUid][campo][aid]=arr; _lastWuSig="";
-    return fetchFirebaseCamDir(FB_WU + "/" + encodeURIComponent(cid) + ".json",{method:"DELETE"}).then(function(r) {
+    return fetchFirebaseCamDirConReintento(FB_WU + "/" + encodeURIComponent(cid) + ".json",{method:"DELETE",cache:"no-store"},7000).then(function(r) {
       if (!r.ok) throw new Error("Firma guardada, pero no se pudo retirar la captura: HTTP "+r.status);
       delete warmupCaps[cid]; delete _capturasSeleccionadasDir[cid]; pintarBandejasWarmup();
     });
@@ -797,7 +800,7 @@ function asignarCapturasSeleccionadasDir() {
 function descartarCaptura(cid) {
   if (_capturasAsignandoDir[cid]) { alert("Espera a que termine la asignación."); return; }
   if (!warmupCaps[cid]) return;
-  return fetchFirebaseCamDir(FB_WU + "/" + encodeURIComponent(cid) + ".json", { method:"DELETE", cache:"no-store" }).then(function(r){
+  return fetchFirebaseCamDirConReintento(FB_WU + "/" + encodeURIComponent(cid) + ".json", { method:"DELETE", cache:"no-store" },7000).then(function(r){
     if (!r.ok) throw new Error("HTTP "+r.status);
     delete _capturasSeleccionadasDir[cid]; delete warmupCaps[cid]; _lastWuSig=""; pintarBandejasWarmup();
     var estado = document.getElementById("estadoCapturasDir");
@@ -822,7 +825,7 @@ function borrarFirmaWuPiloto(control) {
   var url = FB + "/garaje/" + encodeURIComponent(pUid) + "/" + campo + "/" + aid + ".json";
   function eliminar(intento) {
     if (intento >= 15) return Promise.reject(new Error("Hay demasiados cambios simultáneos; vuelve a intentarlo."));
-    return fetchFirebaseCamDir(url, { headers:{"X-Firebase-ETag":"true"}, cache:"no-store" }).then(function(r) {
+    return fetchFirebaseCamDirConReintento(url, { headers:{"X-Firebase-ETag":"true"}, cache:"no-store" },7000).then(function(r) {
       if (!r.ok) throw new Error("Lectura de firmas: HTTP " + r.status);
       var etag = r.headers.get("ETag");
       if (!etag) throw new Error("Firebase no devolvió ETag para las firmas.");
@@ -838,11 +841,12 @@ function borrarFirmaWuPiloto(control) {
         if (pos < 0) return { firmas:firmas, eliminada:false };
         var restantes = firmas.slice();
         restantes.splice(pos, 1);
-        return fetchFirebaseCamDir(url, {
+        return fetchFirebaseCamDirConReintento(url, {
           method:restantes.length ? "PUT" : "DELETE",
           headers:{"if-match":etag},
-          body:restantes.length ? JSON.stringify(restantes) : undefined
-        }).then(function(res) {
+          body:restantes.length ? JSON.stringify(restantes) : undefined,
+          cache:"no-store"
+        },7000).then(function(res) {
           if (res.status === 412) return eliminar(intento + 1);
           if (!res.ok) throw new Error("Eliminación: HTTP " + res.status);
           return { firmas:restantes, eliminada:true };
@@ -871,14 +875,14 @@ function borrarFirmaWuPiloto(control) {
 }
 function limpiarBandejaWarmup() {
   if (Object.keys(_capturasAsignandoDir).length) { alert("Espera a que terminen las asignaciones."); return; }
-  fetchFirebaseCamDir(FB_WU + ".json", { method:"DELETE" }).then(function(r){
+  fetchFirebaseCamDirConReintento(FB_WU + ".json", { method:"DELETE", cache:"no-store" },7000).then(function(r){
     if (!r.ok) throw new Error("HTTP "+r.status);
     warmupCaps={}; _capturasSeleccionadasDir={}; _lastWuSig=""; pintarBandejasWarmup();
   }).catch(function(err){console.error("No se pudo vaciar la bandeja:",err);alert("No se pudo vaciar la bandeja: "+err.message);});
 }
 function borrarFirmasWuPiloto(pUid) {
   if (Object.keys(_capturasAsignandoDir).length) { alert("Espera a que terminen las asignaciones."); return; }
-  fetchFirebaseCamDir(FB + "/garaje/" + encodeURIComponent(pUid) + ".json", { method: "PATCH", body: JSON.stringify({ firmasWarmup: null, firmasVivo: null }) }).then(function(r) {
+  fetchFirebaseCamDirConReintento(FB + "/garaje/" + encodeURIComponent(pUid) + ".json", { method: "PATCH", body: JSON.stringify({ firmasWarmup: null, firmasVivo: null }), cache:"no-store" },7000).then(function(r) {
     if (!r.ok) throw new Error("HTTP "+r.status);
     if (rootCache.garaje[pUid]) { delete rootCache.garaje[pUid].firmasWarmup; delete rootCache.garaje[pUid].firmasVivo; }
     _lastWuSig=""; pintarBandejasWarmup();
