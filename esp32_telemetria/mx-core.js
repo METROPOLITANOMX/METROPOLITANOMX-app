@@ -682,6 +682,10 @@ function mxRegistrarAntenas(registro, antenas) {
         if (avanza) anterior.frameRecibido = anterior.recibido;
         else anterior.frameRecibido = 0;
       }
+    } else if (frame !== anterior.frame) {
+      anterior.frame = frame;
+      anterior.recibido = Date.now();
+      anterior.frameRecibido = frame > 0 ? anterior.recibido : 0;
     }
   });
 }
