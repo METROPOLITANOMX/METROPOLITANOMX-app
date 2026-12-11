@@ -15,7 +15,7 @@ function entorno(procesarNotaVoz, opciones={}) {
   const ctx={console:opciones.console||console,document,window:{speechSynthesis:{},SpeechRecognition:SR,addEventListener:(k,f)=>ventana[k]=f,
       mxContextoAccionGeminiP:()=>({id:"sesion",solo:false,paso:0}),mxNombreIngenieroGeminiP:()=>"Jarvis",
       mxEjecutarAccionesGeminiP:respuesta=>Promise.resolve(respuesta)},
-    setTimeout:opciones.setTimeout||((fn,ms)=>{if(ms===400)setImmediate(fn);return 1;}),clearTimeout:opciones.clearTimeout||(()=>{}),desbloquearAudioCore(){},mxCancelarIngeniero(){},_mxSpeechActive:null,_mxUltimaVozFin:0,
+    setTimeout:opciones.setTimeout||((fn,ms)=>{if(ms===250)setImmediate(fn);return 1;}),clearTimeout:opciones.clearTimeout||(()=>{}),desbloquearAudioCore(){},mxCancelarIngeniero(){},_mxSpeechActive:null,_mxUltimaVozFin:0,
     setInterval:opciones.setInterval||setInterval,clearInterval:opciones.clearInterval||clearInterval,EventSource:opciones.EventSource,
     hablarEnCola:(t,p,o)=>voces.push({t,p,o}),mxRadio:{aceptarTranscripcion:()=>true},Number,Object,Array,String,Math,RegExp,Error,
     FB_ROOT:opciones.fbRoot||"/mx_pro",navigator:opciones.navigator||{onLine:true},mxJefa:{reservar:()=>Promise.resolve(),ocupandoMicro:()=>false},
@@ -350,7 +350,7 @@ test("las voces instaladas se distinguen y el estilo se combina con la voz en pr
   assert.match(els.vozIngenieroP.children[2].textContent,/Voz Sistema 2 \(es_MX\).*Segunda/);
   assert.notEqual(els.vozIngenieroP.children[1].value,els.vozIngenieroP.children[2].value);
   assert.equal(els.estiloIngenieroP.children.length,5);
-  const estilos={jefa:[1.14,1],supercross:[1.18,1.22],mecanico:[0.90,0.78],androide:[1.08,0.65],spotter:[1.28,1.10]};
+  const estilos={jefa:[1.22,1],supercross:[1.18,1.22],mecanico:[0.90,0.78],androide:[1.08,0.65],spotter:[1.28,1.10]};
   for(const [id,[rate,pitch]] of Object.entries(estilos)){
     const seleccion=ctx.vozIngenieroSeleccionadaP(els.vozIngenieroP.children[2].value,id);
     assert.equal(seleccion.voice,voces[1]);assert.equal(seleccion.rate,rate);assert.equal(seleccion.pitch,pitch);
@@ -407,7 +407,7 @@ test("las respuestas del ingeniero respetan el estilo elegido sin cambiar las op
   assert.ok(personalizado.voces.length);assert.equal(personalizado.voces[0].o.pitch,undefined);assert.equal(personalizado.voces[0].o.rate,undefined);
   const anterior=entorno(null,{estiloVozPersonalizado:()=>false});
   anterior.accion("me recibes");
-  assert.equal(anterior.voces[0].o.pitch,1);assert.equal(anterior.voces[0].o.rate,1.14);
+  assert.equal(anterior.voces[0].o.pitch,1);assert.equal(anterior.voces[0].o.rate,1.22);
 });
 test("el cierre cuenta solo vueltas válidas y las caídas respetan la personalidad elegida",()=>{
   const piloto=leer("mx-piloto.js"), radio=leer("mx-radio-piloto.js"), voces=[], respuestas=[];
@@ -617,7 +617,7 @@ test("Gemini no espera al clima pendiente y usa el clima cuando ya está cachead
   await e.ctx.mxIngeniero.consultarIA("segunda consulta");
   assert.match(preguntas[1],/"temperaturaC":22/);
 });
-test("generateContent dispone de quince segundos completos, incluida la lectura del cuerpo",async()=>{
+test("generateContent dispone de diez segundos completos, incluida la lectura del cuerpo",async()=>{
   let ahora=0,id=0;const timers=new Map();
   function setTimer(fn,ms){timers.set(++id,{fn,vence:ahora+ms});return id;}
   function avanzar(ms){
@@ -635,9 +635,9 @@ test("generateContent dispone de quince segundos completos, incluida la lectura 
   await new Promise(resolve=>setImmediate(resolve));
   let motivo;const consulta=e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m});
   await new Promise(resolve=>setImmediate(resolve));
-  avanzar(8000);await new Promise(resolve=>setImmediate(resolve));
+  avanzar(5000);await new Promise(resolve=>setImmediate(resolve));
   assert.equal(motivo,undefined);
-  avanzar(6999);await new Promise(resolve=>setImmediate(resolve));
+  avanzar(4999);await new Promise(resolve=>setImmediate(resolve));
   assert.equal(motivo,undefined);
   avanzar(1);await new Promise(resolve=>setImmediate(resolve));
   assert.equal(await consulta,null);assert.match(motivo,/tiempo agotado en Gemini/);
@@ -696,10 +696,10 @@ test("rota por modelos estables: 503 y 404 consecutivos y éxito en el tercero, 
     }
     throw new Error("URL inesperada");
   };
-  const e=entorno(null,{fetch,modelosFetch,setTimeout:(fn,ms)=>{if(ms===400){esperas.push(ms);setImmediate(fn);}return 1;},console:{warn(){},error(){},log(){}}});
+  const e=entorno(null,{fetch,modelosFetch,setTimeout:(fn,ms)=>{if(ms===250){esperas.push(ms);setImmediate(fn);}return 1;},console:{warn(){},error(){},log(){}}});
   await new Promise(resolve=>setImmediate(resolve));
   const respuesta=await e.ctx.mxIngeniero.consultarIA("primera consulta");
-  assert.equal(usados.length,3);assert.deepEqual(esperas,[400,400]);
+  assert.equal(usados.length,3);assert.deepEqual(esperas,[250,250]);
   assert.match(usados[0],/gemini-flash-lite-latest:/);assert.match(usados[1],/gemini-3\.1-flash-lite:/);assert.match(usados[2],/gemini-flash-latest:/);
   assert.ok(!usados.some(u=>/preview|exp:/.test(u)));
   assert.match(respuesta.respuesta,/Revisa el ajuste/);
@@ -837,7 +837,7 @@ test("el timeout de Gemini incluye la lectura del cuerpo de la respuesta",async(
     if(url.includes("generateContent"))return {ok:true,json:()=>new Promise(()=>{})};
     throw new Error("URL inesperada");
   };
-  const e=entorno(null,{fetch,setTimeout:(fn,ms)=>{if(ms===15000)vencerGemini=fn;return 1;}});
+  const e=entorno(null,{fetch,setTimeout:(fn,ms)=>{if(ms===10000)vencerGemini=fn;return 1;}});
   await new Promise(resolve=>setImmediate(resolve));
   let motivo;const consulta=e.ctx.mxIngeniero.consultarIA("consulta",{onFallback:m=>motivo=m});
   await new Promise(resolve=>setImmediate(resolve));
@@ -897,7 +897,7 @@ test("briefing post-manga usa el resumen local inmediatamente y no consulta Gemi
   assert.equal(peticion,undefined);
   assert.equal(resultado.gemini,false);assert.equal(completado.gemini,false);
   assert.equal(completado.texto,"Resumen local");
-  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,1);assert.equal(e.voces[0].o.rate,1.14);
+  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,1);assert.equal(e.voces[0].o.rate,1.22);
   assert.match(e.voces[0].t,/Resumen local/);assert.equal(cancelaciones,0);
 });
 test("briefing post-manga sin conexión usa y locuta solo el resumen local",async()=>{
@@ -905,7 +905,7 @@ test("briefing post-manga sin conexión usa y locuta solo el resumen local",asyn
   const resultado=await e.ctx.mxIngeniero.briefingPostManga({vueltas:[30000,32000]},"Resumen local",true,
     (texto,gemini)=>{completado={texto,gemini};});
   assert.equal(resultado.gemini,false);assert.equal(completado.texto,"Resumen local");assert.equal(completado.gemini,false);
-  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,1);assert.equal(e.voces[0].o.rate,1.14);
+  assert.equal(e.voces.length,1);assert.equal(e.voces[0].o.pitch,1);assert.equal(e.voces[0].o.rate,1.22);
   assert.match(e.el.ingenieroRespuesta.textContent,/📊 Local/);
 });
 test("el diagnóstico añade desgaste de mantenimiento y telemetría de la tanda",()=>{

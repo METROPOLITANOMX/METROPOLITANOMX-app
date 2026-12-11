@@ -558,7 +558,13 @@ function sincronizarMinLapDir(s) {
   }
 }
 
+var _cfgDirTimer = null;
+function programarCfgDir() {
+  clearTimeout(_cfgDirTimer);
+  _cfgDirTimer = setTimeout(function(){ _cfgDirTimer = null; cfgDir(); }, 180);
+}
 function cfgDir() {
+  if (_cfgDirTimer) { clearTimeout(_cfgDirTimer); _cfgDirTimer = null; }
   var monitor = rootCache.sala && rootCache.sala.monitor;
   var bloqueado = monitor && monitor.estado === "ACTIVO";
   var juego = document.getElementById("selJuego"), dur = document.getElementById("selDur");
@@ -612,7 +618,7 @@ function guardarPerfilActual() {
       colorPct: Number(document.getElementById("rngColorPct").value) || 25, pxDiff: Number(document.getElementById("rngPxDiff").value) || 45,
       prioridadColor: document.getElementById("selPrioridadColor").value || "WARMUP",
       antiViento: document.getElementById("selAntiViento").value || "OFF", nColores: Number(s.nColores || 1),
-      retardoMs: Number(document.getElementById("rngRetardo").value) || 25, deltaE: Number(document.getElementById("rngDeltaE").value) || 22,
+      retardoMs: Number(document.getElementById("rngRetardo").value), deltaE: Number(document.getElementById("rngDeltaE").value) || 22,
       minChroma: pL.minChroma || 20, lGain: pL.lGain || 1.0, roi: { ant_1: leerRoiObj("ant_1"), ant_2: leerRoiObj("ant_2") }
     })
   }).then(function(r){ if (!r.ok) throw new Error("Firebase HTTP " + r.status); cargarListaPerfiles(); alert("Perfil guardado ✓"); })
@@ -620,7 +626,7 @@ function guardarPerfilActual() {
 }
 function cargarPerfilGuardado(pid) {
   var p = perfilesCam[pid]; if (!p) return;
-  fetchCmdCamDir(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ orientacion: p.orientacion || "V", sensPct: p.sensPct || 7, colorPct: p.colorPct || 25, pxDiff: p.pxDiff || 45, prioridadColor: p.prioridadColor || "WARMUP", antiViento: p.antiViento || "OFF", nColores: p.nColores || 1, retardoMs: p.retardoMs || 25, perfilLuz: { nombre: p.nombre, deltaE: p.deltaE || 22, minChroma: p.minChroma || 20, lGain: p.lGain || 1.0 }, roi: p.roi || {}, dirTs: ahoraSrv(), dirSession: dirSessionId }) }, "Aplicar perfil").catch(function(){});
+  fetchCmdCamDir(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ orientacion: p.orientacion || "V", sensPct: p.sensPct || 7, colorPct: p.colorPct || 25, pxDiff: p.pxDiff || 45, prioridadColor: p.prioridadColor || "WARMUP", antiViento: p.antiViento || "OFF", nColores: p.nColores || 1, retardoMs: typeof p.retardoMs === "number" ? p.retardoMs : 25, perfilLuz: { nombre: p.nombre, deltaE: p.deltaE || 22, minChroma: p.minChroma || 20, lGain: p.lGain || 1.0 }, roi: p.roi || {}, dirTs: ahoraSrv(), dirSession: dirSessionId }) }, "Aplicar perfil").catch(function(){});
   if (p.roi && p.roi.ant_1) fetchCmdCamDir(FB + "/sala/cmd.json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), antId: "ant_1", posX: p.roi.ant_1.posX, roi: p.roi.ant_1 }) }, "Aplicar ROI ant_1").catch(function(){});
   if (p.roi && p.roi.ant_2) setTimeout(function(){ fetchCmdCamDir(FB + "/sala/cmd.json", { method: "PUT", body: JSON.stringify({ ts: ahoraSrv(), antId: "ant_2", posX: p.roi.ant_2.posX, roi: p.roi.ant_2 }) }, "Aplicar ROI ant_2").catch(function(){}); }, 400);
   hablarYAntenas("Perfil " + p.nombre + " cargado", false);

@@ -30,7 +30,7 @@ var vozOn = true, camOk = false, PW = 192, PH = 108, fondoFull = null, calHasta 
 var _framesCalSolo = 0;
 var _calibracionOrdenActiva = "", _calibracionOrdenConfirmada = "";
 var est = "SIN_CAL", calibradaOk = false, ultMs = 0, ultMsPorPiloto = {}, pasos = 0, ultCmd = 0;
-var framesHit = 0, _trigPendTs = 0, _ultWuTs = 0, _golpeFrames = 0, _golpeDesde = 0, _movidaTs = 0, _prevColorContact = false;
+var framesHit = 0, _trigPendTs = 0, _trigPendDelayMs = 0, _trigPendPasoTs = 0, _ultWuTs = 0, _golpeFrames = 0, _golpeDesde = 0, _movidaTs = 0, _prevColorContact = false;
 var _cruceOcupado = false, _watchdogCruce = null;
 function esRadarIndependienteAnt() { return antId === "radar_a" || antId === "radar_b"; }
 function liberarCruceAnt() {
@@ -673,7 +673,7 @@ function congelarFotogramaAnt(frame) {
   var canvas = document.createElement("canvas");
   canvas.width = frame.canvas.width; canvas.height = frame.canvas.height;
   canvas.getContext("2d").drawImage(frame.canvas, 0, 0);
-  return { canvas:canvas, data:new Uint8ClampedArray(frame.data), ts:frame.ts, monoTs:frame.monoTs, tsCaptura:frame.ts, fotoPico:true,
+  return { canvas:canvas, data:new Uint8ClampedArray(frame.data), ts:frame.ts, monoTs:frame.monoTs, tsCaptura:frame.ts, retardoMs:frame.retardoMs, fotoPico:true,
     zona:mxZonaPista.copiar(_zonaPistaAnt), orientacion:cfg.orientacion, posX:(cfg.roi && cfg.roi.posX) || 50, modoPaso:cfg.modoDet };
 }
 function guardarDorsalFotoAnt(imagen, ts, inscritos) {
@@ -715,6 +715,7 @@ function guardarDorsalMuestraAnt(imagen, clave, ts) {
 }
 function emitirPaso(pid, sinFf, frame, lectura) {
   var tsPaso = frame && frame.ts ? Number(frame.ts) : ahoraSrv();
+  var retardoAplicadoMs = frame && Number.isFinite(Number(frame.retardoMs)) ? Number(frame.retardoMs) : cfg.retardoMs;
   var cierreTs = Number((salaCache.monitor && salaCache.monitor.cierreTs) || salaCache.cierreTs) || 0;
   if (cierreTs && tsPaso > cierreTs) return;
   if (!frame || !frame.ocrDiferido) reiniciarFotogramas();
@@ -771,7 +772,7 @@ function emitirPaso(pid, sinFf, frame, lectura) {
         if (orientacionFoto === "H") _ctxFf.fillRect(0, Math.round(posicionLinea * _cnvFf.height) - 1, _cnvFf.width, 2);
         else _ctxFf.fillRect(Math.round(posicionLinea * _cnvFf.width) - 1, 0, 2, _cnvFf.height);
       }
-      var datosFoto = Object.assign({ ts: tsPaso, tsCaptura: tsCaptura, retrasoCapturaMs: retrasoCaptura, antId:antId, antNom: antNom, pid: pid || "", modo: datosPaso.modo, img: codificarCapturaNitida(_cnvFf) }, colorData);
+      var datosFoto = Object.assign({ ts: tsPaso, tsCaptura: tsCaptura, retrasoCapturaMs: retrasoCaptura, retardoMs: retardoAplicadoMs, antId:antId, antNom: antNom, pid: pid || "", modo: datosPaso.modo, img: codificarCapturaNitida(_cnvFf) }, colorData);
       if (antId === "ant_2") {
         datosFoto.dorsalEstado = frame && frame.dorsal ? "detectado" : "analizando";
         if (frame && frame.dorsal) datosFoto.dorsal = frame.dorsal;
@@ -1262,16 +1263,22 @@ function procFrame() {
 
   if (pct >= sens) framesHit++; else framesHit = 0;
   if (est === "LIBRE" && !_cruceOcupado && ah - ultMs >= 200 && !_trigPendTs) {
-    if (esRadarIndependienteAnt() && pct >= sens) _trigPendTs = ah - (Number(cfg.retardoMs) || 0);
-    else if (colorContact && !_prevColorContact) _trigPendTs = ah - (Number(cfg.retardoMs) || 0);
-    else if (framesHit >= 2 || pct >= Math.max(0.10, sens * 1.6)) _trigPendTs = ah;
+    if ((esRadarIndependienteAnt() && pct >= sens) || (colorContact && !_prevColorContact) ||
+        framesHit >= 2 || pct >= Math.max(0.10, sens * 1.6)) {
+      _trigPendTs = ah;
+      _trigPendDelayMs = cfg.retardoMs;
+      _trigPendPasoTs = frameActual.ts;
+    }
   }
   _prevColorContact = colorContact;
 
-  if (_trigPendTs && (ah - _trigPendTs) >= (cfg.retardoMs || 0)) {
+  if (_trigPendTs && (ah - _trigPendTs) >= _trigPendDelayMs) {
+    var retardoAplicadoMs = _trigPendDelayMs, tsPasoDisparo = _trigPendPasoTs || frameActual.ts;
     _trigPendTs = 0;
+    _trigPendDelayMs = 0; _trigPendPasoTs = 0;
     var frameColor = !esRadarIndependienteAnt() && (colorContact || cfg.estado === "WARMUP" || cfg.estado === "TEST") ? mejorFotogramaColor(framesColor, frameActual) : frameActual;
-    var frameFoto = colorContact ? mejorFotogramaColor(framesFoto, frameActual) : (framesFoto[1] || frameActual);
+    var frameFoto = Object.assign({}, colorContact ? mejorFotogramaColor(framesFoto, frameActual) : (framesFoto[1] || frameActual),
+      { ts:tsPasoDisparo, retardoMs:retardoAplicadoMs });
 
     iniciarCruceAnt(ah);
     try {
@@ -1431,7 +1438,11 @@ function procesarSala(s) {
   cfg.antiViento = s.antiViento || "OFF";
   cfg.prioridadColor = ["VIVO", "GARAJE"].indexOf(s.prioridadColor) >= 0 ? s.prioridadColor : "WARMUP";
   cfg.calibracionVivo = !!s.calibracionVivo;
-  cfg.nColores = Number(s.nColores || 1); cfg.retardoMs = Math.max(0, Math.min(150, Number(s.retardoMs || 25)));
+  cfg.nColores = Number(s.nColores || 1);
+  var retardoRecibido = s.retardoMs == null ? NaN : Number(s.retardoMs);
+  var retardoNuevo = Number.isFinite(retardoRecibido) ? Math.max(0, Math.min(150, retardoRecibido)) : 25;
+  if (retardoNuevo !== cfg.retardoMs) { _trigPendTs = 0; _trigPendDelayMs = 0; _trigPendPasoTs = 0; framesHit = 0; _prevColorContact = false; }
+  cfg.retardoMs = retardoNuevo;
   if (s.perfilLuz) cfg.perfilLuz = s.perfilLuz;
   if (s.roi && s.roi[antId]) cfg.roi = s.roi[antId];
   pintarOverlaysVisor();

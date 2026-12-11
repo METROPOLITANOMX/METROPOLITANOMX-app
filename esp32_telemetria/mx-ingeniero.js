@@ -182,6 +182,11 @@ var mxIngeniero = (function() {
     }
     return false;
   }
+  function estadoEnPista() {
+    if(cfg && cfg.enPista && cfg.enPista())return true;
+    var velocidad=cfg && cfg.velocidadActual && cfg.velocidadActual();
+    return Number.isFinite(velocidad) && velocidad>0;
+  }
   function terrenoTexto(t) {
     if(/\b(arena|barro|lodo)\b/.test(t))return "arena";
     if(/\b(asfalto|supermoto|karting|pavimento)\b/.test(t))return "asfalto";

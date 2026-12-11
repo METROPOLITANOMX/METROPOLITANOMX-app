@@ -7,7 +7,8 @@ var FB_FF = FB_ROOT + "/foto_finish/" + circId + ".json";
 function fetchDirectorFirebase(url, opciones, tiempoMs) {
   opciones = opciones || {};
   var solicitud = typeof mxDirectorFirebaseFetch === "function" ?
-    mxDirectorFirebaseFetch(url, opciones, tiempoMs) : fetch(url, opciones);
+    mxDirectorFirebaseFetch(url, opciones, tiempoMs) :
+    (tiempoMs && typeof mxFetchConTimeout === "function" ? mxFetchConTimeout(url, opciones, tiempoMs) : fetch(url, opciones));
   var metodo = String(opciones.method || "GET").toUpperCase();
   if (metodo === "GET" || metodo === "HEAD") return solicitud;
   return solicitud.then(function(res) {
@@ -153,20 +154,28 @@ function vaciarGaleriaFotoDir() {
 function pintarFotoFinishDirectaDir() {
   var img=document.getElementById("fotoFinishDirectaDir"), estado=document.getElementById("estadoFotoDirectaDir"), ff=_fotoDirectaDir;
   var dorsal=document.getElementById("dorsalFotoDir"), asignacion=document.getElementById("asignacionFotoDir");
-  if(!ff || !ff.img){img.hidden=true;img.removeAttribute("src");estado.textContent="Aún no hay Foto-Finish."+_avisoFeedFotoDir;dorsal.textContent="";asignacion.hidden=true;return;}
+  if(!ff || !ff.img){
+    if(_galeriaFotoDir.length){img.src=_galeriaFotoDir[0].img;img.hidden=false;estado.textContent=_galeriaFotoDir[0].texto+_avisoFeedFotoDir;}
+    else {img.hidden=true;img.removeAttribute("src");estado.textContent="Aún no hay Foto-Finish."+_avisoFeedFotoDir;}
+    dorsal.textContent="";asignacion.hidden=true;return;
+  }
   img.src=ff.img;img.hidden=false;
   var participantesFoto=rootCache.sala && rootCache.sala.monitor && rootCache.sala.monitor.participantes || {};
   var piloto=ff.pid && ((rootCache.pilotos||{})[ff.pid] || participantesFoto[ff.pid]), nombre=piloto ? piloto.nombre : (ff.modo==="TODO" ? "Cualquier moto" : "Paso en meta");
+  var retardoAplicado = typeof ff.retardoMs === "number" && Number.isFinite(ff.retardoMs) ? Math.max(0, ff.retardoMs) : null;
   estado.textContent=(ff.antNom||"Meta")+" · "+nombre+" · Paso "+new Date(ff.ts).toLocaleTimeString("es-ES")+
-    (ff.tsCaptura ? " · Foto "+Math.max(0,Number(ff.retrasoCapturaMs)||0)+" ms después del paso" : "")+_avisoFeedFotoDir;
+    " · Retardo: "+(retardoAplicado!==null ? retardoAplicado+" ms" : "no registrado")+
+    (ff.tsCaptura ? " · Foto +"+Math.max(0,Number(ff.retrasoCapturaMs)||0)+" ms" : "")+_avisoFeedFotoDir;
   if (mxFotoDataValida(ff.img) && Number(ff.ts) > 0) {
     var clave=String(ff.antId||"meta")+":"+ff.ts;
     _galeriaFotoDir=_galeriaFotoDir.filter(function(f){return f.clave!==clave;});
-    var retardo = ff.tsCaptura ? Math.max(0, Number(ff.retrasoCapturaMs) || 0) : null;
+    var retardo = typeof ff.retardoMs === "number" && Number.isFinite(ff.retardoMs) ? Math.max(0, ff.retardoMs) : null;
+    var retrasoCaptura = ff.tsCaptura ? Math.max(0, Number(ff.retrasoCapturaMs) || 0) : null;
     _galeriaFotoDir.unshift({
       clave:clave,img:ff.img,
       texto:(ff.antNom||"Meta")+" · "+nombre+" · "+new Date(ff.ts).toLocaleTimeString("es-ES")+
-        (retardo!==null ? " · Retardo: "+retardo+" ms" : "")
+        " · Retardo: "+(retardo!==null ? retardo+" ms" : "no registrado")+
+        (retrasoCaptura!==null ? " · Foto +"+retrasoCaptura+" ms" : "")
     });
     _galeriaFotoDir=_galeriaFotoDir.slice(0,20);
     guardarGaleriaFotoDir();
@@ -201,7 +210,7 @@ function asignarFotoDorsalDir() {
 function refrescarFotoFinishDir() {
   var consulta=++_consultaFotoDir;
   document.getElementById("estadoFotoDirectaDir").textContent="Actualizando Foto-Finish...";
-  return fetchDirectorFirebase(FB_FF+"?t="+Date.now(),{cache:"no-store"}).then(function(res){
+  return fetchDirectorFirebase(FB_FF+"?t="+Date.now(),{cache:"no-store"},7000).then(function(res){
     if (!res.ok) throw new Error("Firebase HTTP " + res.status);
     return res.json();
   }).then(function(ff){
@@ -215,6 +224,11 @@ function refrescarFotoFinishDir() {
 }
 function conectarFotoFinishDirectaDir() {
   _avisoFeedFotoDir="";
+  if(_galeriaFotoDir.length) {
+    var ultimaLocal=_galeriaFotoDir[0], img=document.getElementById("fotoFinishDirectaDir");
+    img.src=ultimaLocal.img;img.hidden=false;
+    document.getElementById("estadoFotoDirectaDir").textContent=ultimaLocal.texto+" · Cargando última captura...";
+  }
   refrescarFotoFinishDir();
   if(typeof EventSource==="undefined"){
     _avisoFeedFotoDir=" Actualización en vivo no disponible; utiliza Actualizar Foto-Finish.";
@@ -549,7 +563,7 @@ function pintarDirUI() {
   if (maxLap && document.activeElement !== maxLap) maxLap.value = s.maxLapSec == null ? "60" : String(s.maxLapSec);
   [1, 2, 3].forEach(function(n){ var b = document.getElementById("bNCol" + n); b.style.background = (nc === n) ? "#20c997" : "#262626"; b.style.color = (nc === n) ? "#000" : "#fff"; });
 
-  var syncRng = function(id, lbl, val, suf) { if (val && document.activeElement !== document.getElementById(id)) { document.getElementById(id).value = val; document.getElementById(lbl).textContent = val + suf; } };
+  var syncRng = function(id, lbl, val, suf) { if (val !== undefined && val !== null && document.activeElement !== document.getElementById(id)) { document.getElementById(id).value = val; document.getElementById(lbl).textContent = val + suf; } };
   syncRng("rngSens", "lblSensDir", s.sensPct, "%");
   syncRng("rngColorPct", "lblColorPctDir", s.colorPct, "%");
   syncRng("rngPxDiff", "lblPxDiffDir", s.pxDiff, "");
