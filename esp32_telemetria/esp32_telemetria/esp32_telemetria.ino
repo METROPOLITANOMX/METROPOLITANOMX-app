@@ -154,6 +154,9 @@ static uint32_t lastUnknownId = 0;
 static size_t lastUnknownSize = 0;
 static uint32_t gpsOverflows = 0, lastDiagnosticAt = 0, lastDroppedReported = 0, lastGpsByteAt = 0;
 static bool haveGpsBytes = false;
+static const uint32_t GPS_BAUDS[] = {9600, 38400, 4800};
+static uint8_t gpsBaudIndex = 0;
+static uint32_t gpsRestartAt = 0;
 static uint8_t ccPreview[16], gpsPreview[16];
 static size_t ccPreviewCount = 0, gpsPreviewCount = 0;
 static char gpsSentence[7] = "";
@@ -343,6 +346,17 @@ void serviceCc3d(uint32_t now) {
 }
 
 void serviceGps() {
+  uint32_t now = millis();
+  if (!gpsSerial.isListening() ||
+      (now - gpsRestartAt >= 12000 && (!haveGpsBytes || (uint32_t)(now - lastGpsByteAt) >= 12000))) {
+    gpsSerial.end();
+    gpsBaudIndex = (gpsBaudIndex + 1) % (sizeof(GPS_BAUDS) / sizeof(GPS_BAUDS[0]));
+    gpsSerial.begin(GPS_BAUDS[gpsBaudIndex], SWSERIAL_8N1, 6, 7, false, 512);
+    gpsRestartAt = now;
+    haveGpsBytes = false;
+    lastGpsByteAt = 0;
+    Monitor.printf("GPS: reinicio automático a %lu baud\n", (unsigned long)GPS_BAUDS[gpsBaudIndex]);
+  }
   while (gpsSerial.available()) {
     uint8_t byte = (uint8_t)gpsSerial.read();
     lastGpsByteAt = millis();
@@ -552,7 +566,9 @@ void setup() {
     pinMode(PWM_PINS[i], INPUT_PULLUP);
     attachInterruptArg(digitalPinToInterrupt(PWM_PINS[i]), pulseEdge, &pulses[i], CHANGE);
   }
-  gpsSerial.begin(9600, SWSERIAL_8N1, 6, 7, false, 256);
+  gpsBaudIndex = 0;
+  gpsSerial.begin(GPS_BAUDS[gpsBaudIndex], SWSERIAL_8N1, 6, 7, false, 512);
+  gpsRestartAt = millis();
   if (!gpsSerial || !gpsSerial.isListening()) Monitor.println("GPS: error al iniciar SoftwareSerial en GPIO6/7");
   if (Serial1.setRxBufferSize(2048) < 2048) Monitor.println("CC3D: no se pudo ampliar buffer UART");
   Serial1.begin(baudRate, SERIAL_8N1, 20, 21);
