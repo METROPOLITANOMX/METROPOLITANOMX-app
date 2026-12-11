@@ -525,9 +525,11 @@ var mxTelemetriaBLE = (function() {
     if(m.s!==null){direccion.style.left=(m.s<0?50+m.s/2:50)+"%";direccion.style.width=(Math.abs(m.s)/2)+"%";}
     texto("bleSPD",m.spd===null?"--":m.spd.toFixed(1));
     var gps=document.getElementById("bleGPS");
-    var estadoGPS=m.sats===null?"sin-senal":m.lat===null || m.lon===null?"buscando":"fijado";
+    var fijo=m.lat!==null && m.lon!==null;
+    var estadoGPS=fijo?"fijado":m.sats===null?"sin-senal":"buscando";
     gps.className="ble-gps "+estadoGPS;
-    gps.textContent=estadoGPS==="sin-senal"?"🛰️ Sin señal GPS":estadoGPS==="buscando"?"🛰️ Buscando ("+m.sats+" sats)":"🛰️ GPS OK · "+m.sats+" sats";
+    gps.textContent=estadoGPS==="sin-senal"?"🛰️ Sin señal GPS":estadoGPS==="buscando"?"🛰️ Buscando ("+m.sats+" sats)":
+      m.sats===null?"🛰️ GPS OK · satélites no disponibles":"🛰️ GPS OK · "+m.sats+" sats";
     texto("bleGForce",form(m.gx)+" / "+form(m.gy)+" / "+form(m.gz));texto("bleTemps",form(m.t1)+" / "+form(m.t2)+" / "+form(m.t3));
     texto("bleGCal",m.gz===null?"":m.gzCalibrado?"Gz calibrada":"Gz sin calibrar");
     texto("bleV",form(m.v));

@@ -452,7 +452,7 @@ Sample captureSample(uint32_t now, bool buffered) {
   sample.ry = gyroValid ? gyroY : MISSING;
   sample.yaw = gyroValid ? gyroZ : MISSING;
   bool gpsReceiving = haveGpsBytes && (uint32_t)(millis() - lastGpsByteAt) <= GPS_TIMEOUT_MS;
-  bool gpsValid = gpsReceiving && gps.location.isValid() && gps.location.age() <= GPS_TIMEOUT_MS;
+  bool gpsValid = gps.location.isValid() && gps.location.age() <= GPS_TIMEOUT_MS;
   sample.sats = gpsReceiving ? (gps.satellites.isValid() ? (int)gps.satellites.value() : 0) : -1;
   sample.spd = gpsValid ? (gps.speed.isValid() && gps.speed.age() <= GPS_TIMEOUT_MS ? gps.speed.kmph() : 0.0f) : MISSING;
   sample.lat = gpsValid ? gps.location.lat() : MISSING;
