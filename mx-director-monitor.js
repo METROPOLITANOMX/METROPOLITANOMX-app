@@ -122,19 +122,18 @@ function depurarPasosAntiguosDir() {
 function finalizarMonitorDir(forzar) {
   var m = (rootCache.sala || {}).monitor;
   if (!m || m.estado !== "ACTIVO" || _monitorFinPendiente || (!forzar && Date.now() < _monitorFinReintento)) return;
+  if (forzar) {
+    confirmarCierreMonitorDir(true);
+    return;
+  }
   var fin = mxMonitor.limite(m);
   if(m.requiereConfirmacionDireccion && !forzar) {
     if(fin && ahoraSrv()>=fin)document.getElementById("confirmarFinMangaDir").hidden=false;
     return;
   }
-  if (!forzar && (!fin || ahoraSrv() < fin)) return;
+  if (!fin || ahoraSrv() < fin) return;
   _monitorFinPendiente = true;
-  Promise.resolve().then(function() {
-    if (!forzar) return mxMonitor.finalizar(FB, m.id, false);
-    return mxMonitor.finalizar(FB, m.id, true).then(function() {
-      return mxMonitor.confirmarCierre(FB, m.id);
-    });
-  }).then(function(res) {
+  mxMonitor.finalizar(FB, m.id, false).then(function(res) {
     if (res.cambiado) {
       rootCache.sala = res.sala;
       document.getElementById("confirmarFinMangaDir").hidden=true;
@@ -144,7 +143,6 @@ function finalizarMonitorDir(forzar) {
   }).catch(function(err) {
     _monitorFinReintento = Date.now() + 5000;
     errorMonitorDir(err);
-    if (forzar) alert("No se pudo finalizar la sesión: " + err.message);
   }).finally(function() { _monitorFinPendiente = false; });
 }
 
@@ -163,8 +161,19 @@ function confirmarCierreMonitorDir(automatico) {
   var m=(rootCache.sala||{}).monitor;
   if(!m || m.estado!=="ACTIVO" || _monitorFinPendiente)return;
   _monitorFinPendiente=true;
-  Promise.resolve(mxMonitor.esperarCola(FB,m.id)).catch(function(err){
-    console.error("No se pudo esperar toda la cola de pasos; se publica el cierre:",err);
+  document.getElementById("confirmarFinMangaDir").hidden=false;
+  document.getElementById("textoFinMangaDir").textContent="Manga detenida. Sincronizando los pasos pendientes durante 2 segundos…";
+  var anunciarCierre = m.cierreTs ? Promise.resolve({sala:rootCache.sala}) : mxMonitor.finalizar(FB,m.id,true);
+  anunciarCierre.then(function(res) {
+    if (res && res.sala) rootCache.sala=res.sala;
+    var actual=(rootCache.sala||{}).monitor;
+    var cierre=Number(actual&&actual.cierreTs)||0;
+    if (!actual || actual.id!==m.id || !cierre) throw new Error("No se pudo emitir el cierre global de la manga.");
+    return new Promise(function(resolve){setTimeout(resolve,Math.max(0,2000-(ahoraSrv()-cierre)));});
+  }).then(function(){
+    return mxRecuperarPasosAntesDeCerrar(FB,m.id,function(){return rootCache;},manejarEventoAntena);
+  }).then(function(){
+    return mxMonitor.esperarCola(FB,m.id);
   }).then(function(){
     return mxMonitor.confirmarCierre(FB,m.id);
   })
@@ -174,7 +183,7 @@ function confirmarCierreMonitorDir(automatico) {
       document.getElementById("confirmarFinMangaDir").hidden=true;
       pintarDirUI();
       guardarResultadosAutomaticosDir();
-    }).catch(function(err){_esperaCierreReintentoDir=Date.now()+5000;errorMonitorDir(err);if(!automatico)alert("No se pudo publicar el resultado: "+err.message);})
+    }).catch(function(err){_esperaCierreReintentoDir=Date.now()+5000;errorMonitorDir(err);if(!automatico)alert("No se pudo sincronizar y publicar el resultado: "+err.message);})
     .finally(function(){_monitorFinPendiente=false;});
 }
 

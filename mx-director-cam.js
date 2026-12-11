@@ -469,6 +469,20 @@ function setModoAnt(m) {
       pintarDirUI();
     }).catch(function(){});
 }
+function setModoColorDir(modo) {
+  if (modo !== "CLASICO" && modo !== "ESTRICTO") return;
+  var selector = document.getElementById("selModoColorDir");
+  fetchCmdCamDir(FB + "/sala.json", {
+    method:"PATCH",
+    body:JSON.stringify({ modoColor:modo, dirTs:ahoraSrv(), dirSession:dirSessionId })
+  }, "Cambiar modo de color").then(function() {
+    if (!rootCache.sala) rootCache.sala = {};
+    rootCache.sala.modoColor = modo;
+    if (selector) selector.value = modo;
+  }).catch(function() {
+    if (selector) selector.value = (rootCache.sala || {}).modoColor === "ESTRICTO" ? "ESTRICTO" : "CLASICO";
+  });
+}
 function setOrientacion(o) { fetchCmdCamDir(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ orientacion: o, dirTs: ahoraSrv(), dirSession: dirSessionId }) }, "Guardar orientación").catch(function(){}); _puestosCamDir.forEach(previewRoi); }
 function setNColores(n) {
   fetchCmdCamDir(FB + "/sala.json", { method: "PATCH", body: JSON.stringify({ nColores: n, dirTs: ahoraSrv(), dirSession: dirSessionId }) }, "Cambiar número de colores")

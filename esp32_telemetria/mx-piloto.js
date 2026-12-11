@@ -4745,10 +4745,11 @@ function actualizarRelojFluidoP() {
     yo=yo||{};
     var p=!amistosa && sala.monitor && (sala.monitor.participantes||{})[uid];
     if(sala.estado==="WARMUP" && Number(sala.tsInicio)>0 && !_deteniendoTandaP && !(p && p.detencionTs))return;
+    var cierre=Number(amistosa?sala.cierreTs:(sala.monitor&&sala.monitor.cierreTs))||0;
+    var ahCrono=cierre && ah>=cierre ? cierre : ah;
     var inicio=Number(sala.tsInicio)||0, paso=Number(p?p.tsUltimoPaso:yo.tsUltimoPaso)||0;
     var base=paso && (!inicio || paso>=inicio) ? paso : 0;
     var anulada=amistosa ? paso && (yo.vueltaInvalidada || (mxMonitor.maximoVuelta(sala) && ah-paso>mxMonitor.maximoVuelta(sala))) : p && (p.vueltaInvalidada || mxMonitor.caducada(sala,p,ah));
-    var cierre=Number(amistosa?sala.cierreTs:(sala.monitor&&sala.monitor.cierreTs))||0;
     var finalizada=amistosa?sala.estado==="FINISHED":sala.estado==="FINISHED"||!!(sala.monitor&&sala.monitor.estado==="FINALIZADO");
     var cierrePendiente=!!cierre&&!finalizada;
     if(_deteniendoTandaP || p && p.detencionTs) bolsillo="TANDA DETENIDA";
@@ -4756,14 +4757,17 @@ function actualizarRelojFluidoP() {
       (String(sala.heatId||sala.tsInicio||"")===_amFinAuthIdP?"CIERRE PENDIENTE · REVISAR HTTP 401/403":"MANGA DETENIDA · SINCRONIZANDO"):
       (sala.monitor&&_monitorFinAuthIdP===sala.monitor.id?"CIERRE PENDIENTE · REVISAR HTTP 401/403":"MANGA DETENIDA · SINCRONIZANDO");
     else if(finalizada)bolsillo="MANGA FINALIZADA";
-    else if((sala.estado==="EN_CURSO" || (sala.salidaAt && ["VALLA_MX","SALIDA_30"].indexOf(sala.estado)>=0 && ah>=Number(sala.salidaAt))) && base && ah>=base) {
+    if((cierrePendiente || finalizada) && cierre && ah>=cierre) {
+      texto=base && cierre>=base ? fmtCrono((cierre-base)/1000) : "00:00.000";
+    } else if(!_deteniendoTandaP && !(p && p.detencionTs) &&
+      (sala.estado==="EN_CURSO" || (sala.salidaAt && ["VALLA_MX","SALIDA_30"].indexOf(sala.estado)>=0 && ah>=Number(sala.salidaAt))) && base && ahCrono>=base) {
       if(anulada) bolsillo="VUELTA ANULADA · ESPERANDO META";
       else if(yo.eliminado) texto=bolsillo="💀 ELIMINADO";
       else if(sala.modoJuego==="BOMBA") {
-        var restante=Math.max(0,45-(ah-base)/1000);texto=restante<=0 ? "💥 ¡BOOM!" : "💣 "+fmtCrono(restante);bolsillo=texto;
+        var restante=Math.max(0,45-(ahCrono-base)/1000);texto=restante<=0 ? "💥 ¡BOOM!" : "💣 "+fmtCrono(restante);bolsillo=texto;
       } else if(sala.modoJuego==="ELIM") {
-        texto="💀 "+fmtCrono(60-((ah-Number((!amistosa && sala.monitor && mxMonitor.inicioCrono(sala.monitor))||sala.tsInicio||base))/1000)%60);bolsillo=texto;
-      } else {texto=fmtCrono((ah-base)/1000);bolsillo=texto;}
+        texto="💀 "+fmtCrono(60-((ahCrono-Number((!amistosa && sala.monitor && mxMonitor.inicioCrono(sala.monitor))||sala.tsInicio||base))/1000)%60);bolsillo=texto;
+      } else {texto=fmtCrono((ahCrono-base)/1000);bolsillo=texto;}
     }
   }
   el.textContent=texto;if(rb)rb.textContent=bolsillo;

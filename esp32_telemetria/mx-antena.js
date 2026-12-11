@@ -91,7 +91,7 @@ function escribirAntenaAmistosa(path, method, data) {
   });
 }
 var cfg = {
-  estado: "ESPERA", modoDet: "TODO", radarActivo: false, verVivo: false, orientacion: "V",
+  estado: "ESPERA", modoDet: "TODO", modoColor: "CLASICO", radarActivo: false, verVivo: false, orientacion: "V",
   sensPct: 0.07, colorPct: 0.25, pxDiff: 45, antiViento: "OFF", nColores: 1, retardoMs: 25, prioridadColor: "WARMUP", calibracionVivo: false,
   perfilLuz: { nombre: "Normal", deltaE: 20, minChroma: 16, lGain: 1.0 },
   roi: { posX: 50, x: 30, y: 15, w: 25, h: 65 }, garajes: {}
@@ -714,11 +714,14 @@ function guardarDorsalMuestraAnt(imagen, clave, ts) {
   });
 }
 function emitirPaso(pid, sinFf, frame, lectura) {
+  var tsPaso = frame && frame.ts ? Number(frame.ts) : ahoraSrv();
+  var cierreTs = Number((salaCache.monitor && salaCache.monitor.cierreTs) || salaCache.cierreTs) || 0;
+  if (cierreTs && tsPaso > cierreTs) return;
   if (!frame || !frame.ocrDiferido) reiniciarFotogramas();
   var puestoAuxiliar = antId === "radar" || esRadarIndependienteAnt() || /^sector_\d+$/.test(antId);
   pasos++;
   if (!_esSoloPilotoAnt) { mxBeep(940, 110); vibrar([35, 30, 35]); }
-  var tsPaso = frame && frame.ts ? Number(frame.ts) : ahoraSrv(), lapLocal = _ultPasoLocalTs ? (tsPaso - _ultPasoLocalTs) : 0;
+  var lapLocal = _ultPasoLocalTs ? (tsPaso - _ultPasoLocalTs) : 0;
   _ultPasoLocalTs = Math.max(_ultPasoLocalTs || 0, tsPaso);
   _ultTxtAnt = pid ? "PASO: " + pid : "PASO DETECTADO"; _ultTxtTs = tsPaso;
   if (_esSoloPilotoAnt) {
@@ -982,6 +985,12 @@ function obtenerFirmasPiloto(gObj, pid) {
 
 function evaluarRoiColor(dProc, frames) {
   if (!fondoFull || fondoFull.length !== dProc.length) return { pid: "", colNom: "", info: "Fondo no calibrado" };
+  var monitorActivo = salaCache.monitor && salaCache.monitor.estado === "ACTIVO";
+  var modoEstricto = cfg.modoColor === "ESTRICTO" && monitorActivo && !_esSoloPilotoAnt && !esRadarIndependienteAnt() && antId !== "radar";
+  var participantesEstricto = monitorActivo && salaCache.monitor.participantes &&
+    typeof salaCache.monitor.participantes === "object" ? salaCache.monitor.participantes : null;
+  if (modoEstricto && !participantesEstricto)
+    return { pid:"", candidatos:0, colNom:"", info:"Sin participantes inscritos en la manga" };
   var r = cfg.roi || { x: 30, y: 15, w: 25, h: 65 }, pLine = r.posX || 50;
   var rx0 = Math.max(0, Math.floor((r.x / 100) * PW)), ry0 = Math.max(0, Math.floor((r.y / 100) * PH));
   var rw = Math.max(12, Math.min(PW - rx0, Math.floor((r.w / 100) * PW))), rh = Math.max(12, Math.min(PH - ry0, Math.floor((r.h / 100) * PH)));
@@ -1002,8 +1011,13 @@ function evaluarRoiColor(dProc, frames) {
           var k = (py * PW + px) * 4;
           if (!mxPixelEnMovimiento(data, fondoFull, k, diffMin)) continue;
           var rr = Math.min(255, data[k] * lG), gg = Math.min(255, data[k + 1] * lG), bb = Math.min(255, data[k + 2] * lG);
-          var colorVivo = analizarColorVivo(rr, gg, bb); if (!colorVivo) continue;
           var lb = rgbLab(rr, gg, bb);
+          var colorVivo = analizarColorVivo(rr, gg, bb);
+          if (!colorVivo) {
+            var maxRgb = Math.max(rr, gg, bb), minRgb = Math.min(rr, gg, bb);
+            if (!modoEstricto || maxRgb < 140 || maxRgb - minRgb > 65) continue;
+            colorVivo = { nombre:"NEUTRO", s:maxRgb ? (maxRgb - minRgb) / maxRgb : 0 };
+          }
           out.push({ r: rr, g: gg, b: bb, lb: lb, ch: Math.sqrt(lb.a * lb.a + lb.b * lb.b), hue: Math.atan2(lb.b, lb.a), hsvHue: colorVivo.h, colorNom: colorVivo.nombre, saturation: colorVivo.s, zn: (py < mY) ? "SUP" : "INF", fila: py, peso: fi === 0 && listaFrames.length > 1 ? 2 : 1 });
         }
       }
@@ -1018,8 +1032,13 @@ function evaluarRoiColor(dProc, frames) {
   }
   if (fg.length < 8 || new Set(fg.map(function(px) { return px.fila; })).size < 3) return { pid: "", colNom: "", info: "FG:" + fg.length + "px (muy poco)" };
 
-  var conteoColores = {}, totalPeso = 0;
-  fg.forEach(function(px) { conteoColores[px.colorNom] = (conteoColores[px.colorNom] || 0) + px.peso; totalPeso += px.peso; });
+  var conteoColores = {}, totalPeso = 0, pesoSuperior = 0, pesoInferior = 0;
+  fg.forEach(function(px) {
+    conteoColores[px.colorNom] = (conteoColores[px.colorNom] || 0) + px.peso;
+    totalPeso += px.peso;
+    if (px.zn === "SUP") pesoSuperior += px.peso;
+    else pesoInferior += px.peso;
+  });
   var minimoVisto = Math.max(2, Math.round(totalPeso * 0.02));
   var coloresVistos = Object.keys(conteoColores).filter(function(nombre) { return conteoColores[nombre] >= minimoVisto; }).sort(function(a, b) { return conteoColores[b] - conteoColores[a]; })
     .slice(0, Math.max(1, Math.min(3, Number(cfg.nColores) || 1)));
@@ -1036,13 +1055,17 @@ function evaluarRoiColor(dProc, frames) {
   var colorQuality = colorSaturation * colorArea;
   var colorMeta = { colNom: nombresVistos, colorRatio: colorRatio, colorSaturation: colorSaturation, colorArea: colorArea, colorQuality: colorQuality };
 
-  var gObj = cfg.garajes || {}, registrados = participantesDorsalAnt();
-  var ks = Object.keys(gObj).filter(function(id) { return _esSoloPilotoAnt || !!(registrados && registrados[id]); });
+  var gObj = cfg.garajes || {}, registrados = modoEstricto ? participantesEstricto : participantesDorsalAnt();
+  var ks = Object.keys(gObj).filter(function(id) {
+    var participante = registrados && registrados[id];
+    return modoEstricto ? !!(participante && participante.situacion !== "DESCALIFICADO") :
+      (_esSoloPilotoAnt || !!participante);
+  });
   if (!ks.length) return { pid: "", info: "VEO: " + nombresVistos + " | Sin garajes en sala", colorRatio: colorRatio, colorSaturation: colorSaturation, colorArea: colorArea, colorQuality: colorQuality, colNom: nombresVistos };
 
   var proporcion = sampleArea ? fg.length / sampleArea : 0;
   var factorTamano = cfg.autoCurva && !_esSoloPilotoAnt ? Math.max(0.65, Math.min(1, proporcion / 0.04)) : 1;
-  var reqCols = Number(cfg.nColores || 1), minRatio = Math.max(0.06, (cfg.colorPct || 0.25) * 0.30 * factorTamano), minPxPorColor = Math.max(cfg.autoCurva ? 5 : 8, Math.round(fg.length * 0.02));
+  var reqCols = Number(cfg.nColores || 1), minRatio = Math.max(modoEstricto ? 0.72 : 0.06, (cfg.colorPct || 0.25) * 0.30 * factorTamano), minPxPorColor = Math.max(cfg.autoCurva ? 5 : 8, Math.round(fg.length * 0.02));
   var usarZonas = (reqCols > 1), bestPid = "", bestScore = 0, bestDiag = "", candidatos = {};
 
   for (var i = 0; i < ks.length; i++) {
@@ -1052,13 +1075,15 @@ function evaluarRoiColor(dProc, frames) {
       var sigMeta = [], hasChromaticSig = false;
       for (var sc0 = 0; sc0 < sig.length; sc0++) {
         var cS = sig[sc0], rS = parseRgb(cS), vivoS = analizarColorVivo(rS.r, rS.g, rS.b);
-        if (!vivoS) continue;
+        var maxSig = Math.max(rS.r, rS.g, rS.b), minSig = Math.min(rS.r, rS.g, rS.b);
+        var firmaNeutra = modoEstricto && maxSig >= 140 && maxSig - minSig <= 65;
+        if (!vivoS && !firmaNeutra) continue;
         var lS = cS.lab || rgbLab(rS.r, rS.g, rS.b), chS = Math.sqrt(lS.a * lS.a + lS.b * lS.b);
-        hasChromaticSig = true;
+        if (vivoS) hasChromaticSig = true;
         sigMeta.push({ zona: cS.zona || "CAR", lb: lS, ch: chS, hue: Math.atan2(lS.b, lS.a) });
       }
       if (sigMeta.length < reqCols) continue;
-      var hitC = new Array(sigMeta.length).fill(0), filasC = sigMeta.map(function() { return {}; }), totH = 0;
+      var hitC = new Array(sigMeta.length).fill(0), filasC = sigMeta.map(function() { return {}; }), totH = 0, hitSuperior = 0, hitInferior = 0;
 
       for (var p = 0; p < fg.length; p++) {
         var px = fg[p];
@@ -1071,11 +1096,21 @@ function evaluarRoiColor(dProc, frames) {
             var dHue = Math.abs(px.hue - sm.hue); if (dHue > Math.PI) dHue = 2 * Math.PI - dHue;
             if (dHue > 0.48) continue;
             var dL = px.lb.L - l0.L, da = px.lb.a - l0.a, db0 = px.lb.b - l0.b;
-            if (Math.sqrt(dL * dL * 0.65 + da * da + db0 * db0) < dEMax) { hitC[ci]++; filasC[ci][px.fila] = true; totH += px.peso; break; }
+            if (Math.sqrt(dL * dL * 0.65 + da * da + db0 * db0) < dEMax) {
+              hitC[ci]++; filasC[ci][px.fila] = true;
+              if (modoEstricto) { if (px.zn === "SUP") hitSuperior += px.peso; else hitInferior += px.peso; }
+              else totH += px.peso;
+              break;
+            }
           } else {
             if (px.ch >= 20 || Math.abs(px.lb.L - l0.L) >= 12) continue;
             var dL2 = px.lb.L - l0.L, da2 = px.lb.a - l0.a, db2 = px.lb.b - l0.b;
-            if (Math.sqrt(dL2 * dL2 + da2 * da2 + db2 * db2) < Math.min(18, dEMax)) { hitC[ci]++; filasC[ci][px.fila] = true; totH += px.peso; break; }
+            if (Math.sqrt(dL2 * dL2 + da2 * da2 + db2 * db2) < Math.min(18, dEMax)) {
+              hitC[ci]++; filasC[ci][px.fila] = true;
+              if (modoEstricto) { if (px.zn === "SUP") hitSuperior += px.peso; else hitInferior += px.peso; }
+              else totH += px.peso;
+              break;
+            }
           }
         }
       }
@@ -1086,8 +1121,12 @@ function evaluarRoiColor(dProc, frames) {
           if (sigMeta[h].ch >= 20) matchedChrom++;
         }
       }
-      var ratio = totH / totalPeso, reqEf = reqCols;
+      var ratio = modoEstricto ?
+        (pesoInferior && pesoSuperior ? 0.7 * hitInferior / pesoInferior + 0.3 * hitSuperior / pesoSuperior : 0) :
+        totH / totalPeso;
+      var reqEf = reqCols;
       var chromOk = !hasChromaticSig || matchedChrom >= 1;
+      if (modoEstricto && (!hitInferior || !hitSuperior)) ratio = 0;
       var diag = pid + ":" + matched + "/" + reqEf + "col " + Math.round(ratio * 100) + "%";
       if (matched >= reqEf && chromOk && ratio >= minRatio) {
         candidatos[pid] = true;
@@ -1374,6 +1413,7 @@ function procesarSala(s) {
     if (s.estado !== "RADAR") hablarAnt(nomM[nuevoModo] || "Modo actualizado", true);
     enviarTelemetria();
   }
+  cfg.modoColor = s.modoColor === "ESTRICTO" ? "ESTRICTO" : "CLASICO";
   var autoCurva = s.autoCurva !== false;
   if (cfg.autoCurva !== autoCurva) { _fondoQuietoDesde = 0; _escenaAnteriorFondo = null; _trigPendTs = 0; }
   cfg.estado = s.estado || "ESPERA"; cfg.radarActivo = !!s.radarActivo; cfg.salidaAt = Number(s.salidaAt) || 0;

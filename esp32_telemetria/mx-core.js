@@ -1269,14 +1269,20 @@ function mxPintarRadarMediciones(elemento, sala) {
 }
 
 function mxRecuperarPasosAntesDeCerrar(base, id, getRoot, procesar) {
-  return fbJson(base + ".json?t=" + Date.now()).then(function(datos) {
-    if (!datos || !datos.sala || !datos.sala.monitor || datos.sala.monitor.id !== id) {
+  var consulta = Date.now();
+  return Promise.all([
+    fbJson(base + "/sala.json?t=" + consulta),
+    fbJson(base + "/pilotos.json?t=" + consulta),
+    fbJson(base + "/eventos.json?t=" + consulta)
+  ]).then(function(datos) {
+    var sala = datos[0], eventos = datos[2] || {};
+    if (!sala || !sala.monitor || sala.monitor.id !== id) {
       throw new Error("La sesión ha cambiado antes de recuperar los pasos pendientes.");
     }
     var root = getRoot();
-    root.sala = datos.sala;
-    root.pilotos = datos.pilotos || {};
-    root.eventos = datos.eventos || {};
+    root.sala = sala;
+    root.pilotos = datos[1] || {};
+    root.eventos = eventos;
     return Promise.all(mxEventosOrdenados(root.eventos).map(procesar));
   });
 }
