@@ -40,29 +40,58 @@ static const uint32_t GPS_TIMEOUT_MS = 6000;
 struct Pulse {
   uint8_t pin;
   volatile uint32_t start;
+  volatile uint32_t fallAt;
   volatile uint32_t last;
   volatile uint32_t rawLast;
   volatile uint16_t width;
   volatile uint32_t rawWidth;
+  volatile uint8_t mode;
 };
 static Pulse pulses[3] = {};
 static portMUX_TYPE pulseMux = portMUX_INITIALIZER_UNLOCKED;
+enum PulseMode : uint8_t { PULSE_NONE, PULSE_STANDARD, PULSE_FAST_HIGH, PULSE_FAST_LOW };
+static uint8_t gpio3CalibrationMode = PULSE_NONE;
+static uint16_t gpio3NeutralUs = 150;
+static uint16_t gpio3MinUs = 0, gpio3MaxUs = 0, gpio3NeutralCandidateUs = 0;
+static uint32_t gpio3NeutralCandidateSince = 0, gpio3NeutralCandidateSum = 0;
+static uint8_t gpio3NeutralCandidateCount = 0;
+static bool gpio3NeutralReady = false;
 
 void IRAM_ATTR pulseEdge(void *arg) {
   Pulse *p = static_cast<Pulse *>(arg);
   uint32_t now = micros();
   portENTER_CRITICAL_ISR(&pulseMux);
   if (digitalRead(p->pin)) {
+    if (p->pin == 3 && p->fallAt) {
+      uint32_t lowWidth = now - p->fallAt;
+      if (lowWidth >= 5 && lowWidth <= 300) {
+        p->width = (uint16_t)lowWidth;
+        p->rawWidth = lowWidth;
+        p->last = now;
+        p->rawLast = now;
+        p->mode = PULSE_FAST_LOW;
+      }
+    }
     p->start = now;
   } else {
+    p->fallAt = now;
     if (p->start) {
       uint32_t width = now - p->start;
-      p->rawWidth = width;
-      p->rawLast = now;
-      if (width >= 800 && width <= 2200) {
+      bool pulsoInvertidoReciente = p->pin == 3 && p->mode == PULSE_FAST_LOW &&
+        p->rawLast && (uint32_t)(now - p->rawLast) <= 12000;
+      if (width >= 800 && width <= 2200 && !pulsoInvertidoReciente) {
         p->width = (uint16_t)width;
+        p->rawWidth = width;
         p->last = now;
-      } else {
+        p->rawLast = now;
+        p->mode = PULSE_STANDARD;
+      } else if (p->pin == 3 && width >= 5 && width <= 300) {
+        p->width = (uint16_t)width;
+        p->rawWidth = width;
+        p->last = now;
+        p->rawLast = now;
+        p->mode = PULSE_FAST_HIGH;
+      } else if (p->pin != 3) {
         p->width = 0;
       }
     }
@@ -73,31 +102,100 @@ void IRAM_ATTR pulseEdge(void *arg) {
 int pwmValue(size_t channel) {
   uint32_t last;
   uint16_t width;
+  uint8_t mode;
   portENTER_CRITICAL(&pulseMux);
   last = pulses[channel].last;
   width = pulses[channel].width;
+  mode = pulses[channel].mode;
   portEXIT_CRITICAL(&pulseMux);
   if (!width || (uint32_t)(micros() - last) > 250000) return -999;
   if (channel == 2) return constrain((int)((width - 1000L) / 10), 0, 100);
+  if (channel == 1) {
+    int32_t neutral = gpio3NeutralReady ? gpio3NeutralUs :
+      (mode == PULSE_STANDARD ? 1500 : 150);
+    int32_t delta = (int32_t)width - neutral;
+    if (mode == PULSE_FAST_LOW) delta = -delta;
+    if (delta >= -3 && delta <= 3) return 0;
+    if (mode == PULSE_FAST_HIGH || mode == PULSE_FAST_LOW) {
+      int32_t span = delta > 0 ? 300 - neutral : neutral - 5;
+      if (span <= 0) return 0;
+      return constrain((int)(delta * 100 / span), -100, 100);
+    }
+    return constrain((int)(delta * 100 / 500), -100, 100);
+  }
   return constrain((int)((width - 1500L) / 5), -100, 100);
 }
 
 static uint32_t lastGpio3DiagnosticAt = 0;
+const char *gpio3PulseModeName(uint8_t mode) {
+  switch (mode) {
+    case PULSE_STANDARD: return "standard";
+    case PULSE_FAST_HIGH: return "rapido-alto";
+    case PULSE_FAST_LOW: return "rapido-invertido";
+    default: return "sin-clasificar";
+  }
+}
+
 void printGpio3Pulse(uint32_t now) {
   if ((uint32_t)(now - lastGpio3DiagnosticAt) < 100) return;
   lastGpio3DiagnosticAt = now;
 
   uint32_t rawWidth, rawLast;
+  uint8_t mode;
   portENTER_CRITICAL(&pulseMux);
   rawWidth = pulses[1].rawWidth;
   rawLast = pulses[1].rawLast;
+  mode = pulses[1].mode;
   portEXIT_CRITICAL(&pulseMux);
 
   if (!rawLast || (uint32_t)(micros() - rawLast) > 250000) {
-    Monitor.println("GPIO3 raw pulse: sin señal");
+    gpio3NeutralCandidateCount = 0;
+    if (gpio3NeutralReady) {
+      Monitor.printf("GPIO3 sin senal; modo=%s min=%u us neutral=%u us max=%u us\n",
+        gpio3PulseModeName(mode), (unsigned)gpio3MinUs, (unsigned)gpio3NeutralUs, (unsigned)gpio3MaxUs);
+    } else {
+      Monitor.printf("GPIO3 sin senal; modo=%s min=-- neutral=aprendiendo max=--\n",
+        gpio3PulseModeName(mode));
+    }
+    return;
+  }
+
+  if (mode != gpio3CalibrationMode) {
+    gpio3CalibrationMode = mode;
+    gpio3NeutralUs = mode == PULSE_STANDARD ? 1500 : 150;
+    gpio3MinUs = gpio3MaxUs = 0;
+    gpio3NeutralCandidateCount = 0;
+    gpio3NeutralReady = false;
+  }
+  if (!gpio3NeutralReady) {
+    uint32_t diferencia = rawWidth > gpio3NeutralCandidateUs ?
+      rawWidth - gpio3NeutralCandidateUs : gpio3NeutralCandidateUs - rawWidth;
+    if (!gpio3NeutralCandidateCount || diferencia > 3) {
+      gpio3NeutralCandidateUs = (uint16_t)rawWidth;
+      gpio3NeutralCandidateSince = now;
+      gpio3NeutralCandidateSum = rawWidth;
+      gpio3NeutralCandidateCount = 1;
+    } else {
+      gpio3NeutralCandidateSum += rawWidth;
+      if (gpio3NeutralCandidateCount < 250) ++gpio3NeutralCandidateCount;
+      gpio3NeutralCandidateUs = (uint16_t)(gpio3NeutralCandidateSum / gpio3NeutralCandidateCount);
+      if ((uint32_t)(now - gpio3NeutralCandidateSince) >= 1000) {
+        gpio3NeutralUs = gpio3NeutralCandidateUs;
+        gpio3MinUs = gpio3MaxUs = gpio3NeutralUs;
+        gpio3NeutralReady = true;
+      }
+    }
   } else {
-    Monitor.printf("GPIO3 raw pulse: %lu us%s\n", (unsigned long)rawWidth,
-      rawWidth >= 800 && rawWidth <= 2200 ? " (válido)" : " (fuera de rango)");
+    if (rawWidth < gpio3MinUs) gpio3MinUs = (uint16_t)rawWidth;
+    if (rawWidth > gpio3MaxUs) gpio3MaxUs = (uint16_t)rawWidth;
+  }
+
+  if (gpio3NeutralReady) {
+    Monitor.printf("GPIO3 raw=%lu us mode=%s min=%u us neutral=%u us max=%u us\n",
+      (unsigned long)rawWidth, gpio3PulseModeName(mode), (unsigned)gpio3MinUs, (unsigned)gpio3NeutralUs, (unsigned)gpio3MaxUs);
+  } else {
+    Monitor.printf("GPIO3 raw=%lu us mode=%s min=aprendiendo neutral=aprendiendo max=aprendiendo\n",
+      (unsigned long)rawWidth, gpio3PulseModeName(mode));
   }
 }
 
@@ -601,13 +699,14 @@ void setup() {
   baudStarted = millis();
   lastSampleAt = millis();
   Monitor.println("METROPOLITANO-BLE ready");
-  Monitor.println("Diagnostico cada 5 segundos; GPIO3 raw cada 100 ms; Monitor Serie USB a 115200 baud.");
+  Monitor.println("Diagnostico cada 5 segundos; GPIO3: deja el gatillo neutro 1 s; min/neutro/max cada 100 ms; USB 115200 baud.");
 }
 
 void loop() {
   uint32_t now = millis();
   serviceGps();
   serviceCc3d(now);
+  printGpio3Pulse(now);
   if ((uint32_t)(now - lastSampleAt) >= SAMPLE_MS) {
     lastSampleAt = now;
     Sample sample = captureSample(now, !subscribed);
@@ -627,7 +726,6 @@ void loop() {
     digitalWrite(LED_PIN, led ? LOW : HIGH);
   }
   serviceBle(now);
-  printGpio3Pulse(now);
   printDiagnostics(now);
   delay(1);
 }
