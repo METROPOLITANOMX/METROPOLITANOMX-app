@@ -552,7 +552,6 @@
             if (!manga || !Array.isArray(manga.res)) return "";
             var resultados=manga.res.filter(function(r){return mxCategoriaParticipante(r)===categoriaActual;});
             if(!resultados.length)return "";
-            var pasosSinPiloto=(Array.isArray(manga.pasos)?manga.pasos:[]).filter(function(paso){return paso && !paso.pilotoId;});
             return "<details><summary>Manga " + esc(new Date(Number(manga.ts) || 0).toLocaleString("es-ES")) + "</summary>" + resultados.map(function(r) {
               var pasos=(Array.isArray(manga.pasos)?manga.pasos:[]).filter(function(paso){return paso && paso.pilotoId===r.id;});
               return "<div class='fila'><span>#" + esc(r.dorsal || "--") + " " + esc(r.nombre) + "</span><span>" + Number(r.puntos || 0) + " pts" + (Number(r.puntosHoleshot) ? " (⚡ +1 Holeshot)" : "") + "</span></div>" +
@@ -560,9 +559,7 @@
                   return "<div class='fila'><span>"+esc(new Date(Number(paso.ts)||0).toLocaleTimeString("es-ES"))+" · "+esc(paso.estado||"NO_CONTADA")+
                     (paso.lapMs?" · "+fmt(paso.lapMs):"")+(paso.motivo?" · "+esc(paso.motivo):"")+"</span></div>";
                 }).join("") + "</details>" : "");
-            }).join("") + (pasosSinPiloto.length ? "<details><summary>Pasos sin piloto asignado ("+pasosSinPiloto.length+")</summary>" +
-              pasosSinPiloto.map(function(paso){return "<div class='fila'><span>"+esc(new Date(Number(paso.ts)||0).toLocaleTimeString("es-ES"))+" · "+esc(paso.estado||"NO_CONTADA")+
-                (paso.motivo?" · "+esc(paso.motivo):"")+"</span></div>";}).join("") + "</details>" : "") + "</details>";
+            }).join("") + "</details>";
           }).join(""))
         : "Aún no hay resultados finales de mangas válidas hoy.";
 

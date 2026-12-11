@@ -511,6 +511,10 @@ var mxMonitor = (function() {
     if (inicioPendiente) m.inicioCrono = 0;
     lista.forEach(function(ev) {
       var id = ev.pilotoId, p = id && (m.participantes || {})[id], ts = Number(ev.ts), resultado = null;
+      if (!id || !p) {
+        delete m.pasosPendientes[ev.id];
+        return;
+      }
       if (!(m.pasosResueltos || {})[ev.id] && p && (archivo || m.estado === "FINALIZADO" || !(s.excluidos && s.excluidos[id])) && Number.isSafeInteger(ts) && ts > 0 && pasoHistoricoValido(s, m, p, ts)) {
         var minimo = (Number(s.minLapSec) || 5) * 1000;
         if (Number(p.tsUltimoPaso) >= ts) resultado = m.modo === "RACHA" ? null : insertarPasoHistorico(p, ts, minimo);
@@ -596,9 +600,6 @@ var mxMonitor = (function() {
   }
 
   function finalizar(base, id, forzar) {
-    if (!forzar && colaEventos.some(function(item) { return item.base === base && item.id === id; })) {
-      return Promise.reject(new Error("Hay pasos pendientes de sincronizar antes de finalizar la sesión"));
-    }
     return transaccion(base + "/sala.json", function(s) {
       if (!vigente(s, id)) return null;
       var m = s.monitor, fin = limite(m), ah = ahoraSrv();
@@ -608,7 +609,7 @@ var mxMonitor = (function() {
       }
       if (m.requiereConfirmacionDireccion) return null;
       if (!fin || ah < fin + 60000) return null;
-      if (colaEventos.some(function(item) { return item.base === base && item.id === id; })) throw new Error("Hay pasos pendientes de sincronizar antes de finalizar la sesión");
+      if (pendientes(m).length) depurarPasosMonitor(s, m, true);
       m.estado = "FINALIZADO";
       m.fin = fin;
       m.excluidosClasificacion = Object.assign({_capturada:true}, s.excluidos || {});
@@ -620,15 +621,11 @@ var mxMonitor = (function() {
   }
 
   function confirmarCierre(base,id) {
-    if (colaEventos.some(function(item){return item.base===base && item.id===id;}))
-      return Promise.reject(new Error("Hay pasos pendientes de sincronizar; espera y vuelve a confirmar."));
     return transaccion(base+"/sala.json",function(s){
       if(!vigente(s,id))throw new Error("La sesión ya no está activa.");
       var m=s.monitor, corte=limite(m), ahora=ahoraSrv();
       if(!corte || ahora<corte)throw new Error("La sesión todavía no ha llegado al límite.");
-      if(pendientes(m).length)throw new Error("Espera al procesamiento automático de los pasos antiguos.");
-      if(colaEventos.some(function(item){return item.base===base && item.id===id;}))
-        throw new Error("Hay pasos pendientes de sincronizar; espera y vuelve a confirmar.");
+      if(pendientes(m).length)depurarPasosMonitor(s,m,true);
       m.estado="FINALIZADO";m.fin=ahora;m.corteTiempo=corte;
       Object.keys(m.participantes||{}).forEach(function(pid){
         var p=m.participantes[pid];
