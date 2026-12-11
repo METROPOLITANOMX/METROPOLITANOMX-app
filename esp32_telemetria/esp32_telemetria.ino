@@ -41,7 +41,9 @@ struct Pulse {
   uint8_t pin;
   volatile uint32_t start;
   volatile uint32_t last;
+  volatile uint32_t rawLast;
   volatile uint16_t width;
+  volatile uint32_t rawWidth;
 };
 static Pulse pulses[3] = {};
 static portMUX_TYPE pulseMux = portMUX_INITIALIZER_UNLOCKED;
@@ -53,12 +55,16 @@ void IRAM_ATTR pulseEdge(void *arg) {
   if (digitalRead(p->pin)) {
     p->start = now;
   } else {
-    uint32_t width = now - p->start;
-    if (p->start && width >= 900 && width <= 2100) {
-      p->width = width;
-      p->last = now;
-    } else {
-      p->width = 0;
+    if (p->start) {
+      uint32_t width = now - p->start;
+      p->rawWidth = width;
+      p->rawLast = now;
+      if (width >= 800 && width <= 2200) {
+        p->width = (uint16_t)width;
+        p->last = now;
+      } else {
+        p->width = 0;
+      }
     }
   }
   portEXIT_CRITICAL_ISR(&pulseMux);
@@ -74,6 +80,25 @@ int pwmValue(size_t channel) {
   if (!width || (uint32_t)(micros() - last) > 250000) return -999;
   if (channel == 2) return constrain((int)((width - 1000L) / 10), 0, 100);
   return constrain((int)((width - 1500L) / 5), -100, 100);
+}
+
+static uint32_t lastGpio3DiagnosticAt = 0;
+void printGpio3Pulse(uint32_t now) {
+  if ((uint32_t)(now - lastGpio3DiagnosticAt) < 100) return;
+  lastGpio3DiagnosticAt = now;
+
+  uint32_t rawWidth, rawLast;
+  portENTER_CRITICAL(&pulseMux);
+  rawWidth = pulses[1].rawWidth;
+  rawLast = pulses[1].rawLast;
+  portEXIT_CRITICAL(&pulseMux);
+
+  if (!rawLast || (uint32_t)(micros() - rawLast) > 250000) {
+    Monitor.println("GPIO3 raw pulse: sin señal");
+  } else {
+    Monitor.printf("GPIO3 raw pulse: %lu us%s\n", (unsigned long)rawWidth,
+      rawWidth >= 800 && rawWidth <= 2200 ? " (válido)" : " (fuera de rango)");
+  }
 }
 
 struct Sample {
@@ -576,7 +601,7 @@ void setup() {
   baudStarted = millis();
   lastSampleAt = millis();
   Monitor.println("METROPOLITANO-BLE ready");
-  Monitor.println("Diagnostico cada 5 segundos; Monitor Serie USB a 115200 baud.");
+  Monitor.println("Diagnostico cada 5 segundos; GPIO3 raw cada 100 ms; Monitor Serie USB a 115200 baud.");
 }
 
 void loop() {
@@ -602,6 +627,7 @@ void loop() {
     digitalWrite(LED_PIN, led ? LOW : HIGH);
   }
   serviceBle(now);
+  printGpio3Pulse(now);
   printDiagnostics(now);
   delay(1);
 }
