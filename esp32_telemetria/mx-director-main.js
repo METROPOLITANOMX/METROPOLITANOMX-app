@@ -45,7 +45,8 @@ var _ultVtasSinc = -1, _ultLapSinc = 0, _bombaExplotada = false, avisoLipoP = fa
 var _ultSecLoc = -999, _ultSecWu = -1, _wuFinAviso = false, _salidaShowHasta = 0, _ultReacTsP = 0, _lastWuSig = "", _lastPilSig = "";
 var _presenciaDir = null, _saliendoDirector = false;
 var _panelDireccion = "", _feedFotoDir = null, _fotoDirectaDir = null, _consultaFotoDir = 0, _avisoFeedFotoDir = "";
-var _galeriaFotoDir = [];
+var _claveGaleriaFotoDir = "mxp_ff_galeria_" + circId;
+var _galeriaFotoDir = cargarGaleriaFotoDir();
 var _panelesDireccion = {
   pilotos:"panelDirPilotos", sala:"panelDirSala", formato:"panelDirFormato", capturas:"panelDirCapturas",
   foto:"panelDirFoto", radar:"panelDirRadar",
@@ -93,6 +94,62 @@ function cerrarFotoFinishDirectaDir() {
   _consultaFotoDir++;
   if(_feedFotoDir){_feedFotoDir.close();_feedFotoDir=null;}
 }
+function cargarGaleriaFotoDir() {
+  try {
+    var guardada = JSON.parse(localStorage.getItem(_claveGaleriaFotoDir) || "[]");
+    return Array.isArray(guardada) ? guardada.filter(function(f) {
+      return f && typeof f.clave === "string" && typeof f.img === "string" && mxFotoDataValida(f.img);
+    }).slice(0, 20) : [];
+  } catch (err) {
+    console.error("No se pudo leer la galería local de Foto-Finish:", err);
+    return [];
+  }
+}
+function guardarGaleriaFotoDir() {
+  try {
+    localStorage.setItem(_claveGaleriaFotoDir, JSON.stringify(_galeriaFotoDir));
+  } catch (err) {
+    console.error("No se pudo guardar la galería local de Foto-Finish:", err);
+    var estado = document.getElementById("estadoGaleriaFotoDir");
+    if (estado) estado.textContent = "No se pudo guardar la galería local: " + err.message;
+  }
+}
+function pintarGaleriaFotoDir() {
+  var galeria = document.getElementById("galeriaFotoDir");
+  if (!galeria) return;
+  galeria.textContent = "";
+  _galeriaFotoDir.forEach(function(f) {
+    var tarjeta = document.createElement("div"), foto = document.createElement("img"), descripcion = document.createElement("div");
+    var eliminar = document.createElement("button");
+    tarjeta.className = "cap-card";
+    foto.src = f.img;
+    foto.alt = "Captura Foto-Finish";
+    descripcion.textContent = f.texto;
+    eliminar.type = "button";
+    eliminar.textContent = "🗑 ELIMINAR";
+    eliminar.dataset.clave = f.clave;
+    eliminar.onclick = function() { eliminarCapturaFotoDir(this.dataset.clave); };
+    tarjeta.appendChild(foto);
+    tarjeta.appendChild(descripcion);
+    tarjeta.appendChild(eliminar);
+    galeria.appendChild(tarjeta);
+  });
+  var estado = document.getElementById("estadoGaleriaFotoDir");
+  if (estado) estado.textContent = _galeriaFotoDir.length ? _galeriaFotoDir.length + " capturas guardadas en este navegador." : "No hay capturas guardadas.";
+}
+function eliminarCapturaFotoDir(clave) {
+  var antes = _galeriaFotoDir.length;
+  _galeriaFotoDir = _galeriaFotoDir.filter(function(f) { return f.clave !== clave; });
+  if (_galeriaFotoDir.length === antes) return;
+  guardarGaleriaFotoDir();
+  pintarGaleriaFotoDir();
+}
+function vaciarGaleriaFotoDir() {
+  if (!_galeriaFotoDir.length) return;
+  _galeriaFotoDir = [];
+  guardarGaleriaFotoDir();
+  pintarGaleriaFotoDir();
+}
 function pintarFotoFinishDirectaDir() {
   var img=document.getElementById("fotoFinishDirectaDir"), estado=document.getElementById("estadoFotoDirectaDir"), ff=_fotoDirectaDir;
   var dorsal=document.getElementById("dorsalFotoDir"), asignacion=document.getElementById("asignacionFotoDir");
@@ -105,14 +162,15 @@ function pintarFotoFinishDirectaDir() {
   if (mxFotoDataValida(ff.img) && Number(ff.ts) > 0) {
     var clave=String(ff.antId||"meta")+":"+ff.ts;
     _galeriaFotoDir=_galeriaFotoDir.filter(function(f){return f.clave!==clave;});
-    _galeriaFotoDir.unshift({clave:clave,img:ff.img,texto:(ff.antNom||"Meta")+" · "+nombre+" · "+new Date(ff.ts).toLocaleTimeString("es-ES")});
-    _galeriaFotoDir=_galeriaFotoDir.slice(0,12);
-    var galeria=document.getElementById("galeriaFotoDir"); galeria.textContent="";
-    _galeriaFotoDir.forEach(function(f){
-      var tarjeta=document.createElement("div"), foto=document.createElement("img"), descripcion=document.createElement("div");
-      tarjeta.className="cap-card"; foto.src=f.img; foto.alt="Captura Foto-Finish"; descripcion.textContent=f.texto;
-      tarjeta.appendChild(foto); tarjeta.appendChild(descripcion); galeria.appendChild(tarjeta);
+    var retardo = ff.tsCaptura ? Math.max(0, Number(ff.retrasoCapturaMs) || 0) : null;
+    _galeriaFotoDir.unshift({
+      clave:clave,img:ff.img,
+      texto:(ff.antNom||"Meta")+" · "+nombre+" · "+new Date(ff.ts).toLocaleTimeString("es-ES")+
+        (retardo!==null ? " · Retardo: "+retardo+" ms" : "")
     });
+    _galeriaFotoDir=_galeriaFotoDir.slice(0,20);
+    guardarGaleriaFotoDir();
+    pintarGaleriaFotoDir();
   }
   dorsal.textContent=ff.antId!=="ant_2" ? "" : (ff.dorsal ? "🔢 Dorsal detectado: #"+ff.dorsal+(ff.dorsalConflicto?" · No coincide con el color; revisa la captura.":"") :
     (ff.dorsalEstado==="analizando"?"🔢 Analizando dorsal localmente...":ff.dorsalEstado==="error"?"⚠️ No se pudo leer el dorsal.":"🔢 Dorsal no detectado."));
@@ -213,6 +271,7 @@ function abrirPanelDireccion(nombre, mantenerAbierto) {
     document.querySelector('[aria-controls="'+id+'"]').setAttribute("aria-expanded",String(abierto));
   });
   if(siguiente==="antenas"){ seleccionarCamaraDir(_camaraSeleccionadaDir); pintarZonaPistaDir(); }
+  if(siguiente==="foto")pintarGaleriaFotoDir();
   if(siguiente==="foto" && anterior!=="foto")conectarFotoFinishDirectaDir();
   if(siguiente==="capturas" && anterior!=="capturas")refrescarWarmupManual();
 }
