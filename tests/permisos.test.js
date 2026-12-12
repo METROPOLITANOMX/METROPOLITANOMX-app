@@ -33,7 +33,12 @@ function preparar(config, iniciales, opciones = {}) {
   const elementos = Object.fromEntries(ids.map(id => [id, {style:{display:"none"}, textContent:"", disabled:false}]));
   const permisos = Object.fromEntries(Object.entries(iniciales).map(([nombre, state]) => [nombre, {state}]));
   const llamadas = [], tracks = [];
-  const document = {getElementById:id => elementos[id], addEventListener() {}, visibilityState:"visible"};
+  const escuchadores = {};
+  const document = {
+    getElementById:id => elementos[id],
+    addEventListener:(nombre, callback) => { escuchadores[nombre] = callback; },
+    visibilityState:"visible"
+  };
   const navigator = {
     onLine:true,
     permissions:{query:async ({name}) => {
@@ -71,8 +76,15 @@ function preparar(config, iniciales, opciones = {}) {
   };
   vm.createContext(context);
   vm.runInContext(source, context);
-  return {context, elementos, permisos, llamadas, tracks, navigator, Notification};
+  return {context, elementos, permisos, llamadas, tracks, navigator, Notification, escuchadores};
 }
+
+test("no abre automáticamente el panel al volver a primer plano si estaba cerrado", () => {
+  const e = preparar({enabled:false,key:""}, {camera:"prompt",microphone:"prompt",geolocation:"prompt",notifications:"prompt"});
+  e.elementos.modalPermisosP.style.display = "";
+  e.escuchadores.visibilitychange();
+  assert.equal(e.elementos.modalPermisosP.style.display, "");
+});
 
 test("muestra estados, observa cambios y solicita solo pendientes liberando las pistas", async () => {
   const e = preparar({enabled:true,key:"clave"}, {camera:"prompt",microphone:"denied",geolocation:"prompt",notifications:"prompt"});

@@ -27,7 +27,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612182000">
+<link rel="stylesheet" href="mx.css?v=202612182500">
 <script src="mx-demo.js?v=202612152302"></script>
 <script type="module">
 if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js").catch(function(err){
@@ -725,7 +725,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
    "mx-radio.js?v=202612181200","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612160919",
    "mx-garaje.js?v=202612181600","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612160919",
    "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612141600","mx-telemetria-vueltas.js?v=202612160917","mx-piloto.js?v=202612181600","mx-telemetria-trazado.js?v=202612160917","mx-radio-piloto.js?v=202612181200",
-   "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612081320"].forEach(function(src){
+   "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
   if (!modoDemo) document.write('<script src="mx-push.js?v=202612060700"><\/script>');

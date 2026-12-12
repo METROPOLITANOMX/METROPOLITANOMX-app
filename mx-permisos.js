@@ -224,7 +224,7 @@ var mxPermisos = (function() {
     }
   }
   document.addEventListener("visibilitychange", function() {
-    if (document.visibilityState === "visible" && document.getElementById("modalPermisosP").style.display !== "none" && !ocupado) abrir(true);
+    if (document.visibilityState === "visible" && document.getElementById("modalPermisosP").style.display === "flex" && !ocupado) abrir(true);
   });
   return {abrir:abrir, cerrar:cerrar, solicitar:solicitar};
 })();
