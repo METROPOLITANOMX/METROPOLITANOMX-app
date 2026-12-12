@@ -2677,3 +2677,128 @@ body.piloto-hud #sec_garaje .garaje-ficha-acciones-foto{display:none!important}
   body.piloto-hud #sec_garaje{padding-top:48px}
   body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-carrusel{height:clamp(210px,44vh,320px)}
 }
+
+body.piloto-hud #sec_garaje{
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  grid-template-rows:minmax(210px,1fr) auto auto auto auto;grid-auto-flow:row;
+  align-content:stretch;gap:8px;flex:1 1 0;min-height:0;width:100%;max-width:none;
+  margin:0;padding:calc(50px + env(safe-area-inset-top,0px)) 8px calc(8px + env(safe-area-inset-bottom,0px));
+  overflow-y:auto;border:1px solid rgba(135,157,182,.34);border-radius:15px;
+  background:rgba(15,20,28,.92);box-shadow:0 8px 24px rgba(0,0,0,.32);box-sizing:border-box
+}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-carrusel{
+  grid-column:1/-1;order:0;height:100%;min-height:210px;padding:0;align-items:stretch
+}
+body.piloto-hud .garaje-ficha-moto,
+body.piloto-hud .garaje-ficha-moto.activa{
+  display:flex;flex-direction:column;flex:0 0 96%;height:100%;min-height:0;
+  padding:0!important;overflow:hidden;border-radius:13px
+}
+body.piloto-hud .garaje-ficha-imagen{
+  position:relative;inset:auto;flex:1 1 0;min-height:0;width:100%;height:auto!important;
+  margin:0;overflow:hidden;border-radius:inherit
+}
+body.piloto-hud .garaje-ficha-imagen img{width:95%;height:95%;object-fit:contain}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-acordeon.garaje-setup{
+  grid-column:1/-1;order:1;height:auto;min-height:46px;margin:0
+}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-setup:not([open]){height:46px;min-height:46px}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-setup>summary{
+  display:flex;align-items:center;justify-content:flex-start;height:46px;min-height:46px;
+  padding:0 12px;border-radius:10px;font-size:16px;white-space:nowrap
+}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-fotos,
+body.piloto-hud #sec_garaje>#parqueBateriasP,
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-mantenimiento,
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-paddock{
+  grid-column:span 3;min-width:0;width:100%;height:44px;min-height:44px;margin:0;
+  padding:0;border:1px solid rgba(129,157,181,.44);border-radius:9px;
+  background:linear-gradient(155deg,#26313c,#111820);
+  box-shadow:inset 0 1px rgba(255,255,255,.1),0 3px 8px rgba(0,0,0,.24)
+}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-fotos{order:2}
+body.piloto-hud #sec_garaje>#parqueBateriasP{order:3}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-mantenimiento{order:4}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-paddock{order:5}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-fotos>summary,
+body.piloto-hud #sec_garaje>#parqueBateriasP>summary,
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-mantenimiento>summary,
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-paddock>summary{
+  display:flex;align-items:center;justify-content:center;gap:4px;width:100%;height:42px;min-height:42px;
+  max-height:42px;margin:0;padding:0 5px;border:0;border-radius:8px;color:#f0f4f8;
+  font-size:clamp(11px,3vw,14px);font-weight:800;line-height:1;white-space:nowrap;overflow:hidden
+}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-fotos>summary,
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-mantenimiento>summary,
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-paddock>summary,
+body.piloto-hud #sec_garaje>#parqueBateriasP>summary{font-size:0!important}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-fotos>summary::before{content:"📸 FOTOS Y COLOR";font-size:clamp(11px,3vw,14px)}
+body.piloto-hud #sec_garaje>#parqueBateriasP>summary::before{content:"🔋 BATERÍAS";font-size:clamp(11px,3vw,14px)}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-mantenimiento>summary::before{content:"🛠️ MANTENIMIENTO";font-size:clamp(11px,3vw,14px)}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-paddock>summary::before{content:"🌍 PADDOCK";font-size:clamp(11px,3vw,14px)}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-fotos>summary::after,
+body.piloto-hud #sec_garaje>#parqueBateriasP>summary::after,
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-mantenimiento>summary::after,
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-paddock>summary::after{content:none!important}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-fotos[open],
+body.piloto-hud #sec_garaje>#parqueBateriasP[open],
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-mantenimiento[open],
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-paddock[open]{
+  grid-column:1/-1!important;height:auto;min-height:44px;padding:8px
+}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-fotos[open]>summary,
+body.piloto-hud #sec_garaje>#parqueBateriasP[open]>summary,
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-mantenimiento[open]>summary,
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-paddock[open]>summary{
+  justify-content:flex-start;height:44px;min-height:44px;max-height:44px;margin-bottom:8px
+}
+body.piloto-hud #sec_garaje #slotGaraje>.card>div:first-child{
+  order:6;grid-column:span 2;min-width:0;height:40px;margin:0
+}
+body.piloto-hud #sec_garaje #slotGaraje>.card>div:first-child>b{display:none!important}
+body.piloto-hud #sec_garaje #slotGaraje>.card>div:first-child button{
+  width:100%!important;height:40px!important;min-height:40px!important;max-height:40px!important;
+  padding:0 3px!important;border:1px solid rgba(114,255,194,.56);border-radius:8px!important;
+  background:linear-gradient(155deg,#24a978,#126447)!important;color:#effff7;
+  font-size:0!important;font-weight:900;line-height:1;white-space:nowrap
+}
+body.piloto-hud #sec_garaje #slotGaraje>.card>div:first-child button::before{
+  content:"+ NUEVO";font-size:clamp(10px,2.7vw,13px)
+}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-gestion{
+  order:7;grid-column:span 2;height:40px;min-height:40px;margin:0;padding:0;
+  border:1px solid rgba(129,157,181,.44);border-radius:8px;background:linear-gradient(155deg,#303944,#171e26)
+}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-gestion:not([open]){height:40px;min-height:40px}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-gestion>summary{
+  display:flex;align-items:center;justify-content:center;height:38px;min-height:38px;max-height:38px;
+  padding:0 4px;color:#f0f4f8;font-size:clamp(10px,2.7vw,13px);line-height:1;
+  white-space:nowrap;overflow:hidden
+}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-gestion>summary::before,
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-gestion>summary::after{content:none!important}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-gestion[open]{grid-column:1/-1!important;height:auto}
+body.piloto-hud #sec_garaje #slotGaraje>.card>button[onclick="mxGar.eliminarMoto()"]{
+  order:8;grid-column:span 2;width:100%;height:40px!important;min-width:0;
+  min-height:40px!important;max-height:40px!important;margin:0!important;padding:0 3px!important;
+  border:1px solid rgba(255,138,150,.52);border-radius:8px;
+  background:linear-gradient(155deg,#b52e42,#681b29)!important;color:#fff;
+  font-size:clamp(10px,2.7vw,13px)!important;line-height:1;white-space:nowrap
+}
+body.piloto-hud #sec_garaje>#parqueBateriasP[open]:focus-within,
+body.piloto-hud #sec_garaje .garaje-acordeon[open]:focus-within{
+  position:relative!important;inset:auto!important;width:auto!important;max-width:none!important;
+  height:auto!important;max-height:none!important;margin:0!important
+}
+body.piloto-hud #sec_garaje .garaje-setup .garaje-guardar{width:min(240px,100%);margin:12px auto 0!important}
+@media(max-width:600px){
+  body.piloto-hud #sec_garaje{
+    grid-template-rows:minmax(210px,1fr) auto auto auto auto;gap:8px;
+    padding-right:7px;padding-left:7px
+  }
+  body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-carrusel{height:100%}
+  body.piloto-hud #sec_garaje .garaje-acordeon.garaje-fotos>summary,
+  body.piloto-hud #sec_garaje>#parqueBateriasP>summary,
+  body.piloto-hud #sec_garaje .garaje-acordeon.garaje-mantenimiento>summary,
+  body.piloto-hud #sec_garaje .garaje-acordeon.garaje-paddock>summary{font-size:0!important}
+}
