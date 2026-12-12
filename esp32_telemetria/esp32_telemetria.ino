@@ -5,6 +5,7 @@
  * GPS: TX -> GPIO6, RX -> GPIO7. CC3D telemetry: TX -> GPIO20,
  * RX -> GPIO21. SRXL2 throttle CH1: RX -> GPIO3 at 115200 baud.
  * Steering PWM -> GPIO2; front-brake PWM -> GPIO4. All signals must be 3.3 V and share ground.
+ * Keep the transmitter neutral at startup so GPIO4 can capture its brake baseline.
  * Set the CC3D MainPort or FlexiPort to Telemetry and disconnect its USB
  * data cable: on these firmware versions USB takes priority over UART.
  * GPIO2 and GPIO8 are boot strapping pins: external circuitry must not
@@ -51,6 +52,7 @@ static const uint16_t SRXL2_THROTTLE_MIN = 13664;
 static const uint16_t SRXL2_THROTTLE_CENTER = 33056;
 static const uint16_t SRXL2_THROTTLE_MAX = 53968;
 static const uint16_t SRXL2_THROTTLE_DEADBAND = 500;
+static const uint16_t FRONT_BRAKE_FULL_SCALE_US = 500;
 static const uint8_t SRXL2_MAX_FRAME_LENGTH = 80;
 static const bool SRXL2_THROTTLE_INVERTED = false;
 
@@ -74,6 +76,7 @@ static uint32_t srxl2ChannelMask = 0;
 static uint8_t srxl2LastCommand = 0xFF;
 static int srxl2Throttle = -999;
 static bool srxl2HasThrottle = false;
+static uint16_t frontBrakeNeutralWidth = 0;
 
 uint16_t medianPulseWidth(uint16_t *samples, uint8_t count) {
   for (uint8_t i = 1; i < count; ++i) {
@@ -116,7 +119,7 @@ void IRAM_ATTR pulseEdge(void *arg) {
   portEXIT_CRITICAL_ISR(&pulseMux);
 }
 
-int pwmValue(size_t channel) {
+uint16_t pwmPulseWidth(size_t channel) {
   uint32_t last;
   uint16_t width;
   uint16_t history[PULSE_FILTER_SIZE];
@@ -127,10 +130,29 @@ int pwmValue(size_t channel) {
   historyCount = pulses[channel].historyCount;
   for (uint8_t i = 0; i < historyCount; ++i) history[i] = pulses[channel].history[i];
   portEXIT_CRITICAL(&pulseMux);
-  if (!width || (uint32_t)(micros() - last) > 250000) return -999;
+  if (!width || (uint32_t)(micros() - last) > 250000) return 0;
   width = medianPulseWidth(history, historyCount);
-  if (channel == 1) return constrain((int)(((int32_t)width - 1000) / 10), 0, 100);
+  return width;
+}
+
+int pwmValue(size_t channel) {
+  uint16_t width = pwmPulseWidth(channel);
+  if (!width) return -999;
   return constrain((int)((width - 1500L) / 5), -100, 100);
+}
+
+int frontBrakeValue(int throttle) {
+  uint16_t width = pwmPulseWidth(1);
+  if (!width || throttle == -999) return -999;
+  if (!frontBrakeNeutralWidth && throttle == 0) {
+    frontBrakeNeutralWidth = width;
+    Monitor.printf("Freno delantero GPIO4: neutro calibrado en %u us\n",
+      (unsigned)frontBrakeNeutralWidth);
+  }
+  if (!frontBrakeNeutralWidth || throttle >= 0) return 0;
+  int32_t delta = (int32_t)width - frontBrakeNeutralWidth;
+  if (delta < 0) delta = -delta;
+  return constrain((int)(delta * 100 / FRONT_BRAKE_FULL_SCALE_US), 0, 100);
 }
 
 uint16_t srxl2ReadU16(const uint8_t *data) {
@@ -637,7 +659,7 @@ Sample captureSample(uint32_t now, bool buffered) {
   sample.ts = (uint64_t)(esp_timer_get_time() / 1000);
   sample.s = pwmValue(0);
   sample.g = srxl2ThrottleValue(now);
-  sample.fb = pwmValue(1);
+  sample.fb = frontBrakeValue(sample.g);
   bool attitudeValid = haveAttitude && (uint32_t)(now - attitudeAt) <= SENSOR_TIMEOUT_MS;
   bool accelValid = haveAccel && (uint32_t)(now - accelAt) <= SENSOR_TIMEOUT_MS;
   bool gyroValid = haveGyro && (uint32_t)(now - gyroAt) <= SENSOR_TIMEOUT_MS;
