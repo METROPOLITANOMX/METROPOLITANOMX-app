@@ -28,7 +28,7 @@ new MutationObserver(function() {
   }, 8000);
 }).observe(estadoMicroSuperiorP, {childList:true, characterData:true, subtree:true});
 
-var vozP = true, _tabAct = "showroom", _vistaPiloto = "showroom", rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {}, radioControl: {} };
+var vozP = true, _tabAct = "showroom", _vistaPiloto = "showroom", _historialVistasPiloto = [], _salidaAppConfirmadaP = false, rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {}, radioControl: {} };
 if(typeof modoDemo!=="undefined" && modoDemo) {
   rootCache.sala={estado:"ESPERA"};
   rootCache.pilotos[uid]={nombre:miNom,dorsal:modoRally?"07":"99",vueltas:8,tiempos:mxDemo.vueltas.slice(),ultimaMs:mxDemo.vueltas[7],mejor:30700,enPista:false};
@@ -1495,12 +1495,14 @@ fetch(FB_ROOT + "/circuitos_lista/" + circId + ".json").then(function(r){ return
 
 activarWakeLock();
 window.addEventListener("beforeunload", function(e) {
+  if (_salidaAppConfirmadaP) return;
   var sala = usarSalaAmistosa() ? (amistosaCache.sala || {}) : (rootCache.sala || {});
   if (_soloIndividual || ["WARMUP", "SALIDA_30", "VALLA_MX", "EN_CURSO"].indexOf(sala.estado) >= 0) {
     e.preventDefault(); e.returnValue = "";
   }
 });
 window.addEventListener("pagehide", function(ev) {
+  if (mxGar.persistirSetupLocal) mxGar.persistirSetupLocal();
   actualizarLipoP(); _pilotoCerrandoP=true; _lipoActivoP=false; guardarLipoP();
   _intervalosPiloto.forEach(clearInterval); _intervalosPiloto=[];
   if (_tCal10) { clearInterval(_tCal10); _tCal10=null; }
@@ -1512,6 +1514,10 @@ window.addEventListener("pagehide", function(ev) {
   }
   mxCancelarVoz();
   if (_esRoot) try { _esRoot.close(); } catch (e) {}
+});
+document.addEventListener("visibilitychange", function() {
+  if (document.visibilityState === "hidden" && _vistaPiloto === "garaje" && mxGar.persistirSetupLocal)
+    mxGar.persistirSetupLocal();
   if (_esAmistosa) try { _esAmistosa.close(); } catch (e) {}
   if(modoDemo)return;
   if (amistosaId && amistosaCache.pilotos && amistosaCache.pilotos[uid]) {
@@ -1553,7 +1559,10 @@ function salirPiloto() {
 }
 function cerrarSesionPilotoP() {
   if(modoDemo)return;
-  if(confirm("¿Cerrar la sesión de piloto en este dispositivo?"))salirPiloto();
+  if(confirm("¿Cerrar la sesión de piloto en este dispositivo?")) {
+    _salidaAppConfirmadaP = true;
+    salirPiloto();
+  }
 }
 function modalVisiblePilotoP() {
   var modales=Array.prototype.slice.call(document.querySelectorAll(".modal,.cam-modal,.ingeniero-modal,[role='dialog']"));
@@ -1590,7 +1599,29 @@ function volverPiloto() {
     actualizarAtrasModalPilotoP();
     return;
   }
-  if(_vistaPiloto!=="showroom")verTab(_soloIndividual && _vistaPiloto==="ingeniero"?"sala":"showroom");
+  if (_soloIndividual && _vistaPiloto !== "showroom") {
+    if (_vistaPiloto === "ingeniero") verTab("sala");
+    else alert("Detén la sesión individual antes de salir de la pista.");
+    return;
+  }
+  while (_historialVistasPiloto.length) {
+    var anterior = _historialVistasPiloto.pop();
+    if (anterior !== _vistaPiloto) {
+      verTab(anterior, true);
+      return;
+    }
+  }
+  if (_vistaPiloto !== "showroom") {
+    verTab("showroom", true);
+    return;
+  }
+  if (!confirm("¿Estás seguro de salir de la app?")) return;
+  _salidaAppConfirmadaP = true;
+  if (_pilotoEnDireccion && typeof window.parent.toggleDirPiloto === "function") {
+    salirPiloto();
+    return;
+  }
+  location.href = "index.html";
 }
 if(typeof MutationObserver!=="undefined") {
   var _observadorModalPilotoP=new MutationObserver(function(cambios){
@@ -1613,9 +1644,13 @@ function ayudaTab() {
   };
   alert(g[_tabAct] || g.sala);
 }
-function verTab(t) {
+function verTab(t, desdeAtras) {
   if (t === _vistaPiloto && t !== "showroom") t = (_soloIndividual && t === "ingeniero") ? "sala" : "showroom";
   if (_soloIndividual && t !== "sala" && t !== "ingeniero") { alert("Detén la sesión individual antes de cambiar de pestaña."); return; }
+  if (!desdeAtras && t !== _vistaPiloto && _vistaPiloto) {
+    _historialVistasPiloto.push(_vistaPiloto);
+    if (_historialVistasPiloto.length > 30) _historialVistasPiloto.shift();
+  }
   var anterior = _tabAct, siguiente = t === "ingeniero" && anterior === "sala" ? "sala" : t;
   var entradaSala = siguiente === "sala" && anterior !== "sala";
   if (entradaSala) activarWakeLock();
@@ -3852,7 +3887,7 @@ function detenerSalidaIndividual(motivo, solicitada) {
   if(mxGar.actualizarCompartirTanda)mxGar.actualizarCompartirTanda();
 }
 window.addEventListener("beforeunload", function(ev) {
-  if (!_resultadoIndividualPendiente) return;
+  if (_salidaAppConfirmadaP || !_resultadoIndividualPendiente) return;
   ev.preventDefault();
   ev.returnValue = "";
 });

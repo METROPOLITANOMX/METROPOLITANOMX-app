@@ -81,7 +81,7 @@ function mxFotoPaddock(foto) {
 var mxGar = (function() {
   var _s = { cfg: {}, motos: [], idx: 0, cols: [], hist: [] };
   var _seleccionFoto = null, _fotoSeleccionada = 0, _edicionFoto = null, _tareaIA = null, _syncSetup = 0, _colaNube = Promise.resolve(), _estadoSetup = "";
-  var _fotoCarrusel = null, _timerCarrusel = null, _cuentagotasActivo = false, _timerPintura3D = null;
+  var _fotoCarrusel = null, _timerCarrusel = null, _timerBorradorSetup = null, _cuentagotasActivo = false, _timerPintura3D = null;
   var _categoriasCargadas=false, _categoriasCargando=null, _categoriaCola=Promise.resolve();
   var _eliminandoCategoria=false;
   var modelosCategoria={MX:"Losi Promoto-MX",SM:"Losi Promoto-SM",PISTA_1_5:"RG Evolution",RALLY:"Rally RC",
@@ -502,6 +502,9 @@ var mxGar = (function() {
         var fotos = document.createElement("details");
         fotos.className = "garaje-acordeon garaje-fotos";
         fotos.innerHTML = "<summary>📸 FOTOS</summary>";
+        fotos.addEventListener("toggle", function() {
+          if (fotos.open) requestAnimationFrame(function(){ centrarFotoSeleccionada(false); });
+        });
         var gridFotos = document.getElementById("gridFotosGar"), tituloFotos = gridFotos.previousElementSibling;
         [tituloFotos, gridFotos, document.getElementById("estadoFotosGar"), sg.querySelector(".foto-acciones-compartidas"),
           document.getElementById("fotoCamaraNativa"), document.getElementById("fotoGaleria"),
@@ -517,11 +520,26 @@ var mxGar = (function() {
         guardar.parentNode.insertBefore(paddock, guardar);
         if(!sg._mxEventosSetup) {
           sg._mxEventosSetup=true;
-          sg.addEventListener("input", actualizarFichaCarrusel);
+          sg.addEventListener("input", function(ev) {
+            actualizarFichaCarrusel(ev);
+            if (ev.target.closest && ev.target.closest(".garaje-setup")) programarBorradorSetup();
+          });
           sg.addEventListener("change", function(ev){
             actualizarFichaCarrusel(ev);
+            if (ev.target.closest && ev.target.closest(".garaje-setup")) programarBorradorSetup();
             if(ev.target.id==="setup_propulsion")actualizarPropulsionGar();
             if(ev.target.id==="gDisc" && _s.cfg.ingeniero)mxIngeniero.previsualizar(true);
+          });
+          sg.addEventListener("click", function(ev) {
+            var resumen = ev.target.closest && ev.target.closest(".garaje-setup .setup-group>summary");
+            if (!resumen) return;
+            var grupo = resumen.parentElement;
+            setTimeout(function() {
+              if (!grupo.open) return;
+              sg.querySelectorAll(".garaje-setup .setup-group[open]").forEach(function(otro) {
+                if (otro !== grupo) otro.open = false;
+              });
+            }, 0);
           });
           ["input","change"].forEach(function(tipo){ sg.addEventListener(tipo, function(ev){
             if (ev.target.closest && ev.target.closest(".garaje-setup") && _s.cfg.onSetupPreview) _s.cfg.onSetupPreview();
@@ -609,7 +627,8 @@ var mxGar = (function() {
     var escena = document.getElementById("escenaGaraje");
     if (escena) escena.innerHTML = mxHangarHtml(m, mxFotoHangar(m));
     if (_s.cfg.onGarageChange) _s.cfg.onGarageChange();
-    document.getElementById("gridFotosGar").innerHTML = [0, 1, 2, 3].map(function(i) {
+    var gridFotos = document.getElementById("gridFotosGar");
+    gridFotos.innerHTML = [0, 1, 2, 3].map(function(i) {
       var recorte = Array.isArray(m.fotosRecortadas) && m.fotosRecortadas[i];
       var fotoSeleccionada=typeof _fotoSeleccionada === "number" ? _fotoSeleccionada : 0;
       var seleccion = ' role="button" tabindex="0" aria-label="Seleccionar foto ' + nom[i] + '" aria-pressed="' + (i === fotoSeleccionada) + '" onclick="mxGar.seleccionarFoto(' + i + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();mxGar.seleccionarFoto(' + i + ')}"';
@@ -617,6 +636,25 @@ var mxGar = (function() {
         '<div class="foto-slot checker"' + seleccion + '>' +
         (fts[i] ? '<img src="' + esc(recorte || fts[i]) + '" alt="Foto ' + nom[i] + '" onclick="mxGar.capturarColorFoto(event,' + i + ')">' : '<span>Sin foto</span>') + '</div></div>';
     }).join("");
+    if (!gridFotos._mxCarruselFotos) {
+      gridFotos._mxCarruselFotos = true;
+      gridFotos.addEventListener("scroll", function() {
+        if (gridFotos._mxFotoScrollTimer) clearTimeout(gridFotos._mxFotoScrollTimer);
+        gridFotos._mxFotoScrollTimer = setTimeout(function() {
+          gridFotos._mxFotoScrollTimer = null;
+          var centro = gridFotos.getBoundingClientRect().left + gridFotos.clientWidth / 2;
+          var indice = 0, distancia = Infinity;
+          Array.prototype.forEach.call(gridFotos.children, function(tarjeta, i) {
+            var rect = tarjeta.getBoundingClientRect(), delta = Math.abs(rect.left + rect.width / 2 - centro);
+            if (delta < distancia) { distancia = delta; indice = i; }
+          });
+          if (indice !== _fotoSeleccionada) {
+            _fotoSeleccionada = indice;
+            actualizarSeleccionFoto();
+          }
+        }, 90);
+      }, {passive:true});
+    }
     actualizarSeleccionFoto();
     if (_s.cfg.galeriaUnificada) pintarCarrusel();
   }
@@ -705,6 +743,44 @@ var mxGar = (function() {
     detalle.innerHTML = '<b>📋 REGLAJES '+(coche?'DEL COCHE':'DE LA MOTO')+'</b><div class="garaje-ficha-reglajes">' + mxFichaHtml(vista,true) + '</div>';
     valoracion.textContent = (typeof modoRally!=="undefined"&&modoRally?"🎙️ Copiloto · ":"🎙️ Ingeniero · ") + (_s.cfg.ingeniero ? mxIngeniero.resumenSetup() : "Valoración no disponible.");
   }
+  function programarBorradorSetup() {
+    if (_timerBorradorSetup) clearTimeout(_timerBorradorSetup);
+    _timerBorradorSetup = setTimeout(persistirSetupLocal, 350);
+  }
+  function persistirSetupLocal() {
+    if (_timerBorradorSetup) clearTimeout(_timerBorradorSetup);
+    _timerBorradorSetup = null;
+    var moto = _s.motos[_s.idx], fichaEl = document.getElementById("camposFichaGar");
+    if (!moto || !fichaEl) return false;
+    var ficha = Object.assign({}, moto.setup && moto.setup.ficha || {});
+    if (typeof MX_FICHA_GRUPOS !== "undefined") MX_FICHA_GRUPOS.forEach(function(grupo) {
+      grupo.campos.forEach(function(campo) {
+        if (campo.key === "disc") return;
+        var el = document.getElementById(campo.id || "setup_" + campo.key);
+        if (!el) return;
+        var valor = String(el.value || "").trim();
+        if (campo.key === "grosorLean") {
+          var manual = document.getElementById("setup_grosorLean_mm");
+          if (manual && manual.value.trim()) valor = manual.value.trim() + " mm";
+        }
+        ficha[campo.key] = valor;
+      });
+    });
+    var disc = document.getElementById("gDisc");
+    if (disc && disc.value) moto.disc = disc.value;
+    moto.setup = moto.setup || {};
+    var anterior = {terr:"gTerr",horq:"gHorq",amort:"gAmort",des:"gDes",neum:"gNeum",gyro:"gGyroLegacy"};
+    Object.keys(anterior).forEach(function(clave) {
+      var el = document.getElementById(anterior[clave]);
+      if (el) moto.setup[clave] = el.value.trim();
+    });
+    moto.setup = Object.assign({}, moto.setup || {}, {ficha:ficha});
+    if (!saveMotos()) return false;
+    _estadoSetup = "Borrador guardado en este móvil. Pulsa GUARDAR para sincronizarlo.";
+    var estado = document.getElementById("gEstadoSetup");
+    if (estado) estado.textContent = _estadoSetup;
+    return true;
+  }
   function centrarMotoCarrusel() {
     var carrusel = document.querySelector(".garaje-carrusel"), tarjeta = carrusel && carrusel.querySelector(".garaje-ficha-moto.activa");
     if (!tarjeta || !carrusel.clientWidth) return;
@@ -712,12 +788,23 @@ var mxGar = (function() {
     carrusel.scrollLeft += (rect.left + rect.width / 2) - centro;
   }
 
+  function centrarFotoSeleccionada(suave) {
+    var grid = document.getElementById("gridFotosGar"), tarjeta = grid && grid.children[_fotoSeleccionada];
+    if (!tarjeta || !grid.clientWidth) return;
+    var gridRect = grid.getBoundingClientRect(), tarjetaRect = tarjeta.getBoundingClientRect();
+    var left = grid.scrollLeft + tarjetaRect.left - gridRect.left - (grid.clientWidth - tarjeta.clientWidth) / 2;
+    grid.scrollTo({left:left, behavior:suave ? "smooth" : "auto"});
+  }
+
   function actualizarSeleccionFoto() {
     var indiceFoto=typeof _fotoSeleccionada === "number" ? _fotoSeleccionada : 0;
     var m = _s.motos[_s.idx] || _s.motos[0], foto = m.fotos && m.fotos[indiceFoto];
     var recorte = m.fotosRecortadas && m.fotosRecortadas[indiceFoto];
     if (typeof document.querySelectorAll !== "function") return;
-    document.querySelectorAll("#gridFotosGar .foto-slot").forEach(function(el,i){ el.setAttribute("aria-pressed", i === indiceFoto ? "true" : "false"); });
+    document.querySelectorAll("#gridFotosGar .foto-slot").forEach(function(el,i){
+      el.setAttribute("aria-pressed", i === indiceFoto ? "true" : "false");
+      if (el.parentElement) el.parentElement.classList.toggle("seleccionada", i === indiceFoto);
+    });
     document.querySelectorAll(".foto-acciones-compartidas [data-foto-accion]").forEach(function(el){
       var accion = el.getAttribute("data-foto-accion");
       el.disabled = accion === "restaurarFotoOriginal" ? !recorte : ["quitarFondoIA","abrirEditorFoto","quitarCaballete","borrarFoto"].indexOf(accion) >= 0 && !foto;
@@ -759,11 +846,16 @@ var mxGar = (function() {
       if (!hex) throw new Error("No se pudo interpretar el color para el visor 3D.");
       return this.cambiarPintura3D(hex);
     },
+    persistirSetupLocal: function() {
+     if (!_timerBorradorSetup) return false;
+     return persistirSetupLocal();
+    },
     actualizarFichaCarrusel: actualizarFichaCarrusel,
     seleccionarFoto: function(indice) {
       if (!Number.isInteger(indice) || indice < 0 || indice > 3) throw new RangeError("Foto no válida.");
       _fotoSeleccionada = indice;
       actualizarSeleccionFoto();
+     centrarFotoSeleccionada(true);
     },
     activarCuentagotas: function() {
       _cuentagotasActivo = !_cuentagotasActivo;

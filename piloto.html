@@ -27,7 +27,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612160910">
+<link rel="stylesheet" href="mx.css?v=202612181500">
 <script src="mx-demo.js?v=202612152302"></script>
 <script type="module">
 if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js").catch(function(err){
@@ -91,7 +91,6 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
       <button onclick="vibrar();document.body.classList.toggle('sol')" style="background:#eee;color:#000;padding:6px 7px;font-size:14px">☀️</button>
       <button onclick="vibrar();abrirClimaP()" style="background:#b8e4fa;color:#000;padding:6px 7px;font-size:14px">🌤️ Clima</button>
       <button id="btnVozP" onclick="vibrar();toggleVozP()" style="background:#20c997;color:#000;padding:6px 8px;font-size:14px">Voz ON</button>
-      <button id="btnSalirPiloto" onclick="vibrar();volverPiloto()" style="background:#3b5365;color:#fff;padding:6px 8px;font-size:14px">← ATRÁS</button>
       <button id="btnRegistroDemoP" type="button" onclick="vibrar();salirPiloto()" hidden style="background:#20c997;color:#000;padding:6px 8px;font-size:14px">Crear cuenta</button>
     </div>
     <div id="selectorCategoriaDemo" hidden>
@@ -107,6 +106,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
       <div id="avisoPrivacidadCategoriasP" hidden>Los reglajes y tandas sincronizados pueden ser leídos o modificados por terceros con las reglas actuales. No guardes información privada en ellos.</div>
     </div>
   </div>
+  <button id="btnSalirPiloto" type="button" onclick="vibrar();volverPiloto()" aria-label="Volver o salir de la aplicación" style="background:#3b5365;color:#fff;padding:6px 8px;font-size:14px">← ATRÁS</button>
   <section class="card piloto-identidad-card" aria-label="Progreso y estadísticas del piloto">
     <div class="piloto-banner-top">
       <div class="piloto-banner-info">
@@ -723,8 +723,8 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   }
   ["mx-auth.js?v=202612160400","mx-core.js?v=202612171000","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612181200",
    "mx-radio.js?v=202612181200","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612160919",
-   "mx-garaje.js?v=202612160910","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612160919",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612141600","mx-telemetria-vueltas.js?v=202612160917","mx-piloto.js?v=202612181200","mx-telemetria-trazado.js?v=202612160917","mx-radio-piloto.js?v=202612181200",
+   "mx-garaje.js?v=202612181500","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612160919",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612141600","mx-telemetria-vueltas.js?v=202612160917","mx-piloto.js?v=202612181500","mx-telemetria-trazado.js?v=202612160917","mx-radio-piloto.js?v=202612181200",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612081320"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
