@@ -1599,6 +1599,18 @@ function volverPiloto() {
     actualizarAtrasModalPilotoP();
     return;
   }
+  if (_vistaPiloto === "garaje") {
+    var panelGaraje = document.querySelector("#sec_garaje #slotGaraje .garaje-acordeon[open], #sec_garaje>#parqueBateriasP[open]");
+    if (panelGaraje) {
+      panelGaraje.querySelectorAll(".setup-group[open]").forEach(function(grupo){ grupo.open = false; });
+      panelGaraje.open = false;
+      var motoActiva = document.querySelector("#slotGaraje .garaje-ficha-moto.activa");
+      if (motoActiva) requestAnimationFrame(function(){
+        motoActiva.scrollIntoView({behavior:"smooth",block:"center",inline:"center"});
+      });
+      return;
+    }
+  }
   if (_soloIndividual && _vistaPiloto !== "showroom") {
     if (_vistaPiloto === "ingeniero") verTab("sala");
     else alert("Detén la sesión individual antes de salir de la pista.");

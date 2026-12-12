@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612181500-garage-navigation-setup";
+var CACHE_NAME = "mxp-cache-v202612181600-garage-panel-back-save";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [

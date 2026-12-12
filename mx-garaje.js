@@ -490,15 +490,30 @@ var mxGar = (function() {
             '<input id="gTerr" placeholder="Terreno (Seco / Agarre)"><input id="gHorq" placeholder="Horquilla (ej. 50wt)">' +
             '<input id="gAmort" placeholder="Amortiguador (ej. 35wt)"><input id="gDes" placeholder="Piñon/Corona (12T/40T)">' +
             '<input id="gNeum" placeholder="Neumaticos (MX53)"><input id="gGyroLegacy" placeholder="MS6X (ej. 60% / Dirt)">' +
-          '</div></details></details><div id="gEstadoSetup" role="status" aria-live="polite"></div>' +
+          '</div></details><div id="gEstadoSetup" role="status" aria-live="polite"></div>' +
+          '<div class="garaje-guardar" style="display:flex;gap:6px;margin:14px auto 4px">' +
+            '<button onclick="vibrar(25);mxGar.guardarMoto()" style="background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">💾 GUARDAR SETUP</button>' +
+          '</div></details>' +
           '<details class="garaje-acordeon garaje-mantenimiento"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '><summary>🛠️ MANT.<span id="resumenDesgasteGar"></span></summary>' +
           '<div id="infoDesgasteGar" style="margin-top:8px;font-size:11px;color:#aaa;background:#101218;padding:7px;border-radius:7px"></div></details>' +
-          '<div class="garaje-guardar" style="display:flex;gap:6px;margin-bottom:6px">' +
-            '<button onclick="vibrar(25);mxGar.guardarMoto()" style="flex:2;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">💾 GUARDAR</button>' +
-          '</div>' +
         '</div>';
       if (_s.cfg.galeriaUnificada) {
         var setup = sg.querySelector(".garaje-setup");
+        var secGaraje = document.getElementById("sec_garaje");
+        if (secGaraje && !secGaraje._mxAcordeonesUnicos) {
+          secGaraje._mxAcordeonesUnicos = true;
+          secGaraje.addEventListener("click", function(ev) {
+            var resumen = ev.target.closest && ev.target.closest("#slotGaraje .garaje-acordeon>summary, #parqueBateriasP>summary");
+            if (!resumen) return;
+            var panel = resumen.parentElement;
+            setTimeout(function() {
+              if (!panel.open) return;
+              secGaraje.querySelectorAll("#slotGaraje .garaje-acordeon[open], #parqueBateriasP[open]").forEach(function(otro) {
+                if (otro !== panel) otro.open = false;
+              });
+            }, 0);
+          });
+        }
         var fotos = document.createElement("details");
         fotos.className = "garaje-acordeon garaje-fotos";
         fotos.innerHTML = "<summary>📸 FOTOS</summary>";
@@ -516,8 +531,6 @@ var mxGar = (function() {
         gestion.appendChild(document.getElementById("gMod").closest(".grid2"));
         gestion.appendChild(sg.querySelector(".setup-tools"));
         setup.parentNode.insertBefore(gestion, setup);
-        var paddock = sg.querySelector(".garaje-paddock"), guardar = sg.querySelector(".garaje-guardar");
-        guardar.parentNode.insertBefore(paddock, guardar);
         if(!sg._mxEventosSetup) {
           sg._mxEventosSetup=true;
           sg.addEventListener("input", function(ev) {
@@ -1238,6 +1251,10 @@ var mxGar = (function() {
     },
     guardarMoto: function() {
       var ficha = mxFichaLeer(); if (!ficha) return false;
+      if (_timerBorradorSetup) clearTimeout(_timerBorradorSetup);
+      _timerBorradorSetup = null;
+      var setupAbierto = document.querySelector(".garaje-setup");
+      var conservarSetupAbierto = !!(setupAbierto && setupAbierto.open);
       var gn = document.getElementById("gNomPil"), m = _s.motos[_s.idx], anterior = Object.assign({}, m);
       m.disc = document.getElementById("gDisc").value || "MX";
       m.modelo = document.getElementById("gMod").value.trim() || "Losi Promoto-MX";
@@ -1250,7 +1267,10 @@ var mxGar = (function() {
       });
       if (!saveMotos()) { Object.assign(m, anterior); return false; }
       if (gn && gn.value.trim() && _s.cfg.setNom) _s.cfg.setNom(gn.value.trim());
-      this.pintarGaraje(); this.subirNube();
+      this.pintarGaraje();
+      var setupActualizado = document.querySelector(".garaje-setup");
+      if (conservarSetupAbierto && setupActualizado) setupActualizado.open = true;
+      this.subirNube();
       alert(_s.cfg.demo?"Moto y reglajes guardados en memoria para esta demostración.":"Moto y reglajes guardados en este móvil. Comprueba el estado de sincronización con el circuito.");
       return true;
     },
