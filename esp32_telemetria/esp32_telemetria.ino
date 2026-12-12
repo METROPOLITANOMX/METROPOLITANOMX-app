@@ -3,7 +3,7 @@
  * NimBLE-Arduino 2.x, TinyGPSPlus and EspSoftwareSerial.
  *
  * GPS: TX -> GPIO6, RX -> GPIO7. CC3D telemetry: TX -> GPIO20,
- * RX -> GPIO21. SRXL2 throttle CH2: RX -> GPIO3 at 115200 baud.
+ * RX -> GPIO21. SRXL2 throttle CH1: RX -> GPIO3 at 115200 baud.
  * Steering PWM -> GPIO2; front-brake PWM -> GPIO4. All signals must be 3.3 V and share ground.
  * Set the CC3D MainPort or FlexiPort to Telemetry and disconnect its USB
  * data cable: on these firmware versions USB takes priority over UART.
@@ -46,7 +46,11 @@ static const uint8_t SRXL2_FRAME_HEADER = 0xA6;
 static const uint8_t SRXL2_CONTROL_PACKET = 0xCD;
 static const uint8_t SRXL2_CHANNEL_CMD = 0x00;
 static const uint8_t SRXL2_FAILSAFE_CMD = 0x01;
-static const uint8_t SRXL2_THROTTLE_CHANNEL = 1; // Spektrum CH2, zero-based.
+static const uint8_t SRXL2_THROTTLE_CHANNEL = 0; // Spektrum CH1, zero-based.
+static const uint16_t SRXL2_THROTTLE_MIN = 13664;
+static const uint16_t SRXL2_THROTTLE_CENTER = 33056;
+static const uint16_t SRXL2_THROTTLE_MAX = 53968;
+static const uint16_t SRXL2_THROTTLE_DEADBAND = 500;
 static const uint8_t SRXL2_MAX_FRAME_LENGTH = 80;
 static const bool SRXL2_THROTTLE_INVERTED = false;
 
@@ -65,6 +69,9 @@ static uint8_t srxl2Frame[SRXL2_MAX_FRAME_LENGTH] = {};
 static uint8_t srxl2FrameLength = 0, srxl2ExpectedLength = 0;
 static uint32_t srxl2LastByteAt = 0, srxl2LastThrottleAt = 0, srxl2ValidFrames = 0;
 static uint16_t srxl2RawThrottle = 0;
+static uint16_t srxl2ChannelRaw[32] = {};
+static uint32_t srxl2ChannelMask = 0;
+static uint8_t srxl2LastCommand = 0xFF;
 static int srxl2Throttle = -999;
 static bool srxl2HasThrottle = false;
 
@@ -155,6 +162,9 @@ bool srxl2DecodeFrame(const uint8_t *frame, uint8_t length, uint32_t now) {
   if (command != SRXL2_CHANNEL_CMD && command != SRXL2_FAILSAFE_CMD) return false;
 
   uint32_t channelMask = srxl2ReadU32(frame + 8);
+  srxl2LastCommand = command;
+  srxl2ChannelMask = channelMask;
+  for (uint8_t channel = 0; channel < 32; ++channel) srxl2ChannelRaw[channel] = 0;
   uint8_t channelCount = 0;
   for (uint8_t channel = 0; channel < 32; ++channel)
     if (channelMask & ((uint32_t)1 << channel)) ++channelCount;
@@ -172,12 +182,19 @@ bool srxl2DecodeFrame(const uint8_t *frame, uint8_t length, uint32_t now) {
   for (uint8_t channel = 0; channel < 32; ++channel) {
     if (!(channelMask & ((uint32_t)1 << channel))) continue;
     uint16_t raw = srxl2ReadU16(frame + valueOffset);
+    srxl2ChannelRaw[channel] = raw;
     if (channel == SRXL2_THROTTLE_CHANNEL) {
-      int32_t delta = (int32_t)raw - 32768;
+      int32_t delta = (int32_t)raw - SRXL2_THROTTLE_CENTER;
       if (SRXL2_THROTTLE_INVERTED) delta = -delta;
-      if (delta >= -327 && delta <= 327) delta = 0;
-      srxl2Throttle = delta >= 0 ?
-        (int)(delta * 100 / 32767) : (int)(delta * 100 / 32768);
+      if (delta > SRXL2_THROTTLE_DEADBAND) {
+        int32_t span = SRXL2_THROTTLE_MAX - SRXL2_THROTTLE_CENTER - SRXL2_THROTTLE_DEADBAND;
+        srxl2Throttle = (int)((delta - SRXL2_THROTTLE_DEADBAND) * 100 / span);
+      } else if (delta < -(int32_t)SRXL2_THROTTLE_DEADBAND) {
+        int32_t span = SRXL2_THROTTLE_CENTER - SRXL2_THROTTLE_MIN - SRXL2_THROTTLE_DEADBAND;
+        srxl2Throttle = -(int)((-delta - SRXL2_THROTTLE_DEADBAND) * 100 / span);
+      } else {
+        srxl2Throttle = 0;
+      }
       srxl2Throttle = constrain(srxl2Throttle, -100, 100);
       srxl2RawThrottle = raw;
       srxl2LastThrottleAt = now;
@@ -547,8 +564,17 @@ void printPreview(const uint8_t *bytes, size_t count) {
 void printDiagnostics(uint32_t now) {
   if ((uint32_t)(now - lastDiagnosticAt) < 5000) return;
   lastDiagnosticAt = now;
-  Monitor.printf("SRXL2 GPIO3 RX: 115200 baud tramas=%lu CH2 raw=%u acelerador/freno=%d%%\n",
+  Monitor.printf("SRXL2 GPIO3 RX: 115200 baud tramas=%lu CH1 gas raw=%u acelerador/freno=%d%%\n",
     (unsigned long)srxl2ValidFrames, (unsigned)srxl2RawThrottle, srxl2ThrottleValue(now));
+  Monitor.printf("SRXL2 canales: cmd=0x%02X mask=0x%08lX", srxl2LastCommand,
+    (unsigned long)srxl2ChannelMask);
+  if (srxl2LastCommand == SRXL2_CHANNEL_CMD) {
+    for (uint8_t channel = 0; channel < 32; ++channel) {
+      if (srxl2ChannelMask & ((uint32_t)1 << channel))
+        Monitor.printf(" CH%u=%u", channel + 1, (unsigned)srxl2ChannelRaw[channel]);
+    }
+  }
+  Monitor.println();
   Monitor.printf("CC3D GPIO20 RX / GPIO21 TX: baud=%lu bytes=%lu tramas=%lu CRC_error=%lu cabecera_error=%lu estado=%d\n",
     (unsigned long)baudRate, (unsigned long)ccBytes, (unsigned long)ccFrames,
     (unsigned long)ccBadCrc, (unsigned long)ccBadHeader, flightStatus == 255 ? -1 : flightStatus);
@@ -738,7 +764,7 @@ void setup() {
   baudStarted = millis();
   lastSampleAt = millis();
   Monitor.println("METROPOLITANO-BLE ready");
-  Monitor.println("SRXL2 en GPIO3 RX 115200, CH2=acelerador/freno; Direccion GPIO2 y freno delantero GPIO4 por PWM.");
+  Monitor.println("SRXL2 en GPIO3 RX 115200, CH1=acelerador/freno; Direccion GPIO2 y freno delantero GPIO4 por PWM.");
   Monitor.println("Diagnostico cada 5 segundos; Monitor USB 115200 baud.");
 }
 
