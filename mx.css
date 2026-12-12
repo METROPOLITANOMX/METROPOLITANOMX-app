@@ -2522,3 +2522,158 @@ body.piloto-hud .garaje-fotos #gridFotosGar .foto-card>b{font-size:13px;letter-s
   body.piloto-hud .garaje-fotos #gridFotosGar>.foto-card{flex-basis:86vw}
   body.piloto-hud .garaje-fotos #gridFotosGar .foto-slot{height:clamp(210px,64vw,360px)}
 }
+
+body.piloto-hud .piloto-top-controls{
+  background:rgba(7,11,17,.78)!important;border-color:rgba(155,190,218,.22)!important;
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)
+}
+body.piloto-hud #btnSalirPiloto{
+  background:rgba(9,15,22,.86)!important;border-color:rgba(188,214,234,.42);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)
+}
+body.piloto-hud #sec_garaje{
+  flex:1 1 0;min-height:0;grid-template-columns:repeat(6,minmax(0,1fr));
+  grid-auto-flow:row dense;align-content:space-between;gap:clamp(6px,1vh,10px);
+  padding:calc(52px + env(safe-area-inset-top,0px)) 10px calc(12px + env(safe-area-inset-bottom,0px))
+}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-carrusel{
+  order:0;grid-column:1/-1;height:clamp(250px,42vh,520px);min-height:0;
+  align-items:stretch;padding:0;scroll-padding-inline:3%
+}
+body.piloto-hud .garaje-ficha-moto,
+body.piloto-hud .garaje-ficha-moto.activa{
+  position:relative;flex:0 0 94%;height:100%;min-height:0;max-width:none;
+  padding:0!important;overflow:hidden;border:1px solid rgba(123,158,190,.55);
+  border-radius:16px;background:#0d1015;scroll-snap-align:center
+}
+body.piloto-hud .garaje-ficha-titulo{
+  position:absolute;top:12px;left:12px;z-index:4;width:auto;max-width:calc(100% - 24px);
+  margin:0;padding:8px 12px!important;border:1px solid rgba(255,215,95,.65)!important;
+  border-radius:9px;background:rgba(6,11,18,.78)!important;color:#ffe27a!important;
+  box-shadow:0 3px 14px rgba(0,0,0,.4)!important;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  font-size:clamp(13px,2vw,18px);line-height:1.15;text-align:left;text-overflow:ellipsis;white-space:nowrap
+}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-carrusel .garaje-ficha-titulo{
+  width:auto;height:auto;min-width:0;min-height:0;max-height:none
+}
+body.piloto-hud .garaje-ficha-imagen{
+  position:absolute;inset:0;display:grid;place-items:center;height:auto!important;margin:0;
+  overflow:hidden;border-radius:inherit;isolation:isolate;
+  background:radial-gradient(circle at 50% 45%,#242933 0%,#0d1015 80%)
+}
+body.piloto-hud .garaje-ficha-imagen::before{
+  content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background-image:linear-gradient(rgba(185,205,225,.055) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(185,205,225,.055) 1px,transparent 1px);
+  background-size:32px 32px;mask-image:radial-gradient(circle at 50% 48%,#000 0%,transparent 84%)
+}
+body.piloto-hud .garaje-ficha-imagen::after{
+  content:"";position:absolute;right:20%;bottom:8%;left:20%;z-index:1;height:9%;
+  border-radius:50%;background:rgba(0,0,0,.68);filter:blur(16px);pointer-events:none
+}
+body.piloto-hud .garaje-ficha-imagen img{
+  position:relative;z-index:2;width:95%;height:95%;object-fit:contain;
+  filter:drop-shadow(0 10px 13px rgba(0,0,0,.68))
+}
+body.piloto-hud .garaje-carrusel-sin-foto{position:relative;z-index:2;font-size:14px}
+body.piloto-hud .garaje-ficha-moto::before,
+body.piloto-hud .garaje-ficha-moto::after{
+  position:absolute;top:50%;z-index:3;display:grid;place-items:center;width:34px;height:54px;
+  border:1px solid rgba(210,225,238,.18);border-radius:10px;background:rgba(5,10,16,.34);
+  color:rgba(235,243,250,.68);font-size:30px;font-weight:600;line-height:1;pointer-events:none;
+  transform:translateY(-50%)
+}
+body.piloto-hud .garaje-ficha-moto::before{content:"‹";left:8px}
+body.piloto-hud .garaje-ficha-moto::after{content:"›";right:8px}
+body.piloto-hud #selectorModelo3DGar{
+  position:absolute;top:12px;right:12px;z-index:5;width:min(240px,42%);max-height:calc(100% - 76px);
+  overflow:auto;background:rgba(7,12,18,.78);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)
+}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-acordeon,
+body.piloto-hud #sec_garaje>#parqueBateriasP{min-width:0;width:100%;margin:0}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-acordeon.garaje-setup{
+  order:1;grid-column:1/-1;border:1px solid rgba(255,195,70,.7);
+  background:linear-gradient(145deg,rgba(34,28,18,.94),rgba(9,14,20,.96))
+}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-fotos{order:2;grid-column:span 3}
+body.piloto-hud #sec_garaje>#parqueBateriasP{order:3;grid-column:span 3}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-mantenimiento{order:4;grid-column:span 3}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-paddock{order:5;grid-column:span 3}
+body.piloto-hud #sec_garaje #slotGaraje>.card>div:first-child{
+  order:6;grid-column:span 2;min-width:0;margin:0
+}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-acordeon.garaje-gestion{
+  order:7;grid-column:span 2
+}
+body.piloto-hud #sec_garaje #slotGaraje>.card>button[onclick="mxGar.eliminarMoto()"]{
+  order:8;grid-column:span 2;width:100%;min-width:0;height:auto!important;
+  min-height:52px!important;max-height:52px!important;margin:0!important;padding:6px!important;
+  font-size:clamp(10px,2.6vw,14px)!important;line-height:1.1;white-space:normal
+}
+body.piloto-hud #sec_garaje #slotGaraje>.card>div:first-child button{
+  height:52px!important;min-height:52px!important;max-height:52px!important;padding:6px!important;
+  font-size:clamp(10px,2.6vw,14px)!important;line-height:1.1;white-space:normal
+}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-gestion:not([open])>summary{
+  height:50px;min-height:50px
+}
+body.piloto-hud #sec_garaje .garaje-acordeon:not([open]),
+body.piloto-hud #sec_garaje #parqueBateriasP:not([open]){
+  height:52px;min-height:52px;padding:0;border:1px solid rgba(129,157,181,.44);
+  border-radius:11px;background:linear-gradient(155deg,#26313c,#111820);
+  box-shadow:inset 0 1px rgba(255,255,255,.1),0 3px 9px rgba(0,0,0,.25)
+}
+body.piloto-hud #sec_garaje .garaje-acordeon>summary,
+body.piloto-hud #sec_garaje #parqueBateriasP>summary{
+  display:flex;align-items:center;justify-content:center;gap:7px;width:100%;
+  height:50px;min-height:50px;max-height:none;padding:7px 8px;
+  border-radius:10px;color:#eef4f8;font-size:clamp(11px,2.7vw,15px);
+  line-height:1.1;text-align:center;white-space:normal;overflow-wrap:anywhere
+}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-setup>summary{
+  height:56px;min-height:56px;background:linear-gradient(110deg,#72511a,#342516 62%,#211b15);
+  border:1px solid rgba(255,219,120,.7);box-shadow:inset 0 1px rgba(255,255,255,.2),0 0 12px rgba(255,173,38,.22);
+  color:#ffe28c;font-size:clamp(15px,3.2vw,18px);letter-spacing:.04em
+}
+body.piloto-hud #sec_garaje .garaje-acordeon[open],
+body.piloto-hud #sec_garaje #parqueBateriasP[open]{
+  grid-column:1/-1!important;height:auto;min-height:52px;padding:8px;
+  border:1px solid rgba(126,161,190,.56);border-radius:12px;
+  background:linear-gradient(145deg,rgba(19,28,38,.97),rgba(8,13,19,.97));
+  box-shadow:0 8px 22px rgba(0,0,0,.3)
+}
+body.piloto-hud #sec_garaje .garaje-acordeon[open]>summary,
+body.piloto-hud #sec_garaje #parqueBateriasP[open]>summary{
+  justify-content:flex-start;height:auto;min-height:48px;max-height:none;
+  margin-bottom:8px;padding:8px 10px;border-bottom:1px solid rgba(160,185,208,.16);
+  background:linear-gradient(155deg,#26313c,#111820);text-align:left
+}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-setup[open]>summary{
+  background:linear-gradient(110deg,#72511a,#342516 62%,#211b15);color:#ffe28c
+}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-setup .garaje-guardar{
+  display:flex!important;justify-content:center;width:min(260px,100%);margin:14px auto 4px!important
+}
+body.piloto-hud #sec_garaje .garaje-acordeon.garaje-setup .garaje-guardar>button{
+  width:100%!important;min-width:0!important;height:auto!important;min-height:46px!important;
+  max-height:none!important;padding:9px!important;border:1px solid rgba(255,220,125,.78);
+  border-radius:11px;background:linear-gradient(180deg,#ffe27a,#efa800);color:#171107;
+  font-size:14px!important;font-weight:900;box-shadow:inset 0 1px rgba(255,255,255,.42),0 4px 10px rgba(0,0,0,.3)
+}
+body.piloto-hud #sec_garaje .garaje-ficha-acciones-foto{display:none!important}
+@media(max-width:600px){
+  body.piloto-hud #sec_garaje{gap:7px;padding-right:7px;padding-left:7px}
+  body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-carrusel{height:clamp(250px,42vh,390px)}
+  body.piloto-hud .garaje-ficha-moto,
+  body.piloto-hud .garaje-ficha-moto.activa{flex-basis:96%}
+  body.piloto-hud .garaje-ficha-titulo{top:9px;left:9px;max-width:calc(100% - 18px);padding:7px 9px!important}
+  body.piloto-hud #selectorModelo3DGar{top:auto;right:8px;bottom:8px;width:min(210px,54%)}
+  body.piloto-hud #sec_garaje #slotGaraje>.card>div:first-child button{
+    height:52px!important;min-height:52px!important;max-height:52px!important;padding:6px!important;
+    font-size:clamp(10px,2.7vw,13px)!important;line-height:1.1;white-space:normal
+  }
+}
+@media(orientation:landscape) and (max-height:600px){
+  body.piloto-hud #sec_garaje{padding-top:48px}
+  body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-carrusel{height:clamp(210px,44vh,320px)}
+}
