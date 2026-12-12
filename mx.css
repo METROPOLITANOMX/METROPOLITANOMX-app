@@ -2825,3 +2825,18 @@ body.piloto-hud #sec_garaje .garaje-setup .garaje-guardar{width:min(240px,100%);
   body.piloto-hud #sec_garaje .garaje-acordeon.garaje-mantenimiento>summary,
   body.piloto-hud #sec_garaje .garaje-acordeon.garaje-paddock>summary{font-size:0!important}
 }
+
+body.piloto-hud #sec_garaje:has(#slotGaraje .garaje-acordeon[open]),
+body.piloto-hud #sec_garaje:has(>#parqueBateriasP[open]){
+  grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto!important;grid-auto-rows:auto!important;align-content:start!important
+}
+body.piloto-hud #sec_garaje:has(#slotGaraje .garaje-acordeon[open])>:not(#slotGaraje),
+body.piloto-hud #sec_garaje:has(>#parqueBateriasP[open])>:not(#parqueBateriasP),
+body.piloto-hud #sec_garaje:has(#slotGaraje .garaje-acordeon[open]) #slotGaraje>.card>*:not(.garaje-acordeon[open]),
+body.piloto-hud #sec_garaje:has(>#parqueBateriasP[open]) #slotGaraje>.card>*{
+  display:none!important
+}
+body.piloto-hud #sec_garaje:has(#slotGaraje .garaje-acordeon[open]) #slotGaraje>.card>.garaje-acordeon[open],
+body.piloto-hud #sec_garaje:has(>#parqueBateriasP[open])>#parqueBateriasP[open]{
+  grid-column:1/-1!important;grid-row:auto!important;width:100%;min-width:0;height:auto!important;max-height:none!important;min-height:0
+}
