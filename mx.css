@@ -2222,6 +2222,7 @@ body.piloto-hud #sec_ingeniero,
 body.piloto-hud #sec_tiempos{
   flex:1 0 auto;width:100%;max-width:none;margin:0 0 8px;box-sizing:border-box
 }
+body.piloto-hud #sec_tiempos{flex:1 1 0;min-height:0;margin-bottom:0}
 body.piloto-hud #sec_ingeniero .grid3{
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%;margin:0 0 8px
 }
@@ -2249,6 +2250,7 @@ body.piloto-hud #sec_garaje>#bleAvisoGar,
 body.piloto-hud #sec_garaje>#bleGuardadoGar{grid-column:1/-1;order:-1}
 body.piloto-hud #sec_garaje>#bleAvisoGar:empty,
 body.piloto-hud #sec_garaje>#bleGuardadoGar:empty{display:none}
+body.piloto-hud #sec_garaje>#bleAvisoGar{display:none!important}
 body.piloto-hud #sec_garaje #slotGaraje,
 body.piloto-hud #sec_garaje #slotGaraje>.card{display:contents!important}
 body.piloto-hud #sec_garaje #slotGaraje>.card{
