@@ -3,7 +3,8 @@
  * NimBLE-Arduino 2.x, TinyGPSPlus and EspSoftwareSerial.
  *
  * GPS: TX -> GPIO6, RX -> GPIO7. CC3D telemetry: TX -> GPIO20,
- * RX -> GPIO21. All signals must be 3.3 V and share ground.
+ * RX -> GPIO21. SRXL2 throttle CH2: RX -> GPIO3 at 115200 baud.
+ * Steering PWM -> GPIO2; front-brake PWM -> GPIO4. All signals must be 3.3 V and share ground.
  * Set the CC3D MainPort or FlexiPort to Telemetry and disconnect its USB
  * data cable: on these firmware versions USB takes priority over UART.
  * GPIO2 and GPIO8 are boot strapping pins: external circuitry must not
@@ -31,35 +32,41 @@ static HWCDC Monitor;
 static const char *SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 static const char *TX_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
 static const uint8_t LED_PIN = 8;
-static const uint8_t PWM_PINS[] = {2, 3, 4};
+static const uint8_t PWM_PINS[] = {2, 4};
+static const size_t PWM_CHANNEL_COUNT = sizeof(PWM_PINS) / sizeof(PWM_PINS[0]);
 static const uint32_t SAMPLE_MS = 250;
 static const float MISSING = -999.0f;
 static const uint32_t SENSOR_TIMEOUT_MS = 3000;
 static const uint32_t GPS_TIMEOUT_MS = 6000;
 static const uint8_t PULSE_FILTER_SIZE = 5;
+static const uint8_t SRXL2_RX_PIN = 3;
+static const uint32_t SRXL2_BAUD = 115200;
+static const uint32_t SRXL2_TIMEOUT_MS = 100;
+static const uint8_t SRXL2_FRAME_HEADER = 0xA6;
+static const uint8_t SRXL2_CONTROL_PACKET = 0xCD;
+static const uint8_t SRXL2_CHANNEL_CMD = 0x00;
+static const uint8_t SRXL2_FAILSAFE_CMD = 0x01;
+static const uint8_t SRXL2_THROTTLE_CHANNEL = 1; // Spektrum CH2, zero-based.
+static const uint8_t SRXL2_MAX_FRAME_LENGTH = 80;
+static const bool SRXL2_THROTTLE_INVERTED = false;
 
 struct Pulse {
   uint8_t pin;
   volatile uint32_t start;
-  volatile uint32_t fallAt;
   volatile uint32_t last;
-  volatile uint32_t rawLast;
   volatile uint16_t width;
-  volatile uint32_t rawWidth;
-  volatile uint8_t mode;
   volatile uint16_t history[PULSE_FILTER_SIZE];
   volatile uint8_t historyCount;
   volatile uint8_t historyNext;
 };
-static Pulse pulses[3] = {};
+static Pulse pulses[2] = {};
 static portMUX_TYPE pulseMux = portMUX_INITIALIZER_UNLOCKED;
-enum PulseMode : uint8_t { PULSE_NONE, PULSE_STANDARD, PULSE_FAST_HIGH, PULSE_FAST_LOW };
-static uint8_t gpio3CalibrationMode = PULSE_NONE;
-static uint16_t gpio3NeutralUs = 150;
-static uint16_t gpio3MinUs = 0, gpio3MaxUs = 0, gpio3NeutralCandidateUs = 0;
-static uint32_t gpio3NeutralCandidateSince = 0, gpio3NeutralCandidateSum = 0;
-static uint8_t gpio3NeutralCandidateCount = 0;
-static bool gpio3NeutralReady = false;
+static uint8_t srxl2Frame[SRXL2_MAX_FRAME_LENGTH] = {};
+static uint8_t srxl2FrameLength = 0, srxl2ExpectedLength = 0;
+static uint32_t srxl2LastByteAt = 0, srxl2LastThrottleAt = 0, srxl2ValidFrames = 0;
+static uint16_t srxl2RawThrottle = 0;
+static int srxl2Throttle = -999;
+static bool srxl2HasThrottle = false;
 
 uint16_t medianPulseWidth(uint16_t *samples, uint8_t count) {
   for (uint8_t i = 1; i < count; ++i) {
@@ -74,17 +81,11 @@ uint16_t medianPulseWidth(uint16_t *samples, uint8_t count) {
   return count ? samples[count / 2] : 0;
 }
 
-void IRAM_ATTR recordPulse(Pulse *p, uint32_t width, uint8_t mode) {
-  if (p->mode != mode) {
-    p->historyCount = 0;
-    p->historyNext = 0;
-  }
+void IRAM_ATTR recordPulse(Pulse *p, uint32_t width) {
   p->width = (uint16_t)width;
-  p->rawWidth = width;
   p->history[p->historyNext] = (uint16_t)width;
   p->historyNext = (p->historyNext + 1) % PULSE_FILTER_SIZE;
   if (p->historyCount < PULSE_FILTER_SIZE) ++p->historyCount;
-  p->mode = mode;
 }
 
 void IRAM_ATTR pulseEdge(void *arg) {
@@ -92,32 +93,17 @@ void IRAM_ATTR pulseEdge(void *arg) {
   uint32_t now = micros();
   portENTER_CRITICAL_ISR(&pulseMux);
   if (digitalRead(p->pin)) {
-    if (p->pin == 3 && p->fallAt) {
-      uint32_t lowWidth = now - p->fallAt;
-      if (lowWidth >= 5 && lowWidth <= 300) {
-        recordPulse(p, lowWidth, PULSE_FAST_LOW);
-        p->last = now;
-        p->rawLast = now;
-      }
-    }
     p->start = now;
   } else {
-    p->fallAt = now;
     if (p->start) {
       uint32_t width = now - p->start;
-      bool pulsoInvertidoReciente = p->pin == 3 && p->mode == PULSE_FAST_LOW &&
-        p->rawLast && (uint32_t)(now - p->rawLast) <= 12000;
-      if (width >= 800 && width <= 2200 && !pulsoInvertidoReciente) {
-        recordPulse(p, width, PULSE_STANDARD);
+      if (width >= 800 && width <= 2200) {
+        recordPulse(p, width);
         p->last = now;
-        p->rawLast = now;
-      } else if (p->pin == 3 && width >= 5 && width <= 300) {
-        recordPulse(p, width, PULSE_FAST_HIGH);
-        p->last = now;
-        p->rawLast = now;
-      } else if (p->pin != 3) {
+      } else {
         p->width = 0;
       }
+      p->start = 0;
     }
   }
   portEXIT_CRITICAL_ISR(&pulseMux);
@@ -128,110 +114,123 @@ int pwmValue(size_t channel) {
   uint16_t width;
   uint16_t history[PULSE_FILTER_SIZE];
   uint8_t historyCount;
-  uint8_t mode;
   portENTER_CRITICAL(&pulseMux);
   last = pulses[channel].last;
   width = pulses[channel].width;
-  mode = pulses[channel].mode;
   historyCount = pulses[channel].historyCount;
   for (uint8_t i = 0; i < historyCount; ++i) history[i] = pulses[channel].history[i];
   portEXIT_CRITICAL(&pulseMux);
   if (!width || (uint32_t)(micros() - last) > 250000) return -999;
   width = medianPulseWidth(history, historyCount);
-  if (channel == 2) return constrain((int)((width - 1000L) / 10), 0, 100);
-  if (channel == 1) {
-    int32_t neutral = gpio3NeutralReady ? gpio3NeutralUs :
-      (mode == PULSE_STANDARD ? 1500 : 150);
-    int32_t delta = (int32_t)width - neutral;
-    if (mode == PULSE_FAST_LOW) delta = -delta;
-    if (delta >= -3 && delta <= 3) return 0;
-    if (mode == PULSE_FAST_HIGH || mode == PULSE_FAST_LOW) {
-      int32_t span = delta > 0 ? 300 - neutral : neutral - 5;
-      if (span <= 0) return 0;
-      return constrain((int)(delta * 100 / span), -100, 100);
-    }
-    return constrain((int)(delta * 100 / 500), -100, 100);
-  }
+  if (channel == 1) return constrain((int)(((int32_t)width - 1000) / 10), 0, 100);
   return constrain((int)((width - 1500L) / 5), -100, 100);
 }
 
-static uint32_t lastGpio3DiagnosticAt = 0;
-const char *gpio3PulseModeName(uint8_t mode) {
-  switch (mode) {
-    case PULSE_STANDARD: return "standard";
-    case PULSE_FAST_HIGH: return "rapido-alto";
-    case PULSE_FAST_LOW: return "rapido-invertido";
-    default: return "sin-clasificar";
+uint16_t srxl2ReadU16(const uint8_t *data) {
+  return (uint16_t)data[0] | ((uint16_t)data[1] << 8);
+}
+
+uint32_t srxl2ReadU32(const uint8_t *data) {
+  return (uint32_t)data[0] | ((uint32_t)data[1] << 8) |
+    ((uint32_t)data[2] << 16) | ((uint32_t)data[3] << 24);
+}
+
+uint16_t srxl2Crc16(const uint8_t *data, uint8_t length) {
+  uint16_t crc = 0;
+  for (uint8_t i = 0; i < length - 2; ++i) {
+    crc ^= (uint16_t)data[i] << 8;
+    for (uint8_t bit = 0; bit < 8; ++bit)
+      crc = crc & 0x8000 ? (uint16_t)((crc << 1) ^ 0x1021) : (uint16_t)(crc << 1);
+  }
+  return crc;
+}
+
+bool srxl2DecodeFrame(const uint8_t *frame, uint8_t length, uint32_t now) {
+  if (length < 14 || frame[0] != SRXL2_FRAME_HEADER ||
+      frame[1] != SRXL2_CONTROL_PACKET || frame[2] != length) return false;
+  uint16_t crc = srxl2Crc16(frame, length);
+  if ((((uint16_t)frame[length - 2] << 8) | frame[length - 1]) != crc) return false;
+
+  uint8_t command = frame[3];
+  if (command != SRXL2_CHANNEL_CMD && command != SRXL2_FAILSAFE_CMD) return false;
+
+  uint32_t channelMask = srxl2ReadU32(frame + 8);
+  uint8_t channelCount = 0;
+  for (uint8_t channel = 0; channel < 32; ++channel)
+    if (channelMask & ((uint32_t)1 << channel)) ++channelCount;
+  if (length != (uint8_t)(14 + 2 * channelCount)) return false;
+  if (command == SRXL2_FAILSAFE_CMD) {
+    srxl2Throttle = 0;
+    srxl2RawThrottle = 32768;
+    srxl2LastThrottleAt = now;
+    srxl2HasThrottle = true;
+    ++srxl2ValidFrames;
+    return true;
+  }
+
+  uint8_t valueOffset = 12;
+  for (uint8_t channel = 0; channel < 32; ++channel) {
+    if (!(channelMask & ((uint32_t)1 << channel))) continue;
+    uint16_t raw = srxl2ReadU16(frame + valueOffset);
+    if (channel == SRXL2_THROTTLE_CHANNEL) {
+      int32_t delta = (int32_t)raw - 32768;
+      if (SRXL2_THROTTLE_INVERTED) delta = -delta;
+      if (delta >= -327 && delta <= 327) delta = 0;
+      srxl2Throttle = delta >= 0 ?
+        (int)(delta * 100 / 32767) : (int)(delta * 100 / 32768);
+      srxl2Throttle = constrain(srxl2Throttle, -100, 100);
+      srxl2RawThrottle = raw;
+      srxl2LastThrottleAt = now;
+      srxl2HasThrottle = true;
+    }
+    valueOffset += 2;
+  }
+  ++srxl2ValidFrames;
+  return true;
+}
+
+void srxl2ReceiveByte(uint8_t byte, uint32_t now) {
+  if (srxl2FrameLength && (uint32_t)(now - srxl2LastByteAt) > 20) {
+    srxl2FrameLength = 0;
+    srxl2ExpectedLength = 0;
+  }
+  srxl2LastByteAt = now;
+  if (!srxl2FrameLength) {
+    if (byte != SRXL2_FRAME_HEADER) return;
+    srxl2Frame[0] = byte;
+    srxl2FrameLength = 1;
+    return;
+  }
+  if (srxl2FrameLength >= SRXL2_MAX_FRAME_LENGTH) {
+    srxl2FrameLength = 0;
+    srxl2ExpectedLength = 0;
+    return;
+  }
+  srxl2Frame[srxl2FrameLength++] = byte;
+  if (srxl2FrameLength == 3) {
+    srxl2ExpectedLength = srxl2Frame[2];
+    if (srxl2ExpectedLength < 5 || srxl2ExpectedLength > SRXL2_MAX_FRAME_LENGTH) {
+      srxl2FrameLength = byte == SRXL2_FRAME_HEADER ? 1 : 0;
+      srxl2ExpectedLength = 0;
+      if (srxl2FrameLength) srxl2Frame[0] = byte;
+    }
+  } else if (srxl2ExpectedLength && srxl2FrameLength == srxl2ExpectedLength) {
+    srxl2DecodeFrame(srxl2Frame, srxl2FrameLength, now);
+    srxl2FrameLength = 0;
+    srxl2ExpectedLength = 0;
   }
 }
 
-void printGpio3Pulse(uint32_t now) {
-  if ((uint32_t)(now - lastGpio3DiagnosticAt) < 100) return;
-  lastGpio3DiagnosticAt = now;
-
-  uint32_t rawWidth, rawLast;
-  uint16_t history[PULSE_FILTER_SIZE];
-  uint8_t historyCount;
-  uint8_t mode;
-  portENTER_CRITICAL(&pulseMux);
-  rawWidth = pulses[1].rawWidth;
-  rawLast = pulses[1].rawLast;
-  mode = pulses[1].mode;
-  historyCount = pulses[1].historyCount;
-  for (uint8_t i = 0; i < historyCount; ++i) history[i] = pulses[1].history[i];
-  portEXIT_CRITICAL(&pulseMux);
-
-  if (!rawLast || (uint32_t)(micros() - rawLast) > 250000) {
-    gpio3NeutralCandidateCount = 0;
-    if (gpio3NeutralReady) {
-      Monitor.printf("GPIO3 sin senal; modo=%s min=%u us neutral=%u us max=%u us\n",
-        gpio3PulseModeName(mode), (unsigned)gpio3MinUs, (unsigned)gpio3NeutralUs, (unsigned)gpio3MaxUs);
-    } else {
-      Monitor.printf("GPIO3 sin senal; modo=%s min=-- neutral=aprendiendo max=--\n",
-        gpio3PulseModeName(mode));
-    }
-    return;
+void serviceSrxl2(uint32_t now) {
+  while (Serial0.available()) {
+    int byte = Serial0.read();
+    if (byte >= 0) srxl2ReceiveByte((uint8_t)byte, now);
   }
+}
 
-  uint16_t filteredWidth = medianPulseWidth(history, historyCount);
-  if (mode != gpio3CalibrationMode) {
-    gpio3CalibrationMode = mode;
-    gpio3NeutralUs = mode == PULSE_STANDARD ? 1500 : 150;
-    gpio3MinUs = gpio3MaxUs = 0;
-    gpio3NeutralCandidateCount = 0;
-    gpio3NeutralReady = false;
-  }
-  if (!gpio3NeutralReady) {
-    uint32_t diferencia = filteredWidth > gpio3NeutralCandidateUs ?
-      filteredWidth - gpio3NeutralCandidateUs : gpio3NeutralCandidateUs - filteredWidth;
-    if (!gpio3NeutralCandidateCount || diferencia > 3) {
-      gpio3NeutralCandidateUs = filteredWidth;
-      gpio3NeutralCandidateSince = now;
-      gpio3NeutralCandidateSum = filteredWidth;
-      gpio3NeutralCandidateCount = 1;
-    } else {
-      gpio3NeutralCandidateSum += filteredWidth;
-      if (gpio3NeutralCandidateCount < 250) ++gpio3NeutralCandidateCount;
-      gpio3NeutralCandidateUs = (uint16_t)(gpio3NeutralCandidateSum / gpio3NeutralCandidateCount);
-      if ((uint32_t)(now - gpio3NeutralCandidateSince) >= 1000) {
-        gpio3NeutralUs = gpio3NeutralCandidateUs;
-        gpio3MinUs = gpio3MaxUs = gpio3NeutralUs;
-        gpio3NeutralReady = true;
-      }
-    }
-  } else {
-    if (filteredWidth < gpio3MinUs) gpio3MinUs = filteredWidth;
-    if (filteredWidth > gpio3MaxUs) gpio3MaxUs = filteredWidth;
-  }
-
-  if (gpio3NeutralReady) {
-    Monitor.printf("GPIO3 raw=%lu us filtrado=%u us modo=%s min=%u us neutral=%u us max=%u us\n",
-      (unsigned long)rawWidth, (unsigned)filteredWidth, gpio3PulseModeName(mode),
-      (unsigned)gpio3MinUs, (unsigned)gpio3NeutralUs, (unsigned)gpio3MaxUs);
-  } else {
-    Monitor.printf("GPIO3 raw=%lu us filtrado=%u us modo=%s min=aprendiendo neutral=aprendiendo max=aprendiendo\n",
-      (unsigned long)rawWidth, (unsigned)filteredWidth, gpio3PulseModeName(mode));
-  }
+int srxl2ThrottleValue(uint32_t now) {
+  return srxl2HasThrottle && (uint32_t)(now - srxl2LastThrottleAt) <= SRXL2_TIMEOUT_MS ?
+    srxl2Throttle : -999;
 }
 
 struct Sample {
@@ -548,6 +547,8 @@ void printPreview(const uint8_t *bytes, size_t count) {
 void printDiagnostics(uint32_t now) {
   if ((uint32_t)(now - lastDiagnosticAt) < 5000) return;
   lastDiagnosticAt = now;
+  Monitor.printf("SRXL2 GPIO3 RX: 115200 baud tramas=%lu CH2 raw=%u acelerador/freno=%d%%\n",
+    (unsigned long)srxl2ValidFrames, (unsigned)srxl2RawThrottle, srxl2ThrottleValue(now));
   Monitor.printf("CC3D GPIO20 RX / GPIO21 TX: baud=%lu bytes=%lu tramas=%lu CRC_error=%lu cabecera_error=%lu estado=%d\n",
     (unsigned long)baudRate, (unsigned long)ccBytes, (unsigned long)ccFrames,
     (unsigned long)ccBadCrc, (unsigned long)ccBadHeader, flightStatus == 255 ? -1 : flightStatus);
@@ -609,8 +610,8 @@ Sample captureSample(uint32_t now, bool buffered) {
   Sample sample = {};
   sample.ts = (uint64_t)(esp_timer_get_time() / 1000);
   sample.s = pwmValue(0);
-  sample.g = pwmValue(1);
-  sample.fb = pwmValue(2);
+  sample.g = srxl2ThrottleValue(now);
+  sample.fb = pwmValue(1);
   bool attitudeValid = haveAttitude && (uint32_t)(now - attitudeAt) <= SENSOR_TIMEOUT_MS;
   bool accelValid = haveAccel && (uint32_t)(now - accelAt) <= SENSOR_TIMEOUT_MS;
   bool gyroValid = haveGyro && (uint32_t)(now - gyroAt) <= SENSOR_TIMEOUT_MS;
@@ -719,11 +720,14 @@ void setup() {
 
   pinMode(LED_PIN, OUTPUT);
   digitalWrite(LED_PIN, HIGH);
-  for (size_t i = 0; i < 3; ++i) {
+  for (size_t i = 0; i < PWM_CHANNEL_COUNT; ++i) {
     pulses[i].pin = PWM_PINS[i];
     pinMode(PWM_PINS[i], INPUT_PULLUP);
     attachInterruptArg(digitalPinToInterrupt(PWM_PINS[i]), pulseEdge, &pulses[i], CHANGE);
   }
+  if (Serial0.setRxBufferSize(512) < 512) Monitor.println("SRXL2: no se pudo ampliar buffer UART");
+  Serial0.begin(SRXL2_BAUD, SERIAL_8N1, SRXL2_RX_PIN, -1, false);
+  if (!Serial0) Monitor.println("SRXL2: error al iniciar UART0 RX en GPIO3");
   gpsBaudIndex = 0;
   gpsSerial.begin(GPS_BAUDS[gpsBaudIndex], SWSERIAL_8N1, 6, 7, false, 512);
   gpsRestartAt = millis();
@@ -734,14 +738,15 @@ void setup() {
   baudStarted = millis();
   lastSampleAt = millis();
   Monitor.println("METROPOLITANO-BLE ready");
-  Monitor.println("Diagnostico cada 5 segundos; GPIO3: deja el gatillo neutro 1 s; min/neutro/max cada 100 ms; USB 115200 baud.");
+  Monitor.println("SRXL2 en GPIO3 RX 115200, CH2=acelerador/freno; Direccion GPIO2 y freno delantero GPIO4 por PWM.");
+  Monitor.println("Diagnostico cada 5 segundos; Monitor USB 115200 baud.");
 }
 
 void loop() {
   uint32_t now = millis();
+  serviceSrxl2(now);
   serviceGps();
   serviceCc3d(now);
-  printGpio3Pulse(now);
   if ((uint32_t)(now - lastSampleAt) >= SAMPLE_MS) {
     lastSampleAt = now;
     Sample sample = captureSample(now, !subscribed);
