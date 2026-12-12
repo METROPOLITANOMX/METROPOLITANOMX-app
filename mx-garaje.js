@@ -182,6 +182,29 @@ var mxGar = (function() {
     });
     return _categoriaCola;
   }
+  function jsonCategoriaEstable(valor) {
+    if(Array.isArray(valor))return "["+valor.map(jsonCategoriaEstable).join(",")+"]";
+    if(valor&&typeof valor==="object")return "{"+Object.keys(valor).sort().map(function(clave){
+      return JSON.stringify(clave)+":"+jsonCategoriaEstable(valor[clave]);
+    }).join(",")+"}";
+    return JSON.stringify(valor);
+  }
+  function firmaVueltaTanda(valor) {
+    var vuelta=valor&&typeof valor==="object"?valor:{ms:valor};
+    var normalizada=Object.assign({},vuelta,{
+      ms:Number(vuelta.ms),
+      incidente:vuelta.incidente||"",
+      manual:!!vuelta.manual,
+      fueraTiempo:!!vuelta.fueraTiempo,
+      invalidada:!!vuelta.invalidada
+    });
+    return jsonCategoriaEstable(normalizada);
+  }
+  function vueltasTandaIguales(a,b) {
+    return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every(function(vuelta,indice){
+      return firmaVueltaTanda(vuelta)===firmaVueltaTanda(b[indice]);
+    });
+  }
   function sincronizarTandaNube(meta,valores,disc) {
     if(_s.cfg.demo || !_categoriasCargadas || !meta || !meta.id || !Array.isArray(valores))return;
     disc=String(disc || meta.moto && meta.moto.disc || (_s.motos[_s.idx]||{}).disc || "").toUpperCase();
@@ -200,12 +223,12 @@ var mxGar = (function() {
       return mxTransaccionFirebase(ruta,function(actual){
         if(actual && Array.isArray(actual.vueltas)){
           if(actual.vueltas.length>tiempos.length){
-            if(JSON.stringify(actual.vueltas.slice(0,tiempos.length))===JSON.stringify(tiempos))return;
+            if(vueltasTandaIguales(actual.vueltas.slice(0,tiempos.length),tiempos))return;
             conflicto=true;return;
           }
-          if(JSON.stringify(actual.vueltas)!==JSON.stringify(tiempos.slice(0,actual.vueltas.length))){conflicto=true;return;}
+          if(!vueltasTandaIguales(actual.vueltas,tiempos.slice(0,actual.vueltas.length))){conflicto=true;return;}
           if(actual.vueltas.length===tiempos.length &&
-            (Number(actual.meta&&actual.meta.fin)>Number(limpio.fin)||JSON.stringify(actual.meta)===JSON.stringify(limpio)))return;
+            (Number(actual.meta&&actual.meta.fin)>Number(limpio.fin)||jsonCategoriaEstable(actual.meta)===jsonCategoriaEstable(limpio)))return;
         }
         return {meta:limpio,vueltas:tiempos,actualizadoTs:Date.now()};
       });
@@ -213,11 +236,34 @@ var mxGar = (function() {
       if(conflicto)throw new Error("La tanda tiene vueltas diferentes guardadas en otro dispositivo; se conservó la copia local y no se sobrescribió la versión en la nube.");
     }).catch(function(err){console.error("No se pudo sincronizar la tanda:",err);estadoCategorias("Tanda sin sincronizar: "+err.message);});
   }
+  function aplicarResetTandasNube(marca) {
+    var ts=Number(marca), uid=String(_s.cfg.uid||"");
+    if(_s.cfg.demo || !Number.isFinite(ts) || ts<=0)return;
+    var marcaLocal="mxp_tandas_reset_"+uid, anterior=Number(localStorage.getItem(marcaLocal))||0;
+    if(ts<=anterior)return;
+    var prefijo="mxp_hist_"+uid, claves=[];
+    if(typeof localStorage.length==="number" && typeof localStorage.key==="function"){
+      for(var i=0;i<localStorage.length;i++){
+        var clave=localStorage.key(i);
+        if(clave===prefijo || clave.indexOf(prefijo+"_")===0)claves.push(clave);
+      }
+    } else {
+      claves.push(prefijo);
+      Object.keys(modelosCategoria).map(mxCategoriaDisc).forEach(function(disc){claves.push(prefijo+"_"+String(disc).toUpperCase());});
+      claves.push(prefijo+"_SIN_CLASIFICAR");
+    }
+    claves.forEach(function(clave){localStorage.removeItem(clave);});
+    localStorage.setItem(marcaLocal,String(ts));
+    _s.hist=[];
+  }
   function cargarCategoriasNube() {
     if(_s.cfg.demo)return Promise.resolve();
     if(_categoriasCargando)return _categoriasCargando;
     estadoCategorias("Cargando categorías de la cuenta…");
-    _categoriasCargando=fbJson(FB_ROOT+"/pilotos/"+encodeURIComponent(_s.cfg.uid)+"/categorias.json?t="+Date.now(),{cache:"no-store"}).then(function(categorias){
+    _categoriasCargando=fbJson(FB_ROOT+"/tandasResetTs.json?t="+Date.now(),{cache:"no-store"}).then(function(marca){
+      aplicarResetTandasNube(marca);
+      return fbJson(FB_ROOT+"/pilotos/"+encodeURIComponent(_s.cfg.uid)+"/categorias.json?t="+Date.now(),{cache:"no-store"});
+    }).then(function(categorias){
       var moto=_s.motos[_s.idx]||{}, categoriaId=mxCategoriaId(moto.disc||"MX"), disc=mxCategoriaDisc(categoriaId);
       var nodo=categorias&&(categorias[categoriaId]||categorias[disc]);
       if(["MX","SM"].indexOf(disc)<0 || nodo&&nodo.vehiculos&&Object.keys(nodo.vehiculos).length)return categorias;

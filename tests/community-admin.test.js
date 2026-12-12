@@ -183,6 +183,57 @@ test("limpieza administrativa no borra una manga activa y agrupa la limpieza en 
   assert.equal(cambios["circuitos/METROPOLITANO/eventos"],null);
 });
 
+test("borrado global limpia historiales y publica el marcador local sin tocar cuentas",async()=>{
+  const {context:c,elementos}=crearContexto("mx-admin.js"), operaciones=[];
+  c.prompt=()=> "BORRAR TODO";
+  c.mxMonitor={pendientes:()=>[]};
+  c.cargarRaizAdmin=async()=>({});
+  c.fbAdminJson=async(url,opt)=>{
+    if(opt&&opt.method==="PATCH"){operaciones.push({url,opt});return null;}
+    if(url.includes("/circuitos_lista.json"))return {METROPOLITANO:true,OTRO:true};
+    if(url.includes("/circuitos.json?shallow=true"))return {};
+    if(url.includes("/sala.json"))return {estado:"ESPERA",monitor:{estado:"FINALIZADO"}};
+    if(url.includes("/circuitos/")&&url.includes("/pilotos.json?t="))return {ana:{monitorInicio:10}};
+    if(url.includes("/amistosas/")&&url.includes("?shallow=true"))return null;
+    if(url.includes("/pilotos.json?shallow=true"))return {piloto1:true};
+    if(url.includes("/pilotos/piloto1/categorias.json"))return {MX:true,sm:true};
+    if(url.includes("/paddock.json?shallow=true"))return {moto1:true};
+    if(url.includes("/tandasResetTs.json"))return 50;
+    throw new Error("Ruta inesperada: "+url);
+  };
+  await c.borrarTodosTiemposAdmin();
+  assert.equal(operaciones.length,1);
+  assert.equal(operaciones[0].url,"https://firebase.test/mx_pro.json");
+  const cambios=JSON.parse(operaciones[0].opt.body);
+  assert.equal(cambios["pilotos/piloto1/categorias/MX/tandas"],null);
+  assert.equal(cambios["pilotos/piloto1/categorias/sm/tandas"],null);
+  assert.equal(cambios["circuitos/OTRO/records"],null);
+  assert.equal(cambios["circuitos/OTRO/pilotos/ana/vueltas"],0);
+  assert.equal(cambios["telemetriaVueltas"],null);
+  assert.equal(cambios["paddock/moto1/mejorMs"],null);
+  assert.equal(cambios["paddock/moto1/vtas"],0);
+  assert.ok(cambios.tandasResetTs>50);
+  assert.equal(Object.keys(cambios).some(k=>/^cuentas\//.test(k)),false);
+  assert.match(elementos.msgBorrarTodosTiemposAdmin.textContent,/copias locales/);
+  assert.equal(elementos.btnBorrarTodosTiemposAdmin.disabled,false);
+});
+
+test("borrado global se bloquea antes de escribir si hay una manga activa",async()=>{
+  const {context:c,elementos}=crearContexto("mx-admin.js");
+  c.prompt=()=> "BORRAR TODO";
+  c.mxMonitor={pendientes:()=>[]};
+  c.fbAdminJson=async url=>{
+    if(url.includes("/circuitos_lista.json"))return {METROPOLITANO:true};
+    if(url.includes("/circuitos.json?shallow=true"))return {};
+    if(url.includes("/sala.json"))return {estado:"ESPERA",monitor:{estado:"ACTIVO"}};
+    if(url.includes("/pilotos.json?t="))return {};
+    throw new Error("No debe continuar: "+url);
+  };
+  await c.borrarTodosTiemposAdmin();
+  assert.match(elementos.msgBorrarTodosTiemposAdmin.textContent,/No se borró nada/i);
+  assert.equal(elementos.btnBorrarTodosTiemposAdmin.disabled,false);
+});
+
 test("Admin resta la vuelta en el monitor y proyecta la clasificación",async()=>{
   const {context:c}=crearContexto("mx-admin.js"), llamadas=[];
   const monitor={id:"m",estado:"ACTIVO",participantes:{ana:{vueltas:2}}};

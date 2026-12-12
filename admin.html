@@ -126,7 +126,10 @@
           <button onclick="vibrar();borrarHotlapDir()" style="background:#332611;color:#ffc107;font-size:14px">🧹 BORRAR HOTLAP SEMANAL</button>
           <button onclick="vibrar();borrarTiemposDiaDir()" style="background:#3a1c1c;color:#ff6b6b;font-size:14px">🗑️ BORRAR TIEMPOS DEL DIA</button>
           <button id="btnBorrarMundial" onclick="vibrar();borrarMundialDir()" style="grid-column:span 2;background:#4a151b;color:#ff8787;font-size:14px">🌍 BORRAR RANKING MUNDIAL</button>
+          <button id="btnBorrarTodosTiemposAdmin" onclick="vibrar();borrarTodosTiemposAdmin()" style="grid-column:span 2;background:#7a1018;color:#fff;font-size:14px">⚠️ BORRAR TODAS LAS TANDAS Y TIEMPOS DE LA APP</button>
         </div>
+        <div style="font-size:13px;color:#ffb4b4;margin-top:8px">Acción global e irreversible: borra tandas, vueltas, tiempos, rankings y telemetría histórica de todos los pilotos y circuitos; también reinicia las estadísticas de tiempos del Paddock. Conserva cuentas, motos, setups y configuración de circuitos. Requiere que no haya mangas ni salas amistosas activas.</div>
+        <div id="msgBorrarTodosTiemposAdmin" class="admin-msg" role="status" aria-live="polite"></div>
       </div>
     </section>
 
@@ -274,6 +277,6 @@
 <script src="mx-core.js?v=202612160100"></script>
 <script src="mx-monitor.js?v=202612160600"></script>
 <script src="mx-director-admin.js?v=202612121700"></script>
-<script src="mx-admin.js?v=202612160400"></script>
+<script src="mx-admin.js?v=202612190100"></script>
 </body>
 </html>

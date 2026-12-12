@@ -559,6 +559,62 @@ test("una tanda de otra categoría se actualiza sin modificar el historial activ
   assert.equal(almacen.hist_SM,undefined);
 });
 
+test("la sincronización no marca como conflicto una tanda equivalente con formato de vuelta antiguo", async () => {
+  const estado={textContent:""},meta={
+    id:"monitor:rally",circId:"c1",circuito:"Circuito",inicio:1000,fin:0,metros:null,
+    moto:{modelo:"Rally RC",dorsal:"7",disc:"RALLY"},setup_snapshot:null
+  };
+  let actual={meta:{setup_snapshot:null,moto:{disc:"RALLY",dorsal:"7",modelo:"Rally RC"},metros:null,fin:0,inicio:1000,circuito:"Circuito",circId:"c1",id:"monitor:rally"},
+    vueltas:[10000,11000],actualizadoTs:1},escrituras=0;
+  const ctx={console,Date,Number,Array,Object,String,Math,Promise,JSON,FB_ROOT:"/firebase",
+    document:{getElementById:id=>id==="estadoCategoriasP"?estado:null},
+    localStorage:{getItem:()=>null,setItem(){}},
+    fbJson:()=>Promise.resolve({}),
+    mxTransaccionFirebase:(ruta,modificar)=>{
+      const nuevo=modificar(actual);
+      if(nuevo!==undefined){actual=nuevo;escrituras++;}
+      return Promise.resolve(nuevo!==undefined);
+    }};
+  crearContexto(ctx);
+  vm.runInContext(leer("mx-garaje.js"),ctx);
+  ctx.mxGar._s.cfg={uid:"ana",circId:"c1",circNom:"Circuito",demo:false};
+  ctx.mxGar._s.motos=[{disc:"RALLY"}];
+  await ctx.mxGar.cargarCategoriasNube();
+  ctx.mxGar.sincronizarTandaNube(meta,[10000,{ms:11000,incidente:"",manual:false,fueraTiempo:false,invalidada:false}],"RALLY");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(escrituras,0);
+  assert.doesNotMatch(estado.textContent,/Tanda sin sincronizar/);
+});
+
+test("el marcador global borra historial local obsoleto antes de cargar tandas",async()=>{
+  const almacen={
+    mxp_hist_ana:JSON.stringify([{vtas:[9000],tandas:[]}]),
+    mxp_hist_ana_MX:JSON.stringify([{vtas:[10000],tandas:[]}]),
+    mxp_hist_ana_categorias_v1:"1",
+    mxp_gar_ana:JSON.stringify([{modelo:"Losi"}])
+  };
+  const localStorage={
+    getItem:k=>Object.prototype.hasOwnProperty.call(almacen,k)?almacen[k]:null,
+    setItem:(k,v)=>{almacen[k]=v;},
+    removeItem:k=>{delete almacen[k];},
+    get length(){return Object.keys(almacen).length;},
+    key:i=>Object.keys(almacen)[i]||null
+  };
+  const ctx={console,Date,Number,Array,Object,String,Math,Promise,JSON,localStorage,FB_ROOT:"/firebase",
+    document:{getElementById:()=>null},fbJson:url=>Promise.resolve(url.includes("tandasResetTs.json")?200:null)};
+  crearContexto(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+  ctx.mxGar._s.cfg={uid:"ana",circId:"c1",circNom:"Circuito",demo:false};
+  ctx.mxGar._s.motos=[{disc:"RALLY"}];
+  ctx.mxGar._s.hist=[{vtas:[9000],tandas:[]}];
+  await ctx.mxGar.cargarCategoriasNube();
+  assert.equal(almacen.mxp_hist_ana,undefined);
+  assert.equal(almacen.mxp_hist_ana_MX,undefined);
+  assert.equal(almacen.mxp_hist_ana_categorias_v1,undefined);
+  assert.equal(almacen.mxp_tandas_reset_ana,"200");
+  assert.ok(almacen.mxp_gar_ana);
+  assert.equal(ctx.mxGar._s.hist.length,0);
+});
+
 test("reintenta guardar el historial tras un fallo de almacenamiento", () => {
   let falla=true,guardados=0;
   const ctx={console,Date,Number,Array,Object,String,Math,JSON,localStorage:{setItem(){if(falla)throw Error("almacenamiento lleno");guardados++;}},

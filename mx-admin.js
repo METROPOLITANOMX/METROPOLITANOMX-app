@@ -326,6 +326,130 @@ async function borrarMundialDir() {
   }
 }
 
+async function borrarTodosTiemposAdmin() {
+  var boton = document.getElementById("btnBorrarTodosTiemposAdmin");
+  var msg = document.getElementById("msgBorrarTodosTiemposAdmin");
+  if (!boton || boton.disabled) return;
+  if (!confirm("Vas a borrar permanentemente TODAS las tandas, vueltas, tiempos, rankings y telemetría histórica de todos los pilotos y circuitos. No se borrarán cuentas, motos, setups ni configuración. ¿Continuar?")) return;
+  if (prompt("Para confirmar, escribe BORRAR TODO") !== "BORRAR TODO") {
+    msg.textContent = "Borrado cancelado: la confirmación no coincide.";
+    msg.style.color = "#ffc107";
+    return;
+  }
+
+  boton.disabled = true;
+  msg.style.color = "#0dcaf0";
+  msg.textContent = "Comprobando mangas activas y preparando el borrado global…";
+  try {
+    var directoriosCircuitos = await Promise.all([
+      fbAdminJson(FB_ROOT + "/circuitos_lista.json?t=" + Date.now()),
+      fbAdminJson(FB_ROOT + "/circuitos.json?shallow=true&t=" + Date.now())
+    ]);
+    var idsCircuitos = [];
+    Object.keys(directoriosCircuitos[0] || {}).concat(Object.keys(directoriosCircuitos[1] || {})).forEach(function(id) {
+      if (idsCircuitos.indexOf(id) < 0) idsCircuitos.push(id);
+    });
+    if (idsCircuitos.indexOf(circId) < 0) idsCircuitos.push(circId);
+
+    var circuitos = await Promise.all(idsCircuitos.map(async function(id) {
+      var base = FB_ROOT + "/circuitos/" + encodeURIComponent(id);
+      var lectura = await Promise.all([
+        fbAdminJson(base + "/sala.json?t=" + Date.now()),
+        fbAdminJson(base + "/pilotos.json?t=" + Date.now())
+      ]);
+      var salaActiva = lectura[0] || {};
+      var monitor = salaActiva.monitor || {};
+      var pendientes = monitor && typeof mxMonitor !== "undefined" && mxMonitor.pendientes
+        ? mxMonitor.pendientes(monitor).length
+        : Object.keys(monitor.pasosPendientes || {}).length;
+      var estadosActivos = ["WARMUP", "SALIDA_30", "VALLA_MX", "EN_CURSO", "RADAR"];
+      if (monitor.estado === "ACTIVO" || pendientes || estadosActivos.indexOf(salaActiva.estado) >= 0) {
+        throw new Error("No se borró nada: detén la carrera o actividad de " + id + " y espera a que se procesen sus pasos pendientes.");
+      }
+      return { id:id, pilotos:lectura[1] || {} };
+    }));
+
+    var salasActivas = [];
+    for (var c = 0; c < idsCircuitos.length; c++) {
+      var salas = await fbAdminJson(FB_ROOT + "/amistosas/" + encodeURIComponent(idsCircuitos[c]) + ".json?shallow=true&t=" + Date.now());
+      var codigos = Object.keys(salas || {});
+      for (var r = 0; r < codigos.length; r++) {
+        var estado = await fbAdminJson(FB_ROOT + "/amistosas/" + encodeURIComponent(idsCircuitos[c]) + "/" + encodeURIComponent(codigos[r]) + "/status.json?t=" + Date.now());
+        if (estado === "ACTIVE") salasActivas.push(idsCircuitos[c] + " · " + codigos[r]);
+      }
+    }
+    if (salasActivas.length) {
+      throw new Error("No se borró nada: cierra primero las salas amistosas activas (" + salasActivas.slice(0, 3).join(", ") + ").");
+    }
+
+    var idsPilotos = Object.keys(await fbAdminJson(FB_ROOT + "/pilotos.json?shallow=true&t=" + Date.now()) || {});
+    var cambios = {
+      mundial: null,
+      rankingMundial: null,
+      hotlapSemanal: null,
+      telemetriaSesiones: null,
+      telemetriaIndice: null,
+      telemetriaVueltas: null,
+      telemetriaTrazadas: null,
+      amistosas: null,
+      resultados_dia_amistosas: null
+    };
+    var paddock = await fbAdminJson(FB_ROOT + "/paddock.json?shallow=true&t=" + Date.now());
+    Object.keys(paddock || {}).forEach(function(id) {
+      cambios["paddock/" + id + "/mejorMs"] = null;
+      cambios["paddock/" + id + "/vtas"] = 0;
+      cambios["paddock/" + id + "/mvp"] = 0;
+    });
+
+    for (var p = 0; p < idsPilotos.length; p++) {
+      var uidPiloto = idsPilotos[p];
+      var categorias = await fbAdminJson(FB_ROOT + "/pilotos/" + encodeURIComponent(uidPiloto) + "/categorias.json?shallow=true&t=" + Date.now());
+      Object.keys(categorias || {}).forEach(function(categoria) {
+        cambios["pilotos/" + uidPiloto + "/categorias/" + categoria + "/tandas"] = null;
+      });
+    }
+
+    circuitos.forEach(function(circuito) {
+      var base = "circuitos/" + circuito.id;
+      cambios[base + "/records"] = null;
+      cambios[base + "/campeonato"] = null;
+      cambios[base + "/pasos_crono"] = null;
+      cambios[base + "/pasos_lock"] = null;
+      cambios[base + "/salidas_offline"] = null;
+      cambios[base + "/eventos"] = null;
+      cambios[base + "/sala/porra"] = null;
+      var sala = { estado:"ESPERA", tsInicio:0, tsCuenta:0, monitor:null, excluidos:null, ruleta:null, verVivo:false,
+        hotlapMs:null, hotlapTxt:null, ultPasoTs:null, ultPasoTxt:null };
+      Object.keys(sala).forEach(function(campo) { cambios[base + "/sala/" + campo] = sala[campo]; });
+      Object.keys(circuito.pilotos).forEach(function(id) {
+        var piloto = { vueltas:0, ultimaMs:0, mejorMs:0, tsUltimoPaso:0, sensorOk:false, eliminado:false,
+          monitorInicio:null, monitorRevision:null, monitorLegacyTs:null };
+        Object.keys(piloto).forEach(function(campo) {
+          cambios[base + "/pilotos/" + id + "/" + campo] = piloto[campo];
+        });
+      });
+    });
+
+    var marcaReset = Number(await fbAdminJson(FB_ROOT + "/tandasResetTs.json?t=" + Date.now())) || 0;
+    cambios.tandasResetTs = Math.max(Date.now(), marcaReset + 1);
+    msg.textContent = "Borrando tandas y tiempos en Firebase…";
+    await fbAdminJson(FB_ROOT + ".json", { method:"PATCH", body:JSON.stringify(cambios) });
+    msg.style.color = "#20c997";
+    msg.textContent = "✅ Se borraron las tandas, tiempos y rankings globales. Las copias locales se eliminarán cuando cada piloto vuelva a conectarse.";
+    try {
+      await cargarRaizAdmin();
+    } catch (refreshError) {
+      msg.textContent += " No se pudo actualizar la vista de este circuito: " + (refreshError.message || "error");
+    }
+  } catch (err) {
+    console.error("No se pudieron borrar todos los tiempos:", err);
+    msg.style.color = "#ff4d5e";
+    msg.textContent = err.message || "No se pudieron borrar todos los tiempos.";
+  } finally {
+    boton.disabled = false;
+  }
+}
+
 function cargarModoDescargaAdmin() {
   var status = document.getElementById("estadoDescargaLibre"), btn = document.getElementById("btnDescargaLibre");
   fbAdminJson(FB_ROOT + "/config/acceso.json?t=" + Date.now()).then(function(config) {

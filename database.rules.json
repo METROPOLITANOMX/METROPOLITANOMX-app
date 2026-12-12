@@ -5,6 +5,11 @@
     "mx_pro": {
       ".read": false,
       ".write": false,
+      "tandasResetTs": {
+        ".read": true,
+        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com') && newData.isNumber()",
+        ".validate": "newData.isNumber()"
+      },
       "telemetriaEnVivo": {
       ".read": true,
       "$uid": {
@@ -44,6 +49,7 @@
       },
       "telemetriaSesiones": {
         ".read": true,
+        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
         "$categoria": {
           "$circuito": {
             "$uid": {
@@ -57,6 +63,7 @@
       },
       "telemetriaIndice": {
         ".read": true,
+        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
         "$categoria": {
           "$circuito": {
             "$uid": {
@@ -70,6 +77,7 @@
       },
       "telemetriaVueltas": {
         ".read": true,
+        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
         "$categoria": {
           "$circuito": {
             "$uid": {
@@ -89,6 +97,7 @@
       },
       "telemetriaTrazadas": {
         ".read": "auth != null",
+        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
         "$uid": {
           ".write": "auth != null",
           "$categoria": {
@@ -208,6 +217,7 @@
       },
       "hotlapSemanal": {
         ".read": true,
+        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
         "$semana": {
           "$disciplina": {
             ".write": "$semana.matches(/^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$/) && ($disciplina === 'MX' || $disciplina === 'SM' || $disciplina === 'PISTA_1_5' || $disciplina === 'RALLY' || $disciplina === 'TT_1_8' || $disciplina === 'TT_1_10') && ((auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || (auth.token.email === 'richibikergsx@gmail.com')) && !newData.exists()) || (newData.exists() && newData.child('tiempoMs').isNumber() && (!data.exists() || newData.child('tiempoMs').val() < data.child('tiempoMs').val())))",
@@ -242,8 +252,12 @@
         }
       },
       "circuitos": {
+        ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
         "$circId": {
           ".read": true,
+          "records": {
+            ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')"
+          },
           "trazadoGps": {
             ".write": "newData.exists()",
             ".validate": "newData.hasChildren(['version', 'metrosCuerda', 'puntos', 'meta', 'actualizado', 'autor']) && newData.child('version').val() === 1 && newData.child('metrosCuerda').isNumber() && newData.child('metrosCuerda').val() > 0 && newData.child('metrosCuerda').val() < 100000 && newData.child('actualizado').isNumber() && newData.child('autor').isString() && newData.child('autor').val().length <= 128",
@@ -313,6 +327,7 @@
             ".write": true
           },
           "pasos_crono": {
+            ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
             "$pasoId": {
               ".write": "!data.exists() && newData.hasChildren(['ts', 'antId']) && newData.child('ts').isNumber() && newData.child('antId').isString() && newData.child('antId').val().length <= 40"
             }
@@ -326,6 +341,7 @@
             }
           },
           "salidas_offline": {
+            ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
             "$uid": {
               "$sessionId": {
                 ".write": "!data.exists() && newData.hasChildren(['sessionId', 'fecha', 'vueltas']) && newData.child('sessionId').isString() && newData.child('sessionId').val().length <= 120 && newData.child('fecha').isNumber() && newData.child('vueltas').isNumber() && newData.child('vueltas').val() >= 0 && newData.child('vueltas').val() <= 100000"
@@ -357,6 +373,8 @@
         }
       },
       "amistosas": {
+        ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
+        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
         "$circId": {
           ".read": true,
           "$roomId": {
@@ -427,6 +445,7 @@
         }
       },
       "resultados_dia_amistosas": {
+        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
         "$circId": {
           ".read": true,
           "$day": {
@@ -470,6 +489,7 @@
       },
       "rankingMundial": {
         ".read": true,
+        ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
         "$categoria": {
           "$id": {
             ".write": "($categoria === 'MX' || $categoria === 'SM' || $categoria === 'PISTA_1_5' || $categoria === 'RALLY' || $categoria === 'TT_1_8' || $categoria === 'TT_1_10') && newData.hasChildren(['nombre', 'mejorMs', 'disc']) && newData.child('nombre').isString() && newData.child('nombre').val().length <= 40 && newData.child('mejorMs').isNumber() && newData.child('mejorMs').val() > 0 && newData.child('disc').val() === $categoria"
@@ -477,7 +497,12 @@
         }
       },
       "pilotos": {
+        ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
         "$uid": {
+          "categoriaActiva": {
+            ".read": true,
+            ".write": "newData.isString() && (newData.val() === 'mx' || newData.val() === 'sm' || newData.val() === '1_5pista' || newData.val() === 'rally' || newData.val() === '1_8tt' || newData.val() === '1_10tt' || newData.val() === '1_10touring' || newData.val() === '1_10crawler' || newData.val() === '1_8gt' || newData.val() === '1_10drift')"
+          },
           "categorias": {
             ".read": true,
             "$categoria": {
@@ -487,6 +512,7 @@
                 }
               },
               "tandas": {
+                ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
                 "$tanda": {
                   ".write": "($categoria === 'MX' || $categoria === 'SM' || $categoria === 'PISTA_1_5' || $categoria === 'RALLY' || $categoria === 'TT_1_8' || $categoria === 'TT_1_10' || $categoria === 'TOURING_1_10' || $categoria === 'CRAWLER_1_10' || $categoria === 'GT_1_8' || $categoria === 'DRIFT_1_10' || $categoria === 'mx' || $categoria === 'sm' || $categoria === '1_5pista' || $categoria === 'rally' || $categoria === '1_8tt' || $categoria === '1_10tt' || $categoria === '1_10touring' || $categoria === '1_10crawler' || $categoria === '1_8gt' || $categoria === '1_10drift') && newData.hasChildren(['meta', 'actualizadoTs']) && (newData.child('meta/moto/disc').val() === $categoria || ($categoria === 'mx' && newData.child('meta/moto/disc').val() === 'MX') || ($categoria === 'sm' && newData.child('meta/moto/disc').val() === 'SM') || ($categoria === '1_5pista' && newData.child('meta/moto/disc').val() === 'PISTA_1_5') || ($categoria === 'rally' && newData.child('meta/moto/disc').val() === 'RALLY') || ($categoria === '1_8tt' && newData.child('meta/moto/disc').val() === 'TT_1_8') || ($categoria === '1_10tt' && newData.child('meta/moto/disc').val() === 'TT_1_10') || ($categoria === '1_10touring' && newData.child('meta/moto/disc').val() === 'TOURING_1_10') || ($categoria === '1_10crawler' && newData.child('meta/moto/disc').val() === 'CRAWLER_1_10') || ($categoria === '1_8gt' && newData.child('meta/moto/disc').val() === 'GT_1_8') || ($categoria === '1_10drift' && newData.child('meta/moto/disc').val() === 'DRIFT_1_10')) && newData.child('meta/id').isString() && newData.child('meta/id').val().length <= 200 && newData.child('actualizadoTs').isNumber()"
                 }
