@@ -34,7 +34,7 @@ var mxZonaPista = (function() {
       if (cerrada || consultando || (fuente && fuente.readyState === 1)) return;
       consultando = true;
       var anterior = revision;
-      mxFetchConTimeout(url(circuito) + "?t=" + Date.now(), { cache:"no-store" }, 6000)
+      mxFetchPublicoConTimeout(url(circuito) + "?t=" + Date.now(), { cache:"no-store" }, 6000)
         .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
         .then(function(z) {
           if (cerrada || revision !== anterior) return;

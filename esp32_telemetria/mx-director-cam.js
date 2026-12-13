@@ -174,12 +174,12 @@ function guardarZonaPistaDir(soloSiVacia) {
   var timeout = controlador ? setTimeout(function() { controlador.abort(); }, 7000) : null;
   var escritura = soloSiVacia ?
     mxTransaccionFirebase(mxZonaPista.url(circId), function(actual) { return actual === null ? zona : undefined; }, 0, controlador ? controlador.signal : undefined) :
-    mxFetchConTimeout(mxZonaPista.url(circId), { method:"PUT", body:JSON.stringify(zona) }, 7000)
+    mxFetchPublicoConTimeout(mxZonaPista.url(circId), { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(zona) }, 7000)
       .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); });
   escritura
     .then(function(creada) {
       if (!soloSiVacia || creada !== false || _zonaDirPendiente) return;
-      return mxFetchConTimeout(mxZonaPista.url(circId), { cache:"no-store" }, 7000)
+      return mxFetchPublicoConTimeout(mxZonaPista.url(circId), { cache:"no-store" }, 7000)
         .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
         .then(function(actual) { if (!_zonaDirPendiente) aplicarZonaServidorDir(actual); });
     })
