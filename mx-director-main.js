@@ -800,7 +800,7 @@ function iniciarDirector() {
         var esImg = _idImgVistaDir === aid ? _esImgVistaDir : null;
         if (!(rootCache.antenas || {})[aid] || !mxAntenaReciente(_dirAntenasObservadas, aid)) return;
         if (_peticionesVistaDir[aid] && _peticionesVistaDir[aid].liberando) return;
-        if (esImg && esImg.readyState === 1 && Date.now() - (_camImgLastTs[aid] || 0) < 2500) return;
+        if (esImg && esImg.readyState === 1) return;
         if (_camImgPollBusy[aid]) return;
         _camImgPollBusy[aid] = true;
         fetchDirectorFirebase(FB_IMG + "/" + aid + ".json?t=" + Date.now(), { cache: "no-store" }, 7000).then(function(resp){ if(!resp.ok) throw new Error("HTTP " + resp.status); return resp.json(); }).then(function(d){

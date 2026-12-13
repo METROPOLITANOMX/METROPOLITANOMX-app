@@ -575,6 +575,10 @@ var mxMonitor = (function() {
     lista.forEach(function(ev) {
       var id = ev.pilotoId, p = id && (m.participantes || {})[id], ts = Number(ev.ts), resultado = null;
       if (!id || !p) {
+        if (!(m.eventosPaso || {})[ev.id]) {
+          var evAnonimo = { ts:ts, antId:ev.antId || "", pilotoUid:"" };
+          registrarPasoPublicado(m, ev.id, evAnonimo, "", null, null, "Paso sin piloto identificado.", "NO_CONTADA");
+        }
         delete m.pasosPendientes[ev.id];
         return;
       }
@@ -667,6 +671,8 @@ var mxMonitor = (function() {
   }
 
   function finalizar(base, id, forzar) {
+    if (!forzar && colaEventos.some(function(item) { return item.base === base && item.id === id; }))
+      return Promise.reject(new Error("No se puede finalizar: hay pasos pendientes de sincronización."));
     return transaccion(base + "/sala.json", function(s) {
       if (!vigente(s, id)) return null;
       var m = s.monitor, fin = limite(m), ah = ahoraSrv();

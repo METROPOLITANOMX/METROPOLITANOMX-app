@@ -121,7 +121,7 @@ test("el pellizco amplía la escena manteniendo el punto de contacto", () => {
 });
 
 test("el garaje presenta una barra compartida y miniaturas de fotos", () => {
-  const slot={}, escena={}, fotos={};
+  const slot={}, escena={}, fotos={addEventListener(){}};
   const nodos={slotGaraje:slot,escenaGaraje:escena,gridFotosGar:fotos,modalRecorteFoto:{}};
   const document={getElementById:id=>nodos[id]};
   const ctx={document,_s:{cfg:{ingeniero:true},idx:0,motos:[{fotos:["moto.jpg","","",""]}]},
@@ -162,7 +162,7 @@ test("las acciones compartidas apuntan a la foto elegida y deshabilitan operacio
   const miniaturas=Array.from({length:4},()=>({setAttribute(k,v){this[k]=v;}}));
   const nombres=["abrirCamFoto","abrirGaleriaFoto","quitarFondoIA","abrirEditorFoto","restaurarFotoOriginal","borrarFoto"];
   const acciones=nombres.map(n=>({getAttribute:()=>n,disabled:false}));
-  const ctx={document:{querySelectorAll:s=>s.includes("#gridFotosGar")?miniaturas:acciones},console};
+  const ctx={document:{querySelectorAll:s=>s.includes("#gridFotosGar")?miniaturas:acciones,getElementById:()=>({children:[],clientWidth:0})},console};
   crearContexto(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
   ctx.mxGar._s.motos=[{fotos:["foto","","otra",""],fotosRecortadas:["recorte","","",""]}];
   ctx.mxGar.seleccionarFoto(1);
@@ -198,7 +198,7 @@ test("el carrusel selecciona la moto centrada y alterna solo entre sus fotos", (
 test("la radio en Solo conserva activa la vista de pista y permite volver sin cerrar la cámara", () => {
   const ids={};for(const id of ["sec_showroom","sec_sala","sec_garaje","sec_ingeniero","sec_tiempos"]) ids[id]={style:{}};
   for(const id of ["tShow","tSala","tGar","tIng","tTmp"]) ids[id]={};
-  const clases=new Set(),ctx={_soloIndividual:{},_tabAct:"sala",_vistaPiloto:"sala",vozP:false,
+  const clases=new Set(),ctx={_soloIndividual:{},_tabAct:"sala",_vistaPiloto:"sala",_historialVistasPiloto:[],vozP:false,
     document:{getElementById:id=>ids[id],body:{classList:{toggle:(k,on)=>on?clases.add(k):clases.delete(k)}}},
     mxGar:{cerrarCamaras(){},pintarGaraje(){},pintarTiempos(){}},establecerVistaLimpiaP(){},actualizarLipoP(){},activarWakeLock(){},ubicarVisor3DP(){},
     mxCancelarVoz(){},alert(){throw Error("La radio debería estar disponible");}};
@@ -218,7 +218,7 @@ test("la radio escucha al cambiar de Pista a Garaje, Ingeniero y Tiempos hasta a
   const instancias=[],comandos=[],estados=[];
   class Reconocimiento {constructor(){instancias.push(this);} start(){} abort(){this.abortado=true;}}
   const doc={visibilityState:"visible",addEventListener(){},getElementById:id=>ids[id],body:{classList:{toggle(){}}}};
-  const ctx={_soloIndividual:null,_tabAct:"sala",_vistaPiloto:"sala",vozP:false,document:doc,
+  const ctx={_soloIndividual:null,_tabAct:"sala",_vistaPiloto:"sala",_historialVistasPiloto:[],vozP:false,document:doc,
     window:{SpeechRecognition:Reconocimiento,addEventListener(){}},console,setTimeout,clearTimeout,Promise,
     mxGar:{cerrarCamaras(){},pintarGaraje(){},pintarTiempos(){}},establecerVistaLimpiaP(){},actualizarLipoP(){},activarWakeLock(){},ubicarVisor3DP(){},
     reconciliarNotasVozP(){},pintarShowroom(){},mxCancelarVoz(){throw Error("No debe cancelar la voz al cambiar de pestaña.");},
@@ -320,7 +320,7 @@ test("cámara y galería guardan la misma ranura sin perder el original, y el pi
   let guardado, restauraciones=0, borrados=0;
   const ctx2d={drawImage(){},getImageData:()=>({data:new Uint8ClampedArray(400*4)}),putImageData(){restauraciones++;},save(){},restore(){},beginPath(){},arc(){},fill(){borrados++;},moveTo(){},lineTo(){},stroke(){}};
   const canvas={width:20,height:20,getContext:()=>ctx2d,getBoundingClientRect:()=>({left:0,top:0,width:20,height:20}),setPointerCapture(){}};
-  const elementos={canvasRecorteFoto:canvas,modalRecorteFoto:{style:{}},estadoRecorteFoto:{},estadoFotosGar:{},pincelFoto:{value:"5"},escenaGaraje:{},gridFotosGar:{},fotoCamaraNativa:{click(){this.clicked=true;}},fotoGaleria:{click(){this.clicked=true;}}};
+  const elementos={canvasRecorteFoto:canvas,modalRecorteFoto:{style:{}},estadoRecorteFoto:{},estadoFotosGar:{},pincelFoto:{value:"5"},escenaGaraje:{},gridFotosGar:{addEventListener(){}},fotoCamaraNativa:{click(){this.clicked=true;}},fotoGaleria:{click(){this.clicked=true;}}};
   class Imagen { constructor(){this.naturalWidth=20;this.naturalHeight=20;} set src(v){this.fuente=v;this.onload();} }
   class Lector { readAsDataURL(f){this.result=f.data;this.onload();} }
   const context={console,Image:Imagen,FileReader:Lector,Uint8ClampedArray,Math,

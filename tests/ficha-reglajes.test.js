@@ -13,6 +13,7 @@ function entorno() {
     console, Promise, JSON, Array, Object, String, Number, Math,
     document: {
       getElementById: id => elementos[id] || null,
+      querySelector: () => null,
       createElement: () => ({ setAttribute(){}, remove(){} })
     },
     localStorage: { setItem:(k,v) => { almacen[k] = v; } },

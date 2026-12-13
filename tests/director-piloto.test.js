@@ -226,6 +226,7 @@ test("varias capturas conservan firmas previas y un reintento no duplica la capt
     }};
   vm.createContext(ctx);
   ctx.fetchFirebaseCamDir = ctx.fetch;
+  ctx.fetchFirebaseCamDirConReintento = (...args) => ctx.fetchFirebaseCamDir(...args);
   vm.runInContext(codigo.slice(codigo.indexOf("var _capturasSeleccionadasDir"),codigo.indexOf("function pintarAntenasTel()")),ctx);
   ctx.pintarBandejasWarmup=()=>{};
   await assert.rejects(ctx.guardarCapturaPilotoDir("a","ana"),/Firma guardada/);

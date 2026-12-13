@@ -294,9 +294,9 @@ test("los pasos amistosos tardíos quedan en revisión y pueden añadirse al res
 test("antes de cerrar se recuperan los pasos del servidor en orden", async () => {
   const codigo=fs.readFileSync(path.join(__dirname,"..","mx-core.js"),"utf8"), vistos=[];
   const root={}, ctx={
-    fbJson:async()=>({sala:{monitor:{id:"h",estado:"ACTIVO"}},pilotos:{ana:{}},eventos:{
-      ant_1:{antId:"ant_1",ts:12000},paso_2:{antId:"ant_1",ts:12000},paso_1:{antId:"ant_1",ts:6000}
-    }}),Date
+    fbJson:async url=>url.indexOf("/sala.json")>=0?{monitor:{id:"h",estado:"ACTIVO"}}:
+      url.indexOf("/pilotos.json")>=0?{ana:{}}:{ant_1:{antId:"ant_1",ts:12000},paso_2:{antId:"ant_1",ts:12000},paso_1:{antId:"ant_1",ts:6000}},
+    Date
   };
   vm.createContext(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("function mxEventosOrdenados("),codigo.indexOf("function applySsePatch(")),ctx);
@@ -815,6 +815,79 @@ test("un primer paso antiguo anónimo no deja el crono iniciado", async () => {
   await e.monitor.depurarPasosAntiguos("/circuito");
   assert.equal(e.state.sala.monitor.inicioCrono, 0);
   assert.equal(e.state.sala.monitor.holeshotPendienteManual, false);
+});
+
+test("Dirección recupera pasos antes del cierre automático de una manga", async () => {
+  const codigo=fs.readFileSync(path.join(__dirname,"..","mx-director-monitor.js"),"utf8");
+  const inicio=codigo.indexOf("function finalizarMonitorDir(forzar) {");
+  const fin=codigo.indexOf("function marcarInicioMonitorDir(id) {",inicio);
+  const llamadas=[], elementos={};
+  const ctx={
+    rootCache:{sala:{monitor:{id:"m1",estado:"ACTIVO"}}},_monitorFinPendiente:false,_monitorFinReintento:0,
+    _esperaCierreReintentoDir:0,FB:"/circuito",Date,Promise,Math,Object,Number,
+    mxMonitor:{
+      limite:()=>1000,
+      finalizar:async()=>{llamadas.push("finalizar");return {cambiado:true,sala:{monitor:{id:"m1",estado:"FINALIZADO"}}};}
+    },
+    mxRecuperarPasosAntesDeCerrar:async()=>{llamadas.push("recuperar");},
+    manejarEventoAntena(){},ahoraSrv:()=>100000,
+    document:{getElementById:id=>elementos[id]||(elementos[id]={})},
+    pintarDirUI(){},guardarResultadosAutomaticosDir(){},errorMonitorDir(err){throw err;},alert(){}
+  };
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(inicio,fin),ctx);
+  ctx.finalizarMonitorDir(false);
+  await new Promise(setImmediate);
+  assert.deepEqual(llamadas,["recuperar","finalizar"]);
+});
+
+test("Esperar cierre sincroniza pasos pendientes antes de iniciar la espera final", async () => {
+  const codigo=fs.readFileSync(path.join(__dirname,"..","mx-director-monitor.js"),"utf8");
+  const inicio=codigo.indexOf("function finalizarMonitorDir(forzar) {");
+  const fin=codigo.indexOf("function marcarInicioMonitorDir(id) {",inicio);
+  const llamadas=[], ctx={
+    rootCache:{sala:{monitor:{id:"m1",estado:"ACTIVO",participantes:{ana:{},bea:{}}}}},
+    _monitorFinPendiente:false,_monitorFinReintento:0,_esperaCierreReintentoDir:0,
+    FB:"/circuito",Date,Promise,Math,Object,Number,
+    mxRecuperarPasosAntesDeCerrar:async()=>{llamadas.push("recuperar");},
+    manejarEventoAntena(){},
+    mxMonitor:{
+      esperarCola:async()=>{llamadas.push("cola");},
+      esperarCierre:async(base,id,candidatos)=>{llamadas.push(["esperar",candidatos]);return {sala:{monitor:{id,estado:"ACTIVO",esperaFinal:{}}}};}
+    },
+    radioEnBoxesVista:p=>p.id==="bea",pintarDirUI(){},
+    document:{getElementById:()=>({})},errorMonitorDir(err){throw err;},alert(){}
+  };
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(inicio,fin),ctx);
+  ctx.esperarCierreMonitorDir();
+  await new Promise(setImmediate);
+  assert.deepEqual(llamadas,["recuperar","cola",["esperar",["ana"]]]);
+});
+
+test("el cierre de Dirección anuncia, recupera y confirma en orden", async () => {
+  const codigo=fs.readFileSync(path.join(__dirname,"..","mx-director-monitor.js"),"utf8");
+  const inicio=codigo.indexOf("function finalizarMonitorDir(forzar) {");
+  const fin=codigo.indexOf("function marcarInicioMonitorDir(id) {",inicio);
+  const llamadas=[], ctx={
+    rootCache:{sala:{monitor:{id:"m1",estado:"ACTIVO"}}},
+    _monitorFinPendiente:false,_monitorFinReintento:0,_esperaCierreReintentoDir:0,
+    FB:"/circuito",Date,Promise,Math,Object,Number,console,
+    mxMonitor:{
+      solicitarCierreDireccion:async(base,id)=>{llamadas.push("anunciar");return {sala:{monitor:{id,estado:"ACTIVO",cierreTs:1000}}};},
+      esperarCola:async()=>{llamadas.push("cola");},
+      confirmarCierre:async()=>{llamadas.push("confirmar");return {cambiado:true,sala:{monitor:{id:"m1",estado:"FINALIZADO"}}};}
+    },
+    mxRecuperarPasosAntesDeCerrar:async()=>{llamadas.push("recuperar");},
+    manejarEventoAntena(){},ahoraSrv:()=>2000,setTimeout:fn=>{fn();},
+    document:{getElementById:()=>({})},pintarDirUI(){},guardarResultadosAutomaticosDir(){},
+    errorMonitorDir(err){throw err;},alert(){}
+  };
+  vm.createContext(ctx);
+  vm.runInContext(codigo.slice(inicio,fin),ctx);
+  ctx.confirmarCierreMonitorDir(false);
+  await new Promise(setImmediate);
+  assert.deepEqual(llamadas,["anunciar","recuperar","cola","confirmar"]);
 });
 
 test("preparar reloj conserva resultados y rechaza sesiones activas", async () => {

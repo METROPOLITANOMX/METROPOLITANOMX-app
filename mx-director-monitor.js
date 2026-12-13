@@ -131,9 +131,11 @@ function finalizarMonitorDir(forzar) {
     if(fin && ahoraSrv()>=fin)document.getElementById("confirmarFinMangaDir").hidden=false;
     return;
   }
-  if (!fin || ahoraSrv() < fin) return;
+  if (!fin || ahoraSrv() < fin + 60000) return;
   _monitorFinPendiente = true;
-  mxMonitor.finalizar(FB, m.id, false).then(function(res) {
+  mxRecuperarPasosAntesDeCerrar(FB, m.id, function(){ return rootCache; }, manejarEventoAntena).then(function() {
+    return mxMonitor.finalizar(FB, m.id, false);
+  }).then(function(res) {
     if (res.cambiado) {
       rootCache.sala = res.sala;
       document.getElementById("confirmarFinMangaDir").hidden=true;
@@ -147,15 +149,42 @@ function finalizarMonitorDir(forzar) {
 }
 
 function esperarCierreMonitorDir() {
-  confirmarCierreMonitorDir(true);
+  var s = rootCache.sala || {}, m = s.monitor;
+  if (!m || m.estado !== "ACTIVO" || _monitorFinPendiente) return;
+  _monitorFinPendiente = true;
+  mxRecuperarPasosAntesDeCerrar(FB, m.id, function(){return rootCache;}, manejarEventoAntena).then(function() {
+    return mxMonitor.esperarCola(FB, m.id);
+  }).then(function() {
+    var actual = rootCache.sala || {}, monitor = actual.monitor;
+    if (!monitor || monitor.id !== m.id || monitor.estado !== "ACTIVO")
+      throw new Error("La sesión cambió antes de iniciar la espera de cierre.");
+    var candidatos = Object.keys(monitor.participantes || {}).filter(function(id) {
+      var p = monitor.participantes[id];
+      return !(typeof radioEnBoxesVista === "function" && radioEnBoxesVista(Object.assign({id:id}, p)));
+    });
+    return mxMonitor.esperarCierre(FB, m.id, candidatos);
+  }).then(function(res) {
+    rootCache.sala = res.sala;
+    pintarDirUI();
+  }).catch(function(err) { errorMonitorDir(err); alert("No se pudo iniciar la espera: " + err.message); })
+    .finally(function() { _monitorFinPendiente = false; });
 }
 function vigilarEsperaCierreDir() {
   var s = rootCache.sala || {}, m = s.monitor, espera = m && m.esperaFinal;
   if (!m || m.estado !== "ACTIVO" || !espera || _monitorFinPendiente || Date.now() < _esperaCierreReintentoDir) return;
-  document.getElementById("textoFinMangaDir").textContent = "Publicando ahora. Los pasos posteriores al corte se guardarán como fuera de tiempo.";
+  var pendientes = Object.keys(espera.pilotos || {}).filter(function(id) {
+    var p = (m.participantes || {})[id];
+    return p && p.situacion === "ACTIVO" && !p.detencionTs && !(s.excluidos || {})[id] &&
+      !p.pasoFinalTs &&
+      !(typeof radioEnBoxesVista === "function" && radioEnBoxesVista(Object.assign({id:id}, p)));
+  });
+  document.getElementById("textoFinMangaDir").textContent = pendientes.length ?
+    "Esperando el último paso de " + pendientes.length + " piloto(s). Puedes cerrar la espera manualmente." :
+    "Todos han terminado. Publicando resultados.";
   document.getElementById("btnEsperarFinDir").hidden = true;
-  document.getElementById("btnConfirmarFinDir").textContent = "PUBLICAR AHORA";
-  confirmarCierreMonitorDir(true);
+  document.getElementById("btnConfirmarFinDir").textContent = "CERRAR ESPERA Y PUBLICAR";
+  document.getElementById("confirmarFinMangaDir").hidden = false;
+  if (!pendientes.length) confirmarCierreMonitorDir(true);
 }
 function confirmarCierreMonitorDir(automatico) {
   var m=(rootCache.sala||{}).monitor;
@@ -163,7 +192,7 @@ function confirmarCierreMonitorDir(automatico) {
   _monitorFinPendiente=true;
   document.getElementById("confirmarFinMangaDir").hidden=false;
   document.getElementById("textoFinMangaDir").textContent="Manga detenida. Sincronizando los pasos pendientes durante 2 segundos…";
-  var anunciarCierre = m.cierreTs ? Promise.resolve({sala:rootCache.sala}) : mxMonitor.finalizar(FB,m.id,true);
+  var anunciarCierre = m.cierreTs ? Promise.resolve({sala:rootCache.sala}) : mxMonitor.solicitarCierreDireccion(FB,m.id);
   anunciarCierre.then(function(res) {
     if (res && res.sala) rootCache.sala=res.sala;
     var actual=(rootCache.sala||{}).monitor;

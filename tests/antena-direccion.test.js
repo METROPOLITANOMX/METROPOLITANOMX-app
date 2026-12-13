@@ -19,6 +19,7 @@ function direccion() {
     bindCamImg:id => { const feed = { id, close(){ this.cerrado = true; } }; feeds.push(feed); return feed; },
     fetchCmdCamDir:(url, opciones) => { enviados.push({ url, cuerpo:JSON.parse(opciones.body) }); return Promise.resolve({ ok:true }); }
   };
+  ctx.mxFetchPublicoConTimeout=(...args)=>ctx.mxFetchConTimeout(...args);
   vm.createContext(ctx);
   const codigo=leer("mx-director-cam.js");
   vm.runInContext(extraer(codigo,"function fetchFirebaseCamDirConReintento(","function antenaVideoEnVivo("),ctx);
@@ -218,6 +219,59 @@ test("la antena publica vídeo para su solicitud y respeta la desactivación", a
   assert.deepEqual(enviados[1], { url:"/imagenes/ant_2.json", metodo:"DELETE" });
 });
 
+test("la antena no publica vídeo en espera aunque no esté calibrada", async () => {
+  const enviados = [], intervalos = [];
+  const ctx = {
+    setInterval:fn => intervalos.push(fn), Date, Math, Promise,
+    antenaPuedeOperar:() => true, _esSoloPilotoAnt:false, antId:"ant_1",
+    cfg:{ previewAntenas:{}, estado:"WARMUP", verVivo:false },
+    ahoraSrv:() => 100000, calibradaOk:false, est:"LIBRE", _cameraPreviewUntil:0,
+    camOk:true, _lastImageSentAt:0, _imgBusy:false, _imgCleared:false,
+    document:{ getElementById:() => ({ videoWidth:640, videoHeight:480 }) },
+    _cnvLive:{}, _ctxLive:{ drawImage(){} }, codificarCapturaNitida:() => "imagen",
+    FB_IMG:"/imagenes", comprobarRespuestaAnt(){}, reportarErrorRedAnt:(_, e) => { throw e; },
+    fetch:(url, opciones) => { enviados.push({ url, metodo:opciones.method }); return Promise.resolve({ ok:true }); },
+    mxFetchConTimeout:(url, opciones) => { enviados.push({ url, metodo:opciones.method }); return Promise.resolve({ ok:true }); }
+  };
+  vm.createContext(ctx);
+  const antena=leer("mx-antena.js"), posicion=antena.indexOf("var peticionVista = cfg.previewAntenas");
+  vm.runInContext(antena.slice(antena.lastIndexOf("setInterval(function()", posicion), antena.indexOf("}, 250);", posicion)+8),ctx);
+  intervalos[0]();
+  await new Promise(setImmediate);
+  assert.deepEqual(enviados, [{url:"/imagenes/ant_1.json",metodo:"DELETE"}]);
+});
+
+test("Dirección no consulta imágenes mientras el SSE esté abierto y mantiene el fallback", async () => {
+  const intervalos=[], peticiones=[];
+  const elementos={
+    acc_lab:{style:{display:"none"}}, acc_wu:{style:{display:"none"}},
+    img_ant_1:{removeAttribute(){}}
+  };
+  const ctx={
+    console,Promise,Date,Number,Math,JSON,EventSource:function(){},
+    _dirIniciado:true,_panelDireccion:"antenas",_calibracionFeed:false,_camaraSeleccionadaDir:"ant_1",
+    _idImgVistaDir:"ant_1",_esImgVistaDir:{readyState:1},_camImgLastTs:{ant_1:0},
+    _peticionesVistaDir:{},_camImgPollBusy:{},_wuPollBusyDir:false,testOn:false,
+    rootCache:{sala:{verVivo:true,estado:"ESPERA"},antenas:{ant_1:{}}},_dirAntenasObservadas:{ant_1:true},
+    _esWu:null,FB_IMG:"/imagenes",FB_WU:"/capturas",
+    document:{getElementById:id=>elementos[id]||(elementos[id]={style:{display:"none"},removeAttribute(){}})},
+    mxAntenaReciente:()=>true,
+    fetchDirectorFirebase:(url,opciones)=>{peticiones.push(url);return Promise.resolve({ok:true,json:async()=>({img:"frame"})});},
+    setInterval:(fn,ms)=>{intervalos.push({fn,ms});}
+  };
+  vm.createContext(ctx);
+  const codigo=leer("mx-director-main.js"), inicio=codigo.indexOf("  setInterval(function() {\n    var labAbierto"),
+    fin=codigo.indexOf("\n  setInterval(function() {\n    _fuentesDir",inicio);
+  vm.runInContext(codigo.slice(inicio,fin),ctx);
+  intervalos[0].fn();
+  await new Promise(setImmediate);
+  assert.equal(peticiones.length,0);
+  ctx._esImgVistaDir.readyState=2;
+  intervalos[0].fn();
+  await new Promise(setImmediate);
+  assert.equal(peticiones.length,1);
+});
+
 test("la zona predeterminada es completa y rechaza coordenadas inválidas", () => {
   const ctx = { localStorage:{ getItem:() => null } };
   vm.createContext(ctx);
@@ -231,7 +285,7 @@ test("una zona remota inválida se comunica y sustituye por la imagen completa",
   const ctx={
     localStorage:{getItem:()=>null},FB_ROOT:"/firebase",Date,Promise,console,
     setInterval:()=>1,clearInterval(){},
-    mxFetchConTimeout:()=>Promise.resolve({ok:true,json:async()=>({top:80,bottom:20,left:0,right:100})})
+    mxFetchPublicoConTimeout:()=>Promise.resolve({ok:true,json:async()=>({top:80,bottom:20,left:0,right:100})})
   };
   vm.createContext(ctx);vm.runInContext(leer("mx-zona-pista.js"),ctx);
   const feed=ctx.mxZonaPista.observar("sala",z=>recibidas.push(z),e=>errores.push(e.message));

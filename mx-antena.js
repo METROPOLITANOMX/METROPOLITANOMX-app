@@ -1590,7 +1590,8 @@ setInterval(function() {
   var vistaDir = peticionVista ?
     peticionVista.activo === true && Math.abs(ahoraSrv() - Number(peticionVista.ts)) < 16000 :
     !!(cfg.previewAntena && cfg.previewAntena.id === antId && Math.abs(ahoraSrv() - Number(cfg.previewAntena.ts)) < 16000);
-  if ((cfg.verVivo || vistaDir || !calibradaOk || cfg.estado === "TEST" || cfg.estado === "WARMUP" || est === "CAL" || Date.now() < _cameraPreviewUntil) && camOk && v && v.videoWidth > 0 && v.videoHeight > 0) {
+  var publicarVideo = cfg.verVivo || vistaDir || est === "CAL" || Date.now() < _cameraPreviewUntil;
+  if (publicarVideo && camOk && v && v.videoWidth > 0 && v.videoHeight > 0) {
     if (Date.now() - _lastImageSentAt < 350) return;
     if (_imgBusy) return; _imgBusy = true; _imgCleared = false;
     _lastImageSentAt = Date.now();
@@ -1609,7 +1610,7 @@ setInterval(function() {
       _imgBusy = false;
       reportarErrorRedAnt("No se pudo preparar el vídeo", err);
     }
-  } else if (!_imgCleared && calibradaOk && !cfg.verVivo && !vistaDir && est !== "CAL") {
+  } else if (!publicarVideo && !_imgCleared) {
     _imgCleared = true;
     fetch(FB_IMG + "/" + antId + ".json", { method: "DELETE" })
       .then(function(resp){ return comprobarRespuestaAnt(resp, "Vídeo"); })
