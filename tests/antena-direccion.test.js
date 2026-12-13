@@ -66,14 +66,14 @@ test("una vista que agota el tiempo libera el stream y lo recupera tras reintent
   assert.equal(e.ctx._idImgVistaDir,"ant_1");
 });
 
-test("las capturas usan conexión en vivo solo mientras su panel está abierto", () => {
+test("las capturas usan conexión en vivo en su panel o durante Warm-Up", () => {
   const feeds=[];
   class Fuente {
     constructor(url){this.url=url;this.readyState=1;feeds.push(this);}
     addEventListener(){}
     close(){this.cerrada=true;}
   }
-  const ctx={_dirIniciado:true,_panelDireccion:"antenas",_esWu:null,EventSource:Fuente,FB_WU:"/capturas"};
+  const ctx={_dirIniciado:true,_panelDireccion:"antenas",_esWu:null,rootCache:{sala:{estado:"ESPERA"}},EventSource:Fuente,FB_WU:"/capturas"};
   vm.createContext(ctx);
   vm.runInContext(extraer(leer("mx-director-main.js"),"function actualizarFeedWarmupDir()","function conectarSseStreams()"),ctx);
   ctx.actualizarFeedWarmupDir();
@@ -83,6 +83,52 @@ test("las capturas usan conexión en vivo solo mientras su panel está abierto",
   ctx._panelDireccion="antenas";ctx.actualizarFeedWarmupDir();
   assert.equal(feeds[0].cerrada,true);
   assert.equal(ctx._esWu,null);
+  ctx.rootCache.sala.estado="WARMUP";ctx.actualizarFeedWarmupDir();
+  assert.equal(feeds.length,2);
+  ctx.rootCache.sala.estado="ESPERA";ctx.actualizarFeedWarmupDir();
+  assert.equal(feeds[1].cerrada,true);
+});
+
+test("Dirección multiplexa sus ocho listeners de estado por la RTDB compartida", () => {
+  const referencias=[], apagadas=[];
+  const ctx={
+    console, FB:"https://db.test/mx_pro/circuitos/c1", rootCache:{}, _feedsDir:[], _fuentesDir:[],
+    _dirIniciado:true, _dirAntenasObservadas:{}, _esRoot:null, _panelDireccion:"control",
+    _mxRelojDb:{}, mxDemoDireccionSolicitada:false, actualizarFeedWarmupDir(){},
+    EventSource:function(){throw new Error("Dirección no debe abrir SSE para los feeds de estado");},
+    mxFirebaseRefCompartida:url=>{
+      const referencia={
+        on:(evento, callback, error)=>referencias.push({url,evento,callback,error}),
+        off:(evento, callback)=>apagadas.push({evento,callback})
+      };
+      return referencia;
+    }
+  };
+  vm.createContext(ctx);
+  const codigo=leer("mx-director-main.js");
+  vm.runInContext(extraer(codigo,"function conectarSseStreams()","function iniciarDirector()"),ctx);
+  ctx.conectarSseStreams();
+  assert.equal(referencias.length,8);
+  assert.ok(referencias.every(ref=>ref.evento==="value"));
+  assert.ok(referencias.every(ref=>ref.url.startsWith(ctx.FB+"/")));
+  ctx._feedsDir.forEach(feed=>feed.close());
+  assert.equal(apagadas.length,8);
+});
+
+test("la referencia compartida traduce una URL RTDB a una ruta local y rechaza otro origen", () => {
+  const rutas=[];
+  const ctx={
+    URL, window:{location:{href:"https://app.test/director.html"}},
+    firebaseConfig:{databaseURL:"https://db.test"},
+    _mxRelojDb:{ref:ruta=>{rutas.push(ruta);return ruta;}}
+  };
+  vm.createContext(ctx);
+  vm.runInContext(extraer(leer("mx-core.js"),"function mxFirebaseRefCompartida(","var CATEGORIAS_RC = ["),ctx);
+  assert.equal(ctx.mxFirebaseRefCompartida("https://db.test/mx_pro/circuitos/c1/sala.json"),"mx_pro/circuitos/c1/sala");
+  ctx.firebaseConfig.databaseURL="https://db.test/base";
+  assert.equal(ctx.mxFirebaseRefCompartida("https://db.test/base/mx_pro/circuitos/c1/sala.json"),"mx_pro/circuitos/c1/sala");
+  assert.deepEqual(rutas,["mx_pro/circuitos/c1/sala","mx_pro/circuitos/c1/sala"]);
+  assert.throws(()=>ctx.mxFirebaseRefCompartida("https://otro.test/base/sala.json"),/no pertenece/);
 });
 
 test("cambiar de cámara cierra el stream anterior y actualiza cada antena", async () => {
@@ -251,7 +297,7 @@ test("Dirección no consulta imágenes mientras el SSE esté abierto y mantiene 
     console,Promise,Date,Number,Math,JSON,EventSource:function(){},
     _dirIniciado:true,_panelDireccion:"antenas",_calibracionFeed:false,_camaraSeleccionadaDir:"ant_1",
     _idImgVistaDir:"ant_1",_esImgVistaDir:{readyState:1},_camImgLastTs:{ant_1:0},
-    _peticionesVistaDir:{},_camImgPollBusy:{},_wuPollBusyDir:false,testOn:false,
+    _peticionesVistaDir:{},_camImgPollBusy:{},testOn:false,
     rootCache:{sala:{verVivo:true,estado:"ESPERA"},antenas:{ant_1:{}}},_dirAntenasObservadas:{ant_1:true},
     _esWu:null,FB_IMG:"/imagenes",FB_WU:"/capturas",
     document:{getElementById:id=>elementos[id]||(elementos[id]={style:{display:"none"},removeAttribute(){}})},
@@ -261,7 +307,7 @@ test("Dirección no consulta imágenes mientras el SSE esté abierto y mantiene 
   };
   vm.createContext(ctx);
   const codigo=leer("mx-director-main.js"), inicio=codigo.indexOf("  setInterval(function() {\n    var labAbierto"),
-    fin=codigo.indexOf("\n  setInterval(function() {\n    _fuentesDir",inicio);
+    fin=codigo.indexOf("\n  setInterval(function(){ pintarAntenasTel()",inicio);
   vm.runInContext(codigo.slice(inicio,fin),ctx);
   intervalos[0].fn();
   await new Promise(setImmediate);

@@ -14,6 +14,26 @@ var FB_PROJECT_ID = firebaseConfig.projectId;
 var FB_CONFIG = firebaseConfig;
 var MX_ADMIN_EMAIL = "richibikergsx@gmail.com";
 var MX_ADMIN_UID = "plZA9Y4KeVYRESDbrzdqbon6GSC3";
+
+function mxFirebaseRefCompartida(url) {
+  if (typeof _mxRelojDb === "undefined" || !_mxRelojDb)
+    throw new Error("La conexión RTDB compartida de Dirección no está disponible.");
+
+  var destino = new URL(String(url), window.location.href);
+  var base = new URL(firebaseConfig.databaseURL);
+  if (destino.origin !== base.origin)
+    throw new Error("La URL no pertenece a la base de datos RTDB configurada.");
+
+  var rutaBase = base.pathname.replace(/\/+$/, "");
+  var ruta = decodeURIComponent(destino.pathname.replace(/\.json$/i, ""));
+  if (rutaBase) {
+    if (ruta !== rutaBase && ruta.indexOf(rutaBase + "/") !== 0)
+      throw new Error("La ruta no pertenece a la base de datos RTDB configurada.");
+    ruta = ruta.slice(rutaBase.length);
+  }
+  return _mxRelojDb.ref(ruta.replace(/^\/+/, ""));
+}
+
 var CATEGORIAS_RC = [
   {id:"mx",nombre:"MX (Motocross)",icono:"🏍️",tipo:"moto",disc:"MX"},
   {id:"sm",nombre:"SM (Supermoto)",icono:"🏁",tipo:"moto",disc:"SM"},

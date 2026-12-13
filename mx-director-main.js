@@ -40,7 +40,6 @@ var warmupCaps = {}, perfilesCam = {}, circMeta = { metros: 200, factor: 1.0, me
 var testOn = false, _slidersLocked = true, _tabDir = "control", _dirIniciado = false;
 var _ultEvD = {}, _ultCruceAntD = {}, _lockVtaD = {}, _ultRondaElim = 0, _ultRondaRuleta = 0, _ultMovida = {};
 var _tCalAmbas = null, _esRoot = null, _esWu = null, _feedsDir = [], _fuentesDir = [], _timerCronosDir = 0, _ultimaPinturaTandaDir = 0;
-var _wuPollBusyDir = false, _wuRevisionDir = 0;
 var _roiInit = false, _recogMicro = null, _escuchandoMicro = false;
 var _ultVtasSinc = -1, _ultLapSinc = 0, _bombaExplotada = false, avisoLipoP = false, avisoFinManga = false;
 var _ultSecLoc = -999, _ultSecWu = -1, _wuFinAviso = false, _salidaShowHasta = 0, _ultReacTsP = 0, _lastWuSig = "", _lastPilSig = "";
@@ -654,7 +653,8 @@ function pintarDirUI() {
 }
 
 function actualizarFeedWarmupDir() {
-  if (!_dirIniciado || _panelDireccion !== "capturas") {
+  var warmupActivo = !!(rootCache.sala && rootCache.sala.estado === "WARMUP");
+  if (!_dirIniciado || (_panelDireccion !== "capturas" && !warmupActivo)) {
     if (_esWu) _esWu.close();
     _esWu = null;
     return;
@@ -668,7 +668,6 @@ function actualizarFeedWarmupDir() {
     if (_esWu !== feed) return;
     try {
       var m = JSON.parse(e.data); if (!m || !m.path) return;
-      _wuRevisionDir++;
       if (m.path === "/") { if (e.type === "put") warmupCaps = m.data || {}; else Object.assign(warmupCaps, m.data || {}); }
       else { var k = m.path.slice(1).split("/")[0]; if (m.data === null) delete warmupCaps[k]; else warmupCaps[k] = m.data; }
       pintarBandejasWarmup();
@@ -704,7 +703,6 @@ function conectarSseStreams() {
     { clave:"solo_pilotos", ruta:"solo_pilotos.json" },
     { clave:"eventos", ruta:"eventos.json" }
   ];
-  _fuentesDir.forEach(function(fuente){fuente.lastPoll=Date.now();});
   function refrescarVista(clave, eventoSse) {
     if (clave === "antenas") {
       mxRegistrarAntenas(_dirAntenasObservadas, rootCache.antenas);
@@ -716,9 +714,8 @@ function conectarSseStreams() {
       if (!eventoSse || eventoSse.path === "/" && eventoSse.type === "put")
         mxEventosOrdenados(rootCache.eventos).forEach(manejarEventoAntena);
       else if (eventoSse.path === "/" && eventoSse.data && typeof eventoSse.data === "object")
-        Object.keys(eventoSse.data).forEach(function(id) {
-          var ev = rootCache.eventos[id];
-          if (ev && ev.antId) manejarEventoAntena(ev);
+        mxEventosOrdenados(eventoSse.data).forEach(function(evento) {
+          if (evento.antId) manejarEventoAntena(evento);
         });
       else {
         var idEvento = String(eventoSse.path || "").split("/")[1];
@@ -727,10 +724,11 @@ function conectarSseStreams() {
       }
     }
     pintarDirUI();
+    if (clave === "sala") actualizarFeedWarmupDir();
     if (clave === "garaje") pintarBandejasWarmup();
     if (_tabDir === "tiempos") mxGar.pintarTiempos();
   }
-  function abrirFuente(fuente) {
+  function abrirFuenteDemo(fuente) {
     if (typeof EventSource === "undefined") return;
     try {
       var feed = new EventSource(FB + "/" + fuente.ruta);
@@ -758,14 +756,77 @@ function conectarSseStreams() {
         _feedsDir = _feedsDir.filter(function(actual) { return actual !== feed; });
         if (_esRoot === feed) _esRoot = null;
         setTimeout(function() {
-          if (_dirIniciado && !_saliendoDirector && !fuente.feed) abrirFuente(fuente);
+          if (_dirIniciado && !_saliendoDirector && !fuente.feed) abrirFuenteDemo(fuente);
         }, 2500);
       };
     } catch (err) {
       console.error("No se pudo conectar la actualización de " + fuente.clave + " en Dirección:", err);
     }
   }
-  _fuentesDir.forEach(abrirFuente);
+  function abrirFuenteCompartida(fuente) {
+    var referencia;
+    try {
+      referencia = mxFirebaseRefCompartida(FB + "/" + fuente.ruta);
+    } catch (err) {
+      console.error("No se pudo conectar la actualización de " + fuente.clave + " en Dirección:", err);
+      return;
+    }
+
+    var activa = true;
+    var feed;
+    var recibir = function(snapshot) {
+      if (!activa || fuente.feed !== feed) return;
+      var anterior = rootCache[fuente.clave] || {};
+      var datos = snapshot.val() || {};
+      rootCache[fuente.clave] = datos;
+
+      var eventoSse = { path:"/", type:fuente.inicializado ? "patch" : "put", data:datos };
+      if (fuente.clave === "eventos" && fuente.inicializado) {
+        var cambios = {};
+        Object.keys(datos).forEach(function(id) {
+          var previo = anterior[id], actual = datos[id];
+          if (!previo || !actual || String(previo.antId) !== String(actual.antId) || String(previo.ts) !== String(actual.ts))
+            cambios[id] = actual;
+        });
+        eventoSse.data = cambios;
+      }
+      fuente.inicializado = true;
+      refrescarVista(fuente.clave, eventoSse);
+    };
+    feed = {
+      close: function() {
+        if (!activa) return;
+        activa = false;
+        referencia.off("value", recibir);
+      }
+    };
+    var error = function(err) {
+      if (!activa || fuente.feed !== feed) return;
+      console.error("No se pudo sincronizar " + fuente.clave + " en Dirección:", err);
+      feed.close();
+      fuente.feed = null;
+      _feedsDir = _feedsDir.filter(function(actual) { return actual !== feed; });
+      if (_esRoot === feed) _esRoot = null;
+    };
+
+    fuente.feed = feed;
+    _feedsDir.push(feed);
+    if (fuente.clave === "sala") _esRoot = feed;
+    try {
+      referencia.on("value", recibir, error);
+    } catch (err) {
+      error(err);
+    }
+  }
+
+  var esDemo = typeof mxDemoDireccionSolicitada !== "undefined" && mxDemoDireccionSolicitada;
+  if (esDemo) {
+    _fuentesDir.forEach(abrirFuenteDemo);
+  } else if (typeof _mxRelojDb !== "undefined" && _mxRelojDb) {
+    _fuentesDir.forEach(abrirFuenteCompartida);
+  } else {
+    console.error("No se inició la sincronización de Dirección: falta la conexión RTDB compartida.");
+  }
   actualizarFeedWarmupDir();
 }
 
@@ -800,7 +861,7 @@ function iniciarDirector() {
         var esImg = _idImgVistaDir === aid ? _esImgVistaDir : null;
         if (!(rootCache.antenas || {})[aid] || !mxAntenaReciente(_dirAntenasObservadas, aid)) return;
         if (_peticionesVistaDir[aid] && _peticionesVistaDir[aid].liberando) return;
-        if (esImg && esImg.readyState === 1) return;
+        if (esImg && esImg.readyState !== 2) return;
         if (_camImgPollBusy[aid]) return;
         _camImgPollBusy[aid] = true;
         fetchDirectorFirebase(FB_IMG + "/" + aid + ".json?t=" + Date.now(), { cache: "no-store" }, 7000).then(function(resp){ if(!resp.ok) throw new Error("HTTP " + resp.status); return resp.json(); }).then(function(d){
@@ -810,40 +871,7 @@ function iniciarDirector() {
         }).catch(function(err){ console.error("No se pudo recibir el vídeo de " + aid + ":", err); var estado=document.getElementById("tel_"+aid); if(estado && _panelDireccion==="antenas" && aid===_camaraSeleccionadaDir) estado.textContent="Vídeo no disponible: "+err.message; }).finally(function(){ _camImgPollBusy[aid] = false; });
       });
     }
-    var wuAbierto = _panelDireccion==="capturas" && document.getElementById("acc_wu").style.display !== "none";
-    if ((wuAbierto || (rootCache.sala && rootCache.sala.estado === "WARMUP")) && (!_esWu || _esWu.readyState !== 1) && !_wuPollBusyDir) {
-      _wuPollBusyDir = true;
-      var revisionWu = _wuRevisionDir;
-      fetchDirectorFirebase(FB_WU + ".json?t=" + Date.now(), {cache:"no-store"}, 7000)
-        .then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-        .then(function(d){ if (revisionWu === _wuRevisionDir) { warmupCaps = d || {}; pintarBandejasWarmup(); } })
-        .catch(function(err){ console.error("No se pudieron consultar las capturas de Warm-Up:", err); })
-        .finally(function(){ _wuPollBusyDir = false; });
-    }
   }, 2500);
-
-  setInterval(function() {
-    _fuentesDir.forEach(function(fuente) {
-      if ((fuente.feed && fuente.feed.readyState === 1) || fuente.pollBusy || Date.now() - (fuente.lastPoll || 0) < 5000) return;
-      fuente.pollBusy = true;
-      fuente.lastPoll = Date.now();
-      var sep = fuente.ruta.indexOf("?") >= 0 ? "&" : "?";
-      fetchDirectorFirebase(FB + "/" + fuente.ruta + sep + "t=" + Date.now(), { cache:"no-store" }, 7000)
-        .then(function(resp) {
-          if (!resp.ok) throw new Error("HTTP " + resp.status);
-          return resp.json();
-        }).then(function(datos) {
-          rootCache[fuente.clave] = datos || {};
-          if (fuente.clave === "antenas") mxRegistrarAntenas(_dirAntenasObservadas, rootCache.antenas);
-          if (fuente.clave === "eventos") mxEventosOrdenados(rootCache.eventos).forEach(manejarEventoAntena);
-          pintarDirUI();
-          if (fuente.clave === "garaje") pintarBandejasWarmup();
-          if (_tabDir === "tiempos") mxGar.pintarTiempos();
-        }).catch(function(err) {
-          console.error("No se pudo sincronizar " + fuente.clave + " en Dirección:", err);
-        }).finally(function() { fuente.pollBusy = false; });
-    });
-  }, 1000);
 
   setInterval(function(){ pintarAntenasTel(); pintarChecklist(); pintarControlCarreraDir(); mxMonitor.vigilar(FB, rootCache.sala || {}, errorMonitorDir); if (rootCache.sala && rootCache.sala.monitor && rootCache.sala.monitor.cierreTs) finalizarMonitorDir(false); guardarResultadosAutomaticosDir(); if (_tabDir === "tiempos") mxGar.actualizarCompartirTanda(); }, 1000);
   sincronizarCronosDireccion();
