@@ -252,7 +252,6 @@
         }
       },
       "circuitos": {
-        ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
         "$circId": {
           ".read": true,
           "records": {
@@ -314,6 +313,7 @@
             }
           },
           "pilotos": {
+            ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
             "$uid": {
               ".write": "newData.val() === null || (!newData.hasChild('nombre') || (newData.child('nombre').isString() && newData.child('nombre').val().length <= 40))"
             }
@@ -373,7 +373,6 @@
         }
       },
       "amistosas": {
-        ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
         ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
         "$circId": {
           ".read": true,
@@ -497,7 +496,6 @@
         }
       },
       "pilotos": {
-        ".read": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
         "$uid": {
           "categoriaActiva": {
             ".read": true,
