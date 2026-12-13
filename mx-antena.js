@@ -58,7 +58,7 @@ var _cerrandoAntena = false;
 var _lastVideoMediaTime = null, _lastVisionProcessMono = 0, _cameraStartedWall = 0, _cameraRestartAt = 0, _cameraRestartAttempts = 0, _cameraPreviewUntil = 0, _lastImageSentAt = 0;
 var _ultimoErrorRed = "", _ultimoErrorRedTs = 0;
 var _ultPasoLocalTs = 0, _tSoloCal = null, _esSala = null, _tAvisoAnt = null, _avisoAntId = 0;
-var _salaLastSseTs = 0, _salaLastPollTs = 0;
+var _salaLastSseTs = 0, _salaLastPollTs = 0, _salaFeedRevision = 0, _salaReconnectTimer = 0;
 var _colorVivoAnt = "", _ratioColorAnt = 0, _colorSampleTs = 0;
 var _soloColoresGarageAnt = [], _soloColorIndiceAnt = 0;
 var _soloControlesAnt = null;
@@ -1537,13 +1537,46 @@ function reintentarCamaraAntena() {
 }
 
 function conectarSseSala() {
+  var revision = ++_salaFeedRevision;
+  if (_salaReconnectTimer) { clearTimeout(_salaReconnectTimer); _salaReconnectTimer = 0; }
   if (_esSala) try { _esSala.close(); } catch (e) {}
+  _esSala = null;
+  function reintentar() {
+    if (_salaFeedRevision !== revision || _salaReconnectTimer) return;
+    _salaReconnectTimer = setTimeout(function() {
+      _salaReconnectTimer = 0;
+      conectarSseSala();
+    }, 2500);
+  }
   try {
-    _esSala = new EventSource(FB + "/sala.json");
-    var onSse = function(ev) { try { var msg = JSON.parse(ev.data); if (msg && msg.path) { if (msg.path === "/" && ev.type === "put") salaCache = msg.data || {}; else applySsePatch(salaCache, msg.path, msg.data, ev.type === "put"); procesarSala(salaCache); _salaLastSseTs = Date.now(); } } catch (e) { _salaLastSseTs = 0; console.error("No se pudo procesar la actualización de antena:", e); } };
-    _esSala.addEventListener("put", onSse); _esSala.addEventListener("patch", onSse);
-    _esSala.onerror = function(){ if (_esSala && _esSala.readyState === 2) setTimeout(conectarSseSala, 2500); };
-  } catch (e) { console.error("No se pudo conectar la sala de antena:", e); }
+    mxAuthAnonimo.token().then(function(token) {
+      if (_salaFeedRevision !== revision || _cerrandoAntena) return;
+      var fuente = new EventSource(mxFirebaseUrlConToken(FB + "/sala.json", token));
+      _esSala = fuente;
+      var onSse = function(ev) { try { var msg = JSON.parse(ev.data); if (msg && msg.path) { if (msg.path === "/" && ev.type === "put") salaCache = msg.data || {}; else applySsePatch(salaCache, msg.path, msg.data, ev.type === "put"); procesarSala(salaCache); _salaLastSseTs = Date.now(); } } catch (e) { _salaLastSseTs = 0; console.error("No se pudo procesar la actualización de antena:", e); } };
+      function cerrarYReintentar(err) {
+        if (_esSala !== fuente) return;
+        _salaLastSseTs = 0;
+        _esSala = null;
+        fuente.close();
+        if (err) console.error("Se perdió la escucha autenticada de la sala:", err);
+        reintentar();
+      }
+      fuente.addEventListener("put", onSse); fuente.addEventListener("patch", onSse);
+      ["cancel", "auth_revoked"].forEach(function(tipo) {
+        fuente.addEventListener(tipo, function() { cerrarYReintentar(new Error("Firebase cerró la escucha de sala (" + tipo + ").")); });
+      });
+      fuente.onerror = function(){ if (fuente.readyState === 2) cerrarYReintentar(new Error("La conexión SSE de sala terminó.")); };
+    }).catch(function(err) {
+      if (_salaFeedRevision !== revision) return;
+      _salaLastSseTs = 0;
+      console.error("No se pudo autenticar la escucha de sala de la antena:", err);
+      reintentar();
+    });
+  } catch (e) {
+    console.error("No se pudo conectar la sala de antena:", e);
+    reintentar();
+  }
 }
 if (!_antenaBloqueadaRol && !_esAmistosaAnt && !_esSoloPilotoAnt) conectarSseSala();
 if (!_antenaBloqueadaRol && !_esAmistosaAnt && !_esSoloPilotoAnt) mxPresencia.crear({ elemento:"presenciaAntena", rol:"ANTENA", getBase:function(){ return FB_CIRC; }, getGps:function(){ return salaCache.gps; } });

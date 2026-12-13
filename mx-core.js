@@ -152,9 +152,17 @@ if (typeof mxRelojRequerido !== "undefined" && mxRelojRequerido && !(typeof modo
 
 function mxAvisarNuevaVersion() {
   if (!("serviceWorker" in navigator)) return;
+  var recargaAutomatica = typeof mxRecargaAutomaticaNuevaVersion !== "undefined" && mxRecargaAutomaticaNuevaVersion === true;
   var controlado = !!navigator.serviceWorker.controller;
+  var recargando = false;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
     if (!controlado) { controlado = true; return; }
+    if (recargaAutomatica) {
+      if (recargando) return;
+      recargando = true;
+      location.reload();
+      return;
+    }
     if (document.getElementById("mxAvisoActualizacion")) return;
     var aviso = document.createElement("div");
     aviso.id = "mxAvisoActualizacion";
@@ -174,10 +182,11 @@ function mxAvisarNuevaVersion() {
   function comprobarActualizacion() {
     navigator.serviceWorker.getRegistration().then(function(registro) {
       if (registro) return registro.update();
+      return navigator.serviceWorker.register("sw.js");
     }).catch(function(err) { console.warn("No se pudo comprobar la actualización:", err); });
   }
   comprobarActualizacion();
-  setInterval(comprobarActualizacion, 300000);
+  setInterval(comprobarActualizacion, recargaAutomatica ? 30000 : 300000);
 }
 if (typeof modoDemo==="undefined" || !modoDemo) mxAvisarNuevaVersion();
 

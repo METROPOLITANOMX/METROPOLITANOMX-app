@@ -92,7 +92,7 @@ function enviarVistaCamaraDir(aid, activa) {
         estado.liberando = true;
         cerrarVistaCamaraDir();
       }
-    }, true).then(function() {
+    }).then(function() {
       if (solicitud.activo && _panelDireccion === "antenas" && _vistaActivaDir === aid &&
           _camaraSeleccionadaDir === aid && !estado.pendiente && !_esImgVistaDir) {
         _idImgVistaDir = aid;
@@ -946,23 +946,61 @@ function pintarAntenasTel() {
 }
 
 function bindCamImg(aid) {
-  var es = new EventSource(FB_IMG + "/" + aid + ".json");
-  var onIm = function(e) {
-    try {
-      var m = JSON.parse(e.data); if (!m) return;
-      if (m.path === "/" && m.data === null) { _camImgLastTs[aid] = Date.now(); document.getElementById("img_" + aid).removeAttribute("src"); return; }
-      var im = (m.path === "/" && m.data) ? m.data.img : (m.path === "/img" ? m.data : null);
-      if (im) { _camImgLastTs[aid] = Date.now(); document.getElementById("img_" + aid).src = im; }
-    } catch (er) { console.error("No se pudo procesar el vídeo de " + aid + ":", er); }
+  var fuente = null, cerrada = false, revision = 0, temporizador = 0;
+  var enlace = {
+    close:function() {
+      cerrada = true;
+      revision++;
+      if (temporizador) clearTimeout(temporizador);
+      if (fuente) fuente.close();
+      fuente = null;
+    }
   };
-  es.addEventListener("put", onIm); es.addEventListener("patch", onIm);
-  es.onerror = function(){
-    if (_esImgVistaDir !== es) return;
-    if (es.readyState === 2) setTimeout(function(){
-      if (_esImgVistaDir === es && _panelDireccion === "antenas" && _camaraSeleccionadaDir === aid) {
-        _esImgVistaDir = bindCamImg(aid);
-      }
+  Object.defineProperty(enlace, "readyState", {
+    get:function() { return cerrada ? 2 : (fuente ? fuente.readyState : 0); }
+  });
+  function reconectar() {
+    if (cerrada || temporizador) return;
+    temporizador = setTimeout(function() {
+      temporizador = 0;
+      abrir();
     }, 2500);
-  };
-  return es;
+  }
+  function abrir() {
+    var intento = ++revision;
+    mxAuthAnonimo.token().then(function(token) {
+      if (cerrada || intento !== revision || _esImgVistaDir !== enlace) return;
+      var es = new EventSource(mxFirebaseUrlConToken(FB_IMG + "/" + aid + ".json", token));
+      fuente = es;
+      var onIm = function(e) {
+        try {
+          var m = JSON.parse(e.data); if (!m) return;
+          if (m.path === "/" && m.data === null) { _camImgLastTs[aid] = Date.now(); document.getElementById("img_" + aid).removeAttribute("src"); return; }
+          var im = (m.path === "/" && m.data) ? m.data.img : (m.path === "/img" ? m.data : null);
+          if (im) { _camImgLastTs[aid] = Date.now(); document.getElementById("img_" + aid).src = im; }
+        } catch (er) { console.error("No se pudo procesar el vídeo de " + aid + ":", er); }
+      };
+      es.addEventListener("put", onIm); es.addEventListener("patch", onIm);
+      ["cancel", "auth_revoked"].forEach(function(tipo) {
+        es.addEventListener(tipo, function() {
+          if (cerrada || intento !== revision || _esImgVistaDir !== enlace) return;
+          es.close();
+          fuente = null;
+          reconectar();
+        });
+      });
+      es.onerror = function() {
+        if (cerrada || intento !== revision || _esImgVistaDir !== enlace || es.readyState !== 2) return;
+        es.close();
+        fuente = null;
+        reconectar();
+      };
+    }).catch(function(err) {
+      if (cerrada || intento !== revision || _esImgVistaDir !== enlace) return;
+      console.error("No se pudo autenticar el vídeo de " + aid + ":", err);
+      reconectar();
+    });
+  }
+  abrir();
+  return enlace;
 }
