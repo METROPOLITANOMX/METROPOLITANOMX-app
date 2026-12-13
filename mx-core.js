@@ -824,6 +824,28 @@ function mxFetchConTimeout(url, opciones, tiempoMs) {
     clearTimeout(timer);
   });
 }
+function mxFetchPublicoConTimeout(url, opciones, tiempoMs) {
+  var opts = Object.assign({}, opciones || {});
+  var fetchNativo = typeof mxFetchNativo === "function" ? mxFetchNativo : fetch;
+  if (typeof AbortController === "undefined") return fetchNativo(url, opts);
+  var timeout = Math.max(1000, Number(tiempoMs) || 8000);
+  var controller = new AbortController(), agotado = false;
+  var timer = setTimeout(function() {
+    agotado = true;
+    controller.abort();
+  }, timeout);
+  opts.signal = controller.signal;
+  return fetchNativo(url, opts).catch(function(err) {
+    if (agotado) {
+      var timeoutError = new Error("Sin respuesta tras " + Math.ceil(timeout / 1000) + " s");
+      timeoutError.name = "TimeoutError";
+      throw timeoutError;
+    }
+    throw err;
+  }).finally(function() {
+    clearTimeout(timer);
+  });
+}
 function mxRegistrarAntenas(registro, antenas) {
   antenas = antenas || {};
   Object.keys(registro).forEach(function(id) { if (!antenas[id]) delete registro[id]; });

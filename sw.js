@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612190300-one-click-times-purge";
+var CACHE_NAME = "mxp-cache-v202612131720-public-firebase-camera-zone";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [

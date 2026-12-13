@@ -9,8 +9,9 @@ function fetchFirebaseCamDir(url, opciones, tiempoMs) {
   if (typeof mxDirectorFirebaseFetch === "function") return mxDirectorFirebaseFetch(url, opciones, tiempoMs);
   return fetch(url, opciones);
 }
-function fetchFirebaseCamDirConReintento(url, opciones, tiempoMs, antesDeReintentar) {
+function fetchFirebaseCamDirConReintento(url, opciones, tiempoMs, antesDeReintentar, sinAutenticacion) {
   function pedir() {
+    if (sinAutenticacion) return mxFetchPublicoConTimeout(url, opciones, tiempoMs);
     return typeof mxDirectorFirebaseFetch === "function" ?
       mxDirectorFirebaseFetch(url, opciones, tiempoMs) : mxFetchConTimeout(url, opciones, tiempoMs);
   }
@@ -83,7 +84,7 @@ function enviarVistaCamaraDir(aid, activa) {
     if (!estado.pendiente) { estado.ocupada = false; return; }
     var solicitud = estado.pendiente; estado.pendiente = null; estado.ocupada = true;
     solicitud.ts = ahoraSrv();
-    var opciones = { method:"PUT", body:JSON.stringify(solicitud) };
+    var opciones = { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(solicitud) };
     fetchCmdCamDir(FB + "/sala/previewAntenas/" + aid + ".json?print=silent", opciones, "Solicitar vista de cámara", function() {
       solicitud.ts = ahoraSrv();
       opciones.body = JSON.stringify(solicitud);
@@ -91,7 +92,7 @@ function enviarVistaCamaraDir(aid, activa) {
         estado.liberando = true;
         cerrarVistaCamaraDir();
       }
-    }).then(function() {
+    }, true).then(function() {
       if (solicitud.activo && _panelDireccion === "antenas" && _vistaActivaDir === aid &&
           _camaraSeleccionadaDir === aid && !estado.pendiente && !_esImgVistaDir) {
         _idImgVistaDir = aid;
@@ -174,12 +175,12 @@ function guardarZonaPistaDir(soloSiVacia) {
   var timeout = controlador ? setTimeout(function() { controlador.abort(); }, 7000) : null;
   var escritura = soloSiVacia ?
     mxTransaccionFirebase(mxZonaPista.url(circId), function(actual) { return actual === null ? zona : undefined; }, 0, controlador ? controlador.signal : undefined) :
-    mxFetchConTimeout(mxZonaPista.url(circId), { method:"PUT", body:JSON.stringify(zona) }, 7000)
+    mxFetchPublicoConTimeout(mxZonaPista.url(circId), { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(zona) }, 7000)
       .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); });
   escritura
     .then(function(creada) {
       if (!soloSiVacia || creada !== false || _zonaDirPendiente) return;
-      return mxFetchConTimeout(mxZonaPista.url(circId), { cache:"no-store" }, 7000)
+      return mxFetchPublicoConTimeout(mxZonaPista.url(circId), { cache:"no-store" }, 7000)
         .then(function(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
         .then(function(actual) { if (!_zonaDirPendiente) aplicarZonaServidorDir(actual); });
     })
@@ -294,8 +295,8 @@ function mostrarErrorCmdCamDir(accion, err) {
   var estadoCam = document.getElementById("estadoCamDir");
   if (estadoCam) estadoCam.textContent = "❌ " + msg;
 }
-function fetchCmdCamDir(url, opciones, accion, antesDeReintentar) {
-  return fetchFirebaseCamDirConReintento(url, opciones, 7000, antesDeReintentar).then(function(resp) {
+function fetchCmdCamDir(url, opciones, accion, antesDeReintentar, sinAutenticacion) {
+  return fetchFirebaseCamDirConReintento(url, opciones, 7000, antesDeReintentar, sinAutenticacion).then(function(resp) {
     if (!resp.ok) return resp.text().then(function(texto) {
       var detalle = texto || "";
       try {
