@@ -85,6 +85,7 @@ function enviarVistaCamaraDir(aid, activa) {
     var solicitud = estado.pendiente; estado.pendiente = null; estado.ocupada = true;
     solicitud.ts = ahoraSrv();
     var opciones = { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(solicitud) };
+    var usarTransportePublico = !rootCache.radioControl || rootCache.radioControl.permitir !== false;
     fetchCmdCamDir(FB + "/sala/previewAntenas/" + aid + ".json?print=silent", opciones, "Solicitar vista de cámara", function() {
       solicitud.ts = ahoraSrv();
       opciones.body = JSON.stringify(solicitud);
@@ -92,7 +93,7 @@ function enviarVistaCamaraDir(aid, activa) {
         estado.liberando = true;
         cerrarVistaCamaraDir();
       }
-    }).then(function() {
+    }, usarTransportePublico).then(function() {
       if (solicitud.activo && _panelDireccion === "antenas" && _vistaActivaDir === aid &&
           _camaraSeleccionadaDir === aid && !estado.pendiente && !_esImgVistaDir) {
         _idImgVistaDir = aid;
