@@ -4,7 +4,7 @@
     ".write": false,
     "mx_pro": {
       ".read": false,
-      ".write": false,
+      ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com')",
       "tandasResetTs": {
         ".read": true,
         ".write": "auth != null && (auth.uid === 'plZA9Y4KeVYRESDbrzdqbon6GSC3' || auth.token.email === 'richibikergsx@gmail.com') && newData.isNumber()",
