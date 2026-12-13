@@ -30,6 +30,26 @@ var mxZonaPista = (function() {
       }
       recibir(valor === null ? null : copiar(valor));
     }
+    if (typeof _mxRelojDb !== "undefined" && _mxRelojDb) {
+      try {
+        var referencia = _mxRelojDb.ref().child("mx_pro").child("salas").child(circuito).child("zonaPista");
+        var recibirValor = function(snapshot) {
+          if (!cerrada) entregar(snapshot.val());
+        };
+        var recibirError = function(err) {
+          if (!cerrada) error(err);
+        };
+        referencia.on("value", recibirValor, recibirError);
+        return {
+          close:function() {
+            cerrada = true;
+            referencia.off("value", recibirValor);
+          }
+        };
+      } catch (err) {
+        error(err);
+      }
+    }
     function consultar() {
       if (cerrada || consultando || (fuente && fuente.readyState === 1)) return;
       consultando = true;
