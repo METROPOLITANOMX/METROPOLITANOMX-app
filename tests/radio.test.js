@@ -80,6 +80,22 @@ test("una alternativa del reconocimiento puede contener el nombre de activación
   assert.deepEqual(JSON.parse(JSON.stringify(c.resolverConsultaWakeIngenieroP(["Jaryis", "Jarvis velocidad"],1000))),
     {tipo:"consulta",texto:"velocidad"});
 });
+test("el diagnóstico muestra transcripción y consulta enviada, o si no se detectó el nombre",()=>{
+  const codigo=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8"),c={
+    normalizarAliasIngenieroP:t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim(),
+    nombreIngenieroP:"Jarvis",cargarAliasIngenieroP:()=>[]
+  };
+  vm.createContext(c);
+  vm.runInContext(codigo.slice(codigo.indexOf("function analizarWakeIngenieroP("),codigo.indexOf("var _radioMicroP")),c);
+  const transcripciones=["Jarvis, cuánto voltaje tengo","Jaryis, cuánto voltaje tengo"];
+  const resultado=c.resolverConsultaWakeIngenieroP(transcripciones,1000);
+  const diagnostico=c.diagnosticoVozIngenieroP(transcripciones,resultado);
+  assert.match(diagnostico,/Oído: «Jarvis, cuánto voltaje tengo»/);
+  assert.match(diagnostico,/Frase usada: «Jarvis, cuánto voltaje tengo»/);
+  assert.match(diagnostico,/Consulta enviada: «cuánto voltaje tengo»/);
+  const sinActivacion=c.resolverConsultaWakeIngenieroP(["cuánto voltaje tengo"],1000);
+  assert.match(c.diagnosticoVozIngenieroP(["cuánto voltaje tengo"],sinActivacion),/no se detectó el nombre/i);
+});
 test("el ingeniero reconoce una prueba de recepción de radio",()=>{
   assert.deepEqual(analizar("Jarvis, me recibes","Jarvis"),{tipo:"prueba_radio"});
   assert.equal(analizar("Boxes, prueba de radio","Jarvis").tipo,"desconocido");

@@ -1120,6 +1120,36 @@ function resolverConsultaWakeIngenieroP(transcripciones, ahora) {
   }
   return {tipo:"ignorado"};
 }
+function diagnosticoVozIngenieroP(transcripciones, resultado) {
+  var candidatas=Array.isArray(transcripciones)?transcripciones:[transcripciones];
+  var primaria=String(candidatas[0]||"").trim();
+  var usada="";
+  if(resultado.tipo==="consulta") {
+    for(var i=0;i<candidatas.length;i++) {
+      var activacion=analizarWakeIngenieroP(candidatas[i]);
+      if(activacion && activacion.consulta===resultado.texto) {usada=String(candidatas[i]||"").trim();break;}
+    }
+    if(!usada) {
+      for(var j=0;j<candidatas.length;j++) {
+        var candidata=String(candidatas[j]||"").trim();
+        if(candidata && candidata===resultado.texto) {usada=candidata;break;}
+      }
+    }
+  }
+  function acortar(texto) {
+    texto=String(texto||"").replace(/\s+/g," ").trim();
+    return texto.length>120?texto.slice(0,117)+"...":texto;
+  }
+  var mensaje="PRUEBA VOZ · Oído: «"+(acortar(primaria)||"(vacío)")+"»";
+  var otras=candidatas.slice(1,5).map(acortar).filter(Boolean);
+  if(otras.length)mensaje+=" · Otras opciones: «"+otras.join("» / «")+"»";
+  if(resultado.tipo==="consulta") {
+    if(usada)mensaje+=" · Frase usada: «"+acortar(usada)+"»";
+    mensaje+=" · Consulta enviada: «"+acortar(resultado.texto)+"»";
+  } else if(resultado.tipo==="activado") mensaje+=" · Nombre detectado; esperando la pregunta.";
+  else mensaje+=" · No se detectó el nombre; no se envió consulta.";
+  return mensaje;
+}
 function distanciaWakeP(a,b) {
   if(Math.abs(a.length-b.length)>1)return 2;
   var i=0,j=0,diferencias=0;
@@ -1143,9 +1173,10 @@ var _radioMicroP = mxRadio.crearMicrofono({
         return mxIngeniero.responderCaidaPendiente(texto,vozP);
       }).finally(function(){return _radioMicroP.taller(false);});
     }
-    var resultado=resolverConsultaWakeIngenieroP(transcripciones && transcripciones.length ? transcripciones : [texto]);
+    var candidatas=transcripciones && transcripciones.length ? transcripciones : [texto];
+    var resultado=resolverConsultaWakeIngenieroP(candidatas);
+    document.getElementById("estadoMicroRadioP").textContent=diagnosticoVozIngenieroP(candidatas,resultado);
     if(resultado.tipo==="activado") {
-      document.getElementById("estadoMicroRadioP").textContent="Ingeniero activado; dime tu consulta.";
       return Promise.resolve();
     }
     if(resultado.tipo!=="consulta")return Promise.resolve();
