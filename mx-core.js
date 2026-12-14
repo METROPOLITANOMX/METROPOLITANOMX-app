@@ -1075,24 +1075,29 @@ function mxLimpiarAvisosVoz() {
   _mxSpeechAvisos.splice(0).forEach(function(aviso) {
     clearTimeout(aviso.timer);
     if (aviso.estado.textContent === aviso.texto) aviso.estado.textContent = "";
+    if (aviso.diagnostico && aviso.estado.classList) aviso.estado.classList.remove("mx-voz-diagnostico");
   });
 }
-function mxAvisarErrorVoz(mensaje, destino) {
+function mxAvisarErrorVoz(mensaje, destino, duracion) {
   if (typeof document === "undefined" || !document.getElementById) return;
   var estado = destino || document.getElementById("estadoMicroRadioP") || document.getElementById("estadoVozIngenieroP");
   if (!estado) return;
   _mxSpeechAvisos.slice().forEach(function(anterior) {
     if (anterior.estado !== estado) return;
     clearTimeout(anterior.timer);
+    if (anterior.diagnostico && estado.classList) estado.classList.remove("mx-voz-diagnostico");
     _mxSpeechAvisos.splice(_mxSpeechAvisos.indexOf(anterior), 1);
   });
-  var aviso = {estado:estado, texto:mensaje || "El navegador no pudo reproducir la voz. Prueba otra voz del sistema."};
+  var aviso = {estado:estado, texto:mensaje || "El navegador no pudo reproducir la voz. Prueba otra voz del sistema.",
+    diagnostico:Number.isFinite(duracion) && duracion > 10000};
+  if (aviso.diagnostico && estado.classList) estado.classList.add("mx-voz-diagnostico");
   estado.textContent = aviso.texto;
   aviso.timer = setTimeout(function() {
     var indice = _mxSpeechAvisos.indexOf(aviso);
     if (indice >= 0) _mxSpeechAvisos.splice(indice, 1);
     if (estado.textContent === aviso.texto) estado.textContent = "";
-  }, 10000);
+    if (aviso.diagnostico && estado.classList) estado.classList.remove("mx-voz-diagnostico");
+  }, aviso.diagnostico ? duracion : 10000);
   _mxSpeechAvisos.push(aviso);
 }
 function mxMensajeErrorVoz(error) {
@@ -1315,7 +1320,43 @@ function reproducirSiguienteMx() {
   };
   var textoVoz=!item.sincronizado && typeof window.mxPrepararVozPiloto === "function" ? window.mxPrepararVozPiloto(item.texto,item.trato) : item.texto;
   var frases=item.natural ? (textoVoz.match(/[^.!?;]+(?:[.!?;]+|$)/g) || [textoVoz]).map(function(t){return t.trim();}).filter(Boolean) : [textoVoz];
-  var indiceFrase=0, reintentoVoz=false, vozRespaldoActiva=false;
+  var indiceFrase=0, reintentoVoz=false, vozRespaldoActiva=false, erroresVoz=[];
+  function diagnosticoIntentoVoz(error, u, empezo) {
+    var codigo = error && typeof error.error === "string" ? error.error : "sin-codigo";
+    var causas = {
+      "audio-busy":"salida de audio ocupada",
+      "audio-hardware":"fallo de dispositivo de audio",
+      "canceled":"locución cancelada",
+      "interrupted":"locución interrumpida",
+      "language-unavailable":"idioma no disponible",
+      "network":"fallo de red al sintetizar",
+      "not-allowed":"reproducción no permitida",
+      "synthesis-failed":"falló el motor de voz; la API no informa el motivo interno",
+      "text-too-long":"texto demasiado largo",
+      "voice-unavailable":"voz seleccionada no disponible"
+    };
+    var voz = u.voice;
+    var vozNombre = voz ? String(voz.name || "sin nombre").slice(0, 40) : "predeterminada";
+    var vozIdioma = voz ? String(voz.lang || "?").slice(0, 20) : "n/a";
+    var servicioLocal = voz && typeof voz.localService === "boolean" ? (voz.localService ? "sí" : "no") : "?";
+    var sintesis = typeof speechSynthesis === "undefined" ? null : speechSynthesis;
+    function estadoBooleano(valor) { return typeof valor === "boolean" ? (valor ? "sí" : "no") : "?"; }
+    var visibilidad = typeof document !== "undefined" && document.visibilityState ? document.visibilityState : "?";
+    return "Intento " + (reintentoVoz ? 2 : 1) + ": " + codigo +
+      (causas[codigo] ? " (" + causas[codigo] + ")" : "") +
+      "; inició=" + (empezo ? "sí" : "no") +
+      "; voz=" + vozNombre + " [" + vozIdioma + ", local=" + servicioLocal + "]" +
+      "; idioma solicitado=" + String(u.lang || "?") +
+      "; síntesis speaking=" + estadoBooleano(sintesis && sintesis.speaking) +
+      ", pending=" + estadoBooleano(sintesis && sintesis.pending) +
+      ", paused=" + estadoBooleano(sintesis && sintesis.paused) +
+      "; página=" + visibilidad;
+  }
+  function avisarErrorSintesis(error) {
+    var mensaje = mxMensajeErrorVoz(error);
+    if (erroresVoz.length) mensaje += " Diagnóstico: " + erroresVoz.join(" | ");
+    mxAvisarErrorVoz(mensaje, null, 60000);
+  }
   function iniciar() {
     if (terminado || generacion !== _mxSpeechGeneration) return;
     if (item.valido && !item.valido()) { finalizar(); return; }
@@ -1375,6 +1416,7 @@ function reproducirSiguienteMx() {
       }
       u.onerror = function(e){
         if (intentoCerrado || terminado || generacion !== _mxSpeechGeneration) return;
+        erroresVoz.push(diagnosticoIntentoVoz(e, u, empezo));
         if (!reintentoVoz && /^(voice-unavailable|language-unavailable|network|synthesis-failed)$/.test(e.error || "")) {
           var vozRespaldo=vozLocalDeRespaldo();
           if (vozRespaldo || e.error==="synthesis-failed" || (!empezo && u.voice)) {
@@ -1384,7 +1426,7 @@ function reproducirSiguienteMx() {
         }
         intentoCerrado = true;
         console.warn("No se pudo reproducir el aviso de voz:", e.error || e);
-        mxAvisarErrorVoz(mxMensajeErrorVoz(e)); if (item.onerror) item.onerror(e);
+        avisarErrorSintesis(e); if (item.onerror) item.onerror(e);
         finalizar();
       };
       if (speechSynthesis.paused && speechSynthesis.resume) speechSynthesis.resume();

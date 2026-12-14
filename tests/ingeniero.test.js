@@ -206,6 +206,29 @@ test("si la voz predeterminada no comienza no se repite el mismo intento",()=>{
   assert.equal(intentos,1);assert.match(estado.textContent,/no inició la voz/);
   assert.equal(q._mxSpeechActive,null);
 });
+test("el error de síntesis muestra diagnóstico de ambos intentos y mantiene el aviso",()=>{
+  const c=cola(),q=c.ctx,intentos=[],clases=new Set();
+  const estado={textContent:"",classList:{add:x=>clases.add(x),remove:x=>clases.delete(x),contains:x=>clases.has(x)}};
+  q.document={visibilityState:"visible",getElementById:()=>estado};
+  const voz={name:"Voz móvil",lang:"es-MX",localService:false};
+  q.window.mxVozPiloto=()=>({voice:voz});
+  q.speechSynthesis.getVoices=()=>[];
+  q.speechSynthesis.speak=u=>{intentos.push(u);u.onerror({error:"synthesis-failed"});};
+  q.hablarEnCola("Pista abierta",3,{inmediato:true});
+  c.tick(120);
+  assert.equal(intentos.length,2);
+  assert.match(estado.textContent,/synthesis-failed/);
+  assert.match(estado.textContent,/Intento 1: synthesis-failed/);
+  assert.match(estado.textContent,/voz=Voz móvil \[es-MX, local=no\]/);
+  assert.match(estado.textContent,/inició=no/);
+  assert.match(estado.textContent,/Intento 2: synthesis-failed/);
+  assert.match(estado.textContent,/voz=predeterminada/);
+  assert.match(estado.textContent,/página=visible/);
+  assert.ok(clases.has("mx-voz-diagnostico"));
+  c.tick(59000);assert.notEqual(estado.textContent,"");
+  c.tick(1000);assert.equal(estado.textContent,"");
+  assert.ok(!clases.has("mx-voz-diagnostico"));
+});
 test("los avisos de audio caducan sin borrar estados nuevos y se limpian al empezar la voz",()=>{
   const c=cola(),q=c.ctx,estado={textContent:""};
   q.document={getElementById:()=>estado};

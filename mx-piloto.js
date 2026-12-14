@@ -23,9 +23,10 @@ new MutationObserver(function() {
   if (timerEstadoMicroP) clearTimeout(timerEstadoMicroP);
   estadoMicroSuperiorP.hidden = !estadoMicroSuperiorP.textContent.trim();
   estadoMicroSuperiorP.style.display = estadoMicroSuperiorP.hidden ? "none" : "block";
+  var duracionEstadoMicroP = estadoMicroSuperiorP.classList.contains("mx-voz-diagnostico") ? 60000 : 8000;
   if (!estadoMicroSuperiorP.hidden) timerEstadoMicroP = setTimeout(function() {
     estadoMicroSuperiorP.hidden = true; estadoMicroSuperiorP.style.display = "none"; timerEstadoMicroP = null;
-  }, 8000);
+  }, duracionEstadoMicroP);
 }).observe(estadoMicroSuperiorP, {childList:true, characterData:true, subtree:true});
 
 var vozP = true, _tabAct = "showroom", _vistaPiloto = "showroom", _historialVistasPiloto = [], _salidaAppConfirmadaP = false, rootCache = { sala: {}, antenas: {}, pilotos: {}, garaje: {}, campeonato: {}, eventos: {}, radioControl: {} };
