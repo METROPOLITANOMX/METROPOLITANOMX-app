@@ -1061,11 +1061,14 @@ function pintarBotonesMicroP(activo,escuchando) {
     if(b){b.textContent=texto;b.setAttribute("aria-pressed",String(activo));}
   });
 }
+function normalizarFoneticamenteWakeIngenieroP(texto) {
+  return normalizarAliasIngenieroP(texto).replace(/g([ei])/g,"j$1");
+}
 function analizarWakeIngenieroP(texto) {
   var fuente=String(texto||""), palabras=[], re=/[a-zA-Z0-9ÁÉÍÓÚÜÑáéíóúüñ]+/g, match;
-  while((match=re.exec(fuente)))palabras.push({texto:normalizarAliasIngenieroP(match[0]),inicio:match.index,fin:re.lastIndex});
+  while((match=re.exec(fuente)))palabras.push({texto:normalizarFoneticamenteWakeIngenieroP(match[0]),inicio:match.index,fin:re.lastIndex});
   var candidatos=[nombreIngenieroP].concat(cargarAliasIngenieroP());
-  candidatos=candidatos.map(function(nombre){return normalizarAliasIngenieroP(nombre).split(/\s+/).filter(Boolean);})
+  candidatos=candidatos.map(function(nombre){return normalizarFoneticamenteWakeIngenieroP(nombre).split(/\s+/).filter(Boolean);})
     .filter(function(nombre){return nombre.length>0;});
   var atencion=["oye","hey","hola"];
   for(var c=0;c<candidatos.length;c++) {

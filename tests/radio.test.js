@@ -49,10 +49,20 @@ test("el wake word admite una sola variación fonética cercana",()=>{
     nombreIngenieroP:"Jarvis",cargarAliasIngenieroP:()=>[]
   };
   vm.createContext(c);
-  vm.runInContext(codigo.slice(codigo.indexOf("function analizarWakeIngenieroP("),codigo.indexOf("var _radioMicroP")),c);
+  vm.runInContext(codigo.slice(codigo.indexOf("function normalizarFoneticamenteWakeIngenieroP("),codigo.indexOf("var _radioMicroP")),c);
   assert.equal(c.extraerConsultaWakeIngenieroP("Jaryis velocidad"),"velocidad");
   assert.equal(c.extraerConsultaWakeIngenieroP("oye Jarvis, batería"),"batería");
   assert.equal(c.extraerConsultaWakeIngenieroP("jarvises velocidad"),"");
+});
+test("el nombre Gigi se reconoce cuando el micrófono lo transcribe Jiji",()=>{
+  const codigo=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8"),c={
+    normalizarAliasIngenieroP:t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim(),
+    nombreIngenieroP:"Gigi",cargarAliasIngenieroP:()=>[]
+  };
+  vm.createContext(c);
+  vm.runInContext(codigo.slice(codigo.indexOf("function pintarBotonesMicroP("),codigo.indexOf("var _radioMicroP")),c);
+  assert.equal(c.extraerConsultaWakeIngenieroP("jiji inicia el crono"),"inicia el crono");
+  assert.equal(c.extraerConsultaWakeIngenieroP("kiki inicia el crono"),"");
 });
 test("el nombre configurado activa el turno siguiente y no acepta Ingeniero como activador",()=>{
   const codigo=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8"),c={
@@ -60,7 +70,7 @@ test("el nombre configurado activa el turno siguiente y no acepta Ingeniero como
     nombreIngenieroP:"Jarvis",cargarAliasIngenieroP:()=>[]
   };
   vm.createContext(c);
-  vm.runInContext(codigo.slice(codigo.indexOf("function analizarWakeIngenieroP("),codigo.indexOf("var _radioMicroP")),c);
+  vm.runInContext(codigo.slice(codigo.indexOf("function normalizarFoneticamenteWakeIngenieroP("),codigo.indexOf("var _radioMicroP")),c);
   assert.deepEqual(JSON.parse(JSON.stringify(c.resolverConsultaWakeIngenieroP(["Jarvis"],1000))),{tipo:"activado"});
   assert.deepEqual(JSON.parse(JSON.stringify(c.resolverConsultaWakeIngenieroP(["cuánto voltaje tengo"],5000))),
     {tipo:"consulta",texto:"cuánto voltaje tengo"});
@@ -76,7 +86,7 @@ test("una alternativa del reconocimiento puede contener el nombre de activación
     nombreIngenieroP:"Jarvis",cargarAliasIngenieroP:()=>[]
   };
   vm.createContext(c);
-  vm.runInContext(codigo.slice(codigo.indexOf("function analizarWakeIngenieroP("),codigo.indexOf("var _radioMicroP")),c);
+  vm.runInContext(codigo.slice(codigo.indexOf("function normalizarFoneticamenteWakeIngenieroP("),codigo.indexOf("var _radioMicroP")),c);
   assert.deepEqual(JSON.parse(JSON.stringify(c.resolverConsultaWakeIngenieroP(["Jaryis", "Jarvis velocidad"],1000))),
     {tipo:"consulta",texto:"velocidad"});
 });
@@ -86,7 +96,7 @@ test("el diagnóstico muestra transcripción y consulta enviada, o si no se dete
     nombreIngenieroP:"Jarvis",cargarAliasIngenieroP:()=>[]
   };
   vm.createContext(c);
-  vm.runInContext(codigo.slice(codigo.indexOf("function analizarWakeIngenieroP("),codigo.indexOf("var _radioMicroP")),c);
+  vm.runInContext(codigo.slice(codigo.indexOf("function normalizarFoneticamenteWakeIngenieroP("),codigo.indexOf("var _radioMicroP")),c);
   const transcripciones=["Jarvis, cuánto voltaje tengo","Jaryis, cuánto voltaje tengo"];
   const resultado=c.resolverConsultaWakeIngenieroP(transcripciones,1000);
   const diagnostico=c.diagnosticoVozIngenieroP(transcripciones,resultado);
