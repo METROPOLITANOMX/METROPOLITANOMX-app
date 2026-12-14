@@ -54,14 +54,16 @@ test("el wake word admite una sola variación fonética cercana",()=>{
   assert.equal(c.extraerConsultaWakeIngenieroP("oye Jarvis, batería"),"batería");
   assert.equal(c.extraerConsultaWakeIngenieroP("jarvises velocidad"),"");
 });
-test("el nombre Gigi se reconoce cuando el micrófono lo transcribe Jiji",()=>{
+test("el nombre Gigi reconoce las variantes de transcripción y rechaza otros nombres",()=>{
   const codigo=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8"),c={
     normalizarAliasIngenieroP:t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim(),
     nombreIngenieroP:"Gigi",cargarAliasIngenieroP:()=>[]
   };
   vm.createContext(c);
   vm.runInContext(codigo.slice(codigo.indexOf("function pintarBotonesMicroP("),codigo.indexOf("var _radioMicroP")),c);
-  assert.equal(c.extraerConsultaWakeIngenieroP("jiji inicia el crono"),"inicia el crono");
+  ["yiyi","jiji","gigi","llilli"].forEach(nombre=>{
+    assert.equal(c.extraerConsultaWakeIngenieroP(nombre+" inicia el crono"),"inicia el crono",nombre);
+  });
   assert.equal(c.extraerConsultaWakeIngenieroP("kiki inicia el crono"),"");
 });
 test("el nombre configurado activa el turno siguiente y no acepta Ingeniero como activador",()=>{

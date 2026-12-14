@@ -1068,6 +1068,7 @@ function analizarWakeIngenieroP(texto) {
   var fuente=String(texto||""), palabras=[], re=/[a-zA-Z0-9ÁÉÍÓÚÜÑáéíóúüñ]+/g, match;
   while((match=re.exec(fuente)))palabras.push({texto:normalizarFoneticamenteWakeIngenieroP(match[0]),inicio:match.index,fin:re.lastIndex});
   var candidatos=[nombreIngenieroP].concat(cargarAliasIngenieroP());
+  if(normalizarAliasIngenieroP(nombreIngenieroP)==="gigi")candidatos=candidatos.concat(["yiyi","llilli"]);
   candidatos=candidatos.map(function(nombre){return normalizarFoneticamenteWakeIngenieroP(nombre).split(/\s+/).filter(Boolean);})
     .filter(function(nombre){return nombre.length>0;});
   var atencion=["oye","hey","hola"];
