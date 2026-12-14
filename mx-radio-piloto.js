@@ -1167,6 +1167,88 @@ function distanciaWakeP(a,b) {
   if(i<a.length||j<b.length)diferencias++;
   return diferencias;
 }
+function crearCronometroVozIngenieroP() {
+  var inicio=null, ultimaMeta=null, vueltas=0, ultimaVuelta=0;
+  return {
+    meta:function(ahora) {
+      if(!Number.isFinite(ahora))return {tipo:"invalido"};
+      if(inicio===null) {
+        inicio=ahora;ultimaMeta=ahora;vueltas=0;ultimaVuelta=0;
+        return {tipo:"iniciado",vueltas:vueltas};
+      }
+      if(ahora<ultimaMeta)return {tipo:"invalido"};
+      ultimaVuelta=ahora-ultimaMeta;ultimaMeta=ahora;vueltas++;
+      return {tipo:"vuelta",vueltas:vueltas,lapMs:ultimaVuelta};
+    },
+    estado:function(ahora) {
+      return inicio===null?{activo:false,vueltas:vueltas,ultimaVueltaMs:ultimaVuelta}:
+        {activo:true,vueltas:vueltas,totalMs:Math.max(0,ahora-inicio),
+          lapActualMs:Math.max(0,ahora-ultimaMeta),ultimaVueltaMs:ultimaVuelta};
+    },
+    parar:function(ahora) {
+      if(inicio===null)return {tipo:"inactivo"};
+      var final={tipo:"detenido",vueltas:vueltas,totalMs:Math.max(0,ahora-inicio),ultimaVueltaMs:ultimaVuelta};
+      inicio=null;ultimaMeta=null;vueltas=0;ultimaVuelta=0;
+      return final;
+    }
+  };
+}
+function interpretarComandoCronoVozIngenieroP(texto) {
+  var frase=normalizarAliasIngenieroP(texto).replace(/[,.]/g," ").replace(/\s+/g," ").trim();
+  if(/^(?:meta|meta otra vez)$/.test(frase))return "meta";
+  if(/^(?:para|parar|detener|stop)(?: el)? cronometro$/.test(frase))return "parar";
+  return "";
+}
+function formatearTiempoCronoVozIngenieroP(ms) {
+  var decimas=Math.floor(Math.max(0,Number(ms)||0)/100), segundos=Math.floor(decimas/10);
+  var minutos=Math.floor(segundos/60), resto=segundos%60;
+  return (minutos<10?"0":"")+minutos+":"+(resto<10?"0":"")+resto+"."+decimas%10;
+}
+var _cronometroVozIngenieroP=crearCronometroVozIngenieroP(), _cronometroVozTimerP=null;
+var _cronometroVozPanelP=null, _cronometroVozTextoP=null, _cronometroVozPararP=null;
+function asegurarPanelCronoVozIngenieroP() {
+  if(_cronometroVozPanelP)return;
+  var panel=document.createElement("section"), texto=document.createElement("div"), parar=document.createElement("button");
+  panel.id="panelCronometroVozIngenieroP";
+  panel.style.cssText="position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom, 0px) + 10px);z-index:10000;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #20c997;border-radius:10px;background:rgba(7,14,20,.96);color:#fff;font:700 14px/1.4 sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.5)";
+  texto.id="textoCronometroVozIngenieroP";
+  texto.style.cssText="font-variant-numeric:tabular-nums";
+  parar.type="button";parar.textContent="Parar crono";
+  parar.style.cssText="flex:0 0 auto;padding:7px 10px;border:1px solid #ff6b6b;border-radius:7px;background:#401e23;color:#fff;font-weight:bold";
+  parar.addEventListener("click",detenerCronometroVozIngenieroP);
+  panel.appendChild(texto);panel.appendChild(parar);document.body.appendChild(panel);
+  _cronometroVozPanelP=panel;_cronometroVozTextoP=texto;_cronometroVozPararP=parar;
+}
+function pintarCronometroVozIngenieroP() {
+  if(!_cronometroVozPanelP)return;
+  var ahora=performance.now(), estado=_cronometroVozIngenieroP.estado(ahora);
+  if(!estado.activo)return;
+  _cronometroVozTextoP.textContent="CRONO INDIVIDUAL · TOTAL "+formatearTiempoCronoVozIngenieroP(estado.totalMs)+
+    " · VUELTAS "+estado.vueltas+" · "+(estado.vueltas?
+      "VUELTA ACTUAL "+formatearTiempoCronoVozIngenieroP(estado.lapActualMs)+" · ÚLTIMA "+formatearTiempoCronoVozIngenieroP(estado.ultimaVueltaMs):
+      "ESPERANDO PRIMERA META");
+}
+function iniciarORegistrarMetaCronometroVozIngenieroP() {
+  var resultado=_cronometroVozIngenieroP.meta(performance.now());
+  if(resultado.tipo==="invalido")return;
+  asegurarPanelCronoVozIngenieroP();
+  _cronometroVozPanelP.hidden=false;_cronometroVozPararP.hidden=false;
+  if(!_cronometroVozTimerP)_cronometroVozTimerP=setInterval(pintarCronometroVozIngenieroP,100);
+  pintarCronometroVozIngenieroP();
+  document.getElementById("estadoMicroRadioP").textContent=resultado.tipo==="iniciado"?
+    "Cronómetro individual iniciado; di «meta» en cada paso por meta.":
+    "Vuelta "+resultado.vueltas+" registrada: "+formatearTiempoCronoVozIngenieroP(resultado.lapMs)+".";
+}
+function detenerCronometroVozIngenieroP() {
+  var resultado=_cronometroVozIngenieroP.parar(performance.now());
+  if(resultado.tipo==="inactivo")return;
+  if(_cronometroVozTimerP)clearInterval(_cronometroVozTimerP);
+  _cronometroVozTimerP=null;
+  asegurarPanelCronoVozIngenieroP();_cronometroVozPanelP.hidden=false;_cronometroVozPararP.hidden=true;
+  _cronometroVozTextoP.textContent="CRONO DETENIDO · TOTAL "+formatearTiempoCronoVozIngenieroP(resultado.totalMs)+
+    " · VUELTAS "+resultado.vueltas+(resultado.ultimaVueltaMs?" · ÚLTIMA "+formatearTiempoCronoVozIngenieroP(resultado.ultimaVueltaMs):"");
+  document.getElementById("estadoMicroRadioP").textContent="Cronómetro individual detenido.";
+}
 var _radioMicroP = mxRadio.crearMicrofono({
   cierreRapido:true,
   reinicioPersistente:true,
@@ -1178,12 +1260,31 @@ var _radioMicroP = mxRadio.crearMicrofono({
       }).finally(function(){return _radioMicroP.taller(false);});
     }
     var candidatas=transcripciones && transcripciones.length ? transcripciones : [texto];
+    var estadoCronometro=_cronometroVozIngenieroP.estado(performance.now());
+    var comandoSinWake=estadoCronometro.activo?interpretarComandoCronoVozIngenieroP(candidatas[0]):"";
+    if(comandoSinWake==="meta") {
+      iniciarORegistrarMetaCronometroVozIngenieroP();
+      return Promise.resolve();
+    }
+    if(comandoSinWake==="parar") {
+      detenerCronometroVozIngenieroP();
+      return Promise.resolve();
+    }
     var resultado=resolverConsultaWakeIngenieroP(candidatas);
     document.getElementById("estadoMicroRadioP").textContent=diagnosticoVozIngenieroP(candidatas,resultado);
     if(resultado.tipo==="activado") {
       return Promise.resolve();
     }
     if(resultado.tipo!=="consulta")return Promise.resolve();
+    var comandoCronometro=interpretarComandoCronoVozIngenieroP(resultado.texto);
+    if(comandoCronometro==="meta") {
+      iniciarORegistrarMetaCronometroVozIngenieroP();
+      return Promise.resolve();
+    }
+    if(comandoCronometro==="parar") {
+      detenerCronometroVozIngenieroP();
+      return Promise.resolve();
+    }
     return Promise.resolve(_radioMicroP.taller(true)).then(function(){
       return mxIngeniero.procesarRadio(resultado.texto,vozP);
     }).finally(function(){return _radioMicroP.taller(false);});

@@ -66,6 +66,28 @@ test("el nombre Gigi reconoce las variantes de transcripción y rechaza otros no
   });
   assert.equal(c.extraerConsultaWakeIngenieroP("kiki inicia el crono"),"");
 });
+test("el cronómetro vocal empieza con meta, cuenta intervalos y permite detenerse",()=>{
+  const codigo=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8"),c={
+    normalizarAliasIngenieroP:t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[¡!¿?;:]/g," ").replace(/\s+/g," ").trim()
+  };
+  vm.createContext(c);
+  vm.runInContext(codigo.slice(codigo.indexOf("function crearCronometroVozIngenieroP("),codigo.indexOf("var _cronometroVozIngenieroP=")),c);
+  const crono=c.crearCronometroVozIngenieroP();
+  assert.equal(c.interpretarComandoCronoVozIngenieroP("meta"),"meta");
+  assert.equal(c.interpretarComandoCronoVozIngenieroP("Gigi, meta"),"");
+  assert.equal(c.interpretarComandoCronoVozIngenieroP("parar el cronómetro"),"parar");
+  assert.deepEqual(JSON.parse(JSON.stringify(crono.meta(1000))),{tipo:"iniciado",vueltas:0});
+  assert.deepEqual(JSON.parse(JSON.stringify(crono.estado(3100))),{
+    activo:true,vueltas:0,totalMs:2100,lapActualMs:2100,ultimaVueltaMs:0
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(crono.meta(6100))),{tipo:"vuelta",vueltas:1,lapMs:5100});
+  assert.deepEqual(JSON.parse(JSON.stringify(crono.meta(11200))),{tipo:"vuelta",vueltas:2,lapMs:5100});
+  assert.equal(c.formatearTiempoCronoVozIngenieroP(6100),"00:06.1");
+  assert.deepEqual(JSON.parse(JSON.stringify(crono.parar(13000))),{
+    tipo:"detenido",vueltas:2,totalMs:12000,ultimaVueltaMs:5100
+  });
+  assert.equal(crono.estado(14000).activo,false);
+});
 test("el nombre configurado activa el turno siguiente y no acepta Ingeniero como activador",()=>{
   const codigo=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8"),c={
     normalizarAliasIngenieroP:t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim(),
@@ -163,7 +185,7 @@ test("el micrófono envía el texto al Ingeniero y se pausa durante la consulta"
   let rec,config; const consultas=[],pausas=[];
   class SR {constructor(){rec=this;} start(){} abort(){}}
   const c={window:{SpeechRecognition:SR,addEventListener(){}},document:{visibilityState:"visible",addEventListener(){},getElementById:()=>({setAttribute(){}})},
-    console,Promise,TextDecoder,setTimeout,clearTimeout,setInterval:()=>1,clearInterval,Date,FB_ROOT:"/mx",circId:"x",uid:"ana",nombreIngenieroP:"Jarvis",vozP:true,
+    console,Promise,TextDecoder,setTimeout,clearTimeout,setInterval:()=>1,clearInterval,Date,performance:{now:()=>1234},FB_ROOT:"/mx",circId:"x",uid:"ana",nombreIngenieroP:"Jarvis",vozP:true,
     localStorage:{getItem:()=>null},mxGar:{_s:{motos:[{}],idx:0}},
     mxIngeniero:{procesarRadio:(texto,voz)=>{consultas.push({texto,voz});}},
     cargarAliasIngenieroP:()=>[],_salidaVozLipoPendienteP:false,radioComandoP(){}};
