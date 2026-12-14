@@ -84,17 +84,18 @@ test("la cola omite una locución idéntica recibida de megafonía y del ingenie
   assert.deepEqual(c.dichos,["Vuelta 4, treinta segundos"]);
 });
 test("la locución espera a que el micrófono se libere y lo reanuda al terminar",async()=>{
-  const c=cola(),pausas=[];let liberar;
-  c.ctx.window.mxRadioPausarVoz=pausa=>{
+  const c=cola(),pausas=[],opcionesMicro=[];let liberar;
+  c.ctx.window.mxRadioPausarVoz=(pausa,inmediato)=>{
     pausas.push(pausa);
+    opcionesMicro.push(inmediato);
     return pausa?new Promise(resolve=>{liberar=resolve;}):null;
   };
-  c.ctx.hablarEnCola("Pista abierta",1);
+  c.ctx.hablarEnCola("Pista abierta",1,{inmediato:true});
   assert.deepEqual(c.dichos,[]);
   liberar();await new Promise(setImmediate);
   assert.deepEqual(c.dichos,["Pista abierta"]);
   assert.equal(c.locuciones[0].volume,1);
-  c.fin();assert.deepEqual(pausas,[true,false]);
+  c.fin();assert.deepEqual(pausas,[true,false]);assert.deepEqual(opcionesMicro,[undefined,undefined]);
 });
 test("una voz del sistema fallida se reintenta con la voz predeterminada",()=>{
   const c=cola(),q=c.ctx,original=q.speechSynthesis.speak,voz={lang:"es-ES"},intentos=[];
