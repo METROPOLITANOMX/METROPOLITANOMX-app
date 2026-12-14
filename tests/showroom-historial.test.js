@@ -212,6 +212,21 @@ test("la radio en Solo conserva activa la vista de pista y permite volver sin ce
   assert.equal(ids.sec_ingeniero.style.display,"none");assert.equal(clases.has("radio-en-solo"),false);
 });
 
+test("el saludo al entrar en Pista no omite la espera de liberación del micrófono", () => {
+  const ids={};for(const id of ["sec_showroom","sec_sala","sec_garaje","sec_ingeniero","sec_tiempos"]) ids[id]={style:{}};
+  for(const id of ["tShow","tSala","tGar","tIng","tTmp"]) ids[id]={};
+  const llamadas=[],ctx={_soloIndividual:null,_tabAct:"showroom",_vistaPiloto:"showroom",_historialVistasPiloto:[],vozP:true,
+    document:{getElementById:id=>ids[id],body:{classList:{toggle(){}}}},
+    mxGar:{cerrarCamaras(){},pintarGaraje(){},pintarTiempos(){}},establecerVistaLimpiaP(){},actualizarLipoP(){},activarWakeLock(){},ubicarVisor3DP(){},
+    comprobarEntradaPushP(){},hablarEnCola:(...args)=>llamadas.push(args),getTratoPiloto:()=>"Piloto"};
+  const codigo=leer("mx-piloto.js"),inicio=codigo.indexOf("function verTab("),fin=codigo.indexOf("function abrirAccesoGaraje(");
+  crearContexto(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
+  ctx.verTab("sala");
+  assert.equal(llamadas.length,1);
+  assert.equal(llamadas[0][0],"Pista abierta, Piloto, radio operativa.");
+  assert.equal(llamadas[0][2].inmediato,undefined);
+});
+
 test("la radio escucha al cambiar de Pista a Garaje, Ingeniero y Tiempos hasta apagarla", async () => {
   const ids={};for(const id of ["sec_showroom","sec_sala","sec_garaje","sec_ingeniero","sec_tiempos"]) ids[id]={style:{}};
   for(const id of ["tShow","tSala","tGar","tIng","tTmp"]) ids[id]={};

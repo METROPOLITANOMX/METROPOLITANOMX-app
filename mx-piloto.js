@@ -1695,7 +1695,7 @@ function verTab(t, desdeAtras) {
   if (t === "showroom") pintarShowroom();
   ubicarVisor3DP();
   if (entradaSala) comprobarEntradaPushP();
-  if (entradaSala && vozP) hablarEnCola("Pista abierta, " + getTratoPiloto() + ", radio operativa.", 2,{trato:"siempre",inmediato:true});
+  if (entradaSala && vozP) hablarEnCola("Pista abierta, " + getTratoPiloto() + ", radio operativa.", 2,{trato:"siempre"});
 }
 
 function abrirAccesoGaraje(id) {
