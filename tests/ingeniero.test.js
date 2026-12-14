@@ -109,6 +109,22 @@ test("una voz del sistema fallida se reintenta con la voz predeterminada",()=>{
   assert.equal(intentos.length,2);assert.equal(intentos[1].voice,undefined);
   assert.deepEqual(c.dichos,["Radio lista"]);c.fin();
 });
+test("una síntesis fallida reintenta con una voz local en español",()=>{
+  const c=cola(),q=c.ctx,original=q.speechSynthesis.speak,vozSistema={lang:"es-ES"},vozLocal={lang:"es-ES",localService:true},intentos=[];
+  q.window.mxVozPiloto=()=>({voice:vozSistema});
+  q.speechSynthesis.getVoices=()=>[vozSistema,vozLocal];
+  q.speechSynthesis.speak=u=>{
+    intentos.push(u);
+    if(intentos.length===1)u.onerror({error:"synthesis-failed"});
+    else original(u);
+  };
+  q.hablarEnCola("Pista abierta",3,{inmediato:true});
+  assert.equal(intentos[0].voice,vozSistema);
+  c.tick(120);
+  assert.equal(intentos.length,2);
+  assert.equal(intentos[1].voice,vozLocal);
+  assert.deepEqual(c.dichos,["Pista abierta"]);c.fin();
+});
 test("una locución atascada antes de empezar se reintenta sin bloquear la cola",()=>{
   const c=cola(),q=c.ctx,original=q.speechSynthesis.speak,intentos=[];
   q.window.mxVozPiloto=()=>({voice:{lang:"es-ES"}});

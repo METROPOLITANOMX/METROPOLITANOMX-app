@@ -667,6 +667,50 @@ test("una tanda vacía con notas no se desplaza al añadir vueltas a otra tanda 
   cargarTiempos(ctx);
   const inicio=Date.now(),primera={id:"primera",inicio},segunda={id:"segunda",inicio:inicio+1000};
   ctx.mxGar.agregarNotaTanda(primera,{id:"n1",texto:"Primera"});
+
+  test("telemetría BLE migra a IndexedDB y el historial local conserva las vueltas sin el bloque pesado",async()=>{
+    const registros=new Map(),almacen={},telemetria={muestrasCron:[[1,2]],trazadaCron:[{lat:3,lon:4}]};
+    const db={
+      objectStoreNames:{contains:()=>true},
+      transaction:function(){
+        const tx={};
+        tx.objectStore=function(){
+          return {
+            put:function(registro){return solicitar(function(){registros.set(registro.key,registro);return registro.key;});},
+            get:function(clave){return solicitar(function(){return registros.get(clave);});}
+          };
+        };
+        function solicitar(accion){
+          const request={};
+          Promise.resolve().then(function(){
+            try{request.result=accion();if(request.onsuccess)request.onsuccess();if(tx.oncomplete)tx.oncomplete();}
+            catch(err){request.error=err;if(request.onerror)request.onerror();if(tx.onerror)tx.onerror();}
+          });
+          return request;
+        }
+        return tx;
+      }
+    };
+    const indexedDB={open:function(){
+      const request={result:db};
+      setImmediate(function(){if(request.onupgradeneeded)request.onupgradeneeded();if(request.onsuccess)request.onsuccess();});
+      return request;
+    }};
+    const ctx={console,Promise,JSON,localStorage:{setItem:(k,v)=>{almacen[k]=v;},getItem:k=>almacen[k]||null},
+      window:{indexedDB}};
+    crearContexto(ctx);vm.runInContext(leer("mx-garaje.js"),ctx);
+    ctx.mxGar._s.cfg={uid:"ana",circId:"c1",demo:false};
+    const meta={id:"monitor:t",circId:"c1",moto:{disc:"MX"}};
+    await ctx.mxGar.guardarTelemetriaHistorial(meta,telemetria,"MX");
+    const historial=[{fecha:"14/12/2026",vtas:[9000],tandas:[{id:meta.id,circId:"c1",moto:{disc:"MX"},telemetriaBLE:telemetria}]}];
+    ctx.mxGar.guardarHistorialLocal(historial,"mxp_hist_ana_MX");
+    assert.equal(JSON.parse(almacen.mxp_hist_ana_MX)[0].vtas[0],9000);
+    assert.equal(JSON.parse(almacen.mxp_hist_ana_MX)[0].tandas[0].telemetriaBLE,undefined);
+    assert.equal(historial[0].tandas[0].telemetriaBLE,telemetria);
+    const cargado=[{tandas:[{id:meta.id,circId:"c1",moto:{disc:"MX"}}]}];
+    await ctx.mxGar.hidratarTelemetriaHistorial(cargado,"MX");
+    assert.deepEqual(JSON.parse(JSON.stringify(cargado[0].tandas[0].telemetriaBLE)),telemetria);
+  });
   ctx.mxGar.agregarNotaTanda(segunda,{id:"n2",texto:"Segunda"});
   ctx.mxGar.sincronizarTandaLocal(segunda,[10000]);
   assert.equal(hist[0].tandas[0].desde,0);assert.equal(hist[0].tandas[0].hasta,0);

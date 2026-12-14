@@ -291,23 +291,29 @@ var mxTelemetriaBLE = (function() {
     if(lista.length===1){cx.arc(w/2,h/2,3,0,Math.PI*2);cx.fill();}else cx.stroke();
   }
   function guardarPendientes() {
-    var errorGuardado="";
+    var errorGuardado="", trabajos=[];
     Object.keys(sesiones).forEach(function(clave){
       var item=sesiones[clave];
-      if(!item.pendiente)return;
-      try {
+      if(!item.pendiente || item.guardando)return;
+      item.guardando=true;
+      trabajos.push(Promise.resolve().then(function(){
         actualizarVueltas(item);
         if(Array.isArray(item.datos.muestrasCron))item.datos.trazadaCron=item.datos.muestrasCron.filter(function(m){return typeof m[7]==="number"&&typeof m[8]==="number";}).sort(function(a,b){return a[0]-b[0];}).map(function(m){return {lat:m[7],lon:m[8]};});
-        mxGar.guardarTelemetriaTanda(item.meta,item.datos,item.categoria);
+        return mxGar.guardarTelemetriaTanda(item.meta,item.datos,item.categoria);
+      }).then(function(){
         item.pendiente=false;
         publicarVueltas(item);
-      } catch(err) {
+      }).catch(function(err){
         console.error("No se pudo guardar la telemetría BLE:",err);
-        errorGuardado="No se pudo guardar la telemetría en el historial: "+err.message+". Libera espacio y mantén la página abierta.";
-      }
+        errorGuardado="No se pudo guardar la telemetría en el historial: "+err.message+". Se conservará pendiente para reintentar.";
+      }).finally(function(){
+        item.guardando=false;
+        if(item.pendiente && !timerGuardado)timerGuardado=setTimeout(function(){timerGuardado=null;guardarPendientes();},10000);
+      }));
     });
-    ["bleGuardadoP","bleGuardadoGar"].forEach(function(id){var el=document.getElementById(id);if(el)el.textContent=errorGuardado;});
-    if(errorGuardado && !timerGuardado)timerGuardado=setTimeout(function(){timerGuardado=null;guardarPendientes();},10000);
+    Promise.all(trabajos).then(function(){
+      ["bleGuardadoP","bleGuardadoGar"].forEach(function(id){var el=document.getElementById(id);if(el)el.textContent=errorGuardado;});
+    });
   }
   function programarGuardado() {
     if(timerGuardado)return;

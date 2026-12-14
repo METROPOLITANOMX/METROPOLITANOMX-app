@@ -1,6 +1,10 @@
 (function() {
   var _s = mxGar._s;
   var _histPendienteGuardado = false;
+  function guardarHistorialLocal(historial, clave) {
+    if(typeof mxGar.guardarHistorialLocal==="function")return mxGar.guardarHistorialLocal(historial,clave);
+    localStorage.setItem(clave||mxGar.claveHistorial(),JSON.stringify(historial));
+  }
 
   function agruparVueltasDia(d) {
     var vueltas = Array.isArray(d.vtas) ? d.vtas : [], cursor = 0, grupos = [];
@@ -169,7 +173,7 @@
     if(iguales&&!metadataCambiada&&!_histPendienteGuardado)return t;
     ordenarHistorialPorFecha(historial);
     _histPendienteGuardado=true;
-    localStorage.setItem(clave,JSON.stringify(historial));
+    guardarHistorialLocal(historial,clave);
     _histPendienteGuardado=false;
     if(!desdeNube && typeof mxGar.sincronizarTandaNube==="function")mxGar.sincronizarTandaNube(meta,valores);
     if(historial===_s.hist && _s.cfg.onStatsChange)_s.cfg.onStatsChange();
@@ -409,7 +413,7 @@
       }
       dia.vtas.push(lap);
       ordenarHistorialPorFecha();
-      localStorage.setItem(mxGar.claveHistorial(), JSON.stringify(_s.hist));
+      guardarHistorialLocal(_s.hist,mxGar.claveHistorial());
       if(idTanda && ultimaTanda)mxGar.sincronizarTandaNube(ultimaTanda,marcarIncidentesHistorial(dia.vtas.slice(ultimaTanda.desde,ultimaTanda.hasta),ultimaTanda));
       _s.motos[_s.idx].vtas = (_s.motos[_s.idx].vtas || 0) + 1;
       localStorage.setItem("mxp_gar_" + _s.cfg.uid, JSON.stringify(_s.motos));
@@ -459,10 +463,13 @@
           desde:dia.vtas.length,hasta:dia.vtas.length,moto:meta.moto||null,setup_snapshot:meta.setup_snapshot||null};
         dia.tandas.push(t);
       }
-      var anterior=t.telemetriaBLE;
-      t.telemetriaBLE=JSON.parse(JSON.stringify(telemetria));
-      try {localStorage.setItem(clave,JSON.stringify(hist));}
-      catch(err){t.telemetriaBLE=anterior;throw err;}
+      var anterior=t.telemetriaBLE, copia=JSON.parse(JSON.stringify(telemetria));
+      t.telemetriaBLE=copia;
+      var guardado=typeof mxGar.guardarTelemetriaHistorial==="function" ?
+        mxGar.guardarTelemetriaHistorial(meta,copia,categoria) : Promise.resolve();
+      return guardado.then(function(){
+        guardarHistorialLocal(hist,clave);
+      }).catch(function(err){t.telemetriaBLE=anterior;throw err;});
     },
     sincronizarHistorialNube: function() {
       _s.hist.forEach(function(d){
@@ -503,7 +510,7 @@
       if(!Array.isArray(t.notasVoz))t.notasVoz=[];
       if(t.notasVoz.some(function(n){return n.id===nota.id;}))return;
       t.notasVoz.push({id:nota.id,texto:nota.texto,fecha:nota.fecha,hora:nota.hora,vuelta:nota.vuelta});
-      try { localStorage.setItem(mxGar.claveHistorial(),JSON.stringify(_s.hist)); }
+      try { guardarHistorialLocal(_s.hist,mxGar.claveHistorial()); }
       catch(err) { t.notasVoz.pop(); throw err; }
     },
     finalizarTandaLocal: function(id, fin) {
@@ -516,7 +523,7 @@
           }
         });
       });
-      if(actualizado)localStorage.setItem(mxGar.claveHistorial(),JSON.stringify(_s.hist));
+      if(actualizado)guardarHistorialLocal(_s.hist,mxGar.claveHistorial());
       return actualizado;
     },
     pintarTiempos: function() {
@@ -693,11 +700,27 @@
       var ta = document.getElementById("txtBackupJson");
       if (modo === "EXPORT") {
         var categorias={};
-        if(!_s.cfg.demo)["MX","SM","PISTA_1_5","RALLY","TT_1_8","TT_1_10","TOURING_1_10","CRAWLER_1_10","GT_1_8","DRIFT_1_10","SIN_CLASIFICAR"].forEach(function(disc){
-          var texto=localStorage.getItem(mxGar.claveHistorial(disc));if(texto)categorias[disc]=JSON.parse(texto);
-        });
-        ta.value = JSON.stringify({ v: 2, uid: _s.cfg.uid, nombre: _s.cfg.getNom(), fecha: new Date().toISOString(), motosGar: _s.motos, histDias: _s.hist, histCategorias:categorias });
         document.getElementById("subBackup").textContent = "Copia este texto o descarga el archivo .JSON:";
+        var exportar=function(){
+          var tareas=[];
+          if(!_s.cfg.demo)["MX","SM","PISTA_1_5","RALLY","TT_1_8","TT_1_10","TOURING_1_10","CRAWLER_1_10","GT_1_8","DRIFT_1_10","SIN_CLASIFICAR"].forEach(function(disc){
+            var texto=localStorage.getItem(mxGar.claveHistorial(disc));
+            if(!texto)return;
+            var historial=JSON.parse(texto);
+            categorias[disc]=historial;
+            if(mxGar.hidratarTelemetriaHistorial)tareas.push(mxGar.hidratarTelemetriaHistorial(historial,disc));
+          });
+          if(mxGar.hidratarTelemetriaHistorial)tareas.push(mxGar.hidratarTelemetriaHistorial(_s.hist,(_s.motos[_s.idx]||{}).disc));
+          return Promise.all(tareas).then(function(){
+            ta.value=JSON.stringify({v:2,uid:_s.cfg.uid,nombre:_s.cfg.getNom(),fecha:new Date().toISOString(),motosGar:_s.motos,histDias:_s.hist,histCategorias:categorias});
+          });
+        };
+        var ready=mxGar.esperarHistorialTelemetria?mxGar.esperarHistorialTelemetria():Promise.resolve();
+        ready.then(exportar).catch(function(err){
+          console.error("No se pudo preparar la copia completa del historial:",err);
+          document.getElementById("msgBackup").style.color="#ff4d5e";
+          document.getElementById("msgBackup").textContent="No se pudo preparar la copia completa: "+err.message;
+        });
       } else { ta.value = ""; document.getElementById("subBackup").textContent = "Pega aqui el texto JSON de tu backup y pulsa RESTAURAR:"; }
     },
     copiarBackup: function() {
@@ -727,6 +750,16 @@
           if(!Object.prototype.hasOwnProperty.call(claves,clave))claves[clave]=localStorage.getItem(clave);
           localStorage.setItem(clave,valor);
         }
+        function restaurarPrevio(err) {
+          _s.motos=motosPrevias;_s.idx=idxPrevio;_s.hist=histPrevio;
+          Object.keys(claves).forEach(function(clave){
+            try {if(claves[clave]===null)localStorage.removeItem(clave);else localStorage.setItem(clave,claves[clave]);}
+            catch(errorRestauracion){console.error("No se pudo restaurar la clave local "+clave,errorRestauracion);}
+          });
+          console.error("No se pudo restaurar la copia:",err);
+          msg.style.color="#ff4d5e";msg.textContent="No se pudo restaurar la copia: "+err.message;
+        }
+        var guardarHistoriales=Promise.resolve();
         try {
           if (Array.isArray(obj.motosGar) && obj.motosGar.length) {
             _s.motos=obj.motosGar.map(migrarReglajesLosi);_s.idx=0;
@@ -735,24 +768,34 @@
           }
           if(_s.cfg.demo){if(Array.isArray(obj.histDias)){_s.hist=obj.histDias;guardarClave(mxGar.claveHistorial(),JSON.stringify(_s.hist));}}
           else {
-            Object.keys(categorias).forEach(function(disc){guardarClave(mxGar.claveHistorial(disc==="SIN_CLASIFICAR"?disc:mxCategoriaDisc(disc)),JSON.stringify(categorias[disc]));});
-            _s.hist=JSON.parse(localStorage.getItem(mxGar.claveHistorial())||"[]");
+            Object.keys(categorias).forEach(function(disc){
+              var clave=mxGar.claveHistorial(disc==="SIN_CLASIFICAR"?disc:mxCategoriaDisc(disc)), historial=categorias[disc];
+              if(!Object.prototype.hasOwnProperty.call(claves,clave))claves[clave]=localStorage.getItem(clave);
+              guardarHistoriales=guardarHistoriales.then(function(){
+                return mxGar.guardarTelemetriasHistorial ? mxGar.guardarTelemetriasHistorial(historial,disc) : Promise.resolve();
+              }).then(function(){
+                if(mxGar.guardarHistorialLocal)mxGar.guardarHistorialLocal(historial,clave);
+                else localStorage.setItem(clave,JSON.stringify(historial));
+              });
+            });
             guardarClave("mxp_categoria_"+_s.cfg.uid,mxCategoriaId((_s.motos[_s.idx]||{}).disc||"MX"));
           }
         } catch(errorAlGuardar) {
-          _s.motos=motosPrevias;_s.idx=idxPrevio;_s.hist=histPrevio;
-          Object.keys(claves).forEach(function(clave){
-            try {if(claves[clave]===null)localStorage.removeItem(clave);else localStorage.setItem(clave,claves[clave]);}
-            catch(errorRestauracion){console.error("No se pudo restaurar la clave local "+clave,errorRestauracion);}
-          });
-          throw errorAlGuardar;
+          restaurarPrevio(errorAlGuardar);return;
         }
-        if(typeof modoRally!=="undefined")modoRally=(_s.motos[_s.idx]||{}).disc==="RALLY";
-        if(typeof modoPistaDemo!=="undefined")modoPistaDemo=(_s.motos[_s.idx]||{}).disc==="PISTA_1_5";
-        this.subirNube();
-        if(!_s.cfg.demo)this.cargarCategoriasNube();
-        this.pintarGaraje(); this.pintarTiempos();
-        msg.style.color = "#20c997"; msg.textContent = "✅ Copia restaurada en este dispositivo; revisa el estado de sincronización.";
+        var self=this;
+        guardarHistoriales.then(function(){
+          if(!_s.cfg.demo)_s.hist=JSON.parse(localStorage.getItem(mxGar.claveHistorial())||"[]");
+          if(!_s.cfg.demo && mxGar.hidratarTelemetriaHistorial)
+            return mxGar.hidratarTelemetriaHistorial(_s.hist,(_s.motos[_s.idx]||{}).disc);
+        }).then(function(){
+          if(typeof modoRally!=="undefined")modoRally=(_s.motos[_s.idx]||{}).disc==="RALLY";
+          if(typeof modoPistaDemo!=="undefined")modoPistaDemo=(_s.motos[_s.idx]||{}).disc==="PISTA_1_5";
+          self.subirNube();
+          if(!_s.cfg.demo)self.cargarCategoriasNube();
+          self.pintarGaraje();self.pintarTiempos();
+          msg.style.color="#20c997";msg.textContent="✅ Copia restaurada en este dispositivo; revisa el estado de sincronización.";
+        }).catch(restaurarPrevio);
       } catch (e) { console.error("No se pudo restaurar la copia:",e);msg.style.color = "#ff4d5e"; msg.textContent = "No se pudo restaurar la copia: " + e.message; }
     }
   });

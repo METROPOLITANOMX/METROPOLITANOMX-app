@@ -84,6 +84,91 @@ var mxGar = (function() {
   var _fotoCarrusel = null, _timerCarrusel = null, _timerBorradorSetup = null, _cuentagotasActivo = false, _timerPintura3D = null;
   var _categoriasCargadas=false, _categoriasCargando=null, _categoriaCola=Promise.resolve();
   var _eliminandoCategoria=false;
+  var _historialDbPromise=null, _historialTelemetriaReady=Promise.resolve();
+  function abrirHistorialDb() {
+    if (_historialDbPromise) return _historialDbPromise;
+    _historialDbPromise = new Promise(function(resolve,reject) {
+      if (typeof window==="undefined" || !window.indexedDB) { reject(new Error("IndexedDB no está disponible en este navegador.")); return; }
+      var solicitud=window.indexedDB.open("mxp-historial",1);
+      solicitud.onupgradeneeded=function() {
+        if(!solicitud.result.objectStoreNames.contains("telemetria"))
+          solicitud.result.createObjectStore("telemetria",{keyPath:"key"});
+      };
+      solicitud.onsuccess=function(){resolve(solicitud.result);};
+      solicitud.onerror=function(){reject(solicitud.error||new Error("No se pudo abrir el almacenamiento del historial."));};
+    });
+    _historialDbPromise.catch(function(){_historialDbPromise=null;});
+    return _historialDbPromise;
+  }
+  function claveTelemetriaHistorial(meta, disc) {
+    return [String(_s.cfg.uid||""),String(meta.moto&&meta.moto.disc||disc||"MX").toUpperCase(),
+      String(meta.circId||_s.cfg.circId||""),String(meta.id||"")].map(encodeURIComponent).join("|");
+  }
+  function operarTelemetriaHistorial(metodo, clave, datos) {
+    return abrirHistorialDb().then(function(db) {
+      return new Promise(function(resolve,reject) {
+        var tx=db.transaction("telemetria","readwrite"), store=tx.objectStore("telemetria"), resultado;
+        var solicitud=metodo==="get"?store.get(clave):store.put({key:clave,datos:datos});
+        solicitud.onsuccess=function(){resultado=solicitud.result;};
+        solicitud.onerror=function(){reject(solicitud.error||new Error("No se pudo acceder a la telemetría del historial."));};
+        tx.oncomplete=function(){resolve(resultado);};
+        tx.onerror=function(){reject(tx.error||new Error("No se pudo guardar la telemetría del historial."));};
+        tx.onabort=function(){reject(tx.error||new Error("Se canceló el guardado de telemetría."));};
+      });
+    });
+  }
+  function guardarHistorialLocal(historial, clave) {
+    var copia=JSON.parse(JSON.stringify(historial||[]));
+    if(!_s.cfg.demo)copia.forEach(function(dia){(dia.tandas||[]).forEach(function(tanda){delete tanda.telemetriaBLE;});});
+    localStorage.setItem(clave||claveHistorial(),JSON.stringify(copia));
+  }
+  function hidratarTelemetriaHistorial(historial, disc) {
+    var tareas=[];
+    (historial||[]).forEach(function(dia){(dia.tandas||[]).forEach(function(tanda){
+      if(!tanda || tanda.telemetriaBLE || !tanda.id)return;
+      var clave=claveTelemetriaHistorial(tanda,disc);
+      tareas.push(operarTelemetriaHistorial("get",clave).then(function(registro){
+        if(registro && registro.datos)tanda.telemetriaBLE=registro.datos;
+      }));
+    });});
+    return Promise.all(tareas);
+  }
+  function guardarTelemetriasHistorial(historial, disc) {
+    var tareas=[];
+    (historial||[]).forEach(function(dia){(dia.tandas||[]).forEach(function(tanda){
+      if(tanda && tanda.id && tanda.telemetriaBLE)
+        tareas.push(operarTelemetriaHistorial("put",claveTelemetriaHistorial(tanda,disc),tanda.telemetriaBLE));
+    });});
+    return Promise.all(tareas);
+  }
+  function migrarTelemetriaHistorial() {
+    var prefijo="mxp_hist_"+_s.cfg.uid, pendientes=[];
+    if(typeof localStorage.length!=="number" || typeof localStorage.key!=="function")return Promise.resolve();
+    for(var i=0;i<localStorage.length;i++) {
+      var clave=localStorage.key(i);
+      if(clave!==prefijo && clave.indexOf(prefijo+"_")!==0)continue;
+      var texto=localStorage.getItem(clave);
+      if(!texto)continue;
+      var historial;
+      try { historial=JSON.parse(texto); }
+      catch(err) { console.error("No se pudo migrar un historial local inválido:",err);continue; }
+      if(!Array.isArray(historial))continue;
+      var discClave=clave===prefijo?"MX":clave.slice(prefijo.length+1);
+      var registros=guardarTelemetriasHistorial(historial,discClave);
+      if(historial.some(function(dia){return (dia.tandas||[]).some(function(tanda){return tanda&&tanda.telemetriaBLE;});}))
+        pendientes.push((function(historialLocal,claveLocal,guardar){
+        return guardar.then(function(){
+          var actual=JSON.parse(localStorage.getItem(claveLocal)||"[]");
+          guardarHistorialLocal(Array.isArray(actual)?actual:historialLocal,claveLocal);
+        });
+      })(historial,clave,registros));
+    }
+    return Promise.all(pendientes).then(function(){
+      return hidratarTelemetriaHistorial(_s.hist,(_s.motos[_s.idx]||{}).disc);
+    }).then(function(){
+      if(typeof mxGar!=="undefined" && mxGar.pintarTiempos)mxGar.pintarTiempos();
+    });
+  }
   var modelosCategoria={MX:"Losi Promoto-MX",SM:"Losi Promoto-SM",PISTA_1_5:"RG Evolution",RALLY:"Rally RC",
     TT_1_8:"Mugen MBX8/MBX8R",TT_1_10:"Team Associated B6/B7 (2WD)",TOURING_1_10:"Xray T4/T5/T6",
     CRAWLER_1_10:"Axial SCX10 III",GT_1_8:"Mugen MRX",DRIFT_1_10:"Yokomo RD2.0"};
@@ -141,7 +226,7 @@ var mxGar = (function() {
     var texto=localStorage.getItem(prefijo), separados=separarHistorialCategorias(texto?JSON.parse(texto):[]);
     Object.keys(separados).forEach(function(disc){
       var clave=prefijo+"_"+disc;
-      if(localStorage.getItem(clave)===null)localStorage.setItem(clave,JSON.stringify(separados[disc]));
+      if(localStorage.getItem(clave)===null)guardarHistorialLocal(separados[disc],clave);
     });
     localStorage.setItem(marca,"1");
   }
@@ -149,6 +234,15 @@ var mxGar = (function() {
     var texto=localStorage.getItem(claveHistorial()), hist=texto?JSON.parse(texto):[];
     if(!Array.isArray(hist))throw new Error("El historial de la categoría no es válido; no se ha sobrescrito.");
     _s.hist=hist;
+    if(!_s.cfg.demo) {
+      var historialActivo=hist, claveActiva=claveHistorial(), disc=(_s.motos[_s.idx]||{}).disc;
+      hidratarTelemetriaHistorial(hist,disc).then(function(){
+        if(_s.hist===historialActivo && claveHistorial()===claveActiva && mxGar.pintarTiempos)mxGar.pintarTiempos();
+      }).catch(function(err){
+        console.error("No se pudo recuperar la telemetría BLE del historial:",err);
+        estadoCategorias("No se pudo recuperar la telemetría BLE guardada: "+err.message);
+      });
+    }
   }
   function datosCategoria(m) {
     var datos={modelo:String(m.modelo||"").slice(0,60),dorsal:String(m.dorsal||"1").slice(0,20),
@@ -457,7 +551,7 @@ var mxGar = (function() {
     actualizarResumenMantenimiento(m);
   }
   function saveHist() {
-    localStorage.setItem(claveHistorial(),JSON.stringify(_s.hist));
+    guardarHistorialLocal(_s.hist,claveHistorial());
   }
 
   function injectUI() {
@@ -895,6 +989,13 @@ var mxGar = (function() {
 
   return {
     _s: _s, _setupTxt: setupTxt, _pintarMuestras: pintarMuestras, _saveMotos: saveMotos, _saveHist: saveHist, claveHistorial:claveHistorial,
+    guardarHistorialLocal:guardarHistorialLocal, guardarTelemetriasHistorial:guardarTelemetriasHistorial,
+    esperarHistorialTelemetria:function(){return _historialTelemetriaReady;},
+    guardarTelemetriaHistorial:function(meta,datos,disc){
+      if(!meta || !meta.id || !datos) return Promise.reject(new Error("Faltan datos de telemetría para guardarlos."));
+      return operarTelemetriaHistorial("put",claveTelemetriaHistorial(meta,disc),datos);
+    },
+    hidratarTelemetriaHistorial:hidratarTelemetriaHistorial,
     separarHistorialCategorias:separarHistorialCategorias,
     cargarCategoriasNube:cargarCategoriasNube,
     sincronizarEtiquetaBLE:encolarCategoriaNube,
@@ -1084,6 +1185,10 @@ var mxGar = (function() {
       if (this._initTiempos) this._initTiempos();
       this.actualizarRango();
       this.pintarGaraje();
+      if(!_s.cfg.demo)_historialTelemetriaReady=migrarTelemetriaHistorial().catch(function(err){
+        console.error("No se pudo migrar la telemetría BLE del historial:",err);
+        estadoCategorias("No se pudo mover la telemetría BLE al almacenamiento ampliado: "+err.message);
+      });
     },
     recargarLocal: function(indice) {
       loadLocal();

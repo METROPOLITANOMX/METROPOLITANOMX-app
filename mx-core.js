@@ -1315,7 +1315,7 @@ function reproducirSiguienteMx() {
   };
   var textoVoz=!item.sincronizado && typeof window.mxPrepararVozPiloto === "function" ? window.mxPrepararVozPiloto(item.texto,item.trato) : item.texto;
   var frases=item.natural ? (textoVoz.match(/[^.!?;]+(?:[.!?;]+|$)/g) || [textoVoz]).map(function(t){return t.trim();}).filter(Boolean) : [textoVoz];
-  var indiceFrase=0, reintentoVoz=false;
+  var indiceFrase=0, reintentoVoz=false, vozRespaldoActiva=false;
   function iniciar() {
     if (terminado || generacion !== _mxSpeechGeneration) return;
     if (item.valido && !item.valido()) { finalizar(); return; }
@@ -1324,7 +1324,7 @@ function reproducirSiguienteMx() {
       var intentoCerrado = false, empezo = false;
       item.utterance = u;
       u.lang = item.lang; u.volume = 1; u.rate = item.natural ? 1.03 : 1.06;
-      if (item.voice && !reintentoVoz) u.voice = item.voice;
+      if (item.voice && (!reintentoVoz || vozRespaldoActiva)) u.voice = item.voice;
       u.onstart = function(){
         if (intentoCerrado || terminado || generacion !== _mxSpeechGeneration) return;
         empezo = true;
@@ -1359,18 +1359,28 @@ function reproducirSiguienteMx() {
       }
       if(item.pitch!==null)u.pitch=item.pitch;
       if(item.rate!==null)u.rate=item.rate;
-      function reintentar(cancelar) {
+      function vozLocalDeRespaldo() {
+        if (!speechSynthesis.getVoices) return null;
+        var voces=speechSynthesis.getVoices()||[];
+        return voces.find(function(voz){return /^es(?:[-_]|$)/i.test(voz.lang||"") && voz.localService && voz!==u.voice;}) ||
+          voces.find(function(voz){return /^es(?:[-_]|$)/i.test(voz.lang||"") && voz.default && voz!==u.voice;}) || null;
+      }
+      function reintentar(cancelar, vozRespaldo) {
         intentoCerrado = true; reintentoVoz = true;
         if (_mxSpeechWatchdog) { clearTimeout(_mxSpeechWatchdog); _mxSpeechWatchdog = null; }
         item.emitido = false; item.utterance = null;
+        if (vozRespaldo) { item.voice = vozRespaldo; vozRespaldoActiva=true; }
         if (cancelar) mxCortarLocucion();
         _mxSpeechTimer = setTimeout(function(){ _mxSpeechTimer = null; iniciar(); }, 120);
       }
       u.onerror = function(e){
         if (intentoCerrado || terminado || generacion !== _mxSpeechGeneration) return;
-        if (!empezo && !reintentoVoz && u.voice && /^(voice-unavailable|language-unavailable|network|synthesis-failed)$/.test(e.error || "")) {
-          console.warn("La voz seleccionada no está disponible; se intentará la voz predeterminada:", e.error);
-          reintentar(false); return;
+        if (!reintentoVoz && /^(voice-unavailable|language-unavailable|network|synthesis-failed)$/.test(e.error || "")) {
+          var vozRespaldo=vozLocalDeRespaldo();
+          if (vozRespaldo || (!empezo && u.voice)) {
+            console.warn("Falló la voz seleccionada; se reintentará con una voz local o la predeterminada:", e.error);
+            reintentar(!!empezo,vozRespaldo); return;
+          }
         }
         intentoCerrado = true;
         console.warn("No se pudo reproducir el aviso de voz:", e.error || e);
@@ -1380,9 +1390,12 @@ function reproducirSiguienteMx() {
       if (speechSynthesis.paused && speechSynthesis.resume) speechSynthesis.resume();
       function recuperar(){
         if (intentoCerrado || generacion !== _mxSpeechGeneration || terminado) return;
-        if (!empezo && !reintentoVoz && u.voice) {
-          console.warn("La voz no ha comenzado; se recupera la síntesis y se prueba la voz predeterminada.");
-          reintentar(true); return;
+        if (!empezo && !reintentoVoz) {
+          var vozRespaldo=vozLocalDeRespaldo();
+          if(vozRespaldo || u.voice) {
+            console.warn("La voz no ha comenzado; se recupera la síntesis y se prueba una voz de respaldo.");
+            reintentar(true,vozRespaldo); return;
+          }
         }
         intentoCerrado = true;
         console.warn("La locución no terminó; se recupera la cola de audio.");
