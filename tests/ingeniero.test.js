@@ -83,7 +83,7 @@ test("la cola omite una locución idéntica recibida de megafonía y del ingenie
   q.hablarEnCola("Vuelta 4, treinta segundos.",1);
   assert.deepEqual(c.dichos,["Vuelta 4, treinta segundos"]);
 });
-test("la locución espera a que el micrófono se libere y lo reanuda al terminar",async()=>{
+test("una locución inmediata empieza sin esperar la liberación del micrófono",async()=>{
   const c=cola(),pausas=[],opcionesMicro=[];let liberar;
   c.ctx.window.mxRadioPausarVoz=(pausa,inmediato)=>{
     pausas.push(pausa);
@@ -91,11 +91,26 @@ test("la locución espera a que el micrófono se libere y lo reanuda al terminar
     return pausa?new Promise(resolve=>{liberar=resolve;}):null;
   };
   c.ctx.hablarEnCola("Pista abierta",1,{inmediato:true});
+  assert.deepEqual(c.dichos,["Pista abierta"]);
+  assert.deepEqual(opcionesMicro,[true]);
+  liberar();await new Promise(setImmediate);
+  assert.deepEqual(c.dichos,["Pista abierta"]);
+  assert.equal(c.locuciones[0].volume,1);
+  c.fin();assert.deepEqual(pausas,[true,false]);assert.deepEqual(opcionesMicro,[true,undefined]);
+});
+test("una locución normal espera a que el micrófono se libere",async()=>{
+  const c=cola(),pausas=[],opcionesMicro=[];let liberar;
+  c.ctx.window.mxRadioPausarVoz=(pausa,inmediato)=>{
+    pausas.push(pausa);
+    opcionesMicro.push(inmediato);
+    return pausa?new Promise(resolve=>{liberar=resolve;}):null;
+  };
+  c.ctx.hablarEnCola("Pista abierta",1);
   assert.deepEqual(c.dichos,[]);
   liberar();await new Promise(setImmediate);
   assert.deepEqual(c.dichos,["Pista abierta"]);
   assert.equal(c.locuciones[0].volume,1);
-  c.fin();assert.deepEqual(pausas,[true,false]);assert.deepEqual(opcionesMicro,[undefined,undefined]);
+  c.fin();assert.deepEqual(pausas,[true,false]);assert.deepEqual(opcionesMicro,[false,undefined]);
 });
 test("una voz del sistema fallida se reintenta con la voz predeterminada",()=>{
   const c=cola(),q=c.ctx,original=q.speechSynthesis.speak,voz={lang:"es-ES"},intentos=[];

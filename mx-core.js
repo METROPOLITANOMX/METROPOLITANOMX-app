@@ -1474,11 +1474,17 @@ function reproducirSiguienteMx() {
   }
   try {
     var pausas = [];
-    if (typeof window.mxRadioPausarVoz === "function") pausas.push(window.mxRadioPausarVoz(true));
+    if (typeof window.mxRadioPausarVoz === "function") pausas.push(window.mxRadioPausarVoz(true,item.inmediato && !item.esperarMicro));
     if (typeof mxIngeniero !== "undefined" && mxIngeniero.interrumpirEscucha) pausas.push(mxIngeniero.interrumpirEscucha());
     pausas.push(mxInterrumpirCapturasVoz());
     pausas = pausas.filter(function(p){ return p && typeof p.then === "function"; });
-    if (pausas.length) Promise.all(pausas).then(empezarCuandoLibre, function(err){
+    if (pausas.length && item.inmediato && !item.esperarMicro) {
+      Promise.all(pausas).catch(function(err){
+        console.error("No se pudo liberar el micrófono para la locución:", err);
+        mxAvisarErrorVoz("No se pudo liberar el micrófono para el audio: " + err.message);
+      });
+      empezarCuandoLibre();
+    } else if (pausas.length) Promise.all(pausas).then(empezarCuandoLibre, function(err){
       if (terminado || generacion !== _mxSpeechGeneration) return;
       console.error("No se pudo liberar el micrófono para la locución:", err);
       mxAvisarErrorVoz("No se pudo liberar el micrófono para el audio: " + err.message);
