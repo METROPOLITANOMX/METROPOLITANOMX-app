@@ -49,10 +49,36 @@ test("el wake word admite una sola variación fonética cercana",()=>{
     nombreIngenieroP:"Jarvis",cargarAliasIngenieroP:()=>[]
   };
   vm.createContext(c);
-  vm.runInContext(codigo.slice(codigo.indexOf("function extraerConsultaWakeIngenieroP("),codigo.indexOf("var _radioMicroP")),c);
+  vm.runInContext(codigo.slice(codigo.indexOf("function analizarWakeIngenieroP("),codigo.indexOf("var _radioMicroP")),c);
   assert.equal(c.extraerConsultaWakeIngenieroP("Jaryis velocidad"),"velocidad");
   assert.equal(c.extraerConsultaWakeIngenieroP("oye Jarvis, batería"),"batería");
   assert.equal(c.extraerConsultaWakeIngenieroP("jarvises velocidad"),"");
+});
+test("el nombre configurado activa el turno siguiente y no acepta Ingeniero como activador",()=>{
+  const codigo=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8"),c={
+    normalizarAliasIngenieroP:t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim(),
+    nombreIngenieroP:"Jarvis",cargarAliasIngenieroP:()=>[]
+  };
+  vm.createContext(c);
+  vm.runInContext(codigo.slice(codigo.indexOf("function analizarWakeIngenieroP("),codigo.indexOf("var _radioMicroP")),c);
+  assert.deepEqual(JSON.parse(JSON.stringify(c.resolverConsultaWakeIngenieroP(["Jarvis"],1000))),{tipo:"activado"});
+  assert.deepEqual(JSON.parse(JSON.stringify(c.resolverConsultaWakeIngenieroP(["cuánto voltaje tengo"],5000))),
+    {tipo:"consulta",texto:"cuánto voltaje tengo"});
+  assert.deepEqual(JSON.parse(JSON.stringify(c.resolverConsultaWakeIngenieroP(["ingeniero, cómo voy"],10000))),
+    {tipo:"ignorado"});
+  assert.deepEqual(JSON.parse(JSON.stringify(c.resolverConsultaWakeIngenieroP(["velocidad"],18001))),{tipo:"ignorado"});
+  assert.deepEqual(JSON.parse(JSON.stringify(c.resolverConsultaWakeIngenieroP(["Jarvis"],20000))),{tipo:"activado"});
+  assert.deepEqual(JSON.parse(JSON.stringify(c.resolverConsultaWakeIngenieroP(["velocidad"],28001))),{tipo:"ignorado"});
+});
+test("una alternativa del reconocimiento puede contener el nombre de activación",()=>{
+  const codigo=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8"),c={
+    normalizarAliasIngenieroP:t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim(),
+    nombreIngenieroP:"Jarvis",cargarAliasIngenieroP:()=>[]
+  };
+  vm.createContext(c);
+  vm.runInContext(codigo.slice(codigo.indexOf("function analizarWakeIngenieroP("),codigo.indexOf("var _radioMicroP")),c);
+  assert.deepEqual(JSON.parse(JSON.stringify(c.resolverConsultaWakeIngenieroP(["Jaryis", "Jarvis velocidad"],1000))),
+    {tipo:"consulta",texto:"velocidad"});
 });
 test("el ingeniero reconoce una prueba de recepción de radio",()=>{
   assert.deepEqual(analizar("Jarvis, me recibes","Jarvis"),{tipo:"prueba_radio"});
@@ -165,6 +191,25 @@ test("el micrófono ignora resultados tardíos y espera a que termine el audio a
   micro.apagar();
   assert.equal(segundo.abortado,true);
   assert.equal(estados[estados.length-1][1],false);
+});
+test("la escucha directa entrega alternativas de transcripción al activador manos libres",async()=>{
+  const instancias=[],recibidas=[];
+  class Reconocimiento {constructor(){instancias.push(this);} start(){} abort(){}}
+  const contexto={window:{SpeechRecognition:Reconocimiento,addEventListener(){}},
+    document:{visibilityState:"visible",addEventListener(){}},console,Promise,setTimeout,clearTimeout};
+  vm.createContext(contexto);vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-radio.js"),"utf8"),contexto);
+  const micro=contexto.mxRadio.crearMicrofono({maxAlternatives:5,consultaDirecta:(texto,alternativas)=>{
+    recibidas.push({texto:texto,alternativas:alternativas});
+  },estado(){}});
+  micro.alternar();
+  const resultado={0:{transcript:"Jarvis velocidad"},1:{transcript:"Jaryis velocidad"},length:2,isFinal:true};
+  instancias[0].onresult({resultIndex:0,results:[resultado]});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(instancias[0].maxAlternatives,5);
+  assert.deepEqual(JSON.parse(JSON.stringify(recibidas)),[{
+    texto:"Jarvis velocidad",alternativas:["Jarvis velocidad","Jaryis velocidad"]
+  }]);
+  micro.apagar();
 });
 
 test("el micrófono se apaga ante permisos denegados y al ocultar la página",()=>{

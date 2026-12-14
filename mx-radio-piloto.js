@@ -1061,7 +1061,7 @@ function pintarBotonesMicroP(activo,escuchando) {
     if(b){b.textContent=texto;b.setAttribute("aria-pressed",String(activo));}
   });
 }
-function extraerConsultaWakeIngenieroP(texto) {
+function analizarWakeIngenieroP(texto) {
   var fuente=String(texto||""), palabras=[], re=/[a-zA-Z0-9ÁÉÍÓÚÜÑáéíóúüñ]+/g, match;
   while((match=re.exec(fuente)))palabras.push({texto:normalizarAliasIngenieroP(match[0]),inicio:match.index,fin:re.lastIndex});
   var candidatos=[nombreIngenieroP].concat(cargarAliasIngenieroP());
@@ -1083,10 +1083,42 @@ function extraerConsultaWakeIngenieroP(texto) {
       var consulta=(fuente.slice(0,inicio)+" "+fuente.slice(fin)).replace(/\s+/g," ").trim()
         .replace(/([,;:])\s*([!?])/g,"$2")
         .replace(/^[\s,.;:¿¡-]+|[\s,.;:-]+$/g,"").trim();
-      return consulta;
+      return {consulta:consulta};
     }
   }
-  return "";
+  return null;
+}
+function extraerConsultaWakeIngenieroP(texto) {
+  var activacion=analizarWakeIngenieroP(texto);
+  return activacion ? activacion.consulta : "";
+}
+var _radioWakeIngenieroHastaP=0;
+function resolverConsultaWakeIngenieroP(transcripciones, ahora) {
+  var candidatas=Array.isArray(transcripciones)?transcripciones:[transcripciones], activado=false;
+  var tiempo=Number.isFinite(ahora)?ahora:Date.now();
+  for(var i=0;i<candidatas.length;i++) {
+    var activacion=analizarWakeIngenieroP(candidatas[i]);
+    if(!activacion)continue;
+    activado=true;
+    if(activacion.consulta) {
+      _radioWakeIngenieroHastaP=0;
+      return {tipo:"consulta",texto:activacion.consulta};
+    }
+  }
+  if(activado) {
+    _radioWakeIngenieroHastaP=tiempo+8000;
+    return {tipo:"activado"};
+  }
+  if(tiempo<=_radioWakeIngenieroHastaP) {
+    for(var j=0;j<candidatas.length;j++) {
+      var consulta=String(candidatas[j]||"").trim();
+      if(consulta) {
+        _radioWakeIngenieroHastaP=0;
+        return {tipo:"consulta",texto:consulta};
+      }
+    }
+  }
+  return {tipo:"ignorado"};
 }
 function distanciaWakeP(a,b) {
   if(Math.abs(a.length-b.length)>1)return 2;
@@ -1104,16 +1136,21 @@ function distanciaWakeP(a,b) {
 var _radioMicroP = mxRadio.crearMicrofono({
   cierreRapido:true,
   reinicioPersistente:true,
-  consultaDirecta:function(texto){
+  maxAlternatives:5,
+  consultaDirecta:function(texto,transcripciones){
     if(typeof mxIngeniero.preguntaCaidaPendiente==="function"&&mxIngeniero.preguntaCaidaPendiente()) {
       return Promise.resolve(_radioMicroP.taller(true)).then(function(){
         return mxIngeniero.responderCaidaPendiente(texto,vozP);
       }).finally(function(){return _radioMicroP.taller(false);});
     }
-    var consulta=extraerConsultaWakeIngenieroP(texto);
-    if(!consulta)return Promise.resolve();
+    var resultado=resolverConsultaWakeIngenieroP(transcripciones && transcripciones.length ? transcripciones : [texto]);
+    if(resultado.tipo==="activado") {
+      document.getElementById("estadoMicroRadioP").textContent="Ingeniero activado; dime tu consulta.";
+      return Promise.resolve();
+    }
+    if(resultado.tipo!=="consulta")return Promise.resolve();
     return Promise.resolve(_radioMicroP.taller(true)).then(function(){
-      return mxIngeniero.procesarRadio(consulta,vozP);
+      return mxIngeniero.procesarRadio(resultado.texto,vozP);
     }).finally(function(){return _radioMicroP.taller(false);});
   },
   estado:function(texto, activo) {

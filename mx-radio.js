@@ -159,7 +159,8 @@ var mxRadio = (function() {
       var cierreSilencioso = false;
       var huboResultado = false;
       actual.continuous = true;
-      actual.interimResults = !!cfg.cierreRapido; actual.maxAlternatives = 1;
+      actual.interimResults = !!cfg.cierreRapido;
+      actual.maxAlternatives = Number.isInteger(cfg.maxAlternatives) && cfg.maxAlternatives > 0 ? cfg.maxAlternatives : 1;
       actual.invalidado = false; actual.audioLiberado = false;
       actual.onstart = function() {
         if (rec === actual && !actual.invalidado) { escuchandoActivo = true; sinEscuchaDesde = 0; notificarEscucha(); }
@@ -176,11 +177,11 @@ var mxRadio = (function() {
           esperando.splice(0).forEach(function(resolver){ resolver(); });
       };
       var procesados = {}, parcialTexto = "", parcialIndice = -1;
-      function procesarTexto(texto, indice) {
+      function procesarTexto(texto, indice, transcripciones) {
         if (!activo || rec !== actual || actual.invalidado || pausadoVoz || pausadoTaller || procesados[indice]) return;
         if (cfg.consultaDirecta) {
           procesados[indice] = true;
-          Promise.resolve().then(function(){return cfg.consultaDirecta(texto);}).catch(function(e){
+          Promise.resolve().then(function(){return cfg.consultaDirecta(texto, transcripciones || [texto]);}).catch(function(e){
             console.error("Error procesando radio:", e); estado("No se pudo procesar la consulta: " + e.message);
           });
           return;
@@ -222,7 +223,14 @@ var mxRadio = (function() {
           var texto = String(resultado[0].transcript || "").trim();
           if (resultado.isFinal) {
             if (parcialIndice === i) { cancelarParcial(); parcialIndice = -1; parcialTexto = ""; }
-            if (texto) procesarTexto(texto, i);
+            if (texto) {
+              var transcripciones = [];
+              for (var alternativa = 0; alternativa < resultado.length; alternativa++) {
+                var transcripcion = String(resultado[alternativa] && resultado[alternativa].transcript || "").trim();
+                if (transcripcion && transcripciones.indexOf(transcripcion) < 0) transcripciones.push(transcripcion);
+              }
+              procesarTexto(texto, i, transcripciones);
+            }
           } else if (cfg.cierreRapido && (parcialIndice !== i || parcialTexto !== texto)) {
             cancelarParcial(); parcialIndice = i; parcialTexto = texto;
             if (texto) timerParcial = setTimeout(function(){
