@@ -698,7 +698,7 @@ function vozIngenieroSeleccionadaP(elegida, estiloElegido) {
     if(anterior==="perfil_femenina" && elegida==="perfil_femenina" && !femenina)perfil={rate:perfil.rate,pitch:1.22};
   }
   perfil=perfil || estilosRadioIngenieroP.jefa;
-  return {voice:elegida==="auto" ? mejor : voz||mejor,rate:perfil.rate,pitch:perfil.pitch};
+  return {voice:elegida==="auto" ? null : voz||mejor,rate:perfil.rate,pitch:perfil.pitch};
 }
 var vozIngenieroBorradorP = null;
 var _recargaVocesTimerP = null;

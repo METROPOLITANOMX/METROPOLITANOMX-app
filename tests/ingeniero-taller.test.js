@@ -355,13 +355,14 @@ test("las voces instaladas se distinguen y el estilo se combina con la voz en pr
     const seleccion=ctx.vozIngenieroSeleccionadaP(els.vozIngenieroP.children[2].value,id);
     assert.equal(seleccion.voice,voces[1]);assert.equal(seleccion.rate,rate);assert.equal(seleccion.pitch,pitch);
   }
+  assert.equal(ctx.vozIngenieroSeleccionadaP("auto","jefa").voice,null);
   els.vozIngenieroP.value=els.vozIngenieroP.children[2].value;els.estiloIngenieroP.value="androide";
   ctx.probarRadioP();assert.equal(habladas[0].voice,voces[1]);assert.equal(habladas[0].rate,1.08);assert.equal(habladas[0].pitch,0.65);
   habladas[0].onend();
   datos.vozIngeniero=els.vozIngenieroP.children[2].value;
   ctx.window.mxVozPiloto=ctx.vozIngenieroSeleccionadaP;
   els.vozIngenieroP.value="auto";
-  ctx.probarRadioP();assert.equal(habladas[1].voice,voces[0]);
+  ctx.probarRadioP();assert.equal(habladas[1].voice,undefined);
   habladas[1].onend();
   assert.equal(datos.vozIngeniero,els.vozIngenieroP.children[2].value);assert.equal(datos.estiloIngeniero,undefined);
   datos.vozIngeniero=els.vozIngenieroP.children[2].value;datos.estiloIngeniero="spotter";

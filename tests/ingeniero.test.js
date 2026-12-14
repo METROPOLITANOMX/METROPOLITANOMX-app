@@ -125,7 +125,7 @@ test("una voz del sistema fallida se reintenta con la voz predeterminada",()=>{
   assert.equal(intentos.length,2);assert.equal(intentos[1].voice,undefined);
   assert.deepEqual(c.dichos,["Radio lista"]);c.fin();
 });
-test("una síntesis fallida antes de iniciar reintenta con la voz del sistema sin cancelar",()=>{
+test("una síntesis fallida antes de iniciar cancela la voz seleccionada y reintenta con la predeterminada",()=>{
   const c=cola(),q=c.ctx,original=q.speechSynthesis.speak,vozSistema={lang:"es-ES"},vozLocal={lang:"es-ES",localService:true},intentos=[];
   q.window.mxVozPiloto=()=>({voice:vozSistema});
   q.speechSynthesis.getVoices=()=>[vozSistema,vozLocal];
@@ -139,10 +139,28 @@ test("una síntesis fallida antes de iniciar reintenta con la voz del sistema si
   c.tick(120);
   assert.equal(intentos.length,2);
   assert.equal(intentos[1].voice,undefined);
-  assert.equal(c.cancelaciones,0);
+  assert.equal(c.cancelaciones,1);
   assert.deepEqual(c.dichos,["Pista abierta"]);c.fin();
 });
-test("una síntesis fallida sin voz seleccionada informa el error sin duplicar intentos",()=>{
+test("una síntesis fallida sin voz seleccionada se reinicia una vez antes de informar",()=>{
+  const c=cola(),q=c.ctx,estado={textContent:""},original=q.speechSynthesis.speak,intentos=[];
+  q.document={getElementById:()=>estado};
+  q.window.mxVozPiloto=()=>({voice:null});
+  q.speechSynthesis.speak=u=>{
+    intentos.push(u);
+    if(intentos.length===1)u.onerror({error:"synthesis-failed"});
+    else original(u);
+  };
+  q.hablarEnCola("Pista abierta",3,{inmediato:true});
+  assert.equal(intentos.length,1);
+  c.tick(120);
+  assert.equal(intentos.length,2);
+  assert.equal(c.cancelaciones,1);
+  assert.equal(intentos[1].voice,undefined);
+  assert.deepEqual(c.dichos,["Pista abierta"]);
+  c.fin();
+});
+test("una síntesis que vuelve a fallar después del reinicio informa el error",()=>{
   const c=cola(),q=c.ctx,estado={textContent:""},intentos=[];
   q.document={getElementById:()=>estado};
   q.window.mxVozPiloto=()=>({voice:null});
@@ -151,7 +169,9 @@ test("una síntesis fallida sin voz seleccionada informa el error sin duplicar i
     u.onerror({error:"synthesis-failed"});
   };
   q.hablarEnCola("Pista abierta",3,{inmediato:true});
-  assert.equal(intentos.length,1);
+  c.tick(120);
+  assert.equal(intentos.length,2);
+  assert.equal(c.cancelaciones,1);
   assert.match(estado.textContent,/synthesis-failed/);
   assert.deepEqual(c.dichos,[]);
 });

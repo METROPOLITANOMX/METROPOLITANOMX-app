@@ -1368,9 +1368,9 @@ function reproducirSiguienteMx() {
       }
       u.onerror = function(e){
         if (intentoCerrado || terminado || generacion !== _mxSpeechGeneration) return;
-        if (!empezo && !reintentoVoz && u.voice && /^(voice-unavailable|language-unavailable|network|synthesis-failed)$/.test(e.error || "")) {
-          console.warn("La voz seleccionada no está disponible; se intentará la voz predeterminada:", e.error);
-          reintentar(false); return;
+        if (!empezo && !reintentoVoz && /^(voice-unavailable|language-unavailable|network|synthesis-failed)$/.test(e.error || "")) {
+          console.warn("La síntesis falló antes de iniciar; se reiniciará y se probará la voz predeterminada:", e.error);
+          reintentar(true); return;
         }
         intentoCerrado = true;
         console.warn("No se pudo reproducir el aviso de voz:", e.error || e);
