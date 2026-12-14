@@ -1377,9 +1377,9 @@ function reproducirSiguienteMx() {
         if (intentoCerrado || terminado || generacion !== _mxSpeechGeneration) return;
         if (!reintentoVoz && /^(voice-unavailable|language-unavailable|network|synthesis-failed)$/.test(e.error || "")) {
           var vozRespaldo=vozLocalDeRespaldo();
-          if (vozRespaldo || (!empezo && u.voice)) {
+          if (vozRespaldo || e.error==="synthesis-failed" || (!empezo && u.voice)) {
             console.warn("Falló la voz seleccionada; se reintentará con una voz local o la predeterminada:", e.error);
-            reintentar(!!empezo,vozRespaldo); return;
+            reintentar(true,vozRespaldo); return;
           }
         }
         intentoCerrado = true;

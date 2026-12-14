@@ -716,6 +716,60 @@ test("una tanda vacía con notas no se desplaza al añadir vueltas a otra tanda 
   assert.equal(hist[0].tandas[0].desde,0);assert.equal(hist[0].tandas[0].hasta,0);
   assert.equal(hist[0].tandas[1].desde,0);assert.equal(hist[0].tandas[1].hasta,1);
 });
+test("la migración elimina la copia histórica duplicada tras conservar las vueltas por categoría",async()=>{
+  const telemetria={muestrasCron:[[1,2]],trazadaCron:[{lat:3,lon:4}]},registros=new Map();
+  const almacen={
+    mxp_hist_ana:JSON.stringify([{fecha:"14/12/2026",vtas:[9000],tandas:[{
+      id:"t1",circId:"c1",desde:0,hasta:1,moto:{disc:"MX"},telemetriaBLE:telemetria
+    }]}])
+  };
+  const localStorage={
+    getItem:k=>Object.prototype.hasOwnProperty.call(almacen,k)?almacen[k]:null,
+    setItem:(k,v)=>{almacen[k]=v;},
+    removeItem:k=>{delete almacen[k];},
+    get length(){return Object.keys(almacen).length;},
+    key:i=>Object.keys(almacen)[i]||null
+  };
+  const db={
+    objectStoreNames:{contains:()=>true},
+    transaction:function(){
+      const tx={};
+      tx.objectStore=function(){
+        return {
+          put:function(registro){return solicitar(function(){registros.set(registro.key,registro);return registro.key;});},
+          get:function(clave){return solicitar(function(){return registros.get(clave);});}
+        };
+      };
+      function solicitar(accion){
+        const request={};
+        Promise.resolve().then(function(){
+          try{request.result=accion();if(request.onsuccess)request.onsuccess();if(tx.oncomplete)tx.oncomplete();}
+          catch(err){request.error=err;if(request.onerror)request.onerror();if(tx.onerror)tx.onerror();}
+        });
+        return request;
+      }
+      return tx;
+    }
+  };
+  const indexedDB={open:function(){
+    const request={result:db};
+    setImmediate(function(){if(request.onupgradeneeded)request.onupgradeneeded();if(request.onsuccess)request.onsuccess();});
+    return request;
+  }};
+  const ctx={console,Date,Number,Array,Object,String,Math,Promise,JSON,localStorage,
+    document:{getElementById:()=>null,createElement:()=>({}),body:{appendChild(){}}},window:{indexedDB},
+    mxFichaSeleccionar(){},migrarReglajesLosi:m=>m};
+  crearContexto(ctx);
+  vm.runInContext(leer("mx-garaje.js"),ctx);
+  ctx.mxGar.actualizarRango=()=>{};
+  ctx.mxGar.pintarGaraje=()=>{};
+  ctx.mxGar.init({uid:"ana",circId:"c1",circNom:"Circuito",demo:false,categoriaInicial:"MX"});
+  await ctx.mxGar.esperarHistorialTelemetria();
+  assert.equal(almacen.mxp_hist_ana,undefined);
+  assert.deepEqual(JSON.parse(almacen.mxp_hist_ana_MX)[0].vtas,[9000]);
+  assert.equal(JSON.parse(almacen.mxp_hist_ana_MX)[0].tandas[0].telemetriaBLE,undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.mxGar._s.hist[0].tandas[0].telemetriaBLE)),telemetria);
+});
 function entornoNotasVoz(){
   const datos={},asociadas=[],p={fase:"en_curso",hora_inicio:Date.now(),vueltas:2,sessionId:"individual:1"},estado={solo:true,id:p.sessionId,piloto:p,sala:{}};
   let fallaGlobal=false,fallaHistorial=false;

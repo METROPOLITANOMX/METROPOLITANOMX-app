@@ -158,12 +158,18 @@ var mxGar = (function() {
       if(historial.some(function(dia){return (dia.tandas||[]).some(function(tanda){return tanda&&tanda.telemetriaBLE;});}))
         pendientes.push((function(historialLocal,claveLocal,guardar){
         return guardar.then(function(){
+          if(claveLocal===prefijo && localStorage.getItem(prefijo+"_categorias_v1")==="1") {
+            if(typeof localStorage.removeItem==="function")localStorage.removeItem(claveLocal);
+            return;
+          }
           var actual=JSON.parse(localStorage.getItem(claveLocal)||"[]");
           guardarHistorialLocal(Array.isArray(actual)?actual:historialLocal,claveLocal);
         });
       })(historial,clave,registros));
     }
     return Promise.all(pendientes).then(function(){
+      if(localStorage.getItem(prefijo+"_categorias_v1")==="1" &&
+        typeof localStorage.removeItem==="function")localStorage.removeItem(prefijo);
       return hidratarTelemetriaHistorial(_s.hist,(_s.motos[_s.idx]||{}).disc);
     }).then(function(){
       if(typeof mxGar!=="undefined" && mxGar.pintarTiempos)mxGar.pintarTiempos();

@@ -125,6 +125,21 @@ test("una síntesis fallida reintenta con una voz local en español",()=>{
   assert.equal(intentos[1].voice,vozLocal);
   assert.deepEqual(c.dichos,["Pista abierta"]);c.fin();
 });
+test("una síntesis fallida sin voces enumeradas reinicia una vez con la voz predeterminada",()=>{
+  const c=cola(),q=c.ctx,original=q.speechSynthesis.speak,intentos=[];
+  q.window.mxVozPiloto=()=>({voice:null});
+  q.speechSynthesis.speak=u=>{
+    intentos.push(u);
+    if(intentos.length===1)u.onerror({error:"synthesis-failed"});
+    else original(u);
+  };
+  q.hablarEnCola("Pista abierta",3,{inmediato:true});
+  assert.equal(intentos.length,1);
+  c.tick(120);
+  assert.equal(intentos.length,2);
+  assert.equal(intentos[1].voice,undefined);
+  assert.deepEqual(c.dichos,["Pista abierta"]);c.fin();
+});
 test("una locución atascada antes de empezar se reintenta sin bloquear la cola",()=>{
   const c=cola(),q=c.ctx,original=q.speechSynthesis.speak,intentos=[];
   q.window.mxVozPiloto=()=>({voice:{lang:"es-ES"}});
