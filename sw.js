@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612190209-speech-mic-release";
+var CACHE_NAME = "mxp-cache-v202612190210-yesterday-voice";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [

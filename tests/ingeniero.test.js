@@ -83,7 +83,7 @@ test("la cola omite una locución idéntica recibida de megafonía y del ingenie
   q.hablarEnCola("Vuelta 4, treinta segundos.",1);
   assert.deepEqual(c.dichos,["Vuelta 4, treinta segundos"]);
 });
-test("una locución inmediata empieza sin esperar la liberación del micrófono",async()=>{
+test("una locución inmediata también espera la liberación del micrófono",async()=>{
   const c=cola(),pausas=[],opcionesMicro=[];let liberar;
   c.ctx.window.mxRadioPausarVoz=(pausa,inmediato)=>{
     pausas.push(pausa);
@@ -91,12 +91,12 @@ test("una locución inmediata empieza sin esperar la liberación del micrófono"
     return pausa?new Promise(resolve=>{liberar=resolve;}):null;
   };
   c.ctx.hablarEnCola("Pista abierta",1,{inmediato:true});
-  assert.deepEqual(c.dichos,["Pista abierta"]);
-  assert.deepEqual(opcionesMicro,[true]);
+  assert.deepEqual(c.dichos,[]);
+  assert.deepEqual(opcionesMicro,[undefined]);
   liberar();await new Promise(setImmediate);
   assert.deepEqual(c.dichos,["Pista abierta"]);
   assert.equal(c.locuciones[0].volume,1);
-  c.fin();assert.deepEqual(pausas,[true,false]);assert.deepEqual(opcionesMicro,[true,undefined]);
+  c.fin();assert.deepEqual(pausas,[true,false]);assert.deepEqual(opcionesMicro,[undefined,undefined]);
 });
 test("una locución normal espera a que el micrófono se libere",async()=>{
   const c=cola(),pausas=[],opcionesMicro=[];let liberar;
@@ -110,7 +110,7 @@ test("una locución normal espera a que el micrófono se libere",async()=>{
   liberar();await new Promise(setImmediate);
   assert.deepEqual(c.dichos,["Pista abierta"]);
   assert.equal(c.locuciones[0].volume,1);
-  c.fin();assert.deepEqual(pausas,[true,false]);assert.deepEqual(opcionesMicro,[false,undefined]);
+  c.fin();assert.deepEqual(pausas,[true,false]);assert.deepEqual(opcionesMicro,[undefined,undefined]);
 });
 test("una voz del sistema fallida se reintenta con la voz predeterminada",()=>{
   const c=cola(),q=c.ctx,original=q.speechSynthesis.speak,voz={lang:"es-ES"},intentos=[];
@@ -220,28 +220,21 @@ test("si la voz predeterminada no comienza no se repite el mismo intento",()=>{
   assert.equal(intentos,1);assert.match(estado.textContent,/no inició la voz/);
   assert.equal(q._mxSpeechActive,null);
 });
-test("el error de síntesis muestra diagnóstico de ambos intentos y mantiene el aviso",()=>{
-  const c=cola(),q=c.ctx,intentos=[],clases=new Set();
-  const estado={textContent:"",classList:{add:x=>clases.add(x),remove:x=>clases.delete(x),contains:x=>clases.has(x)}};
-  q.document={visibilityState:"visible",getElementById:()=>estado};
+test("un error tras el reintento con la voz predeterminada muestra el error original",()=>{
+  const c=cola(),q=c.ctx,intentos=[],estado={textContent:""};
+  q.document={getElementById:()=>estado};
   const voz={name:"Voz móvil",lang:"es-MX",localService:false};
   q.window.mxVozPiloto=()=>({voice:voz});
-  q.speechSynthesis.getVoices=()=>[];
   q.speechSynthesis.speak=u=>{intentos.push(u);u.onerror({error:"synthesis-failed"});};
   q.hablarEnCola("Pista abierta",3,{inmediato:true});
   c.tick(120);
   assert.equal(intentos.length,2);
+  assert.equal(intentos[0].voice,voz);
+  assert.equal(intentos[1].voice,undefined);
   assert.match(estado.textContent,/synthesis-failed/);
-  assert.match(estado.textContent,/Intento 1: synthesis-failed/);
-  assert.match(estado.textContent,/voz=Voz móvil \[es-MX, local=no\]/);
-  assert.match(estado.textContent,/inició=no/);
-  assert.match(estado.textContent,/Intento 2: synthesis-failed/);
-  assert.match(estado.textContent,/voz=predeterminada/);
-  assert.match(estado.textContent,/página=visible/);
-  assert.ok(clases.has("mx-voz-diagnostico"));
-  c.tick(59000);assert.notEqual(estado.textContent,"");
-  c.tick(1000);assert.equal(estado.textContent,"");
-  assert.ok(!clases.has("mx-voz-diagnostico"));
+  assert.doesNotMatch(estado.textContent,/Intento 1:/);
+  c.tick(9999);assert.notEqual(estado.textContent,"");
+  c.tick(1);assert.equal(estado.textContent,"");
 });
 test("los avisos de audio caducan sin borrar estados nuevos y se limpian al empezar la voz",()=>{
   const c=cola(),q=c.ctx,estado={textContent:""};
