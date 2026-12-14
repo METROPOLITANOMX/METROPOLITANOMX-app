@@ -212,22 +212,6 @@ test("la radio en Solo conserva activa la vista de pista y permite volver sin ce
   assert.equal(ids.sec_ingeniero.style.display,"none");assert.equal(clases.has("radio-en-solo"),false);
 });
 
-test("al entrar en Pista reproduce directamente el audio local sin depender de síntesis",()=>{
-  const ids={};for(const id of ["sec_showroom","sec_sala","sec_garaje","sec_ingeniero","sec_tiempos"]) ids[id]={style:{}};
-  for(const id of ["tShow","tSala","tGar","tIng","tTmp"]) ids[id]={};
-  const reproducciones=[],audios=[],ctx={_soloIndividual:null,_tabAct:"showroom",_vistaPiloto:"showroom",_historialVistasPiloto:[],vozP:true,
-    document:{getElementById:id=>ids[id],body:{classList:{toggle(){}}}},
-    Audio:function(src){this.src=src;this.play=()=>{reproducciones.push(src);return Promise.resolve();};this.addEventListener=()=>{};audios.push(this);},
-    console,mxGar:{cerrarCamaras(){}},establecerVistaLimpiaP(){},actualizarLipoP(){},activarWakeLock(){},ubicarVisor3DP(){},
-    mxTelemetriaBLE:{recuperar(){}},comprobarEntradaPushP(){},getTratoPiloto:()=>"Piloto",
-    hablarEnCola(){throw Error("La entrada a Pista no debe depender del motor de síntesis.");}};
-  const codigo=leer("mx-piloto.js"),inicio=codigo.indexOf("function verTab("),fin=codigo.indexOf("function abrirAccesoGaraje(");
-  crearContexto(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
-  ctx.verTab("sala");
-  assert.deepEqual(reproducciones,["audio-pista-abierta-es.wav"]);
-  assert.equal(audios[0].volume,1);
-});
-
 test("la radio escucha al cambiar de Pista a Garaje, Ingeniero y Tiempos hasta apagarla", async () => {
   const ids={};for(const id of ["sec_showroom","sec_sala","sec_garaje","sec_ingeniero","sec_tiempos"]) ids[id]={style:{}};
   for(const id of ["tShow","tSala","tGar","tIng","tTmp"]) ids[id]={};

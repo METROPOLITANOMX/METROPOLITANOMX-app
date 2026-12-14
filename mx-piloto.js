@@ -1695,30 +1695,7 @@ function verTab(t, desdeAtras) {
   if (t === "showroom") pintarShowroom();
   ubicarVisor3DP();
   if (entradaSala) comprobarEntradaPushP();
-  if (entradaSala && vozP) reproducirAvisoEntradaPistaP();
-}
-
-var _audioAvisoEntradaPistaP = null;
-function reproducirAvisoEntradaPistaP() {
-  var texto = "Pista abierta, " + getTratoPiloto() + ", radio operativa.";
-  var sintesisIntentada = false;
-  function usarSintesis(error) {
-    if (sintesisIntentada) return;
-    sintesisIntentada = true;
-    console.warn("No se pudo reproducir el audio local de entrada a Pista; se usará la voz del navegador:", error);
-    hablarEnCola(texto, 2, {trato:"siempre", inmediato:true});
-  }
-  try {
-    _audioAvisoEntradaPistaP = new Audio("audio-pista-abierta-es.wav");
-    _audioAvisoEntradaPistaP.volume = 1;
-    var reproduccion = _audioAvisoEntradaPistaP.play();
-    if (reproduccion && typeof reproduccion.catch === "function") reproduccion.catch(usarSintesis);
-    _audioAvisoEntradaPistaP.addEventListener("error", function() {
-      usarSintesis(_audioAvisoEntradaPistaP.error || new Error("No se pudo cargar el audio de entrada a Pista."));
-    }, {once:true});
-  } catch (error) {
-    usarSintesis(error);
-  }
+  if (entradaSala && vozP) hablarEnCola("Pista abierta, " + getTratoPiloto() + ", radio operativa.", 2,{trato:"siempre",inmediato:true});
 }
 
 function abrirAccesoGaraje(id) {

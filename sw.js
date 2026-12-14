@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612190206-track-entry-audio";
+var CACHE_NAME = "mxp-cache-v202612190207-immediate-speech";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [
@@ -15,7 +15,6 @@ var ESSENTIAL_SHELL = [
   "./mx.css",
   "./fondo-app.png",
   "./fondo-app.jpg",
-  "./audio-pista-abierta-es.wav",
   "./fondo-rc-tt.jpg",
   "./fondo-rc-drift.jpg",
   "./fondo-rc-crawler.jpg",
