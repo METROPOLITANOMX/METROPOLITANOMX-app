@@ -1320,7 +1320,7 @@ function reproducirSiguienteMx() {
   };
   var textoVoz=!item.sincronizado && typeof window.mxPrepararVozPiloto === "function" ? window.mxPrepararVozPiloto(item.texto,item.trato) : item.texto;
   var frases=item.natural ? (textoVoz.match(/[^.!?;]+(?:[.!?;]+|$)/g) || [textoVoz]).map(function(t){return t.trim();}).filter(Boolean) : [textoVoz];
-  var indiceFrase=0, reintentoVoz=false, vozRespaldoActiva=false, erroresVoz=[];
+  var indiceFrase=0, reintentoVoz=false, erroresVoz=[];
   function diagnosticoIntentoVoz(error, u, empezo) {
     var codigo = error && typeof error.error === "string" ? error.error : "sin-codigo";
     var causas = {
@@ -1365,7 +1365,7 @@ function reproducirSiguienteMx() {
       var intentoCerrado = false, empezo = false;
       item.utterance = u;
       u.lang = item.lang; u.volume = 1; u.rate = item.natural ? 1.03 : 1.06;
-      if (item.voice && (!reintentoVoz || vozRespaldoActiva)) u.voice = item.voice;
+      if (item.voice && !reintentoVoz) u.voice = item.voice;
       u.onstart = function(){
         if (intentoCerrado || terminado || generacion !== _mxSpeechGeneration) return;
         empezo = true;
@@ -1400,33 +1400,19 @@ function reproducirSiguienteMx() {
       }
       if(item.pitch!==null)u.pitch=item.pitch;
       if(item.rate!==null)u.rate=item.rate;
-      function vozLocalDeRespaldo() {
-        if (!speechSynthesis.getVoices) return null;
-        var voces=speechSynthesis.getVoices()||[];
-        return voces.find(function(voz){return /^es(?:[-_]|$)/i.test(voz.lang||"") && voz.localService && voz!==u.voice;}) ||
-          voces.find(function(voz){return /^es(?:[-_]|$)/i.test(voz.lang||"") && voz.default && voz!==u.voice;}) || null;
-      }
-      function reintentar(cancelar, vozRespaldo) {
+      function reintentar(cancelar) {
         intentoCerrado = true; reintentoVoz = true;
         if (_mxSpeechWatchdog) { clearTimeout(_mxSpeechWatchdog); _mxSpeechWatchdog = null; }
         item.emitido = false; item.utterance = null;
-        if (vozRespaldo) { item.voice = vozRespaldo; vozRespaldoActiva=true; }
         if (cancelar) mxCortarLocucion();
         _mxSpeechTimer = setTimeout(function(){ _mxSpeechTimer = null; iniciar(); }, 120);
       }
       u.onerror = function(e){
         if (intentoCerrado || terminado || generacion !== _mxSpeechGeneration) return;
         erroresVoz.push(diagnosticoIntentoVoz(e, u, empezo));
-        if (!reintentoVoz && /^(voice-unavailable|language-unavailable|network|synthesis-failed)$/.test(e.error || "")) {
-          if (e.error === "synthesis-failed" && !empezo) {
-            console.warn("La voz no llegó a empezar; se probará la voz predeterminada del sistema:", e.error);
-            reintentar(false, null); return;
-          }
-          var vozRespaldo=vozLocalDeRespaldo();
-          if (vozRespaldo || e.error==="synthesis-failed" || (!empezo && u.voice)) {
-            console.warn("Falló la voz seleccionada; se reintentará con una voz local o la predeterminada:", e.error);
-            reintentar(empezo,vozRespaldo); return;
-          }
+        if (!empezo && !reintentoVoz && u.voice && /^(voice-unavailable|language-unavailable|network|synthesis-failed)$/.test(e.error || "")) {
+          console.warn("La voz seleccionada no está disponible; se intentará la voz predeterminada:", e.error);
+          reintentar(false); return;
         }
         intentoCerrado = true;
         console.warn("No se pudo reproducir el aviso de voz:", e.error || e);
@@ -1436,12 +1422,9 @@ function reproducirSiguienteMx() {
       if (speechSynthesis.paused && speechSynthesis.resume) speechSynthesis.resume();
       function recuperar(){
         if (intentoCerrado || generacion !== _mxSpeechGeneration || terminado) return;
-        if (!empezo && !reintentoVoz) {
-          var vozRespaldo=vozLocalDeRespaldo();
-          if(vozRespaldo || u.voice) {
-            console.warn("La voz no ha comenzado; se probará una voz de respaldo.");
-            reintentar(false,vozRespaldo); return;
-          }
+        if (!empezo && !reintentoVoz && u.voice) {
+          console.warn("La voz no ha comenzado; se recupera la síntesis y se prueba la voz predeterminada.");
+          reintentar(true); return;
         }
         intentoCerrado = true;
         console.warn("La locución no terminó; se recupera la cola de audio.");

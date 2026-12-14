@@ -142,22 +142,20 @@ test("una síntesis fallida antes de iniciar reintenta con la voz del sistema si
   assert.equal(c.cancelaciones,0);
   assert.deepEqual(c.dichos,["Pista abierta"]);c.fin();
 });
-test("una síntesis fallida sin voces enumeradas reinicia una vez con la voz predeterminada",()=>{
-  const c=cola(),q=c.ctx,original=q.speechSynthesis.speak,intentos=[];
+test("una síntesis fallida sin voz seleccionada informa el error sin duplicar intentos",()=>{
+  const c=cola(),q=c.ctx,estado={textContent:""},intentos=[];
+  q.document={getElementById:()=>estado};
   q.window.mxVozPiloto=()=>({voice:null});
   q.speechSynthesis.speak=u=>{
     intentos.push(u);
-    if(intentos.length===1)u.onerror({error:"synthesis-failed"});
-    else original(u);
+    u.onerror({error:"synthesis-failed"});
   };
   q.hablarEnCola("Pista abierta",3,{inmediato:true});
   assert.equal(intentos.length,1);
-  c.tick(120);
-  assert.equal(intentos.length,2);
-  assert.equal(intentos[1].voice,undefined);
-  assert.deepEqual(c.dichos,["Pista abierta"]);c.fin();
+  assert.match(estado.textContent,/synthesis-failed/);
+  assert.deepEqual(c.dichos,[]);
 });
-test("una locución atascada antes de empezar se reintenta sin bloquear la cola",()=>{
+test("una locución atascada antes de empezar cancela la síntesis antes de reintentar",()=>{
   const c=cola(),q=c.ctx,original=q.speechSynthesis.speak,intentos=[];
   q.window.mxVozPiloto=()=>({voice:{lang:"es-ES"}});
   q.speechSynthesis.speak=u=>{
@@ -168,7 +166,7 @@ test("una locución atascada antes de empezar se reintenta sin bloquear la cola"
   assert.equal(intentos.length,0);
   q.hablarEnCola("Pista abierta",1);
   assert.deepEqual(c.dichos,[]);
-  c.tick(6000);assert.equal(c.cancelaciones,0);
+  c.tick(6000);assert.equal(c.cancelaciones,1);
   c.tick(120);assert.deepEqual(c.dichos,["Pista abierta"]);
   intentos[0].onerror({error:"interrupted"});intentos[0].onend();
   assert.equal(q._mxSpeechActive.texto,"Pista abierta");c.fin();
