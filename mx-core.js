@@ -1418,10 +1418,14 @@ function reproducirSiguienteMx() {
         if (intentoCerrado || terminado || generacion !== _mxSpeechGeneration) return;
         erroresVoz.push(diagnosticoIntentoVoz(e, u, empezo));
         if (!reintentoVoz && /^(voice-unavailable|language-unavailable|network|synthesis-failed)$/.test(e.error || "")) {
+          if (e.error === "synthesis-failed" && !empezo) {
+            console.warn("La voz no llegó a empezar; se probará la voz predeterminada del sistema:", e.error);
+            reintentar(false, null); return;
+          }
           var vozRespaldo=vozLocalDeRespaldo();
           if (vozRespaldo || e.error==="synthesis-failed" || (!empezo && u.voice)) {
             console.warn("Falló la voz seleccionada; se reintentará con una voz local o la predeterminada:", e.error);
-            reintentar(true,vozRespaldo); return;
+            reintentar(empezo,vozRespaldo); return;
           }
         }
         intentoCerrado = true;
@@ -1435,8 +1439,8 @@ function reproducirSiguienteMx() {
         if (!empezo && !reintentoVoz) {
           var vozRespaldo=vozLocalDeRespaldo();
           if(vozRespaldo || u.voice) {
-            console.warn("La voz no ha comenzado; se recupera la síntesis y se prueba una voz de respaldo.");
-            reintentar(true,vozRespaldo); return;
+            console.warn("La voz no ha comenzado; se probará una voz de respaldo.");
+            reintentar(false,vozRespaldo); return;
           }
         }
         intentoCerrado = true;
