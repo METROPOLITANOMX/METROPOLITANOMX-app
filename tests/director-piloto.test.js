@@ -161,6 +161,47 @@ test("cronometraje heredado de Dirección aplica mínimo y máximo en pasos manu
   assert.equal(escrituras[0].vueltaInvalidada,false);
 });
 
+test("Parar manga cancela Warm-Up, el reloj, el vídeo y el Radar",async()=>{
+  const codigo=leer("mx-director-carrera.js"),inicio=codigo.indexOf("function cmdSala(est, limpiar) {"),
+    fin=codigo.indexOf("\nfunction lanzarRuletaManual()",inicio),escrituras=[],tiemposCancelados=[],elementos={};
+  const ctx={
+    rootCache:{sala:{estado:"WARMUP",tsInicio:200000,salidaAt:30000,warmupMonitor:{id:"wu"},
+      audioPlan:[{id:"warmup"}],verVivo:true,radarActivo:true,radarLastKmh:22,radarMaxKmh:40,radarLastTxt:"22 km/h"}},
+    _monitorResetPendiente:false,_radarArm:{id:"radar"},_radarMaxKmh:40,_radarPrevModo:"",_radarIndependienteDir:{timer:7},_radarInicioDir:100,
+    testOn:true,_calibracionFeed:true,dirSessionId:"dir",FB:"/circuito",Date,Math,Promise,Object,Number,
+    desbloquearAudioD(){},mxExigirReloj:()=>true,obtenerChecklistManga:()=>({metaLista:true,completo:true,faltantes:[]}),
+    ahoraSrv:()=>1000,fetchCarreraFirebase:async(url,op)=>{escrituras.push(JSON.parse(op.body));return {ok:true};},
+    mxAvisarSalidaTardia(){},actualizarCronosDir(){},hablarYAntenas(){},clearTimeout:id=>tiemposCancelados.push(id),
+    document:{getElementById:id=>elementos[id]||(elementos[id]={style:{},textContent:""})},
+    alert:mensaje=>{throw new Error(mensaje);}
+  };
+  vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
+  await ctx.cmdSala("ESPERA");
+  assert.equal(escrituras.length,1);
+  assert.equal(escrituras[0].estado,"ESPERA");
+  assert.equal(escrituras[0].tsInicio,0);
+  assert.equal(escrituras[0].salidaAt,null);
+  assert.equal(escrituras[0].warmupMonitor,null);
+  assert.equal(escrituras[0].audioPlan.length,0);
+  assert.equal(escrituras[0].verVivo,false);
+  assert.equal(escrituras[0].radarActivo,false);
+  assert.equal(escrituras[0].radarLastKmh,0);
+  assert.equal(ctx.rootCache.sala.warmupMonitor,null);
+  assert.equal(ctx.testOn,false);assert.equal(ctx._calibracionFeed,false);
+  assert.equal(ctx._radarIndependienteDir.timer,undefined);
+  assert.deepEqual(tiemposCancelados,[7]);
+});
+
+test("Parar manga conserva el cierre ordenado cuando hay un monitor activo",()=>{
+  const codigo=leer("mx-director-carrera.js"),inicio=codigo.indexOf("function cmdSala(est, limpiar) {"),
+    fin=codigo.indexOf("\nfunction lanzarRuletaManual()",inicio),llamadas=[];
+  const ctx={rootCache:{sala:{estado:"EN_CURSO",monitor:{estado:"ACTIVO"}}},desbloquearAudioD(){},
+    _monitorResetPendiente:false,finalizarMonitorDir:forzar=>llamadas.push(forzar)};
+  vm.createContext(ctx);vm.runInContext(codigo.slice(inicio,fin),ctx);
+  ctx.cmdSala("ESPERA");
+  assert.deepEqual(llamadas,[true]);
+});
+
 test("eventos Firebase patch actualizan rutas anidadas y eliminan valores nulos",()=>{
   const codigo=leer("mx-core.js"),ctx={};vm.createContext(ctx);
   vm.runInContext(codigo.slice(codigo.indexOf("function applySsePatch("),codigo.indexOf("function esPilotoActivo(")),ctx);

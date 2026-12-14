@@ -248,8 +248,12 @@ function cmdSala(est, limpiar) {
   _radarArm = null;
   _ultRondaElim = 0; _ultRondaRuleta = 0; _bombaExplotada = false; avisoLipoP = false; avisoFinManga = false; _ultSecLoc = -999; _ultSecWu = -1; _wuFinAviso = false; _salidaShowHasta = 0;
   var ahCmd = ahoraSrv();
-  var keepVideo = est === "WARMUP" || testOn || _calibracionFeed;
+  var keepVideo = est === "WARMUP" || (est !== "ESPERA" && (testOn || _calibracionFeed));
   var pay = { estado: est, tsInicio: 0, tsCuenta: 0, salidaAt: null, ruleta: null, audioPlan: [], dirTs: ahCmd, dirSession: dirSessionId, verVivo: keepVideo };
+  if (est === "ESPERA") {
+    pay.warmupMonitor = null;
+    pay.radarActivo = false; pay.radarLastKmh = 0; pay.radarMaxKmh = 0; pay.radarLastTxt = "";
+  }
   if (est === "WARMUP" || est === "SALIDA_30" || est === "VALLA_MX" || est === "ENTRENAMIENTO") pay.relojPreparado = false;
   var modoRestaurado = "";
   if (rootCache.sala && rootCache.sala.estado === "RADAR" && _radarPrevModo) { modoRestaurado = _radarPrevModo; pay.modoDet = modoRestaurado; }
@@ -301,6 +305,11 @@ function cmdSala(est, limpiar) {
         });
       }
       testOn = false; _calibracionFeed = keepVideo;
+      if (est === "ESPERA") {
+        _radarArm = null; _radarMaxKmh = 0; _radarPrevModo = "";
+        if (_radarIndependienteDir.timer) clearTimeout(_radarIndependienteDir.timer);
+        _radarIndependienteDir = {}; _radarInicioDir = 0;
+      }
       var b = document.getElementById("btnToggleTest");
       if (b) { b.textContent = "🎥 TEST VIVO"; b.style.background = "linear-gradient(180deg,#845ef7,#5f3dc4)"; }
       if (modoRestaurado) _radarPrevModo = "";
