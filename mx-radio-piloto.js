@@ -1204,6 +1204,87 @@ function formatearTiempoCronoVozIngenieroP(ms) {
   var minutos=Math.floor(segundos/60), resto=segundos%60;
   return (minutos<10?"0":"")+minutos+":"+(resto<10?"0":"")+resto+"."+decimas%10;
 }
+var _tandasCronoVozIngenieroP=null, _errorTandasCronoVozIngenieroP=null, _sesionCronoVozIngenieroP=null;
+function claveTandasCronoVozIngenieroP() {
+  return "mxp_crono_individual_"+encodeURIComponent(String(typeof uid==="undefined"?"anon":uid||"anon"))+
+    "_"+encodeURIComponent(String(typeof circId==="undefined"?"METROPOLITANO":circId||"METROPOLITANO"));
+}
+function cargarTandasCronoVozIngenieroP() {
+  if(_tandasCronoVozIngenieroP)return _tandasCronoVozIngenieroP;
+  try {
+    var valor=localStorage.getItem(claveTandasCronoVozIngenieroP());
+    var tandas=valor?JSON.parse(valor):[];
+    if(!Array.isArray(tandas))throw new Error("El historial guardado no tiene un formato válido.");
+    tandas.forEach(function(tanda) {
+      if(!tanda||typeof tanda.id!=="string"||!Number.isFinite(tanda.inicioTs)||
+        !["EN_CURSO","FINALIZADA","INTERRUMPIDA"].includes(tanda.estado)||
+        !Number.isFinite(tanda.totalMs)||!Array.isArray(tanda.vueltas)||
+        tanda.vueltas.some(function(ms){return !Number.isFinite(ms)||ms<0;})) {
+        throw new Error("Una tanda guardada no tiene un formato válido.");
+      }
+    });
+    var interrumpida=false;
+    tandas.forEach(function(tanda) {
+      if(tanda.estado==="EN_CURSO") {
+        tanda.estado="INTERRUMPIDA";
+        tanda.finTs=Date.now();
+        interrumpida=true;
+      }
+    });
+    _tandasCronoVozIngenieroP=tandas;
+    if(interrumpida)guardarTandasCronoVozIngenieroP();
+    return _tandasCronoVozIngenieroP;
+  } catch(error) {
+    _errorTandasCronoVozIngenieroP=error;
+    throw error;
+  }
+}
+function guardarTandasCronoVozIngenieroP() {
+  localStorage.setItem(claveTandasCronoVozIngenieroP(),JSON.stringify(_tandasCronoVozIngenieroP));
+  _errorTandasCronoVozIngenieroP=null;
+}
+function guardarTandaCronoVozIngenieroP(tanda) {
+  var tandas=cargarTandasCronoVozIngenieroP(), indice=tandas.findIndex(function(item){return item.id===tanda.id;});
+  if(indice<0)tandas.push(tanda);else tandas[indice]=tanda;
+  tandas.sort(function(a,b){return a.inicioTs-b.inicioTs;});
+  guardarTandasCronoVozIngenieroP();
+}
+function mostrarTandasCronoVozIngenieroP() {
+  var contenedor=document.getElementById("listaTandasCronoVozIngenieroP");
+  if(!contenedor)return;
+  while(contenedor.firstChild)contenedor.removeChild(contenedor.firstChild);
+  try {
+    var tandas=cargarTandasCronoVozIngenieroP().slice().sort(function(a,b){return b.inicioTs-a.inicioTs;});
+    if(!tandas.length) {
+      contenedor.textContent="Aún no hay tandas individuales guardadas en este dispositivo.";
+      return;
+    }
+    tandas.forEach(function(tanda) {
+      var tarjeta=document.createElement("details"), resumen=document.createElement("summary");
+      var fecha=new Date(tanda.inicioTs);
+      resumen.textContent=fecha.toLocaleString("es-ES")+" · "+tanda.estado.replace("_"," ")+" · "+
+        tanda.vueltas.length+" vueltas · total "+formatearTiempoCronoVozIngenieroP(tanda.totalMs);
+      tarjeta.appendChild(resumen);
+      if(tanda.vueltas.length) {
+        var lista=document.createElement("ol");
+        tanda.vueltas.forEach(function(ms,indice) {
+          var vuelta=document.createElement("li");
+          vuelta.textContent="Vuelta "+(indice+1)+": "+formatearTiempoCronoVozIngenieroP(ms);
+          lista.appendChild(vuelta);
+        });
+        tarjeta.appendChild(lista);
+      } else {
+        var sinVueltas=document.createElement("p");
+        sinVueltas.textContent="La tanda terminó sin vueltas registradas.";
+        tarjeta.appendChild(sinVueltas);
+      }
+      contenedor.appendChild(tarjeta);
+    });
+  } catch(error) {
+    console.error("No se pudieron leer las tandas del cronómetro individual:",error);
+    contenedor.textContent="No se pudieron leer las tandas guardadas. Comprueba el almacenamiento local.";
+  }
+}
 var _cronometroVozIngenieroP=crearCronometroVozIngenieroP(), _cronometroVozTimerP=null;
 var _cronometroVozPanelP=null, _cronometroVozTextoP=null, _cronometroVozPararP=null;
 function asegurarPanelCronoVozIngenieroP() {
@@ -1231,23 +1312,58 @@ function pintarCronometroVozIngenieroP() {
 function iniciarORegistrarMetaCronometroVozIngenieroP() {
   var resultado=_cronometroVozIngenieroP.meta(performance.now());
   if(resultado.tipo==="invalido")return;
+  if(resultado.tipo==="iniciado") {
+    var inicioTs=Date.now();
+    _sesionCronoVozIngenieroP={id:inicioTs.toString(36)+"-"+Math.random().toString(36).slice(2,8),
+      inicioTs:inicioTs,finTs:null,estado:"EN_CURSO",totalMs:0,vueltas:[]};
+  } else if(_sesionCronoVozIngenieroP) {
+    _sesionCronoVozIngenieroP.vueltas.push(resultado.lapMs);
+    _sesionCronoVozIngenieroP.totalMs=_cronometroVozIngenieroP.estado(performance.now()).totalMs;
+  }
+  if(_sesionCronoVozIngenieroP) {
+    try { guardarTandaCronoVozIngenieroP(_sesionCronoVozIngenieroP); }
+    catch(error) {
+      _errorTandasCronoVozIngenieroP=error;
+      console.error("No se pudo guardar la tanda del cronómetro individual:",error);
+    }
+  }
   asegurarPanelCronoVozIngenieroP();
   _cronometroVozPanelP.hidden=false;_cronometroVozPararP.hidden=false;
   if(!_cronometroVozTimerP)_cronometroVozTimerP=setInterval(pintarCronometroVozIngenieroP,100);
   pintarCronometroVozIngenieroP();
-  document.getElementById("estadoMicroRadioP").textContent=resultado.tipo==="iniciado"?
-    "Cronómetro individual iniciado; di «meta» en cada paso por meta.":
-    "Vuelta "+resultado.vueltas+" registrada: "+formatearTiempoCronoVozIngenieroP(resultado.lapMs)+".";
+  var estado=document.getElementById("estadoMicroRadioP");
+  if(resultado.tipo==="iniciado") {
+    estado.textContent="Cronómetro individual iniciado; di «meta» en cada paso por meta."+
+      (_errorTandasCronoVozIngenieroP?" No se pudo guardar la tanda en este dispositivo. Comprueba el almacenamiento local.":"");
+  } else {
+    estado.textContent="Vuelta "+resultado.vueltas+" registrada: "+formatearTiempoCronoVozIngenieroP(resultado.lapMs)+"."+
+      (_errorTandasCronoVozIngenieroP?" No se pudo guardar la tanda en este dispositivo. Comprueba el almacenamiento local.":"");
+    if(typeof vozP!=="undefined"&&vozP&&typeof hablarEnCola==="function"&&typeof fmtVoz==="function") {
+      hablarEnCola("Vuelta "+resultado.vueltas+", "+fmtVoz(resultado.lapMs),2,{trato:"nunca"});
+    }
+  }
 }
 function detenerCronometroVozIngenieroP() {
   var resultado=_cronometroVozIngenieroP.parar(performance.now());
   if(resultado.tipo==="inactivo")return;
+  if(_sesionCronoVozIngenieroP) {
+    _sesionCronoVozIngenieroP.estado="FINALIZADA";
+    _sesionCronoVozIngenieroP.finTs=Date.now();
+    _sesionCronoVozIngenieroP.totalMs=resultado.totalMs;
+    try { guardarTandaCronoVozIngenieroP(_sesionCronoVozIngenieroP); }
+    catch(error) {
+      _errorTandasCronoVozIngenieroP=error;
+      console.error("No se pudo guardar la tanda del cronómetro individual:",error);
+    }
+    _sesionCronoVozIngenieroP=null;
+  }
   if(_cronometroVozTimerP)clearInterval(_cronometroVozTimerP);
   _cronometroVozTimerP=null;
   asegurarPanelCronoVozIngenieroP();_cronometroVozPanelP.hidden=false;_cronometroVozPararP.hidden=true;
   _cronometroVozTextoP.textContent="CRONO DETENIDO · TOTAL "+formatearTiempoCronoVozIngenieroP(resultado.totalMs)+
     " · VUELTAS "+resultado.vueltas+(resultado.ultimaVueltaMs?" · ÚLTIMA "+formatearTiempoCronoVozIngenieroP(resultado.ultimaVueltaMs):"");
-  document.getElementById("estadoMicroRadioP").textContent="Cronómetro individual detenido.";
+  document.getElementById("estadoMicroRadioP").textContent="Cronómetro individual detenido."+
+    (_errorTandasCronoVozIngenieroP?" No se pudo guardar la tanda en este dispositivo. Comprueba el almacenamiento local.":"");
 }
 var _radioMicroP = mxRadio.crearMicrofono({
   cierreRapido:true,

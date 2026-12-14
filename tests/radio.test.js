@@ -88,6 +88,30 @@ test("el cronómetro vocal empieza con meta, cuenta intervalos y permite detener
   });
   assert.equal(crono.estado(14000).activo,false);
 });
+test("las tandas del cronómetro se guardan localmente y una sesión abierta se recupera como interrumpida",()=>{
+  const codigo=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8");
+  const inicio=codigo.indexOf("var _tandasCronoVozIngenieroP=");
+  const fin=codigo.indexOf("var _cronometroVozIngenieroP=");
+  const valores=new Map(), almacen={
+    getItem:clave=>valores.has(clave)?valores.get(clave):null,
+    setItem:(clave,valor)=>valores.set(clave,valor)
+  };
+  const c={localStorage:almacen,uid:"piloto-1",circId:"circuito-1"};
+  vm.createContext(c);
+  vm.runInContext(codigo.slice(inicio,fin),c);
+  const tanda={id:"sesion-1",inicioTs:1000,finTs:null,estado:"EN_CURSO",totalMs:5200,vueltas:[5100]};
+  c.guardarTandaCronoVozIngenieroP(tanda);
+  assert.equal(valores.size,1);
+
+  const recarga={localStorage:almacen,uid:"piloto-1",circId:"circuito-1"};
+  vm.createContext(recarga);
+  vm.runInContext(codigo.slice(inicio,fin),recarga);
+  const recuperadas=JSON.parse(JSON.stringify(recarga.cargarTandasCronoVozIngenieroP()));
+  assert.equal(recuperadas.length,1);
+  assert.equal(recuperadas[0].estado,"INTERRUMPIDA");
+  assert.equal(recuperadas[0].totalMs,5200);
+  assert.deepEqual(recuperadas[0].vueltas,[5100]);
+});
 test("el nombre configurado activa el turno siguiente y no acepta Ingeniero como activador",()=>{
   const codigo=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8"),c={
     normalizarAliasIngenieroP:t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim(),

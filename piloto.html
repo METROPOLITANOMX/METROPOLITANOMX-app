@@ -657,7 +657,16 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
       </section>
     </div>
   </div>
-  <div id="sec_tiempos" style="display:none"><button type="button" onclick="mxTelemetriaVueltas.listar((mxGar._s.motos[mxGar._s.idx]||{}).disc||'MX',circId)">📊 VUELTAS PÚBLICAS CON TELEMETRÍA</button><div id="slotTiempos"></div></div>
+  <div id="sec_tiempos" style="display:none">
+    <section class="card">
+      <h3>⏱️ Tandas individuales del cronómetro por voz</h3>
+      <p>Guardadas solo en este dispositivo. Abre cada tanda para consultar sus vueltas.</p>
+      <button type="button" onclick="mostrarTandasCronoVozIngenieroP()">📋 VER TANDAS GUARDADAS</button>
+      <div id="listaTandasCronoVozIngenieroP" aria-live="polite"></div>
+    </section>
+    <button type="button" onclick="mxTelemetriaVueltas.listar((mxGar._s.motos[mxGar._s.idx]||{}).disc||'MX',circId)">📊 VUELTAS PÚBLICAS CON TELEMETRÍA</button>
+    <div id="slotTiempos"></div>
+  </div>
 
   <div id="modalComandosIngenieroP" class="ingeniero-modal comandos-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="tituloComandosIngenieroP" onclick="if(event.target===this)cerrarComandosIngenieroP()" onkeydown="teclasComandosIngenieroP(event)">
     <div class="comandos-dialogo">
@@ -724,7 +733,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   ["mx-auth.js?v=202612160400","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612181200",
    "mx-radio.js?v=202612190213","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612181330",
    "mx-garaje.js?v=202612190201","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612141600","mx-telemetria-vueltas.js?v=202612160917","mx-piloto.js?v=202612190210","mx-telemetria-trazado.js?v=202612160917","mx-radio-piloto.js?v=202612190218",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612141600","mx-telemetria-vueltas.js?v=202612160917","mx-piloto.js?v=202612190210","mx-telemetria-trazado.js?v=202612160917","mx-radio-piloto.js?v=202612190300-lap-history",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
