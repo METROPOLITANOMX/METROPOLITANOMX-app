@@ -4,6 +4,7 @@ var _amistosaIdAnt = _antenaParams.get("amistosa") || "";
 var _amistosaAntId = _antenaParams.get("puesto") || "";
 var _esAmistosaAnt = /^\d{4}$/.test(_amistosaIdAnt) && ["ant_1", "ant_2", "radar_a", "radar_b"].indexOf(_amistosaAntId) >= 0;
 var _esSoloPilotoAnt = _antenaParams.get("soloPiloto") === "1" && window.parent !== window && !!localStorage.getItem("mxp_uid");
+var _esCamaraUSBDirAnt = _antenaParams.get("camaraUSBDir") === "1" && localStorage.getItem("mxp_inst_role") === "DIRECCION";
 var _amistosaUidAnt = localStorage.getItem("mxp_uid") || "";
 var FB_CIRC = FB_ROOT + "/circuitos/" + circId;
 var FB = _esAmistosaAnt ? FB_ROOT + "/amistosas/" + circId + "/" + _amistosaIdAnt : FB_CIRC;
@@ -18,10 +19,10 @@ if (_antenaBloqueadaRol) location.replace("index.html");
 document.getElementById("txtCircModal").textContent = "Circuito activo: " + circId;
 document.getElementById("lblCircAntTop").textContent = "PISTA: " + circId;
 
-var antId = _antenaBloqueadaRol ? "" : (_esSoloPilotoAnt ? "ant_1" : (_esAmistosaAnt ? _amistosaAntId : (puestoAsignadoAntena || localStorage.getItem("mxp_ant_id") || "")));
+var antId = _antenaBloqueadaRol ? "" : (_esSoloPilotoAnt || _esCamaraUSBDirAnt ? "ant_1" : (_esAmistosaAnt ? _amistosaAntId : (puestoAsignadoAntena || localStorage.getItem("mxp_ant_id") || "")));
 var nombresPuestoAntena = { ant_1: "ANTENA 1 (META)", ant_2: "ANTENA 2 (REFUERZO)", radar: "RADAR", radar_a: "RADAR A", radar_b: "RADAR B", sector_1: "SECTOR 1", sector_2: "SECTOR 2", sector_3: "SECTOR 3", sector_4: "SECTOR 4", sector_5: "SECTOR 5", sector_6: "SECTOR 6", sector_7: "SECTOR 7", sector_8: "SECTOR 8", sector_9: "SECTOR 9", sector_10: "SECTOR 10", sector_11: "SECTOR 11", sector_12: "SECTOR 12", sector_13: "SECTOR 13", sector_14: "SECTOR 14", sector_15: "SECTOR 15", sector_16: "SECTOR 16" };
 function nombrePuestoAntena(id) { return nombresPuestoAntena[id] || (/^sector_\d+$/.test(id) ? "SECTOR " + id.slice(7) : ""); }
-var antNom = _esSoloPilotoAnt ? "META INDIVIDUAL" : (_esAmistosaAnt ? nombrePuestoAntena(_amistosaAntId) + " AMISTOSA" : (nombrePuestoAntena(antId) || localStorage.getItem("mxp_ant_nom") || ""));
+var antNom = _esCamaraUSBDirAnt ? "WEBCAM USB · META" : (_esSoloPilotoAnt ? "META INDIVIDUAL" : (_esAmistosaAnt ? nombrePuestoAntena(_amistosaAntId) + " AMISTOSA" : (nombrePuestoAntena(antId) || localStorage.getItem("mxp_ant_nom") || "")));
 if (rolInstalacionAntena === "ANTENA") {
   document.getElementById("btnPuestoTemporal").style.display = "none";
   document.getElementById("btnModoSolo").style.display = "none";
@@ -51,7 +52,10 @@ var _pilotosAnt = {}, _pilotosUltConsulta = 0;
 var _avisosMaxAnt = {};
 var _camStream = null, _camStarting = null, _visionLoopStarted = false, _visionLoopToken = 0, _visionCallbackId = 0, _visionRafId = 0, _lastVideoFrameTs = 0, _lastVideoFrameWall = 0;
 var _paginaAntenaActiva = true;
-var _camaraPreferida = localStorage.getItem("mx_antena_camera_id") || "", _modoLuzAnt = "auto";
+function claveCamaraPreferidaAntena() {
+  return _esCamaraUSBDirAnt ? "mx_antena_usb_dir_camera_id" : "mx_antena_camera_id";
+}
+var _camaraPreferida = localStorage.getItem(claveCamaraPreferidaAntena()) || "", _modoLuzAnt = "auto";
 var _fpsVideoCnt = 0, _fpsVideoTs = 0, _fpsVideo = 0, _ultimoPresented = null, _luzEstadoAnt = "Automática";
 var _cameraSettingsBusy = false;
 var _cerrandoAntena = false;
@@ -1830,6 +1834,7 @@ function crearControlesSoloAntena(panel) {
 
 function crearPanelCamaraAntena() {
   var panel = document.createElement("div");
+  panel.id = "panelAjustesCamaraAntena";
   panel.style.cssText = "font-size:11px;color:#ccc;margin:6px 0";
   var lente = document.createElement("select"), luz = document.createElement("select"), datos = document.createElement("div");
   lente.id = "selCamaraAntena"; lente.setAttribute("aria-label", "Cámara de antena");
@@ -1840,7 +1845,7 @@ function crearPanelCamaraAntena() {
   lente.addEventListener("change", function() {
     if (!lente.value || lente.value === _camaraPreferida) return;
     _camaraPreferida = lente.value;
-    localStorage.setItem("mx_antena_camera_id", _camaraPreferida);
+    localStorage.setItem(claveCamaraPreferidaAntena(), _camaraPreferida);
     invalidarCalibracionCamaraAntena("Cámara cambiada. Calibra de nuevo con la pista vacía.");
     iniciarCamaraAntena(true);
   });
@@ -1872,6 +1877,11 @@ function camaraTraseraPreferidaAntena(camaras) {
     return c.deviceId && /back|rear|environment|trasera|posterior|camera\s*0/i.test(c.label || "") &&
       !/ultra|wide|macro|gran angular/i.test(c.label || "");
   }) || null;
+}
+function camaraUSBPreferidaAntena(camaras) {
+  return camaras.find(function(c) {
+    return c.deviceId && /(usb|webcam|logitech|c920|c922|brio|streamcam)/i.test(c.label || "");
+  }) || (camaras.length === 1 ? camaras[0] : null);
 }
 
 function enumerarCamarasAntena() {
@@ -2025,8 +2035,10 @@ function iniciarCamaraAntena(reinicio) {
   if (selector) selector.disabled = true;
   function adquirirCamara(id) {
     var identificador = id ? { deviceId:{ exact:id } } : { facingMode:{ ideal:"environment" } };
-    var alta = {width:{ideal:1280},height:{ideal:720},aspectRatio:{ideal:1.7777777778},frameRate:{ideal:60,min:30}};
-    var flexible = {width:{ideal:1280},height:{ideal:720},aspectRatio:{ideal:1.7777777778},frameRate:{ideal:60}};
+    var alta = {width:{ideal:1280},height:{ideal:720},aspectRatio:{ideal:1.7777777778},
+      frameRate:_esCamaraUSBDirAnt?{ideal:30,min:24}:{ideal:60,min:30}};
+    var flexible = {width:{ideal:1280},height:{ideal:720},aspectRatio:{ideal:1.7777777778},
+      frameRate:_esCamaraUSBDirAnt?{ideal:30}:{ideal:60}};
     var intentos = [Object.assign({}, identificador, alta), Object.assign({}, identificador, flexible), identificador];
     if (id) intentos.push(Object.assign({facingMode:{ideal:"environment"}}, flexible), {facingMode:{ideal:"environment"}});
     function intentar(i) {
@@ -2039,11 +2051,14 @@ function iniciarCamaraAntena(reinicio) {
     return intentar(0);
   }
   _camStarting = enumerarCamarasAntena().then(function(camaras) {
-    var elegida = _camaraPreferida || (camaraTraseraPreferidaAntena(camaras) || {}).deviceId || "";
+    var elegida = _camaraPreferida || (_esCamaraUSBDirAnt ?
+      (camaraUSBPreferidaAntena(camaras) || {}).deviceId || "" :
+      (camaraTraseraPreferidaAntena(camaras) || {}).deviceId || "");
     return adquirirCamara(elegida).then(function(stream) {
       return enumerarCamarasAntena().then(function(actualizadas) {
         var track = stream.getVideoTracks()[0], ajustes = track && track.getSettings ? track.getSettings() : {};
-        var principal = !_camaraPreferida && !elegida ? camaraTraseraPreferidaAntena(actualizadas) : null;
+        var principal = !_camaraPreferida && !elegida ?
+          (_esCamaraUSBDirAnt ? camaraUSBPreferidaAntena(actualizadas) : camaraTraseraPreferidaAntena(actualizadas)) : null;
         if (!principal || !ajustes.deviceId || principal.deviceId === ajustes.deviceId) return {stream:stream, camaras:actualizadas};
         stream.getTracks().forEach(function(tr){ tr.stop(); });
         return adquirirCamara(principal.deviceId).then(function(nuevo){return {stream:nuevo, camaras:actualizadas};});
@@ -2072,7 +2087,7 @@ function iniciarCamaraAntena(reinicio) {
         };
         var real = tr && tr.getSettings ? tr.getSettings().deviceId : "";
         if (_camaraPreferida && real && real !== _camaraPreferida) {
-          _camaraPreferida = ""; localStorage.removeItem("mx_antena_camera_id");
+          _camaraPreferida = ""; localStorage.removeItem(claveCamaraPreferidaAntena());
           mostrarAvisoAnt("No se pudo abrir la cámara elegida; comprueba la lente activa.");
         }
         pintarSelectorCamarasAntena(resultado.camaras, tr);

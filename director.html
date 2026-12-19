@@ -294,6 +294,16 @@ if (parametroDemoDireccion !== null && !mxDemoDireccionSolicitada) {
       <section id="panelDirClasificacion" class="dir-panel" aria-label="Clasificación en vivo" hidden><div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('clasificacion')">← VOLVER A DIRECCIÓN</button></div><h2>🏆 CLASIFICACIÓN</h2></section>
       <section id="panelDirAntenas" class="dir-panel" aria-label="Estado de Antenas" hidden>
         <div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('antenas')">← VOLVER A DIRECCIÓN</button></div>
+        <section class="card" aria-label="Webcam USB integrada">
+          <h3>🎥 WEBCAM USB EN DIRECCIÓN</h3>
+          <p>Usa una sola webcam desde esta pantalla. Antes de conectarla, cierra la Antena Meta que esté abierta en otro navegador o dispositivo.</p>
+          <button id="btnIniciarWebcamUsbDir" type="button" onclick="iniciarWebcamUsbDir()">▶️ USAR WEBCAM USB</button>
+          <button id="btnDetenerWebcamUsbDir" type="button" onclick="detenerWebcamUsbDir()" hidden>⏹️ CERRAR WEBCAM</button>
+          <div id="estadoWebcamUsbDir" role="status" aria-live="polite"></div>
+          <div id="contenedorWebcamUsbDir" hidden>
+            <iframe id="iframeWebcamUsbDir" title="Antena Meta integrada con webcam USB" allow="camera; fullscreen" loading="lazy" style="display:block;width:100%;height:min(72vh,760px);min-height:420px;border:0;border-radius:8px;background:#000"></iframe>
+          </div>
+        </section>
         <div id="resumenAntenasDir" class="card" role="status">Esperando estado de las antenas...</div>
       </section>
       <section id="panelDirRadar" class="dir-panel" aria-label="Radar de velocidad" hidden><div class="antenas-cabecera"><button type="button" onclick="abrirPanelDireccion('radar')">← VOLVER A DIRECCIÓN</button></div><h2>🚀 RADAR VELOCIDAD</h2></section>
@@ -580,12 +590,12 @@ if (parametroDemoDireccion === null || (mxDemoDireccionSolicitada && window.mxDe
   var mxRelojRequerido = !mxDemoDireccionSolicitada;
   var mxRecargaAutomaticaNuevaVersion = !mxDemoDireccionSolicitada;
   ["vendor/firebase/firebase-app-compat.js","vendor/firebase/firebase-database-compat.js",
-   "mx-auth.js?v=202612160800","mx-core.js?v=202612181700","mx-zona-pista.js?v=202612131955","mx-radio.js?v=202612121400",
+   "mx-auth.js?v=202612160800","mx-core.js?v=202612192145-webcam-usb-fresh","mx-zona-pista.js?v=202612131955","mx-radio.js?v=202612121400",
    "mx-ficha.js?v=202611302000","mx-presencia.js?v=202611300200",
    "mx-monitor.js?v=202612181330","mx-garaje.js?v=202612160910","mx-garaje-color.js?v=202612070600",
-   "mx-tiempos.js?v=202612160919","mx-director-cam.js?v=202612181333","mx-director-carrera.js?v=202612190218",
+   "mx-tiempos.js?v=202612160919","mx-director-cam.js?v=202612192145-webcam-usb-fresh","mx-director-carrera.js?v=202612190218",
    "mx-director-admin.js?v=202612160500","mx-director-radio.js?v=202612160909",
-   "mx-director-monitor.js?v=202612181330","mx-director-main.js?v=202612181700",
+   "mx-director-monitor.js?v=202612181330","mx-director-main.js?v=202612192145-webcam-usb-fresh",
    "mx-radio-vistas.js?v=202611301400"].forEach(function(src){document.write('<script src="'+src+'"><\/script>');});
 } else if(mxDemoDireccionSolicitada) {
   document.body.textContent="No se pudo aislar la demo de Dirección. No se ha iniciado la consola.";

@@ -321,8 +321,8 @@ function calibrarUna(aid) {
     document.getElementById("estadoCamDir").textContent = "Antena desconectada; conecta la cámara antes de calibrar.";
     return;
   }
-  if (!a.camOk || !Number(a.videoWidth) || !Number(a.videoHeight)) {
-    document.getElementById("estadoCamDir").textContent = "Antena conectada, pero la cámara no transmite fotogramas. Revisa el teléfono.";
+  if (!antenaVideoEnVivo(a, aid)) {
+    document.getElementById("estadoCamDir").textContent = "Antena conectada, pero no hay fotogramas actuales. Revisa la cámara y espera a que vuelva la señal.";
     return;
   }
   prepararRelojCalibracionDir().then(function() {

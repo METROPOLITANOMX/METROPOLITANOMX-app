@@ -45,6 +45,7 @@ var _ultVtasSinc = -1, _ultLapSinc = 0, _bombaExplotada = false, avisoLipoP = fa
 var _ultSecLoc = -999, _ultSecWu = -1, _wuFinAviso = false, _salidaShowHasta = 0, _ultReacTsP = 0, _lastWuSig = "", _lastPilSig = "";
 var _presenciaDir = null, _saliendoDirector = false;
 var _panelDireccion = "", _feedFotoDir = null, _fotoDirectaDir = null, _consultaFotoDir = 0, _avisoFeedFotoDir = "";
+var _webcamUsbDirRevision = 0, _webcamUsbDirFrame = null;
 var _claveGaleriaFotoDir = "mxp_ff_galeria_" + circId;
 var _galeriaFotoDir = cargarGaleriaFotoDir();
 var _panelesDireccion = {
@@ -93,6 +94,53 @@ function prepararSubtabsDireccion() {
 function cerrarFotoFinishDirectaDir() {
   _consultaFotoDir++;
   if(_feedFotoDir){_feedFotoDir.close();_feedFotoDir=null;}
+}
+function iniciarWebcamUsbDir() {
+  if(_webcamUsbDirFrame)return;
+  var boton=document.getElementById("btnIniciarWebcamUsbDir");
+  var estado=document.getElementById("estadoWebcamUsbDir");
+  var revision=++_webcamUsbDirRevision;
+  boton.disabled=true;
+  estado.textContent="Comprobando que el puesto Meta esté libre...";
+  fetchDirectorFirebase(FB+"/antenas/ant_1.json",{cache:"no-store"},7000).then(function(resp){
+    if(!resp.ok)throw new Error("HTTP "+resp.status);
+    return resp.json();
+  }).then(function(meta) {
+    if(revision!==_webcamUsbDirRevision)return;
+    var antiguedad=meta?ahoraSrv()-Number(meta.ts||0):Infinity;
+    if(meta&&antiguedad>=-2000&&antiguedad<15000) {
+      estado.textContent="La Antena Meta ya está activa. Ciérrala en el otro navegador/dispositivo y vuelve a intentarlo para evitar conflictos.";
+      return;
+    }
+    var contenedor=document.getElementById("contenedorWebcamUsbDir");
+    var iframe=document.getElementById("iframeWebcamUsbDir");
+    iframe.src="antena.html?camaraUSBDir=1";
+    contenedor.hidden=false;
+    _webcamUsbDirFrame=iframe;
+    document.getElementById("btnDetenerWebcamUsbDir").hidden=false;
+    boton.hidden=true;
+    estado.textContent="Antena integrada iniciada. Permite el acceso a la cámara y selecciona la webcam USB en el menú de cámara.";
+    iframe.addEventListener("load",function() {
+      if(_webcamUsbDirFrame===iframe)estado.textContent="Antena integrada abierta. Comprueba en pantalla la webcam seleccionada y los FPS observados.";
+    },{once:true});
+  }).catch(function(error) {
+    if(revision!==_webcamUsbDirRevision)return;
+    console.error("No se pudo comprobar el puesto Meta antes de abrir la webcam:",error);
+    estado.textContent="No se pudo comprobar la Antena Meta: "+error.message+". Revisa la conexión e inténtalo de nuevo.";
+  }).finally(function() {
+    if(revision===_webcamUsbDirRevision&& !_webcamUsbDirFrame)boton.disabled=false;
+  });
+}
+function detenerWebcamUsbDir() {
+  _webcamUsbDirRevision++;
+  var iframe=_webcamUsbDirFrame, contenedor=document.getElementById("contenedorWebcamUsbDir");
+  _webcamUsbDirFrame=null;
+  if(iframe)iframe.src="about:blank";
+  contenedor.hidden=true;
+  document.getElementById("btnDetenerWebcamUsbDir").hidden=true;
+  var boton=document.getElementById("btnIniciarWebcamUsbDir");
+  boton.hidden=false;boton.disabled=false;
+  document.getElementById("estadoWebcamUsbDir").textContent="Webcam cerrada. La cámara se ha liberado.";
 }
 function cargarGaleriaFotoDir() {
   try {

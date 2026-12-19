@@ -326,6 +326,98 @@ test("la zona predeterminada es completa y rechaza coordenadas inválidas", () =
   assert.equal(ctx.mxZonaPista.validar({ top:0, bottom:0, left:0, right:100 }), false);
   assert.equal(ctx.mxZonaPista.validar({ top:0, bottom:100, left:-1, right:100 }), false);
 });
+
+test("los fotogramas siguen vigentes entre actualizaciones de estado y caducan si la imagen se congela",()=>{
+  let reloj=1000;
+  let ahoraServidor=50000;
+  const Fecha=class extends Date { static now(){return reloj;} };
+  const ctx={Date:Fecha,Number,ahoraSrv:()=>ahoraServidor};
+  vm.createContext(ctx);
+  vm.runInContext(extraer(leer("mx-core.js"),"function mxRegistrarAntenas(","function mxTieneFirmaParaModo("),ctx);
+  const registros={}, meta={ts:50000,frameTs:49500,camOk:true,videoWidth:640,videoHeight:480};
+  ctx.mxRegistrarAntenas(registros,{ant_1:meta});
+  assert.equal(ctx.mxAntenaVideoEnVivo(registros,"ant_1",meta),true);
+
+  reloj+=1000;
+  ahoraServidor+=1000;
+  meta.ts+=1000;
+  ctx.mxRegistrarAntenas(registros,{ant_1:meta});
+  assert.equal(ctx.mxAntenaVideoEnVivo(registros,"ant_1",meta),true);
+
+  reloj+=4000;
+  ahoraServidor+=4000;
+  meta.ts+=4000;
+  ctx.mxRegistrarAntenas(registros,{ant_1:meta});
+  assert.equal(ctx.mxAntenaVideoEnVivo(registros,"ant_1",meta),false);
+
+  reloj+=1000;
+  ahoraServidor+=1000;
+  meta.ts+=1000;
+  meta.frameTs=meta.ts-500;
+  ctx.mxRegistrarAntenas(registros,{ant_1:meta});
+  assert.equal(ctx.mxAntenaVideoEnVivo(registros,"ant_1",meta),true);
+
+  const recarga={};
+  ahoraServidor+=6500;
+  ctx.mxRegistrarAntenas(recarga,{ant_1:meta});
+  assert.equal(ctx.mxAntenaVideoEnVivo(recarga,"ant_1",meta),false);
+});
+
+test("la webcam USB integrada queda limitada a Meta y conserva aislada su selección de cámara",()=>{
+  const html=leer("director.html"), antena=leer("mx-antena.js");
+  assert.match(html,/id="btnIniciarWebcamUsbDir"[^>]+onclick="iniciarWebcamUsbDir\(\)"/);
+  assert.match(html,/id="iframeWebcamUsbDir"[^>]+allow="camera; fullscreen"/);
+  assert.match(antena,/_esCamaraUSBDirAnt \? "mx_antena_usb_dir_camera_id" : "mx_antena_camera_id"/);
+  assert.match(antena,/_esSoloPilotoAnt \|\| _esCamaraUSBDirAnt \? "ant_1"/);
+  assert.match(antena,/frameRate:_esCamaraUSBDirAnt\?\{ideal:30,min:24\}:\{ideal:60,min:30\}/);
+});
+
+test("la webcam integrada no ocupa Meta si ya hay otra antena activa y permite cerrarla",async()=>{
+  async function preparar(meta) {
+    const elementos={
+      btnIniciarWebcamUsbDir:{disabled:false,hidden:false},
+      btnDetenerWebcamUsbDir:{hidden:true},
+      estadoWebcamUsbDir:{textContent:""},
+      contenedorWebcamUsbDir:{hidden:true},
+      iframeWebcamUsbDir:{src:"",addEventListener(event,callback){this.onLoad=callback;}}
+    };
+    const ctx={
+      Promise,Date,console,FB:"/circuito",_webcamUsbDirRevision:0,_webcamUsbDirFrame:null,
+      ahoraSrv:()=>1000,document:{getElementById:id=>elementos[id]},
+      fetchDirectorFirebase:async()=>({ok:true,json:async()=>meta})
+    };
+    vm.createContext(ctx);
+    vm.runInContext(extraer(leer("mx-director-main.js"),"function iniciarWebcamUsbDir()","function cargarGaleriaFotoDir()"),ctx);
+    ctx.iniciarWebcamUsbDir();
+    await new Promise(setImmediate);
+    return {ctx,elementos};
+  }
+  const ocupada=await preparar({ts:1000});
+  assert.equal(ocupada.elementos.iframeWebcamUsbDir.src,"");
+  assert.match(ocupada.elementos.estadoWebcamUsbDir.textContent,/ya está activa/);
+
+  const libre=await preparar(null);
+  assert.equal(libre.elementos.iframeWebcamUsbDir.src,"antena.html?camaraUSBDir=1");
+  assert.equal(libre.elementos.contenedorWebcamUsbDir.hidden,false);
+  libre.ctx.detenerWebcamUsbDir();
+  assert.equal(libre.elementos.iframeWebcamUsbDir.src,"about:blank");
+  assert.equal(libre.elementos.contenedorWebcamUsbDir.hidden,true);
+});
+
+test("la calibración individual rechaza el estado de cámara sin fotogramas actuales",()=>{
+  const elementos={},ctx={
+    rootCache:{antenas:{ant_1:{camOk:true,videoWidth:640,videoHeight:480}}},
+    _dirAntenasObservadas:{ant_1:true},
+    mxAntenaReciente:()=>true,
+    antenaVideoEnVivo:()=>false,
+    document:{getElementById:id=>elementos[id]||(elementos[id]={textContent:""})},
+    prepararRelojCalibracionDir(){throw new Error("No debe preparar el cronómetro");}
+  };
+  vm.createContext(ctx);
+  vm.runInContext(extraer(leer("mx-director-cam.js"),"function calibrarUna(","function prepararRelojCalibracionDir("),ctx);
+  ctx.calibrarUna("ant_1");
+  assert.match(elementos.estadoCamDir.textContent,/no hay fotogramas actuales/);
+});
 test("una zona remota inválida se comunica y sustituye por la imagen completa", async () => {
   const recibidas=[],errores=[];
   const ctx={

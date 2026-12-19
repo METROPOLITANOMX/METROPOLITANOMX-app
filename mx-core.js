@@ -883,20 +883,15 @@ function mxRegistrarAntenas(registro, antenas) {
     if (!ts) return;
     var anterior = registro[id];
     if (!anterior) {
-      registro[id] = { ts: ts, frame: frame, recibido: Date.now(), frameRecibido: 0 };
-    } else if (ts !== anterior.ts) {
-      var avanza = ts > anterior.ts && frame > anterior.frame;
+      var recibido = Date.now();
+      registro[id] = { ts: ts, frame: frame, recibido: recibido, frameRecibido: frame > 0 ? recibido : 0 };
+    } else {
+      var recibidoAhora = Date.now(), frameCambio = frame !== anterior.frame;
+      if (ts !== anterior.ts || frameCambio) anterior.recibido = recibidoAhora;
       if (ts < anterior.ts || frame < anterior.frame) anterior.frameRecibido = 0;
-      anterior.ts = ts; anterior.recibido = Date.now();
-      if (frame !== anterior.frame) {
-        anterior.frame = frame;
-        if (avanza) anterior.frameRecibido = anterior.recibido;
-        else anterior.frameRecibido = 0;
-      }
-    } else if (frame !== anterior.frame) {
+      else if (frameCambio) anterior.frameRecibido = frame > 0 ? recibidoAhora : 0;
+      anterior.ts = ts;
       anterior.frame = frame;
-      anterior.recibido = Date.now();
-      anterior.frameRecibido = frame > 0 ? anterior.recibido : 0;
     }
   });
 }
@@ -907,9 +902,11 @@ function mxAntenaReciente(registro, id) {
 function mxAntenaVideoEnVivo(registro, id, a) {
   var r = registro[id], ts = Number(a && a.ts || 0), frame = Number(a && a.frameTs || 0);
   var edadOrigen = ts - frame, edadRecibida = r ? Date.now() - r.frameRecibido : -1;
+  var edadFotograma = ahoraSrv() - frame;
   return !!(a && a.camOk === true && Number(a.videoWidth || 0) > 0 && frame > 0 &&
     mxAntenaReciente(registro, id) && r.frameRecibido && r.frame === frame &&
-    edadOrigen >= -2000 && edadOrigen < 4000 && edadRecibida >= 0 && edadRecibida < 6000);
+    edadOrigen >= -2000 && edadOrigen < 4000 && edadRecibida >= 0 && edadRecibida < 6000 &&
+    edadFotograma >= -2000 && edadFotograma < 6000);
 }
 function mxTieneFirmaParaModo(g, modo, nColores) {
   g = g || {};
