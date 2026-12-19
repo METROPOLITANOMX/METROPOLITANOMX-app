@@ -6,6 +6,12 @@ const path = require("node:path");
 const vm = require("node:vm");
 const leer = nombre => fs.readFileSync(path.join(__dirname, "..", nombre), "utf8");
 const extraer = (texto, inicio, fin) => texto.slice(texto.indexOf(inicio), texto.indexOf(fin));
+function cargarPublicadorPreviewAntena(codigo,ctx) {
+  const posicion=codigo.indexOf("var peticionVista = cfg.previewAntenas");
+  const inicio=codigo.lastIndexOf("setInterval(function()",posicion);
+  const cierre="}, _esCamaraUSBDirAnt ? 100 : 250);";
+  vm.runInContext(codigo.slice(inicio,codigo.indexOf(cierre,posicion)+cierre.length),ctx);
+}
 
 function direccion() {
   const enviados = [], feeds = [], elementos = {};
@@ -242,8 +248,8 @@ test("una calibración antigua sin token no se confirma con estado anterior a la
 test("la antena publica vídeo para su solicitud y respeta la desactivación", async () => {
   const enviados = [], intervalos = [];
   const ctx = {
-    setInterval:fn => intervalos.push(fn), Date, Math, Promise,
-    antenaPuedeOperar:() => true, _esSoloPilotoAnt:false, antId:"ant_2",
+    setInterval:(fn,ms) => { fn.delay=ms;intervalos.push(fn); }, Date, Math, Promise,
+    antenaPuedeOperar:() => true, _esSoloPilotoAnt:false, _esCamaraUSBDirAnt:false, antId:"ant_2",
     cfg:{ previewAntenas:{ ant_2:{ activo:true, ts:100000 } }, estado:"ESPERA" },
     ahoraSrv:() => 100000, calibradaOk:true, est:"LIBRE", _cameraPreviewUntil:0,
     camOk:true, _lastImageSentAt:0, _imgBusy:false, _imgCleared:true,
@@ -254,8 +260,8 @@ test("la antena publica vídeo para su solicitud y respeta la desactivación", a
     mxFetchConTimeout:(url, opciones) => { enviados.push({ url, metodo:opciones.method }); return Promise.resolve({ ok:true }); }
   };
   vm.createContext(ctx);
-  const antena = leer("mx-antena.js"), posicion = antena.indexOf("  var peticionVista = cfg.previewAntenas");
-  vm.runInContext(antena.slice(antena.lastIndexOf("setInterval(function()", posicion), antena.indexOf("}, 250);", posicion) + 8), ctx);
+  cargarPublicadorPreviewAntena(leer("mx-antena.js"),ctx);
+  assert.equal(intervalos[0].delay,250);
   intervalos[0]();
   await new Promise(setImmediate);
   assert.deepEqual(enviados[0], { url:"/imagenes/ant_2.json?print=silent", metodo:"PUT" });
@@ -268,8 +274,8 @@ test("la antena publica vídeo para su solicitud y respeta la desactivación", a
 test("la antena no publica vídeo en espera aunque no esté calibrada", async () => {
   const enviados = [], intervalos = [];
   const ctx = {
-    setInterval:fn => intervalos.push(fn), Date, Math, Promise,
-    antenaPuedeOperar:() => true, _esSoloPilotoAnt:false, antId:"ant_1",
+    setInterval:(fn,ms) => { fn.delay=ms;intervalos.push(fn); }, Date, Math, Promise,
+    antenaPuedeOperar:() => true, _esSoloPilotoAnt:false, _esCamaraUSBDirAnt:false, antId:"ant_1",
     cfg:{ previewAntenas:{}, estado:"WARMUP", verVivo:false },
     ahoraSrv:() => 100000, calibradaOk:false, est:"LIBRE", _cameraPreviewUntil:0,
     camOk:true, _lastImageSentAt:0, _imgBusy:false, _imgCleared:false,
@@ -280,11 +286,65 @@ test("la antena no publica vídeo en espera aunque no esté calibrada", async ()
     mxFetchConTimeout:(url, opciones) => { enviados.push({ url, metodo:opciones.method }); return Promise.resolve({ ok:true }); }
   };
   vm.createContext(ctx);
-  const antena=leer("mx-antena.js"), posicion=antena.indexOf("var peticionVista = cfg.previewAntenas");
-  vm.runInContext(antena.slice(antena.lastIndexOf("setInterval(function()", posicion), antena.indexOf("}, 250);", posicion)+8),ctx);
+  cargarPublicadorPreviewAntena(leer("mx-antena.js"),ctx);
+  assert.equal(intervalos[0].delay,250);
   intervalos[0]();
   await new Promise(setImmediate);
   assert.deepEqual(enviados, [{url:"/imagenes/ant_1.json",metodo:"DELETE"}]);
+});
+
+test("la webcam USB integra vista de 5 fps con capturas ajustadas a 400 píxeles",async()=>{
+  let ahora=100000;
+  const Reloj=class extends Date {static now(){return ahora;}};
+  const intervalos=[],enviados=[],dibujo=[];
+  const ctx={
+    setInterval:(fn,ms)=>{intervalos.push({fn,ms});},
+    Date:Reloj,Math,Promise,
+    antenaPuedeOperar:()=>true,_esSoloPilotoAnt:false,_esCamaraUSBDirAnt:true,antId:"ant_1",
+    cfg:{previewAntenas:{ant_1:{activo:true,ts:100000}},estado:"ESPERA"},
+    ahoraSrv:()=>100000,camOk:true,_lastImageSentAt:0,_imgBusy:false,_imgCleared:true,
+    document:{getElementById:()=>({videoWidth:1280,videoHeight:720})},
+    _cnvLive:{},_ctxLive:{drawImage:(video,x,y,width,height)=>dibujo.push([width,height])},
+    codificarCapturaNitida:()=>"jpeg",FB_IMG:"/imagenes",comprobarRespuestaAnt:()=>{},
+    reportarErrorRedAnt:(_,error)=>{throw error;},
+    mxFetchConTimeout:(url,opciones)=>{enviados.push({url,metodo:opciones.method});return Promise.resolve({ok:true});}
+  };
+  vm.createContext(ctx);
+  cargarPublicadorPreviewAntena(leer("mx-antena.js"),ctx);
+  assert.equal(intervalos[0].ms,100);
+  intervalos[0].fn();await new Promise(setImmediate);
+  ahora+=100;intervalos[0].fn();await new Promise(setImmediate);
+  assert.equal(enviados.length,1);
+  ahora+=100;intervalos[0].fn();await new Promise(setImmediate);
+  assert.equal(enviados.length,2);
+  assert.deepEqual(dibujo,[[400,225],[400,225]]);
+});
+
+test("la webcam USB aplica -1 EV cuando el navegador ofrece compensación y los demás puestos conservan -0.5 EV",async()=>{
+  async function compensacion(esUSB) {
+    let valorAplicado=null;
+    const pista={
+      applyConstraints:opciones=>{valorAplicado=opciones.advanced[0].exposureCompensation;return Promise.resolve();},
+      getCapabilities:()=>({exposureMode:["continuous"],exposureCompensation:{min:-2,max:2,step:0.5}}),
+      getConstraints:()=>({}),
+      getSettings:()=>({exposureCompensation:valorAplicado})
+    };
+    const ctx={
+      console,Promise,Number,Math,Object,
+      navigator:{userAgent:"Windows"},
+      document:{getElementById:()=>({disabled:false})},
+      _cameraSettingsBusy:false,_esCamaraUSBDirAnt:esUSB,_modoLuzAnt:"interior",
+      _camStarting:null,_camStream:{getVideoTracks:()=>[pista]},
+      pintarTelemetriaCamaraAntena(){},mostrarAvisoAnt(){},invalidarCalibracionCamaraAntena(){},
+      _luzEstadoAnt:""
+    };
+    vm.createContext(ctx);
+    vm.runInContext(extraer(leer("mx-antena.js"),"function ajustarRangoCamaraAntena(","prepararZonaPistaAnt();"),ctx);
+    await ctx.aplicarAjustesCamaraAntena(pista,false);
+    return valorAplicado;
+  }
+  assert.equal(await compensacion(true),-1);
+  assert.equal(await compensacion(false),-0.5);
 });
 
 test("Dirección no consulta imágenes mientras el SSE esté abierto y mantiene el fallback", async () => {

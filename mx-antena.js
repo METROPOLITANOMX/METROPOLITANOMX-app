@@ -55,7 +55,8 @@ var _paginaAntenaActiva = true;
 function claveCamaraPreferidaAntena() {
   return _esCamaraUSBDirAnt ? "mx_antena_usb_dir_camera_id" : "mx_antena_camera_id";
 }
-var _camaraPreferida = localStorage.getItem(claveCamaraPreferidaAntena()) || "", _modoLuzAnt = "auto";
+var _camaraPreferida = localStorage.getItem(claveCamaraPreferidaAntena()) || "",
+  _modoLuzAnt = _esCamaraUSBDirAnt ? "interior" : "auto";
 var _fpsVideoCnt = 0, _fpsVideoTs = 0, _fpsVideo = 0, _ultimoPresented = null, _luzEstadoAnt = "Automática";
 var _cameraSettingsBusy = false;
 var _cerrandoAntena = false;
@@ -1629,11 +1630,12 @@ setInterval(function() {
     !!(cfg.previewAntena && cfg.previewAntena.id === antId && Math.abs(ahoraSrv() - Number(cfg.previewAntena.ts)) < 16000);
   var publicarVideo = cfg.verVivo || vistaDir || est === "CAL" || Date.now() < _cameraPreviewUntil;
   if (publicarVideo && camOk && v && v.videoWidth > 0 && v.videoHeight > 0) {
-    if (Date.now() - _lastImageSentAt < 350) return;
+    if (Date.now() - _lastImageSentAt < (_esCamaraUSBDirAnt ? 200 : 350)) return;
     if (_imgBusy) return; _imgBusy = true; _imgCleared = false;
     _lastImageSentAt = Date.now();
     try {
-      _cnvLive.width = 480; _cnvLive.height = Math.max(1, Math.round(480 * v.videoHeight / v.videoWidth));
+      _cnvLive.width = _esCamaraUSBDirAnt ? 400 : 480;
+      _cnvLive.height = Math.max(1, Math.round(_cnvLive.width * v.videoHeight / v.videoWidth));
       _ctxLive.drawImage(v, 0, 0, _cnvLive.width, _cnvLive.height);
       var imagenViva = codificarCapturaNitida(_cnvLive);
       mxFetchConTimeout(FB_IMG + "/" + antId + ".json?print=silent", {
@@ -1653,7 +1655,7 @@ setInterval(function() {
       .then(function(resp){ return comprobarRespuestaAnt(resp, "Vídeo"); })
       .catch(function(err){ reportarErrorRedAnt("No se pudo limpiar el vídeo", err); });
   }
-}, 250);
+}, _esCamaraUSBDirAnt ? 100 : 250);
 
 setInterval(function() {
   if (!antenaPuedeOperar() || _esSoloPilotoAnt) return;
@@ -1841,7 +1843,10 @@ function crearPanelCamaraAntena() {
   luz.id = "selLuzAntena"; luz.setAttribute("aria-label", "Luz de pista");
   datos.id = "telemetriaCamaraAntena"; datos.setAttribute("role", "status");
   lente.style.cssText = luz.style.cssText = "font-size:11px;width:auto;max-width:100%;margin:2px 4px 2px 0";
-  luz.innerHTML = '<option value="auto">Luz Pista: Auto</option><option value="sol">Sol directo (1/1000 s)</option><option value="interior">Nublado / interior (1/400 s)</option>';
+  luz.innerHTML = _esCamaraUSBDirAnt ?
+    '<option value="auto">Webcam: exposición automática</option><option value="sol">Webcam: más oscura</option><option value="interior">Webcam interior: -1 EV</option>' :
+    '<option value="auto">Luz Pista: Auto</option><option value="sol">Sol directo (1/1000 s)</option><option value="interior">Nublado / interior (1/400 s)</option>';
+  luz.value = _modoLuzAnt;
   lente.addEventListener("change", function() {
     if (!lente.value || lente.value === _camaraPreferida) return;
     _camaraPreferida = lente.value;
@@ -1973,7 +1978,8 @@ function aplicarAjustesCamaraAntena(track, recalibrar) {
     } else {
       if (caps.exposureMode && caps.exposureMode.indexOf("continuous") >= 0) ajuste.exposureMode = "continuous";
       if (caps.exposureCompensation) {
-        var compensacion = ajustarRangoCamaraAntena(modo === "auto" ? 0 : (modo === "sol" ? -1 : -0.5), caps.exposureCompensation);
+        var compensacion = ajustarRangoCamaraAntena(modo === "auto" ? 0 :
+          (modo === "sol" || _esCamaraUSBDirAnt && modo === "interior" ? -1 : -0.5), caps.exposureCompensation);
         if (modo === "auto" || compensacion < 0) ajuste.exposureCompensation = compensacion;
       }
     }
