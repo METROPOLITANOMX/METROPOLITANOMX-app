@@ -1347,6 +1347,10 @@ function procFrame() {
               mostrarAvisoAnt("🔢 Dorsal detectado: #" + dorsal);
             }).catch(function(err) { reportarErrorRedAnt("No se pudo leer el dorsal; paso sin identificar", err); });
           })(frameFoto, res, String(salaCache.monitor && salaCache.monitor.id || salaCache.heatId || salaCache.tsInicio || ""), antId, Object.assign({}, participantesDorsalAnt()));
+        } else if (cfg.modoDet === "HIBRIDO" && colorContact) {
+          document.getElementById("lblEstado").textContent = "⚠️ PASO SIN IDENTIFICAR" + (res.colNom ? (" (VEO: " + res.colNom + ")") : "");
+          document.getElementById("lblEstado").style.color = "#ffa94d";
+          emitirPaso("", false, frameFoto, res);
         } else {
           document.getElementById("lblEstado").textContent = "❌ NO COINCIDE" + (res.colNom ? (" (VEO: " + res.colNom + ")") : "");
           document.getElementById("lblEstado").style.color = "#ffa94d";

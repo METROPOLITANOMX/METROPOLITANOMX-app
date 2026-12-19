@@ -182,6 +182,11 @@ test("reloj en pista avanza por reloj monotónico y respeta espera, vuelta anula
   ctx.rootCache.sala={estado:"EN_CURSO",tsInicio:99000,monitor:{esperarPrimerPaso:true,participantes:{ana:{}}}};
   ctx.actualizarRelojFluidoP();
   assert.equal(elementos.relBol.textContent,"EN ESPERA");
+  ctx.rootCache.sala={estado:"EN_CURSO",tsInicio:99000,monitor:{esperarPrimerPaso:true,participantes:{}}};
+  ctx.rootCache.pilotos={ana:{tsUltimoPaso:100000}};
+  ctx.actualizarRelojFluidoP();
+  assert.equal(elementos.vivoReloj.textContent,"00:00.000");
+  assert.equal(elementos.relBol.textContent,"EN ESPERA");
   ctx._soloIndividual={fase:"en_curso",ultimoPaso:100,camOk:true,ultima:12000,mejor:11000};
   ctx.actualizarRelojFluidoP();
   assert.equal(elementos.vivoReloj.textContent,"0.123");

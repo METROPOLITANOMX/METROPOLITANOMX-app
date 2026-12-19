@@ -582,6 +582,38 @@ test("el movimiento en la franja de meta dentro de la zona dispara sin esperar a
   assert.equal(pasos,1);
 });
 
+test("HIBRIDO registra el paso de color aunque no pueda identificar al piloto", () => {
+  let ahora=1000000, datos=new Uint8ClampedArray(192*108*4);
+  const elementos={}, pasos=[], video={videoWidth:640,videoHeight:360};
+  class Reloj extends Date { static now(){return ahora;} }
+  const ctx={
+    Date:Reloj, Math, Number, Uint8ClampedArray, window:{},setTimeout:()=>1,clearTimeout(){}, camOk:true, antId:"ant_1", PW:192, PH:108,
+    document:{getElementById:id=>id==="vid"?video:(elementos[id] ||= {style:{},textContent:""})},
+    _fpsCnt:0,_fpsTs:ahora,_fpsVal:0,_resTxt:"",calibradaOk:true,est:"LIBRE",calHasta:0,
+    _zonaPistaAnt:{top:0,bottom:100,left:0,right:100},_limitesPistaAnt:{x:0,y:0,w:192,h:108},
+    _cnv:{},_ctx:{drawImage(){}},_ctxProc:{drawImage(){},getImageData(){return {data:datos};}},
+    fondoFull:new Uint8ClampedArray(datos.length), _esSoloPilotoAnt:false,_watchdogCruce:null,_cruceOcupado:false,
+    cfg:{estado:"EN_CURSO",modoDet:"HIBRIDO",orientacion:"V",roi:{posX:50},sensPct:0.07,pxDiff:45,retardoMs:25,autoCurva:false},
+    _colorSampleTs:0,_prevColorContact:false,_trigPendTs:0,_picoCruceAnt:null,framesHit:0,ultMs:0,
+    _golpeFrames:0,_golpeDesde:0,_soloEscenaRef:null,_soloQuietDesde:0,_soloQuietFrames:0,_fondoQuietoDesde:0,
+    guardarFotograma:data=>({data,ts:ahora}),fotogramasRecientes:()=>[],actualizarColorVivo(){},
+    ahoraSrv:()=>ahora,comprobarEsquinasMovidas:()=>false,actualizarFondoSiQuieto(){},reiniciarFotogramas(){},
+    detectarColorVivoEnRoi:()=>true,mejorFotogramaColor:(frames,fallback)=>fallback,
+    evaluarRoiColor:()=>({pid:"",candidatos:0,colNom:"ROJO",info:"Sin coincidencia"}),
+    emitirPaso:(pid,sinFf,frame,lectura)=>pasos.push({pid,sinFf,frame,lectura}),
+    mostrarAvisoAnt(){},hablarAnt(){},mxBeep(){},enviarTelemetria(){}
+  };
+  vm.createContext(ctx);
+  const codigo=leer("mx-antena.js");
+  vm.runInContext(extraer(codigo,"function esRadarIndependienteAnt()","var _fondoQuietoDesde"),ctx);
+  vm.runInContext(extraer(codigo,"function compensarExposicionAnt(","var _pasosPendientesAnt"),ctx);
+  vm.runInContext(extraer(codigo,"function procFrame()","function iniciarBucleVision"),ctx);
+  ctx.procFrame(); ahora+=40; ctx.procFrame();
+  assert.equal(pasos.length,1);
+  assert.equal(pasos[0].pid,"");
+  assert.equal(pasos[0].lectura.colNom,"ROJO");
+});
+
 test("detener la cámara libera pistas y cancela el bucle de vídeo", () => {
   const cancelados = [], detenidas = [];
   const video = {

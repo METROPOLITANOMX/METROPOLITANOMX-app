@@ -5185,7 +5185,7 @@ function actualizarRelojFluidoP() {
     if(sala.estado==="WARMUP" && Number(sala.tsInicio)>0 && !_deteniendoTandaP && !(p && p.detencionTs))return;
     var cierre=Number(amistosa?sala.cierreTs:(sala.monitor&&sala.monitor.cierreTs))||0;
     var ahCrono=cierre && ah>=cierre ? cierre : ah;
-    var inicio=Number(sala.tsInicio)||0, paso=Number(p?p.tsUltimoPaso:yo.tsUltimoPaso)||0;
+    var inicio=Number(sala.tsInicio)||0, paso=Number(p ? p.tsUltimoPaso : (sala.monitor ? 0 : yo.tsUltimoPaso))||0;
     var base=paso && (!inicio || paso>=inicio) ? paso : 0;
     var anulada=amistosa ? paso && (yo.vueltaInvalidada || (mxMonitor.maximoVuelta(sala) && ah-paso>mxMonitor.maximoVuelta(sala))) : p && (p.vueltaInvalidada || mxMonitor.caducada(sala,p,ah));
     var finalizada=amistosa?sala.estado==="FINISHED":sala.estado==="FINISHED"||!!(sala.monitor&&sala.monitor.estado==="FINALIZADO");

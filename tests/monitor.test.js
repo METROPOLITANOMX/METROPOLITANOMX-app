@@ -987,6 +987,23 @@ test("el reloj usa tiempo monotónico entre fotogramas y resincroniza al volver 
   visible();ctx.actualizarRelojMonitorDir();assert.equal(elementos.monitorReloj.textContent,70000);
 });
 
+test("el cronómetro integrado espera el primer paso aunque el piloto conserve una marca anterior",()=>{
+  const elementos={
+    vivoRelojP:{textContent:""},relBol:{textContent:""},barLipoP:{style:{}},lblLipoP:{},
+    pilotoIntegradoDir:{getAttribute:()=>""}
+  };
+  const ctx={dirPilotoOn:true,uid:"ana",rootCache:{sala:{estado:"EN_CURSO",tsInicio:90000,modoJuego:"ENTRENAMIENTO",
+      monitor:{estado:"ACTIVO",esperarPrimerPaso:true,participantes:{}}},pilotos:{ana:{tsUltimoPaso:95000}}},
+    document:{getElementById:id=>elementos[id]},ahoraSrv:()=>100000,fmtCrono:String,
+    mxMonitor:{caducada:()=>false},actualizarCronosDir(){}};
+  vm.createContext(ctx);
+  const codigo=fs.readFileSync(path.join(__dirname,"..","mx-director-main.js"),"utf8");
+  vm.runInContext(codigo.slice(codigo.indexOf("function actualizarTandaDirector("),codigo.indexOf("function sincronizarCronosDireccion()")),ctx);
+  ctx.actualizarTandaDirector(true);
+  assert.equal(elementos.vivoRelojP.textContent,"00:00.000");
+  assert.equal(elementos.relBol.textContent,"EN ESPERA");
+});
+
 test("las diferencias de clasificación de dirección conservan milésimas y signo", () => {
   const context={Number,Math,String};
   vm.createContext(context);
