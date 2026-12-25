@@ -88,7 +88,9 @@ var mxIngeniero = (function() {
   }
   function actualizarSensores(m,ts) {
     if(!m||typeof m!=="object")return;
-    var ahora=Number.isFinite(ts)?ts:Date.now(), datos=telemetriaActual(), sesion=String(datos.sesionId||datos.salaId||"");
+    var ahora=Number.isFinite(ts)?ts:Date.now(), datos=telemetriaActual();
+    var sesionBLE=typeof mxTelemetriaBLE!=="undefined"&&typeof mxTelemetriaBLE.sesionActual==="function"?mxTelemetriaBLE.sesionActual():"";
+    var sesion=String(sesionBLE||datos.sesionId||datos.salaId||"");
     if(sesionSensores && sesion && sesionSensores!==sesion) {
       if(preguntaCaida)clearTimeout(preguntaCaida.timer);
       preguntaCaida=null;bloqueoCaida=false;inicioRollAlto=0;impactoHasta=0;inicioQuietud=0;inicioRecuperacion=0;
@@ -569,6 +571,8 @@ var mxIngeniero = (function() {
       if(hardware){
         hardware.fichaActual=fichaActual();
         sistema+=" Si hay [TELEMETRÍA HARDWARE REAL], interpreta únicamente los sensores y campos pertinentes a la categoría activa. Trata cualquier causa como hipótesis y no como diagnóstico seguro; indica incertidumbre, sensores ausentes, tara, montaje, latencia y precisión cuando afecten a la conclusión. No inventes medidas ni relaciones causales.";
+        if(hardware.origen!=="en vivo")
+          sistema+=" La fuente indicada en TELEMETRÍA HARDWARE REAL no es en vivo: sus muestras son históricas. Nunca las describas como actuales ni las uses como lectura del estado presente; aclara su fecha y origen si resultan pertinentes.";
       }
       var clave=_geminiApiKey;
       return asegurarModelosGemini(clave).then(function(modelos){

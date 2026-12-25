@@ -4,6 +4,8 @@ var mxTrazadoGps = (function() {
   var modoAprendizaje="linea", posicionActual=null, idealActivo=false, idealCoords=[], idealMarcadores=[];
   var gpsDisponible=false, ultimaDirecta=0, ultimoDibujo=0, vistaActual="2d", giro=-0.65, inclinacion=0.8;
   var armado=false, ultimoPaso=0, sesionMeta=null, revision=0, arrastre=null;
+  var claveMetaManual="mxp_meta_gps_"+encodeURIComponent(uid)+"_"+encodeURIComponent(circId), metaManual=null;
+  var pasoLibre={id:"",clave:"",anterior:null,ultimaMuestra:0,ultimoCruce:0};
   var fusion={elevacion:0,pitch:0,roll:0,yaw:0,ts:0}, editorActivo=false, editorBordes=null, editorNodo=null, editorArrastre=null, editorMapa=null, editorTransform=null;
   var canvas=document.getElementById("bleTrazadoCircuito"), contexto=canvas.getContext("2d");
   function estado(texto){document.getElementById("bleTrazadoEstado").textContent=texto;}
@@ -14,6 +16,11 @@ var mxTrazadoGps = (function() {
   }
   function coordenadas(p) {
     return p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat)<=90 && Math.abs(p.lon)<=180;
+  }
+  function rumboEntre(a,b) {
+    var rad=Math.PI/180, lat1=a.lat*rad, lat2=b.lat*rad, dlon=(b.lon-a.lon)*rad;
+    return (Math.atan2(Math.sin(dlon)*Math.cos(lat2),
+      Math.cos(lat1)*Math.sin(lat2)-Math.sin(lat1)*Math.cos(lat2))*180/Math.PI+360)%360;
   }
   function validar(t) {
     return t && (t.version===1 || t.version===2) && Array.isArray(t.puntos) && t.puntos.length>=3 && t.puntos.length<=1000 &&
@@ -161,8 +168,49 @@ var mxTrazadoGps = (function() {
       if(registrarPasoGpsIndividual()){ultimoPaso=ahora;estado("Meta GPS: paso aproximado registrado en entrenamiento individual.");}
     }
   }
+  function marcarMetaGps(m) {
+    if(!coordenadas(m) || !Number.isFinite(m.hdg) || !Number.isFinite(m.spd) || m.spd<3)
+      throw new Error("Para fijar la meta GPS, espera una muestra con posición y rumbo en movimiento (>3 km/h).");
+    var nueva={lat:m.lat,lon:m.lon,rumbo:(m.hdg+360)%360,radio:8,enfriamiento:10000,actualizado:Date.now(),manual:true};
+    localStorage.setItem(claveMetaManual,JSON.stringify(nueva));
+    metaManual=nueva;pasoLibre={id:"",clave:"",anterior:null,ultimaMuestra:0,ultimoCruce:0};
+    estado("Meta GPS manual guardada con coordenada y rumbo de avance.");
+    return Object.assign({},nueva);
+  }
+  function pasoLibreGps(m,id,ts,finalizar) {
+    if(finalizar) {
+      pasoLibre={id:"",clave:"",anterior:null,ultimaMuestra:0,ultimoCruce:0};
+      return null;
+    }
+    var meta=usarMeta();
+    if(!meta || !coordenadas(m) || !Number.isFinite(m.spd) || m.spd<3 || !Number.isFinite(ts)) {
+      if(!coordenadas(m))pasoLibre.anterior=null;
+      return null;
+    }
+    var rumbo=Number(meta.rumbo);
+    if(!Number.isFinite(rumbo) || rumbo<0 || rumbo>=360)return null;
+    var clave=[meta.lat,meta.lon,rumbo].join("|");
+    if(pasoLibre.id!==id || pasoLibre.clave!==clave)
+      pasoLibre={id:id,clave:clave,anterior:null,ultimaMuestra:0,ultimoCruce:0};
+    if(pasoLibre.ultimaMuestra && (ts<=pasoLibre.ultimaMuestra || ts-pasoLibre.ultimaMuestra>1500))pasoLibre.anterior=null;
+    var rad=Math.PI/180, latMedia=(m.lat+meta.lat)*0.5*rad;
+    var este=(m.lon-meta.lon)*rad*6371000*Math.cos(latMedia), norte=(m.lat-meta.lat)*rad*6371000;
+    var heading=rumbo*rad, lado=este*Math.sin(heading)+norte*Math.cos(heading);
+    var anterior=pasoLibre.anterior, vuelta=null;
+    if(anterior!==null && anterior< -2 && lado>=2 &&
+       (!pasoLibre.ultimoCruce || ts-pasoLibre.ultimoCruce>=10000)) {
+      if(pasoLibre.ultimoCruce) {
+        vuelta=ts-pasoLibre.ultimoCruce;
+        if(vuelta<10000 || vuelta>3600000)vuelta=null;
+      }
+      pasoLibre.ultimoCruce=ts;
+    }
+    pasoLibre.anterior=lado;pasoLibre.ultimaMuestra=ts;
+    return vuelta;
+  }
   function perdida() {
     gpsDisponible=false;armado=false;sesionMeta=null;vuelo=null;posicionActual=null;
+    pasoLibre={id:"",clave:"",anterior:null,ultimaMuestra:0,ultimoCruce:0};
     if(aprendiendo){aprendiendo=false;interrumpido=true;estado("Se perdió el enlace BLE. Vuelve a empezar el aprendizaje.");}
     actualizarControles();dibujar();
   }
@@ -223,7 +271,9 @@ var mxTrazadoGps = (function() {
       }
     }
     var anterior=guardado, anteriorPendiente=pendiente;
-    guardado={version:1,metrosCuerda:metros+(cierre>=0.5?cierre:0),puntos:puntos.slice(),saltos:saltos.slice(),meta:{lat:puntos[0].lat,lon:puntos[0].lon,radio:8,enfriamiento:10000},actualizado:Date.now(),autor:String(uid||"").slice(0,128)};
+    guardado={version:1,metrosCuerda:metros+(cierre>=0.5?cierre:0),puntos:puntos.slice(),saltos:saltos.slice(),
+      meta:{lat:puntos[0].lat,lon:puntos[0].lon,rumbo:rumboEntre(puntos[0],puntos[1]),radio:8,enfriamiento:10000},
+      actualizado:Date.now(),autor:String(uid||"").slice(0,128)};
     pendiente=true;
     try {almacenar();}
     catch(err){guardado=anterior;pendiente=anteriorPendiente;console.error("No se pudo guardar el trazado local:",err);estado("No se pudo guardar el trazado local: "+err.message);return;}
@@ -626,7 +676,13 @@ var mxTrazadoGps = (function() {
   window.addEventListener("pagehide",detenerMonitorPerdida);
   window.addEventListener("pageshow",function(ev){if(ev.persisted)iniciarMonitorPerdida();});
   iniciarMonitorPerdida();
-  recargarLocal();actualizarControles();dibujar();
+  recargarLocal();
+  try {
+    var metaGuardada=JSON.parse(localStorage.getItem(claveMetaManual)||"null");
+    if(metaGuardada && coordenadas(metaGuardada) && Number.isFinite(metaGuardada.rumbo) &&
+       metaGuardada.rumbo>=0 && metaGuardada.rumbo<360)metaManual=metaGuardada;
+  } catch(err){console.error("No se pudo leer la meta GPS manual:",err);estado("No se pudo leer la meta GPS manual: "+err.message);}
+  actualizarControles();dibujar();
   return {
     muestra:recibir,perdida:perdida,abrir:abrir,alternar:alternar,borde:grabarBorde,
     editar:editarTrazado,guardarEdicion:guardarCambiosEditor,eliminarNodo:eliminarNodoEditor,
@@ -639,7 +695,16 @@ var mxTrazadoGps = (function() {
         impactoMaxG:lista && lista.length?Math.max.apply(null,lista.map(function(s){return s.impactoG;})):null,
         vueloMaxMs:lista && lista.length?Math.max.apply(null,lista.map(function(s){return s.tiempoAireMs;})):null};
     },
-    usarMeta:function(){return guardado && document.getElementById("bleMetaGps").checked && !aprendiendo?Object.assign({},guardado.meta):null;},
+    usarMeta:function(){
+      if(!document.getElementById("bleMetaGps").checked || aprendiendo)return null;
+      if(metaManual && coordenadas(metaManual))return Object.assign({},metaManual);
+      if(!guardado || !coordenadas(guardado.meta))return null;
+      var meta=Object.assign({},guardado.meta);
+      if(!Number.isFinite(meta.rumbo) && guardado.puntos && guardado.puntos.length>1)
+        meta.rumbo=rumboEntre(guardado.puntos[0],guardado.puntos[1]);
+      return meta;
+    },
+    marcarMetaGps:marcarMetaGps,pasoLibre:pasoLibreGps,
     vista:function(v){
       vistaActual=v==="3d"?"3d":"2d";
       document.getElementById("bleVista2D").setAttribute("aria-pressed",String(vistaActual==="2d"));

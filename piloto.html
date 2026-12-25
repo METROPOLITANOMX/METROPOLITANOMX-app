@@ -269,6 +269,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         <button type="button" class="ble-etiqueta" onclick="mxTelemetriaBLE.etiquetar()" title="Etiquetar módulo">🏷️ ETIQUETA TANDA</button>
         <button type="button" class="ble-reset" onclick="mxTelemetriaBLE.reiniciarTara()" title="Reiniciar tara" aria-label="Reiniciar tara">↺ REINICIAR TARA</button>
         <button id="bleAprender" type="button" disabled onclick="mxTrazadoGps.alternar()">🗺️ LÍNEA RÁPIDA</button>
+        <button id="bleMarcarMetaGps" type="button" onclick="mxTelemetriaBLE.marcarMetaGps()">📍 MARCAR META GPS AQUÍ</button>
         <button id="bleAprenderInterior" type="button" disabled onclick="mxTrazadoGps.borde('interior')">GRABAR BORDE INTERIOR</button>
         <button id="bleAprenderExterior" type="button" disabled onclick="mxTrazadoGps.borde('exterior')">GRABAR BORDE EXTERIOR</button>
         <button id="bleCancelarTrazado" type="button" hidden onclick="mxTrazadoGps.cancelar()">⏹ Cancelar</button>
@@ -293,6 +294,8 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
       <div id="bleAvisoP" class="ble-aviso" role="status" aria-live="polite"></div>
       <div id="bleTaraEstado" class="ble-aviso" role="status" aria-live="polite"></div>
       <div id="bleGuardadoP" class="ble-aviso" role="status" aria-live="polite"></div>
+      <div id="bleRodadaLibreEstado" class="ble-aviso" role="status" aria-live="polite">Rodada Libre automática · esperando movimiento</div>
+      <div id="blePicosResumen" class="ble-aviso" role="status" aria-live="polite">PICOS DE SESIÓN · esperando muestras…</div>
       <div id="blePanelP" class="ble-panel" hidden>
         <div class="ble-night-dash">
           <div id="bleActitud" aria-label="Actitud medida del vehículo"></div>
@@ -730,10 +733,10 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
     document.write('<script src="vendor/firebase/firebase-app-compat.js"><\/script>');
     document.write('<script src="vendor/firebase/firebase-database-compat.js"><\/script>');
   }
-  ["mx-auth.js?v=202612160400","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612181200",
+  ["mx-auth.js?v=202612160400","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612211500-free-ride",
    "mx-radio.js?v=202612190213","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612181330",
    "mx-garaje.js?v=202612190201","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612141600","mx-telemetria-vueltas.js?v=202612160917","mx-piloto.js?v=202612201100-first-pass-gate","mx-telemetria-trazado.js?v=202612160917","mx-radio-piloto.js?v=202612190300-lap-history",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612211500-free-ride","mx-piloto.js?v=202612201100-first-pass-gate","mx-telemetria-trazado.js?v=202612211500-free-ride","mx-radio-piloto.js?v=202612211500-free-ride",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });

@@ -13,10 +13,19 @@ var mxTelemetriaVueltas = (function() {
     };
   }
   function crear(intervalo,datos) {
-    var temperatura=null,velocidad=null,inclinacion=null,gas=0,freno=0,del=0,nGas=0,nDel=0;
+    var temperatura=null,velocidad=null,inclinacion=null,inclinacionIzq=null,inclinacionDer=null,frenadaAceleracionG=null;
+    var gas=0,freno=0,del=0,nGas=0,nDel=0;
     var muestras=datos.map(function(m){
       if(typeof m[1]==="number")velocidad=velocidad===null?m[1]:Math.max(velocidad,m[1]);
-      if(typeof m[5]==="number")inclinacion=inclinacion===null?Math.abs(m[5]):Math.max(inclinacion,Math.abs(m[5]));
+      if(typeof m[5]==="number"){
+        inclinacion=inclinacion===null?Math.abs(m[5]):Math.max(inclinacion,Math.abs(m[5]));
+        if(m[5]<0)inclinacionIzq=inclinacionIzq===null?Math.abs(m[5]):Math.max(inclinacionIzq,Math.abs(m[5]));
+        else inclinacionDer=inclinacionDer===null?m[5]:Math.max(inclinacionDer,m[5]);
+      }
+      if(typeof m[13]==="number"&&typeof m[14]==="number"){
+        var fuerza=Math.hypot(m[13],m[14]);
+        frenadaAceleracionG=frenadaAceleracionG===null?fuerza:Math.max(frenadaAceleracionG,fuerza);
+      }
       [m[9],m[10],m[11]].forEach(function(t){if(typeof t==="number")temperatura=temperatura===null?t:Math.max(temperatura,t);});
       if(typeof m[2]==="number"){gas+=Math.max(0,m[2]);freno+=Math.max(0,-m[2]);nGas++;}
       if(typeof m[3]==="number"){del+=m[3];nDel++;}
@@ -26,7 +35,8 @@ var mxTelemetriaVueltas = (function() {
         typeof m[18]==="number"?m[18]:null,m[19]===true?1:0];
     });
     return {inicio:intervalo.inicio,fin:intervalo.fin,ms:intervalo.fin-intervalo.inicio,
-      velocidadMax:velocidad,inclinacionMax:inclinacion,temperaturaMax:temperatura,
+      velocidadMax:velocidad,inclinacionMax:inclinacion,inclinacionIzqMax:inclinacionIzq,
+      inclinacionDerMax:inclinacionDer,frenadaAceleracionMaxG:frenadaAceleracionG,temperaturaMax:temperatura,
       gasMedio:nGas?gas/nGas:null,frenoTrasMedio:nGas?freno/nGas:null,frenoDelMedio:nDel?del/nDel:null,muestras:muestras};
   }
   function publicar(uid,disc,circ,id,nombre,vuelta,compartirGps) {
@@ -59,6 +69,8 @@ var mxTelemetriaVueltas = (function() {
   function publicarSesion(uid,disc,circ,nombre,meta,datos) {
     var resumen={uid:uid,disc:disc,circuito:circ,piloto:String(nombre||"Piloto").slice(0,40),sesion:String(meta.id),
       inicio:Number(meta.inicio),fin:Number(meta.fin)||0,velocidadMax:datos.velocidadMax,inclinacionMax:datos.inclinacionMax,
+      inclinacionIzqMax:datos.inclinacionIzqMax,inclinacionDerMax:datos.inclinacionDerMax,
+      frenadaAceleracionMaxG:datos.frenadaAceleracionMaxG,mejorVueltaGpsMs:datos.mejorVueltaGpsMs,
       temperaturaMax:datos.temperaturaMax,gasMedio:datos.muestrasGas?datos.sumaGas/datos.muestrasGas:null,
       frenoTrasMedio:datos.muestrasGas?datos.sumaFrenoTras/datos.muestrasGas:null,
       frenoDelMedio:datos.muestrasFrenoDel?datos.sumaFrenoDel/datos.muestrasFrenoDel:null};
@@ -127,7 +139,8 @@ var mxTelemetriaVueltas = (function() {
   }
   function texto(v,u) {return typeof v==="number"&&Number.isFinite(v)?(Math.round(v*100)/100)+" "+u:"--";}
   function resumen(v) {
-    return "Velocidad: "+texto(v.velocidadMax,"km/h")+" · Inclinación: "+texto(v.inclinacionMax,"°")+" · Temperatura: "+texto(v.temperaturaMax,"°C")+
+    return "Velocidad: "+texto(v.velocidadMax,"km/h")+" · Inclinación izq/der: "+texto(v.inclinacionIzqMax,"°")+" / "+texto(v.inclinacionDerMax,"°")+
+      " · Freno/aceleración: "+texto(v.frenadaAceleracionMaxG,"G")+" · Temperatura: "+texto(v.temperaturaMax,"°C")+
       " · Gas medio: "+texto(v.gasMedio,"%")+" · Freno delantero / trasero medio: "+texto(v.frenoDelMedio,"%")+" / "+texto(v.frenoTrasMedio,"%");
   }
   function parar(){if(reproductor){clearInterval(reproductor);reproductor=null;}}

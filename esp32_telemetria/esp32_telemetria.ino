@@ -35,7 +35,7 @@ static const char *TX_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
 static const uint8_t LED_PIN = 8;
 static const uint8_t PWM_PINS[] = {2, 4};
 static const size_t PWM_CHANNEL_COUNT = sizeof(PWM_PINS) / sizeof(PWM_PINS[0]);
-static const uint32_t SAMPLE_MS = 250;
+static const uint32_t SAMPLE_MS = 100;
 static const float MISSING = -999.0f;
 static const uint32_t SENSOR_TIMEOUT_MS = 3000;
 static const uint32_t GPS_TIMEOUT_MS = 6000;
@@ -350,13 +350,196 @@ static uint32_t lastUnknownId = 0;
 static size_t lastUnknownSize = 0;
 static uint32_t gpsOverflows = 0, lastDiagnosticAt = 0, lastDroppedReported = 0, lastGpsByteAt = 0;
 static bool haveGpsBytes = false;
-static const uint32_t GPS_BAUDS[] = {9600, 38400, 4800};
+static const uint32_t GPS_BAUDS[] = {115200, 9600, 38400, 4800};
 static uint8_t gpsBaudIndex = 0;
 static uint32_t gpsRestartAt = 0;
+static uint32_t gpsCurrentBaud = 9600;
+static double ubxLatitude = 0, ubxLongitude = 0;
+static uint32_t ubxPositionAt = 0;
+static bool ubxPositionValid = false;
+static uint8_t ubxState = 0, ubxClass = 0, ubxId = 0, ubxChecksumA = 0, ubxChecksumB = 0;
+static uint16_t ubxPayloadLength = 0, ubxPayloadPosition = 0;
+static uint8_t ubxPayload[64];
+static bool ubxChecksumOk = false;
 static uint8_t ccPreview[16], gpsPreview[16];
 static size_t ccPreviewCount = 0, gpsPreviewCount = 0;
 static char gpsSentence[7] = "";
 static uint8_t gpsSentencePos = 0;
+uint32_t readU32(const uint8_t *p);
+
+static void feedUbx(uint8_t value) {
+  switch (ubxState) {
+    case 0: if (value == 0xB5) ubxState = 1; break;
+    case 1: ubxState = value == 0x62 ? 2 : value == 0xB5 ? 1 : 0; break;
+    case 2: ubxClass = value; ubxChecksumA = value; ubxChecksumB = value; ubxState = 3; break;
+    case 3: ubxId = value; ubxChecksumA += value; ubxChecksumB += ubxChecksumA; ubxState = 4; break;
+    case 4: ubxPayloadLength = value; ubxChecksumA += value; ubxChecksumB += ubxChecksumA; ubxState = 5; break;
+    case 5:
+      ubxPayloadLength |= (uint16_t)value << 8;
+      ubxChecksumA += value; ubxChecksumB += ubxChecksumA;
+      ubxPayloadPosition = 0;
+      if (ubxPayloadLength > sizeof(ubxPayload)) ubxState = 0;
+      else ubxState = ubxPayloadLength ? 6 : 7;
+      break;
+    case 6:
+      ubxPayload[ubxPayloadPosition++] = value;
+      ubxChecksumA += value; ubxChecksumB += ubxChecksumA;
+      if (ubxPayloadPosition == ubxPayloadLength) ubxState = 7;
+      break;
+    case 7: ubxChecksumOk = value == ubxChecksumA; ubxState = 8; break;
+    case 8:
+      if (ubxChecksumOk && value == ubxChecksumB && ubxClass == 0x01 && ubxId == 0x02 &&
+          ubxPayloadLength >= 28) {
+        ubxLongitude = (double)(int32_t)readU32(ubxPayload + 4) / 10000000.0;
+        ubxLatitude = (double)(int32_t)readU32(ubxPayload + 8) / 10000000.0;
+        ubxPositionAt = millis();
+        ubxPositionValid = fabs(ubxLatitude) <= 90 && fabs(ubxLongitude) <= 180;
+      }
+      ubxState = value == 0xB5 ? 1 : 0;
+      break;
+  }
+}
+
+static bool iniciarGps(uint32_t baud) {
+  gpsSerial.end();
+  bool iniciado = gpsSerial.begin(baud, SWSERIAL_8N1, 6, 7, false, 512) && gpsSerial.isListening();
+  if (iniciado) gpsCurrentBaud = baud;
+  return iniciado;
+}
+
+static bool detectarGpsBaud(uint32_t baud, uint32_t timeoutMs) {
+  if (!iniciarGps(baud)) return false;
+  uint32_t checksumsIniciales = gps.passedChecksum();
+  uint32_t inicio = millis();
+  while ((uint32_t)(millis() - inicio) < timeoutMs) {
+    while (gpsSerial.available()) {
+      int byte = gpsSerial.read();
+      if (byte < 0) continue;
+      gps.encode((char)byte);
+      feedUbx((uint8_t)byte);
+    }
+    if (gps.passedChecksum() > checksumsIniciales) return true;
+    delay(1);
+  }
+  return gps.passedChecksum() > checksumsIniciales;
+}
+
+static bool enviarUbx(uint8_t msgClass, uint8_t msgId, const uint8_t *payload, uint16_t length) {
+  if (length > 64 || !gpsSerial.isListening()) return false;
+  uint8_t ckA = 0, ckB = 0;
+  gpsSerial.write((uint8_t)0xB5); gpsSerial.write((uint8_t)0x62);
+  const uint8_t cabecera[] = {msgClass, msgId, (uint8_t)(length & 0xFF), (uint8_t)(length >> 8)};
+  for (uint8_t byte : cabecera) { gpsSerial.write(byte); ckA += byte; ckB += ckA; }
+  for (uint16_t i = 0; i < length; ++i) { gpsSerial.write(payload[i]); ckA += payload[i]; ckB += ckA; }
+  gpsSerial.write(ckA); gpsSerial.write(ckB);
+  gpsSerial.flush();
+  return true;
+}
+
+static bool esperarAckUbx(uint8_t msgClass, uint8_t msgId, uint32_t timeoutMs) {
+  uint8_t ventana[10] = {};
+  size_t usados = 0;
+  uint32_t inicio = millis();
+  while ((uint32_t)(millis() - inicio) < timeoutMs) {
+    while (gpsSerial.available()) {
+      int recibido = gpsSerial.read();
+      if (recibido < 0) continue;
+      if (usados < sizeof(ventana)) ventana[usados++] = (uint8_t)recibido;
+      else {
+        memmove(ventana, ventana + 1, sizeof(ventana) - 1);
+        ventana[sizeof(ventana) - 1] = (uint8_t)recibido;
+      }
+      if (usados == sizeof(ventana) && ventana[0] == 0xB5 && ventana[1] == 0x62 &&
+          ventana[2] == 0x05 && ventana[3] == 0x01 && ventana[4] == 0x02 &&
+          ventana[5] == 0x00 && ventana[6] == msgClass && ventana[7] == msgId) {
+        uint8_t ckA = 0, ckB = 0;
+        for (size_t i = 2; i < 8; ++i) { ckA += ventana[i]; ckB += ckA; }
+        if (ventana[8] == ckA && ventana[9] == ckB) return true;
+      }
+    }
+    delay(1);
+  }
+  return false;
+}
+
+static bool configurarPuertoGps(uint32_t baud) {
+  uint8_t payload[20] = {};
+  payload[0] = 1;
+  payload[4] = 0xD0; payload[5] = 0x08;
+  payload[8] = (uint8_t)baud; payload[9] = (uint8_t)(baud >> 8);
+  payload[10] = (uint8_t)(baud >> 16); payload[11] = (uint8_t)(baud >> 24);
+  payload[12] = 0x03; payload[14] = 0x03;
+  return enviarUbx(0x06, 0x00, payload, sizeof(payload));
+}
+
+static bool configurarGps(uint8_t msgClass, uint8_t msgId, const uint8_t *payload, uint16_t length) {
+  return enviarUbx(msgClass, msgId, payload, length) && esperarAckUbx(msgClass, msgId, 700);
+}
+
+static void configurarReceptorGps() {
+  const uint32_t baudios[] = {9600, 115200, 38400, 57600, 4800};
+  bool detectado = false;
+  for (uint32_t baud : baudios) {
+    if (detectarGpsBaud(baud, 1500)) { detectado = true; break; }
+  }
+  if (!detectado) {
+    iniciarGps(9600);
+    gpsBaudIndex = 1;
+    Monitor.println("GPS: no se detecto NMEA; se conserva 9600 baud como fallback.");
+    return;
+  }
+
+  uint32_t baudDetectado = gpsCurrentBaud;
+  bool puertoEnviado = configurarPuertoGps(115200);
+  if (puertoEnviado) {
+    delay(30);
+    iniciarGps(115200);
+    bool ack = esperarAckUbx(0x06, 0x00, 900);
+    bool nmea = ack || detectarGpsBaud(115200, 1400);
+    if (!nmea) {
+      iniciarGps(baudDetectado);
+      bool fallbackEnviado=baudDetectado!=9600 && configurarPuertoGps(9600);
+      if(fallbackEnviado) {
+        delay(30);
+        iniciarGps(9600);
+        bool fallbackAck=esperarAckUbx(0x06,0x00,900);
+        if(fallbackAck || detectarGpsBaud(9600,1400))gpsCurrentBaud=9600;
+        else iniciarGps(baudDetectado);
+      } else if(baudDetectado==9600)iniciarGps(9600);
+      Monitor.printf("GPS: no confirmo 115200 baud; fallback en %lu baud.\n",(unsigned long)gpsCurrentBaud);
+    } else {
+      gpsCurrentBaud = 115200;
+      Monitor.println("GPS: UART configurada a 115200 baud.");
+    }
+  } else {
+    Monitor.println("GPS: no se pudo enviar CFG-PRT; manteniendo el baud detectado.");
+  }
+  for (uint8_t i = 0; i < sizeof(GPS_BAUDS) / sizeof(GPS_BAUDS[0]); ++i) {
+    if (GPS_BAUDS[i] == gpsCurrentBaud) gpsBaudIndex = i;
+  }
+
+  uint8_t rate[] = {100, 0, 1, 0, 1, 0};
+  Monitor.printf("GPS: CFG-RATE %s\n", configurarGps(0x06, 0x08, rate, sizeof(rate)) ? "ACK" : "sin ACK");
+  uint8_t nav5[36] = {};
+  nav5[0] = 0x05; nav5[2] = 4; nav5[3] = 3;
+  Monitor.printf("GPS: CFG-NAV5 Automotive %s\n", configurarGps(0x06, 0x24, nav5, sizeof(nav5)) ? "ACK" : "sin ACK");
+  uint8_t sbas[] = {1, 3, 3, 0, 0, 0, 0, 0};
+  Monitor.printf("GPS: CFG-SBAS EGNOS %s\n", configurarGps(0x06, 0x16, sbas, sizeof(sbas)) ? "ACK" : "no compatible o sin ACK");
+  uint8_t gnss[60] = {};
+  gnss[0] = 0; gnss[1] = 0; gnss[2] = 0; gnss[3] = 7;
+  const uint8_t bloques[7][8] = {
+    {0, 8, 16, 0, 1, 0, 0, 0}, {1, 1, 3, 0, 1, 0, 0, 0},
+    {2, 4, 8, 0, 1, 0, 0, 0}, {3, 0, 8, 0, 0, 0, 0, 0},
+    {4, 0, 8, 0, 0, 0, 0, 0}, {5, 0, 3, 0, 0, 0, 0, 0},
+    {6, 8, 14, 0, 1, 0, 0, 0}
+  };
+  memcpy(gnss + 4, bloques, sizeof(bloques));
+  Monitor.printf("GPS: CFG-GNSS GPS/Galileo/GLONASS %s\n",
+    configurarGps(0x06, 0x3E, gnss, sizeof(gnss)) ? "ACK" : "no compatible o sin ACK");
+  uint8_t posllh[] = {0x01, 0x02, 0, 1, 0, 0, 0, 0};
+  Monitor.printf("GPS: NAV-POSLLH binario %s\n",
+    configurarGps(0x06, 0x01, posllh, sizeof(posllh)) ? "ACK" : "sin ACK; se usara NMEA");
+}
 
 uint8_t crc8(const uint8_t *bytes, size_t length) {
   uint8_t crc = 0;
@@ -547,7 +730,7 @@ void serviceGps() {
       (now - gpsRestartAt >= 12000 && (!haveGpsBytes || (uint32_t)(now - lastGpsByteAt) >= 12000))) {
     gpsSerial.end();
     gpsBaudIndex = (gpsBaudIndex + 1) % (sizeof(GPS_BAUDS) / sizeof(GPS_BAUDS[0]));
-    gpsSerial.begin(GPS_BAUDS[gpsBaudIndex], SWSERIAL_8N1, 6, 7, false, 512);
+    iniciarGps(GPS_BAUDS[gpsBaudIndex]);
     gpsRestartAt = now;
     haveGpsBytes = false;
     lastGpsByteAt = 0;
@@ -557,6 +740,7 @@ void serviceGps() {
     uint8_t byte = (uint8_t)gpsSerial.read();
     lastGpsByteAt = millis();
     haveGpsBytes = true;
+    feedUbx(byte);
     if (gpsPreviewCount < sizeof(gpsPreview)) gpsPreview[gpsPreviewCount++] = byte;
     if (byte == '$') {
       gpsSentencePos = 1;
@@ -624,7 +808,8 @@ void printDiagnostics(uint32_t now) {
   if (haveGyro && (uint32_t)(now - gyroAt) <= SENSOR_TIMEOUT_MS)
     Monitor.printf("CC3D actual: rx=%.1f ry=%.1f yaw=%.1f grados/s\n", gyroX, gyroY, gyroZ);
 
-  Monitor.printf("GPS GPIO6 RX / GPIO7 TX: 9600 baud bytes=%lu checksum_ok=%lu checksum_error=%lu fix=%lu overflow=%lu tipo=%s\n",
+  Monitor.printf("GPS GPIO6 RX / GPIO7 TX: %lu baud bytes=%lu checksum_ok=%lu checksum_error=%lu fix=%lu overflow=%lu tipo=%s\n",
+    (unsigned long)gpsCurrentBaud,
     (unsigned long)gps.charsProcessed(), (unsigned long)gps.passedChecksum(),
     (unsigned long)gps.failedChecksum(), (unsigned long)gps.sentencesWithFix(),
     (unsigned long)gpsOverflows, gpsSentence[0] ? gpsSentence : "--");
@@ -643,7 +828,7 @@ void printDiagnostics(uint32_t now) {
     Monitor.println("GPS: posicion recibida, falta velocidad; habilitar mensajes RMC en el GPS.");
   }
   if (gps.location.isValid() && gps.location.age() <= GPS_TIMEOUT_MS)
-    Monitor.printf("GPS actual: lat=%.6f lon=%.6f\n", gps.location.lat(), gps.location.lng());
+    Monitor.printf("GPS actual: lat=%.7f lon=%.7f\n", gps.location.lat(), gps.location.lng());
   if (gps.speed.isValid() && gps.speed.age() <= GPS_TIMEOUT_MS)
     Monitor.printf("GPS actual: velocidad=%.2f km/h\n", gps.speed.kmph());
   if (droppedSamples != lastDroppedReported) {
@@ -665,7 +850,6 @@ Sample captureSample(uint32_t now, bool buffered) {
   bool gyroValid = haveGyro && (uint32_t)(now - gyroAt) <= SENSOR_TIMEOUT_MS;
   sample.roll = attitudeValid ? attitudeRoll : MISSING;
   sample.pitch = attitudeValid ? attitudePitch : MISSING;
-  sample.hdg = attitudeValid ? attitudeHeading : MISSING;
   sample.gx = accelValid ? accelX : MISSING;
   sample.gy = accelValid ? accelY : MISSING;
   sample.gz = accelValid ? accelZ : MISSING;
@@ -676,8 +860,12 @@ Sample captureSample(uint32_t now, bool buffered) {
   bool gpsValid = gps.location.isValid() && gps.location.age() <= GPS_TIMEOUT_MS;
   sample.sats = gpsReceiving ? (gps.satellites.isValid() ? (int)gps.satellites.value() : 0) : -1;
   sample.spd = gpsValid ? (gps.speed.isValid() && gps.speed.age() <= GPS_TIMEOUT_MS ? gps.speed.kmph() : 0.0f) : MISSING;
-  sample.lat = gpsValid ? gps.location.lat() : MISSING;
-  sample.lon = gpsValid ? gps.location.lng() : MISSING;
+  bool ubxValid = ubxPositionValid && (uint32_t)(millis() - ubxPositionAt) <= GPS_TIMEOUT_MS;
+  sample.lat = gpsValid ? (ubxValid ? ubxLatitude : gps.location.lat()) : MISSING;
+  sample.lon = gpsValid ? (ubxValid ? ubxLongitude : gps.location.lng()) : MISSING;
+  sample.hdg = gps.speed.isValid() && gps.speed.age() <= GPS_TIMEOUT_MS &&
+      gps.speed.kmph() >= 2.0 && gps.course.isValid() && gps.course.age() <= GPS_TIMEOUT_MS ?
+      gps.course.deg() : (attitudeValid ? attitudeHeading : MISSING);
   sample.buffered = buffered;
   return sample;
 }
@@ -694,7 +882,7 @@ void beginSending(const Sample &sample) {
   int n = snprintf(jsonLine, sizeof(jsonLine),
     "{\"boot\":%lu,\"buf\":%d,\"ts\":%llu,\"t1\":-999,\"t2\":-999,\"t3\":-999,\"v\":-999,"
     "\"s\":%d,\"g\":%d,\"fb\":%d,\"roll\":%.2f,\"pitch\":%.2f,\"yaw\":%.2f,"
-    "\"gx\":%.3f,\"gy\":%.3f,\"gz\":%.2f,\"rx\":%.1f,\"ry\":%.1f,\"sats\":%d,\"spd\":%.2f,\"lat\":%.6f,\"lon\":%.6f,\"hdg\":%.2f}\n",
+    "\"gx\":%.3f,\"gy\":%.3f,\"gz\":%.2f,\"rx\":%.1f,\"ry\":%.1f,\"sats\":%d,\"spd\":%.2f,\"lat\":%.7f,\"lon\":%.7f,\"hdg\":%.2f}\n",
     (unsigned long)bootId, sample.buffered ? 1 : 0, (unsigned long long)sample.ts,
     sample.s, sample.g, sample.fb, sample.roll, sample.pitch, sample.yaw,
     sample.gx, sample.gy, sample.gz, sample.rx, sample.ry, sample.sats, sample.spd, sample.lat, sample.lon, sample.hdg);
@@ -776,10 +964,12 @@ void setup() {
   if (Serial0.setRxBufferSize(512) < 512) Monitor.println("SRXL2: no se pudo ampliar buffer UART");
   Serial0.begin(SRXL2_BAUD, SERIAL_8N1, SRXL2_RX_PIN, -1, false);
   if (!Serial0) Monitor.println("SRXL2: error al iniciar UART0 RX en GPIO3");
-  gpsBaudIndex = 0;
-  gpsSerial.begin(GPS_BAUDS[gpsBaudIndex], SWSERIAL_8N1, 6, 7, false, 512);
+  gpsBaudIndex = 1;
+  iniciarGps(9600);
   gpsRestartAt = millis();
   if (!gpsSerial || !gpsSerial.isListening()) Monitor.println("GPS: error al iniciar SoftwareSerial en GPIO6/7");
+  configurarReceptorGps();
+  gpsRestartAt = millis();
   if (Serial1.setRxBufferSize(2048) < 2048) Monitor.println("CC3D: no se pudo ampliar buffer UART");
   Serial1.begin(baudRate, SERIAL_8N1, 20, 21);
   if (!Serial1) Monitor.println("CC3D: error al iniciar Serial1 en GPIO20/21");
@@ -787,6 +977,7 @@ void setup() {
   lastSampleAt = millis();
   Monitor.println("METROPOLITANO-BLE ready");
   Monitor.println("SRXL2 en GPIO3 RX 115200, CH1=acelerador/freno; Direccion GPIO2 y freno delantero GPIO4 por PWM.");
+  Monitor.println("GPS: UBX auto-configuracion; muestreo 10 Hz. Tara IMU exclusivamente manual desde la app.");
   Monitor.println("Diagnostico cada 5 segundos; Monitor USB 115200 baud.");
 }
 
