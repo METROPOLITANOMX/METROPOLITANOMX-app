@@ -1121,8 +1121,7 @@ var mxTelemetriaBLE = (function() {
       var gpsOptimo=Number.isFinite(sats)&&sats>=7&&Number.isFinite(hdop)&&hdop<1.5;
       var gpsMedio=Number.isFinite(sats)&&sats>=5;
       calidad.className="ble-gps "+(gpsOptimo?"gps-optima":gpsMedio?"gps-media":"sin-senal");
-      calidad.textContent="GPS · "+(Number.isFinite(sats)?sats+" sats":"-- sats")+" · HDOP "+
-        (Number.isFinite(hdop)?hdop.toFixed(1):"--")+" · "+(gpsOptimo?"ÓPTIMO":gpsMedio?"ACEPTABLE":"DÉBIL");
+      calidad.textContent=Number.isFinite(sats)?sats+" sats · HDOP "+(Number.isFinite(hdop)?hdop.toFixed(1):"--"):"Sin señal";
       if(gpsOptimo&&!gpsOptimoAnunciado) {
         gpsOptimoAnunciado=true;vozEnRecta("GPS listo, precisión óptima",m);
       } else if(!gpsOptimo)gpsOptimoAnunciado=false;
@@ -1497,12 +1496,25 @@ var mxTelemetriaBLE = (function() {
     },
     cerrar:function(){document.getElementById("departamentoTelemetria").style.display="none";},
     marcarMetaGps:function(){
+      var modal=document.getElementById("pistaMetaGpsModal");
+      var campoAncho=document.getElementById("bleAnchoMetaGps");
+      var avisoAncho=document.getElementById("pistaMetaGpsAviso");
+      var configuracion=mxTrazadoGps.configuracionMeta();
+      if(campoAncho)campoAncho.value=configuracion&&Number.isFinite(Number(configuracion.anchoMetaMetros))?
+        String(configuracion.anchoMetaMetros):"2.5";
+      if(avisoAncho)avisoAncho.textContent="";
+      if(modal)modal.hidden=false;
+      if(campoAncho)campoAncho.focus();
+      return !!modal;
+    },
+    confirmarMetaGps:function(){
       try {
         if(!muestrasFrescas || !ultimaMuestra || Date.now()-ultimaMuestraTs>3000)
           throw new Error("Espera una muestra GPS reciente antes de marcar la meta.");
         mxTrazadoGps.marcarMetaGps(ultimaMuestra);
         var config=mxTrazadoGps.configuracionMeta();
         if(!config)throw new Error("La meta guardada no tiene una configuración BLE válida.");
+        cerrarModalMetaGpsP();
         enviarComandoBLE(config).then(function(){
           trackGpsSincronizado=true;trackReintentoAt=0;mxTrazadoGps.confirmarMeta();
           aviso("📍 Meta GPS guardada y enviada al ESP32.");
@@ -1513,6 +1525,8 @@ var mxTelemetriaBLE = (function() {
         return true;
       } catch(err) {
         console.error("No se pudo marcar la meta GPS:",err);
+        var avisoAncho=document.getElementById("pistaMetaGpsAviso");
+        if(avisoAncho)avisoAncho.textContent=err.message;
         aviso("No se pudo marcar la meta GPS: "+err.message);
         return false;
       }
@@ -2509,6 +2523,59 @@ function seleccionarModoPistaP(modo, boton) {
     if(modoSolo){modoSolo.value="LIBRE";if(typeof actualizarDescripcionModoSoloP==="function")actualizarDescripcionModoSoloP();}
   }
 }
+function cerrarModalMetaGpsP() {
+  var modal=document.getElementById("pistaMetaGpsModal");
+  if(modal)modal.hidden=true;
+}
+function abrirMapaPistaP() {
+  var panel=document.getElementById("pistaMapaModalP");
+  if(!panel)return;
+  panel.hidden=false;
+  document.body.classList.add("pista-mapa-abierto");
+  mxTrazadoGps.abrir();
+  mxTrazadoGps.capaMapa("satelite");
+}
+function cerrarMapaPistaP() {
+  var panel=document.getElementById("pistaMapaModalP");
+  if(panel)panel.hidden=true;
+  document.body.classList.remove("pista-mapa-abierto");
+}
+function observarEstadoUltimaP() {
+  var estado=document.getElementById("lblDeltaVivo");
+  if(!estado)return;
+  function actualizar(){
+    var texto=estado.textContent.trim().toLocaleLowerCase();
+    estado.hidden=!texto||texto==="última: --"||texto==="ultima: --";
+  }
+  actualizar();
+  if(typeof MutationObserver==="function")
+    new MutationObserver(actualizar).observe(estado,{childList:true,subtree:true,characterData:true});
+}
+function compactarEstadoBarraP() {
+  var antenas=document.getElementById("lblAntVivo");
+  var manga=document.getElementById("lblEstadoSala");
+  function actualizarAntenas(){
+    if(!antenas)return;
+    var original=antenas.textContent.trim();
+    if(original==="Activas"||original==="Off")return;
+    antenas.title=original;
+    antenas.setAttribute("aria-label",original);
+    antenas.textContent=!/DESCONECTAD/i.test(original)&&/CONECTADA/i.test(original)?"Activas":"Off";
+  }
+  function actualizarManga(){
+    if(!manga)return;
+    var original=manga.textContent.trim();
+    if(original==="EN CURSO"||original==="ESPERA")return;
+    var estado=/EN CURSO|ACTIVO|WARM.?UP|CORRIENDO|SALIDA/i.test(original)?"EN CURSO":"ESPERA";
+    manga.title=original;manga.setAttribute("aria-label",original);
+    manga.textContent=estado;
+  }
+  actualizarAntenas();actualizarManga();
+  if(typeof MutationObserver==="function"){
+    if(antenas)new MutationObserver(actualizarAntenas).observe(antenas,{childList:true,subtree:true,characterData:true});
+    if(manga)new MutationObserver(actualizarManga).observe(manga,{childList:true,subtree:true,characterData:true});
+  }
+}
 function prepararMaquetacionPistaP() {
   var modoAmistoso=document.getElementById("pistaModoAmistosaP");
   var cajaAmistosa=document.getElementById("boxAmistosa");
@@ -2516,7 +2583,18 @@ function prepararMaquetacionPistaP() {
   var controlesLegacy=document.getElementById("amLegacyControls");
   var opcionesSolo=document.getElementById("pistaModoSoloOpcionesP");
   var tarjetaSolo=document.getElementById("cardSalaOficial");
+  var mapaPista=document.getElementById("pistaMapaContenidoP");
+  var mapaTelemetria=document.querySelector("#departamentoTelemetria .ble-mapa-gps");
+  var estadoTrazado=document.getElementById("bleTrazadoEstado");
+  var destinoEstadoMapa=document.getElementById("pistaMapaEstadoTrazadoP");
+  var nombreCircuito=document.getElementById("pistaCircuitoNombreP");
   if(modoAmistoso&&cajaAmistosa)modoAmistoso.appendChild(cajaAmistosa);
+  if(mapaPista&&mapaTelemetria)mapaPista.appendChild(mapaTelemetria);
+  if(mapaPista&&destinoEstadoMapa&&estadoTrazado)destinoEstadoMapa.appendChild(estadoTrazado);
+  if(nombreCircuito){
+    var circuito=typeof circNom!=="undefined"&&circNom?circNom:(typeof circId!=="undefined"?circId:"--");
+    nombreCircuito.textContent="Circuito · "+String(circuito);
+  }
   if(opcionesSolo&&tarjetaSolo){
     var etiquetaModo=tarjetaSolo.querySelector('label[for="selModoSolo"]');
     var selectorModo=document.getElementById("selModoSolo");
@@ -2533,6 +2611,8 @@ function prepararMaquetacionPistaP() {
   }
   var selector=document.querySelector('.pista-mode-tab[aria-pressed="true"]');
   seleccionarModoPistaP("solo",selector);
+  observarEstadoUltimaP();
+  compactarEstadoBarraP();
 }
 prepararMaquetacionPistaP();
 radioActualizarP(usarSalaAmistosa()?amistosaCache.sala:rootCache.sala,usarSalaAmistosa());

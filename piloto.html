@@ -27,7 +27,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612262251-pista-compacta">
+<link rel="stylesheet" href="mx.css?v=202612262309-pista-grid-map">
 <script src="mx-demo.js?v=202612152302"></script>
 <script type="module">
 if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js").catch(function(err){
@@ -395,26 +395,14 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
     <div class="pista-operativa">
     <div class="pista-status-dual" aria-label="Estado rápido de pista">
       <div class="pista-status-gps">
-        <span class="pista-status-title">GPS / TELEMETRÍA</span>
         <span id="bleGPS" class="ble-gps sin-senal">🛰️ Sin señal GPS</span>
-        <span id="bleGPSCalidad" class="ble-gps sin-senal" role="status" aria-live="polite">GPS · esperando satélites y HDOP</span>
-        <button type="button" class="ble-connection-toggle ble-conectar ble-desconectar pista-btn-connect" title="Conectar o desconectar BLE" onclick="if(document.getElementById('blePanelP').hidden){mxTelemetriaBLE.conectar()}else{mxTelemetriaBLE.desconectar()}"><span class="ble-connect-label">📡 CONECTAR TELEMETRÍA BLE</span><span class="ble-disconnect-label">⏏ DESCONECTAR</span></button>
+        <span id="bleGPSCalidad" class="ble-gps sin-senal" role="status" aria-live="polite">Sin señal</span>
+        <span id="pistaCircuitoNombreP" class="pista-circuito-status">Circuito · esperando señal</span>
       </div>
-      <div class="pista-status-race">
-        <span class="pista-status-title">CÁMARAS / ANTENAS</span>
+      <div class="pista-status-race" aria-label="Estado de cámaras y manga">
+        <span class="pista-status-title">📷</span>
         <span id="lblAntVivo" style="font-size:14px;font-weight:bold;color:#ff4d5e">📡 ANTENAS: BUSCANDO...</span>
-        <span class="pista-status-title">MANGA</span>
         <span id="lblEstadoSala" style="font-size:16px;font-weight:bold;color:#20c997">ESPERA</span>
-      </div>
-    </div>
-    <div class="pista-meta-gps">
-      <div class="pista-meta-heading"><b>📍 META GPS</b><span id="bleTrazadoEstado" role="status" aria-live="polite">Circuito GPS · esperando posición</span></div>
-      <div class="pista-meta-actions">
-        <label for="bleAnchoMetaGps">Ancho Meta (m)
-          <input id="bleAnchoMetaGps" type="number" min="0.5" max="100" step="0.1" value="2.5" inputmode="decimal">
-        </label>
-        <button id="bleMarcarMetaGps" class="pista-btn-connect" type="button" onclick="mxTelemetriaBLE.marcarMetaGps()">📍 MARCAR META GPS</button>
-        <button type="button" class="pista-btn-tech" onclick="mxTelemetriaBLE.abrir();mxTrazadoGps.capaMapa('satelite')">🗺️ VER SATÉLITE</button>
       </div>
     </div>
     <div class="pista-session-tabs" role="group" aria-label="Modo de sesión">
@@ -432,7 +420,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
       <details class="pista-modo-ayuda"><summary>Información del modo Solo</summary><div id="descripcionModoSolo" role="status" style="font-size:14px;color:#0dcaf0">Carrera: tras calibrar, da la salida por voz o con el botón para iniciar la cuenta atrás de valla.</div></details>
       <div id="banRuleta" style="display:none;background:#321142;border:1px solid #d63384;border-radius:8px;padding:8px;margin-top:6px;font-size:14px;color:#ffc107;font-weight:bold;text-align:left"></div>
       <div id="banReacVivo" style="display:none;background:#192817;border:1px solid #20c997;border-radius:8px;padding:6px;margin-top:6px;font-size:14px;color:#20c997;font-weight:bold"></div>
-      <div class="grid2" style="margin-top:8px">
+      <div class="grid2 pista-cronometro" style="margin-top:8px">
         <div class="stat"><div id="titPosPiloto" style="font-size:14px;color:#888">POSICION / SALA</div><div id="vivoPos" style="font-size:22px;font-weight:bold;color:#ffc107">--</div></div>
         <div class="stat"><div style="font-size:14px;color:#888">VUELTA EN CURSO</div><div id="vivoReloj" style="font-size:22px;font-weight:bold;color:#20c997">00:00.000</div></div>
       </div>
@@ -475,16 +463,37 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         </section>
       </div>
       <div class="pista-ultimas">
-        <div id="lblDeltaVivo" style="font-size:14px;font-weight:bold;color:#aaa;margin-top:6px">Ultima: --</div>
+        <div id="lblDeltaVivo" role="status" aria-live="polite" hidden></div>
         <div style="font-size:14px;font-weight:bold;color:#20c997;margin-top:3px"><span id="lblUltimaVivo">Última: --</span> · <span id="lblMejorVivo">Mejor: --</span></div>
       </div>
       <div class="grid3 pista-acciones">
+        <button type="button" class="ble-connection-toggle ble-conectar ble-desconectar pista-btn-connect" title="Conectar o desconectar BLE" onclick="if(document.getElementById('blePanelP').hidden){mxTelemetriaBLE.conectar()}else{mxTelemetriaBLE.desconectar()}"><span class="ble-connect-label">📡 CONECTAR TELEMETRÍA</span><span class="ble-disconnect-label">⏏ DESCONECTAR TELEMETRÍA</span></button>
+        <button id="bleMarcarMetaGps" class="pista-btn-connect" type="button" onclick="mxTelemetriaBLE.marcarMetaGps()">📍 MARCAR META GPS</button>
         <button id="btnPrepararIndividual" class="pista-btn-connect" onclick="vibrar();prepararSalidaIndividual()" style="padding:10px">▶️ INICIAR / PREPARAR</button>
         <button id="btnSalidaIndividual" type="button" onclick="vibrar();iniciarSalidaIndividualManual()" style="display:none;background:#12b886;color:#000;padding:10px">🚧 DAR SALIDA</button>
         <button id="btnFinalizarTandaP" class="mx-stop-action pista-btn-stop" type="button" onclick="vibrar();confirmarParadaPersonalP()" disabled style="grid-column:auto;min-height:44px;font-size:14px;padding:11px 4px">⏹️ PARAR MANGA</button>
-        <button onclick="vibrar();abrirBolsillo()" class="pista-btn-neutral" style="font-size:14px;padding:11px 4px">🔒 BOLSILLO</button>
+        <button type="button" class="pista-btn-tech" onclick="abrirMapaPistaP()">🗺️ VER SATÉLITE</button>
         <button id="btnCaidaManualP" class="pista-btn-alert" type="button" onclick="vibrar();registrarCaidaManualP()" style="padding:10px">💥 REGISTRAR CAÍDA</button>
+        <button onclick="vibrar();abrirBolsillo()" class="pista-btn-neutral" style="font-size:14px;padding:11px 4px">🔒 BOLSILLO</button>
         <button id="btnMicroPistaP" class="pista-btn-neutral" type="button" aria-pressed="false" onclick="document.getElementById('btnMicroRadioP').click()" style="padding:10px">🎙️ MICRO INGENIERO: OFF</button>
+      </div>
+      <section id="pistaMapaModalP" class="pista-mapa-modal" hidden aria-label="Mapa satélite de pista">
+        <div class="pista-mapa-cabecera"><b>🗺️ MAPA SATÉLITE · PISTA</b><button type="button" onclick="cerrarMapaPistaP()">✕ CERRAR MAPA</button></div>
+        <div id="pistaMapaEstadoTrazadoP"></div>
+        <div id="pistaMapaContenidoP"></div>
+      </section>
+      <div id="pistaMetaGpsModal" class="pista-meta-modal" hidden role="dialog" aria-modal="true" aria-labelledby="pistaMetaGpsTitulo" onclick="if(event.target===this)cerrarModalMetaGpsP()">
+        <div class="pista-meta-modal-box">
+          <b id="pistaMetaGpsTitulo">📍 Ancho de línea de meta</b>
+          <label for="bleAnchoMetaGps">Ancho de línea de meta (m)
+            <input id="bleAnchoMetaGps" type="number" min="0.5" max="100" step="0.1" value="2.5" inputmode="decimal">
+          </label>
+          <div id="pistaMetaGpsAviso" role="status" aria-live="polite"></div>
+          <div class="pista-meta-modal-actions">
+            <button type="button" class="pista-btn-neutral" onclick="cerrarModalMetaGpsP()">CANCELAR</button>
+            <button type="button" class="pista-btn-connect" onclick="mxTelemetriaBLE.confirmarMetaGps()">CONFIRMAR Y GUARDAR META</button>
+          </div>
+        </div>
       </div>
       <details class="pista-opciones pista-modo-ayuda">
         <summary>▶ Opciones manuales y Cámara</summary>
@@ -791,7 +800,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   ["mx-auth.js?v=202612160400","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612262000-gps-events",
    "mx-radio.js?v=202612190213","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612181330",
    "mx-garaje.js?v=202612190201","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612262000-gps-events","mx-piloto.js?v=202612201100-first-pass-gate","mx-telemetria-trazado.js?v=202612262000-gps-events-init-guard","mx-radio-piloto.js?v=202612262251-pista-compacta",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612262000-gps-events","mx-piloto.js?v=202612201100-first-pass-gate","mx-telemetria-trazado.js?v=202612262000-gps-events-init-guard","mx-radio-piloto.js?v=202612262309-pista-grid-map",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
