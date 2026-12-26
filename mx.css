@@ -2961,3 +2961,101 @@ body.piloto-hud #sec_garaje:has(#slotGaraje .garaje-acordeon[open]) #slotGaraje>
 body.piloto-hud #sec_garaje:has(>#parqueBateriasP[open])>#parqueBateriasP[open]{
   grid-column:1/-1!important;grid-row:auto!important;width:100%;min-width:0;height:auto!important;max-height:none!important;min-height:0
 }
+
+body.piloto-hud #pistaPitLaneP{width:min(100%,900px);margin:0 auto}
+body.piloto-hud .pista-salir-pista{
+  display:block;width:100%;height:52px;min-height:52px;margin:3px 0 5px;
+  background:linear-gradient(180deg,#4be5b6,#12b886);color:#071a13;border:1px solid #087f5b;
+  font-size:16px;font-weight:800;letter-spacing:.04em
+}
+body.piloto-hud .pista-acciones{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:4px}
+body.piloto-hud .pista-acciones button{height:44px!important;min-height:44px!important;padding:5px!important;font-size:13px!important}
+body.piloto-hud #pistaAudioOpcionesP{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:5px}
+body.piloto-hud #pistaAudioOpcionesP>*{width:100%;max-width:none;min-width:0;min-height:38px;margin:0;padding:6px;font-size:13px}
+body.piloto-hud #pistaAudioOpcionesP #btnUnlockAudioP{grid-column:1/-1}
+body.piloto-hud #pistaAudioOpcionesP #btnMicroRadioP[hidden]{display:none!important}
+body.piloto-hud #pistaEnPistaP[hidden]{display:none!important}
+body.piloto-hud #pistaEnPistaP:not([hidden]){
+  position:fixed;inset:0;z-index:9000;box-sizing:border-box;display:flex!important;flex-direction:column;
+  width:100vw;height:100vh;height:100dvh;overflow-y:auto;overscroll-behavior:contain;
+  gap:8px;padding:calc(env(safe-area-inset-top,0px) + 8px) 14px calc(env(safe-area-inset-bottom,0px) + 8px);
+  background:#0b0e14;color:#f7f9fc
+}
+body.piloto-hud.vista-en-pista{overflow:hidden;background:#0b0e14}
+body.piloto-hud .pista-live-header{display:flex;flex:none;align-items:center;justify-content:space-between;gap:8px;min-height:40px}
+body.piloto-hud .pista-live-titulo{display:flex;flex-direction:column;min-width:0}
+body.piloto-hud .pista-live-titulo strong{font-size:26px;font-weight:800;line-height:1;letter-spacing:.035em}
+body.piloto-hud #pistaCircuitoLiveP{overflow:hidden;color:#a7afb9;font-size:13px;text-overflow:ellipsis;white-space:nowrap}
+body.piloto-hud .pista-live-gps{display:flex;align-items:center;gap:8px;color:#a7afb9;font-size:12px;white-space:nowrap}
+body.piloto-hud .pista-live-gps-label.gps-optima{color:#80eea0}
+body.piloto-hud .pista-live-gps-label.gps-media{color:#ffd166}
+body.piloto-hud .pista-live-gps-label.sin-senal{color:#ff9292}
+body.piloto-hud .pista-live-back{
+  display:grid;place-items:center;width:34px;height:34px;min-height:34px;margin:0;padding:0;
+  border:1px solid #303743;border-radius:50%;background:#151922;color:#f4f6f8;font-size:22px
+}
+body.piloto-hud .pista-live-trazado{
+  position:relative;display:flex;flex:0 1 45dvh;align-items:center;justify-content:center;
+  width:min(100%,1050px);min-height:145px;max-height:45dvh;margin:0 auto;overflow:hidden
+}
+body.piloto-hud .pista-live-trace-slot{display:grid;place-items:center;width:100%;height:100%;min-height:0}
+body.piloto-hud #bleTrazadoCircuito{display:block;width:100%;height:100%;max-height:45dvh;object-fit:contain}
+body.piloto-hud .pista-live-satellite-slot{position:absolute;top:7px;right:7px;z-index:2}
+body.piloto-hud .pista-live-satellite-slot button{
+  width:auto;min-height:30px;margin:0;padding:4px 9px;border:1px solid #34404c;border-radius:7px;
+  background:rgba(13,18,26,.82)!important;color:#d5e1ea!important;border-color:#34404c!important;font-size:11px
+}
+body.piloto-hud .pista-live-timer{flex:none;text-align:center}
+body.piloto-hud #pistaEnPistaP .pista-cronometro{display:block;margin:0!important;padding:0;border:0;background:none}
+body.piloto-hud #pistaEnPistaP .pista-cronometro>.stat:first-child{display:none}
+body.piloto-hud #pistaEnPistaP .pista-cronometro>.stat:last-child{padding:0;border:0;background:none}
+body.piloto-hud #pistaEnPistaP .pista-cronometro>.stat:last-child>div:first-child{display:none}
+body.piloto-hud #pistaEnPistaP #vivoReloj{
+  color:#fff!important;font-size:52px!important;font-weight:700;line-height:1.02;letter-spacing:.015em;
+  font-variant-numeric:tabular-nums
+}
+body.piloto-hud .pista-live-lap-line{display:flex;flex:none;align-items:center;justify-content:center;gap:8px;color:#a7afb9;font-size:11px;line-height:1.2}
+body.piloto-hud .pista-live-lap-slot .pista-ultimas{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 6px}
+body.piloto-hud .pista-live-lap-slot .pista-ultimas>div{margin:0!important;color:#a7afb9!important;font-size:11px!important;font-weight:500!important}
+body.piloto-hud .pista-live-lap-slot #lblDeltaVivo:not([hidden]){max-width:100%;max-height:2.4em;overflow:auto;color:#a7afb9;overflow-wrap:anywhere;white-space:normal}
+body.piloto-hud .pista-live-metricas{
+  display:grid;flex:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;width:min(100%,760px);margin:0 auto
+}
+body.piloto-hud .pista-live-metricas>div{display:flex;flex-direction:column;align-items:center;min-width:0;text-align:center}
+body.piloto-hud .pista-live-metricas>div>span{color:#939ca7;font-size:10px;font-weight:700;letter-spacing:.07em}
+body.piloto-hud .pista-live-metricas strong{color:#fff;font-size:28px;font-variant-numeric:tabular-nums;line-height:1.15}
+body.piloto-hud .pista-live-metricas small{color:#a7afb9;font-size:10px}
+body.piloto-hud .pista-live-controls{
+  display:grid;flex:none;grid-template-columns:1.2fr .8fr 1fr;gap:7px;align-items:center;
+  width:min(100%,760px);margin:auto auto 0
+}
+body.piloto-hud .pista-live-controls>div{min-width:0}
+body.piloto-hud .pista-live-controls button{
+  width:100%;min-width:0;min-height:44px;margin:0;padding:6px;border-radius:8px;font-size:12px;font-weight:700;line-height:1.1
+}
+body.piloto-hud .pista-live-start-stop{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+body.piloto-hud .pista-live-start-stop #btnPrepararIndividual,
+body.piloto-hud .pista-live-start-stop #btnSalidaIndividual{background:linear-gradient(180deg,#4be5b6,#12b886)!important;color:#071a13!important;border-color:#087f5b!important}
+body.piloto-hud .pista-live-start-stop #btnFinalizarTandaP{background:linear-gradient(180deg,#ff6b6b,#e03131)!important;color:#fff!important;border-color:#9e202c!important}
+body.piloto-hud .pista-live-start-stop #btnPrepararIndividual:disabled,
+body.piloto-hud .pista-live-start-stop #btnFinalizarTandaP:disabled,
+body.piloto-hud .pista-live-start-stop #btnSalidaIndividual[style*="display: none"]{display:none!important}
+body.piloto-hud .pista-live-crash-slot #btnCaidaManualP{background:linear-gradient(180deg,#ffd166,#f08c00)!important;color:#1c1407!important;border-color:#c56b00!important}
+body.piloto-hud .pista-live-pit-button{background:linear-gradient(180deg,#2a2e38,#191c22);color:#c4cbd2;border:1px solid #3d4652}
+body.piloto-hud .pista-live-map-slot:empty{display:none}
+body.piloto-hud .pista-live-map-slot .pista-mapa-modal{margin-top:0}
+body.piloto-hud.pista-mapa-abierto #pistaEnPistaP .pista-live-timer{position:sticky;top:0;z-index:10;background:#0b0e14}
+body.piloto-hud #cardSalaOficial .pista-acciones{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+body.piloto-hud #cardSalaOficial .pista-acciones button{height:44px!important;min-height:44px!important;padding:5px!important;font-size:13px!important}
+@media(max-width:480px){
+  body.piloto-hud #pistaEnPistaP:not([hidden]){gap:6px;padding-right:10px;padding-left:10px}
+  body.piloto-hud .pista-live-trazado{min-height:125px}
+  body.piloto-hud .pista-live-metricas strong{font-size:25px}
+  body.piloto-hud .pista-live-controls{gap:5px}
+  body.piloto-hud .pista-live-controls button{min-height:42px;padding:5px 3px;font-size:11px}
+}
+@media(max-height:560px){
+  body.piloto-hud .pista-live-trazado{flex-basis:40dvh;max-height:40dvh;min-height:100px}
+  body.piloto-hud #pistaEnPistaP #vivoReloj{font-size:44px!important}
+  body.piloto-hud .pista-live-metricas strong{font-size:22px}
+}

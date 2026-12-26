@@ -1142,6 +1142,17 @@ var mxTelemetriaBLE = (function() {
     texto("bleMiniSPD",m.spd===null?"--":m.spd.toFixed(1));
     texto("bleMiniRoll",form(m.roll));texto("bleMiniMax",form(maximaEnVivo));
     texto("bleMiniSats",m.sats==null?"--":String(m.sats));
+    var velocidadPista=document.getElementById("pistaLiveSpeedP");
+    var frenadaPista=document.getElementById("pistaLiveBrakingP");
+    var inclinacionPista=document.getElementById("pistaLiveLeanP");
+    var ladoPista=document.getElementById("pistaLiveLeanSideP");
+    if(velocidadPista)velocidadPista.textContent=m.spd===null?"0":String(Math.round(Math.max(0,m.spd)));
+    if(frenadaPista){
+      var fuerzaHorizontal=Number.isFinite(m.gx)&&Number.isFinite(m.gy)?Math.hypot(m.gx,m.gy):0;
+      frenadaPista.textContent=(m.g!==null&&m.g<0?fuerzaHorizontal:0).toFixed(1);
+    }
+    if(inclinacionPista)inclinacionPista.textContent=(m.roll===null?0:Math.round(Math.abs(m.roll)))+"°";
+    if(ladoPista)ladoPista.textContent=m.roll===null?"Izq / Der":m.roll<0?"Izq":"Der";
     var gas=m.g===null?null:Math.max(0,m.g), tras=m.g===null?null:Math.max(0,-m.g);
     texto("bleMiniGas",gas===null?"--":form(gas)+" %");
     texto("bleMiniFreno",(tras===null?"--":form(tras)+" %")+" / "+(m.fb===null?"--":form(m.fb)+" %"));
@@ -2540,6 +2551,24 @@ function cerrarMapaPistaP() {
   if(panel)panel.hidden=true;
   document.body.classList.remove("pista-mapa-abierto");
 }
+function abrirVistaEnPistaP() {
+  var pit=document.getElementById("pistaPitLaneP"), pista=document.getElementById("pistaEnPistaP");
+  if(!pit||!pista)return;
+  pit.hidden=true;pista.hidden=false;
+  document.body.classList.add("vista-en-pista");
+  var nombre=document.getElementById("pistaCircuitoLiveP"), fuente=document.getElementById("pistaCircuitoNombreP");
+  if(nombre&&fuente)nombre.textContent=fuente.textContent;
+  if(typeof mxTrazadoGps!=="undefined"&&mxTrazadoGps&&typeof mxTrazadoGps.redibujar==="function")mxTrazadoGps.redibujar();
+  var reloj=document.getElementById("vivoReloj");
+  if(reloj)reloj.textContent=reloj.textContent.replace(/(\d{1,2}:\d{2}\.\d{2})\d\b/,"$1");
+}
+function volverPistaLaneP() {
+  var pit=document.getElementById("pistaPitLaneP"), pista=document.getElementById("pistaEnPistaP");
+  if(pit)pit.hidden=false;
+  if(pista)pista.hidden=true;
+  document.body.classList.remove("vista-en-pista");
+  cerrarMapaPistaP();
+}
 function observarEstadoUltimaP() {
   var estado=document.getElementById("lblDeltaVivo");
   if(!estado)return;
@@ -2588,12 +2617,72 @@ function prepararMaquetacionPistaP() {
   var estadoTrazado=document.getElementById("bleTrazadoEstado");
   var destinoEstadoMapa=document.getElementById("pistaMapaEstadoTrazadoP");
   var nombreCircuito=document.getElementById("pistaCircuitoNombreP");
+  var destinoTrazado=document.getElementById("pistaLiveTraceSlotP");
+  var destinoMapa=document.getElementById("pistaLiveMapSlotP");
+  var destinoSat=document.getElementById("pistaLiveSatelliteSlotP");
+  var destinoCrono=document.getElementById("pistaLiveTimerSlotP");
+  var destinoVueltas=document.getElementById("pistaLiveLapSlotP");
+  var destinoInicio=document.getElementById("pistaLiveStartStopSlotP");
+  var destinoCaida=document.getElementById("pistaLiveCrashSlotP");
+  var destinoAudio=document.getElementById("pistaAudioOpcionesP");
+  var botonInicio=document.getElementById("btnPrepararIndividual");
+  var botonSalida=document.getElementById("btnSalidaIndividual");
+  var botonParar=document.getElementById("btnFinalizarTandaP");
+  var botonCaida=document.getElementById("btnCaidaManualP");
+  var botonMapa=document.querySelector(".pista-acciones button[onclick*='abrirMapaPistaP']");
+  var panelMapa=document.getElementById("pistaMapaModalP");
+  var cronometro=document.querySelector(".pista-cronometro");
+  var resumenVueltas=document.querySelector(".pista-ultimas");
+  var trazado=document.getElementById("bleTrazadoCircuito");
   if(modoAmistoso&&cajaAmistosa)modoAmistoso.appendChild(cajaAmistosa);
   if(mapaPista&&mapaTelemetria)mapaPista.appendChild(mapaTelemetria);
   if(mapaPista&&destinoEstadoMapa&&estadoTrazado)destinoEstadoMapa.appendChild(estadoTrazado);
+  if(destinoTrazado&&trazado)destinoTrazado.appendChild(trazado);
+  if(destinoMapa&&panelMapa)destinoMapa.appendChild(panelMapa);
+  if(destinoSat&&botonMapa){botonMapa.textContent="🛰️ Satélite";destinoSat.appendChild(botonMapa);}
+  if(destinoCrono&&cronometro)destinoCrono.appendChild(cronometro);
+  if(destinoVueltas&&resumenVueltas)destinoVueltas.appendChild(resumenVueltas);
+  if(destinoInicio){
+    if(botonInicio)destinoInicio.appendChild(botonInicio);
+    if(botonSalida)destinoInicio.appendChild(botonSalida);
+    if(botonParar)destinoInicio.appendChild(botonParar);
+  }
+  if(destinoCaida&&botonCaida){botonCaida.textContent="💥 CAÍDA";destinoCaida.appendChild(botonCaida);}
+  if(botonParar)botonParar.textContent="⏹️ PARAR";
+  if(destinoAudio){
+    ["btnUnlockAudioP","btnIngenieroP","btnMicroRadioP"].forEach(function(id){
+      var elemento=document.getElementById(id);if(elemento)destinoAudio.appendChild(elemento);
+    });
+    var hablar=document.querySelector("#pistaPitLaneP .ingeniero-hablar");
+    if(hablar)destinoAudio.appendChild(hablar);
+  }
   if(nombreCircuito){
     var circuito=typeof circNom!=="undefined"&&circNom?circNom:(typeof circId!=="undefined"?circId:"--");
     nombreCircuito.textContent="Circuito · "+String(circuito);
+    var nombreLive=document.getElementById("pistaCircuitoLiveP");
+    if(nombreLive)nombreLive.textContent=nombreCircuito.textContent;
+  }
+  var calidadGPS=document.getElementById("bleGPSCalidad"),gpsLive=document.getElementById("pistaGpsLiveP");
+  if(calidadGPS&&gpsLive){
+    function actualizarGPSLive(){
+      gpsLive.textContent="GPS · "+calidadGPS.textContent.trim();
+      var semaforo=Array.from(calidadGPS.classList).filter(function(clase){
+        return clase==="gps-optima"||clase==="gps-media"||clase==="sin-senal";
+      });
+      gpsLive.className="pista-live-gps-label "+semaforo.join(" ");
+    }
+    actualizarGPSLive();
+    if(typeof MutationObserver==="function")
+      new MutationObserver(actualizarGPSLive).observe(calidadGPS,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["class"]});
+  }
+  var relojPista=document.getElementById("vivoReloj");
+  if(relojPista&&typeof MutationObserver==="function"){
+    new MutationObserver(function(){
+      if(!document.body.classList.contains("vista-en-pista"))return;
+      var texto=relojPista.textContent;
+      var compacto=texto.replace(/(\d{1,2}:\d{2}\.\d{2})\d\b/,"$1");
+      if(compacto!==texto)relojPista.textContent=compacto;
+    }).observe(relojPista,{childList:true,subtree:true,characterData:true});
   }
   if(opcionesSolo&&tarjetaSolo){
     var etiquetaModo=tarjetaSolo.querySelector('label[for="selModoSolo"]');
@@ -2608,6 +2697,10 @@ function prepararMaquetacionPistaP() {
     var valla=controlesLegacy.querySelector('button[onclick*="VALLA_MX"]');
     if(calibrar)opcionesCamara.appendChild(calibrar);
     if(valla)opcionesCamara.appendChild(valla);
+  }
+  if(typeof modoDemo!=="undefined"&&modoDemo){
+    [botonInicio,botonSalida,botonParar].forEach(function(boton){if(boton)boton.disabled=true;});
+    if(typeof modoRally==="undefined"||!modoRally)if(botonCaida)botonCaida.disabled=true;
   }
   var selector=document.querySelector('.pista-mode-tab[aria-pressed="true"]');
   seleccionarModoPistaP("solo",selector);

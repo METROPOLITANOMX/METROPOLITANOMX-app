@@ -845,13 +845,14 @@ var mxTrazadoGps = (function() {
   function terminarEdicion(){editorArrastre=null;}
   function dibujar() {
     if(!contexto)return;
+    var liveVista=!!(canvas.closest&&canvas.closest("#pistaEnPistaP"));
     var compuestoEditor=editorActivo&&editorBordes?crearTrazadoDesdeBordes(editorBordes.interior,editorBordes.exterior):null;
     var c=contexto,w=canvas.width,h=canvas.height,lista=aprendiendo?puntos:compuestoEditor?compuestoEditor.puntos:guardado?guardado.puntos:[],
       listaInterior=editorActivo&&editorBordes?editorBordes.interior:
         !aprendiendo&&guardado&&guardado.version===2?guardado.puntosInterior:[],
       listaExterior=editorActivo&&editorBordes?editorBordes.exterior:
         !aprendiendo&&guardado&&guardado.version===2?guardado.puntosExterior:[];
-    c.fillStyle="#0b1821";c.fillRect(0,0,w,h);
+    c.fillStyle=liveVista?"#0b0e14":"#0b1821";c.fillRect(0,0,w,h);
     if(!lista.length && !listaInterior.length && !listaExterior.length){c.fillStyle="#bfd0d0";c.font="16px sans-serif";c.fillText("Sin trazado aprendido",20,30);return;}
     var origen=lista[0]||listaInterior[0]||listaExterior[0],cos=Math.cos(origen.lat*Math.PI/180), relievePosible=true;
     function construir(origenLista) {
@@ -922,17 +923,32 @@ var mxTrazadoGps = (function() {
       }
       c.setLineDash([]);
     }
-    if(vistaActual==="3d")linea(coords,true,"#45e2a2",3);
+    if(vistaActual==="3d")linea(coords,true,liveVista?"#465365":"#45e2a2",3);
     if(coordsInterior.length && coordsExterior.length) {
-      c.beginPath();c.fillStyle="rgba(69,226,162,.16)";
+      c.beginPath();c.fillStyle=liveVista?"rgba(148,163,184,.035)":"rgba(69,226,162,.16)";
       var interior=coordsInterior.map(function(p){return pantalla(p,false);});
       var exterior=coordsExterior.slice().reverse().map(function(p){return pantalla(p,false);});
       var superficie=interior.concat(exterior);
       superficie.forEach(function(v,i){if(i)c.lineTo(v[0],v[1]);else c.moveTo(v[0],v[1]);});
       c.closePath();c.fill();
-      lineaConColor(coordsInterior,"#45c9ff",2,[4,3]);lineaConColor(coordsExterior,"#ff9f43",2,[4,3]);
+      if(liveVista){
+        linea(coordsInterior,false,"#758295",1,[4,3]);linea(coordsExterior,false,"#758295",1,[4,3]);
+      }else{
+        lineaConColor(coordsInterior,"#45c9ff",2,[4,3]);lineaConColor(coordsExterior,"#ff9f43",2,[4,3]);
+      }
     }
-    lineaConColor(coords,"#45e2a2",3);
+    if(liveVista){
+      linea(coords,false,"#c5ceda",3);
+      if(posicionActual&&coords.length>1){
+        var posicionXY={x:(posicionActual.lon-origen.lon)*Math.PI/180*6371000*cos,y:(posicionActual.lat-origen.lat)*Math.PI/180*6371000};
+        var indiceActivo=0,distanciaActiva=Infinity;
+        coords.forEach(function(p,i){
+          var distanciaPunto=Math.hypot(p.x-posicionXY.x,p.y-posicionXY.y);
+          if(distanciaPunto<distanciaActiva){distanciaActiva=distanciaPunto;indiceActivo=i;}
+        });
+        if(indiceActivo>0&&distanciaActiva<=30)linea(coords.slice(0,indiceActivo+1),false,"#3b82f6",3);
+      }
+    }else lineaConColor(coords,"#45e2a2",3);
     if(coordsIdeal.length){
       linea(coordsIdeal,false,"#00fff0",4);
       idealMarcadores.forEach(function(m){
@@ -952,23 +968,42 @@ var mxTrazadoGps = (function() {
       });
     }
     c.font="18px sans-serif";
-    coords.forEach(function(p,i){
+    if(!liveVista)coords.forEach(function(p,i){
       var anterior=coords[i-1], salto=Number.isFinite(p.p.pitch)&&Math.abs(p.p.pitch)>10 && (!anterior || !Number.isFinite(anterior.p.pitch)||Math.abs(anterior.p.pitch)<=10);
       var peralte=Number.isFinite(p.p.roll)&&Math.abs(p.p.roll)>15 && (!anterior || !Number.isFinite(anterior.p.roll)||Math.abs(anterior.p.roll)<=15);
       if(salto || peralte){var v=pantalla(p,false);c.fillText((salto?"↗":"")+(peralte?"📐":""),v[0]+3,v[1]-5);}
     });
     var eventos=aprendiendo?saltos:guardado && Array.isArray(guardado.saltos)?guardado.saltos:[];
-    eventos.forEach(function(s){
+    if(!liveVista)eventos.forEach(function(s){
       if(!coordenadas(s))return;
       var cercano=coords.reduce(function(mejor,p){return distancia(p.p,s)<distancia(mejor.p,s)?p:mejor;},coords[0]);
       var marca=pantalla({x:(s.lon-origen.lon)*Math.PI/180*6371000*cos,y:(s.lat-origen.lat)*Math.PI/180*6371000,z:cercano.z},false);
       c.fillText("🚀",marca[0]+3,marca[1]+18);
     });
-    var meta=pantalla(coords[0],false);c.fillStyle="#ffce53";c.beginPath();c.arc(meta[0],meta[1],6,0,Math.PI*2);c.fill();
+    var meta=pantalla(coords[0],false);
+    var metaGps=liveVista?(metaManual&&coordenadas(metaManual)?metaManual:guardado&&coordenadas(guardado.meta)?guardado.meta:null):null;
+    if(liveVista){
+      if(metaGps&&Number.isFinite(Number(metaGps.rumbo))){
+        var rumboMeta=Number(metaGps.rumbo)*Math.PI/180,mitad=Math.max(0.5,Number(metaGps.anchoMetaMetros)||2.5)/2;
+        var metaX=(Number(metaGps.lon)-origen.lon)*Math.PI/180*6371000*cos;
+        var metaY=(Number(metaGps.lat)-origen.lat)*Math.PI/180*6371000;
+        meta=pantalla({x:metaX,y:metaY,z:0},false);
+        var extremoA=pantalla({x:metaX+Math.cos(rumboMeta)*mitad,y:metaY-Math.sin(rumboMeta)*mitad,z:0},false);
+        var extremoB=pantalla({x:metaX-Math.cos(rumboMeta)*mitad,y:metaY+Math.sin(rumboMeta)*mitad,z:0},false);
+        c.save();c.strokeStyle="#f3f6fb";c.lineWidth=2;c.setLineDash([5,4]);
+        c.beginPath();c.moveTo(extremoA[0],extremoA[1]);c.lineTo(extremoB[0],extremoB[1]);c.stroke();c.setLineDash([]);
+        c.fillStyle="#fff";c.beginPath();c.arc(meta[0],meta[1],3,0,Math.PI*2);c.fill();c.restore();
+      }else{
+        c.fillStyle="#f3f6fb";c.beginPath();c.arc(meta[0],meta[1],4,0,Math.PI*2);c.fill();
+      }
+    }else{
+      c.fillStyle="#ffce53";c.beginPath();c.arc(meta[0],meta[1],6,0,Math.PI*2);c.fill();
+    }
     if(posicionActual && coords.length) {
       var px=(posicionActual.lon-origen.lon)*Math.PI/180*6371000*cos, py=(posicionActual.lat-origen.lat)*Math.PI/180*6371000;
       var punto=pantalla({x:px,y:py,z:0},false);
-      c.fillStyle="#fff";c.beginPath();c.arc(punto[0],punto[1],5,0,Math.PI*2);c.fill();
+      if(liveVista){c.save();c.shadowColor="#3b82f6";c.shadowBlur=12;c.fillStyle="#fff";c.beginPath();c.arc(punto[0],punto[1],5,0,Math.PI*2);c.fill();c.restore();}
+      else{c.fillStyle="#fff";c.beginPath();c.arc(punto[0],punto[1],5,0,Math.PI*2);c.fill();}
       var ancho=posicionAncho(posicionActual);
       if(ancho){c.fillStyle="#fff";c.font="13px sans-serif";c.fillText(ancho.lado+" "+ancho.porcentaje+"%",punto[0]+8,punto[1]-8);}
     }
@@ -1012,7 +1047,7 @@ var mxTrazadoGps = (function() {
         impactoMaxG:lista && lista.length?Math.max.apply(null,lista.map(function(s){return s.impactoG;})):null,
         vueloMaxMs:lista && lista.length?Math.max.apply(null,lista.map(function(s){return s.tiempoAireMs;})):null};
     },
-    actualizarMapa:actualizarMapaAnalitica,aprenderSectores:aprenderSectores,
+    actualizarMapa:actualizarMapaAnalitica,redibujar:dibujar,aprenderSectores:aprenderSectores,
     configuracionMeta:function(){return configuracionMetaGps(metaManual);},
     confirmarMeta:function(){var config=configuracionMetaGps(metaManual);if(config)metaGpsSincronizada=JSON.stringify(config);},
     invalidarMeta:function(){metaGpsSincronizada="";},

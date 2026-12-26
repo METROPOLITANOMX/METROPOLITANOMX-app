@@ -27,7 +27,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612262309-pista-grid-map">
+<link rel="stylesheet" href="mx.css?v=202612270100-pit-lane-live">
 <script src="mx-demo.js?v=202612152302"></script>
 <script type="module">
 if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js").catch(function(err){
@@ -177,7 +177,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
   <div class="tabs">
     <div id="avisoDemoP" role="status" hidden style="position:relative;z-index:3;background:#302600;color:#fff;padding:7px;text-align:center;font-size:14px"></div>
     <button id="tShow" class="tab act" onclick="vibrar();verTab('showroom')"><span aria-hidden="true">🏍️</span><span>Showroom</span></button>
-    <button id="tSala" class="tab" onclick="vibrar();desbloquearAudioP(false);verTab('sala')"><span aria-hidden="true">🏁</span><span>Pista</span></button>
+    <button id="tSala" class="tab" onclick="vibrar();desbloquearAudioP(false);verTab('sala')"><span aria-hidden="true">🏁</span><span>PIT LANE</span></button>
     <button id="tGar" class="tab" onclick="vibrar();verTab('garaje')"><span aria-hidden="true">🔧</span><span>Garaje</span></button>
     <button id="tIng" class="tab" onclick="vibrar();verTab('ingeniero')"><span aria-hidden="true">🎙️</span><span>Ingeniero</span></button>
     <button id="tTmp" class="tab" onclick="vibrar();verTab('tiempos')"><span aria-hidden="true">⏱️</span><span>Tiempos</span></button>
@@ -388,6 +388,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
     <div id="estadoTelemetriaPublica" role="status"></div>
     <div id="pitBoardP" class="pit-board-p" role="status" aria-live="polite" hidden></div>
     <div id="vueltasDemoP" class="card" hidden></div>
+    <div id="pistaPitLaneP">
     <button id="btnUnlockAudioP" onclick="vibrar();desbloquearAudioP(true);if(typeof mxTelemetriaBLE!=='undefined')mxTelemetriaBLE.desbloquearAudio()" class="btn-shine" style="width:100%;max-width:560px;margin:0 auto 8px;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;display:block;padding:12px;font-size:14px;box-shadow:0 4px 0 #8a5600">🔊 ACTIVAR VOZ EN PISTA</button>
     <button id="btnIngenieroP" class="ingeniero-toggle" onclick="vibrar();toggleIngenieroP()" aria-pressed="true">🎙️ Ingeniero: ON</button>
     <button id="btnMicroRadioP" class="ingeniero-toggle" onclick="vibrar();toggleMicroRadioP()" aria-pressed="false" hidden>🎤 Micrófono Boxes: OFF</button>
@@ -405,11 +406,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         <span id="lblEstadoSala" style="font-size:16px;font-weight:bold;color:#20c997">ESPERA</span>
       </div>
     </div>
-    <div class="pista-session-tabs" role="group" aria-label="Modo de sesión">
-      <button type="button" class="pista-mode-tab pista-mode-tab-solo" aria-pressed="true" onclick="seleccionarModoPistaP('solo',this)">🏁 RODAR SOLO (GPS)</button>
-      <button type="button" class="pista-mode-tab pista-mode-tab-amistosa" aria-pressed="false" onclick="seleccionarModoPistaP('amistosa',this)">👥 SALA AMISTOSA</button>
-      <button type="button" class="pista-mode-tab pista-mode-tab-oficial" aria-pressed="false" onclick="seleccionarModoPistaP('oficial',this)">🏆 OFICIAL</button>
-    </div>
+    <button type="button" class="pista-salir-pista" onclick="abrirVistaEnPistaP()">🏁 SALIR A PISTA</button>
     <div id="cardSalaOficial" class="card" style="border-color:#0dcaf0;text-align:center">
       <div id="lblModoSala" style="font-size:14px;color:#ffc107;margin-top:4px;font-weight:bold">MODO: CARRERA NORMAL</div>
       <label for="selModoSolo" style="display:block;font-size:14px">Tipo de sesión Modo Solo</label>
@@ -469,13 +466,13 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
       <div class="grid3 pista-acciones">
         <button type="button" class="ble-connection-toggle ble-conectar ble-desconectar pista-btn-connect" title="Conectar o desconectar BLE" onclick="if(document.getElementById('blePanelP').hidden){mxTelemetriaBLE.conectar()}else{mxTelemetriaBLE.desconectar()}"><span class="ble-connect-label">📡 CONECTAR TELEMETRÍA</span><span class="ble-disconnect-label">⏏ DESCONECTAR TELEMETRÍA</span></button>
         <button id="bleMarcarMetaGps" class="pista-btn-connect" type="button" onclick="mxTelemetriaBLE.marcarMetaGps()">📍 MARCAR META GPS</button>
+        <button id="btnMicroPistaP" class="pista-btn-neutral" type="button" aria-pressed="false" onclick="document.getElementById('btnMicroRadioP').click()" style="padding:10px">🎙️ MICRO INGENIERO: OFF</button>
+        <button onclick="vibrar();abrirBolsillo()" class="pista-btn-neutral" style="font-size:14px;padding:11px 4px">🔒 MODO BOLSILLO</button>
         <button id="btnPrepararIndividual" class="pista-btn-connect" onclick="vibrar();prepararSalidaIndividual()" style="padding:10px">▶️ INICIAR / PREPARAR</button>
         <button id="btnSalidaIndividual" type="button" onclick="vibrar();iniciarSalidaIndividualManual()" style="display:none;background:#12b886;color:#000;padding:10px">🚧 DAR SALIDA</button>
         <button id="btnFinalizarTandaP" class="mx-stop-action pista-btn-stop" type="button" onclick="vibrar();confirmarParadaPersonalP()" disabled style="grid-column:auto;min-height:44px;font-size:14px;padding:11px 4px">⏹️ PARAR MANGA</button>
         <button type="button" class="pista-btn-tech" onclick="abrirMapaPistaP()">🗺️ VER SATÉLITE</button>
         <button id="btnCaidaManualP" class="pista-btn-alert" type="button" onclick="vibrar();registrarCaidaManualP()" style="padding:10px">💥 REGISTRAR CAÍDA</button>
-        <button onclick="vibrar();abrirBolsillo()" class="pista-btn-neutral" style="font-size:14px;padding:11px 4px">🔒 BOLSILLO</button>
-        <button id="btnMicroPistaP" class="pista-btn-neutral" type="button" aria-pressed="false" onclick="document.getElementById('btnMicroRadioP').click()" style="padding:10px">🎙️ MICRO INGENIERO: OFF</button>
       </div>
       <section id="pistaMapaModalP" class="pista-mapa-modal" hidden aria-label="Mapa satélite de pista">
         <div class="pista-mapa-cabecera"><b>🗺️ MAPA SATÉLITE · PISTA</b><button type="button" onclick="cerrarMapaPistaP()">✕ CERRAR MAPA</button></div>
@@ -495,19 +492,26 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
           </div>
         </div>
       </div>
-      <details class="pista-opciones pista-modo-ayuda">
-        <summary>▶ Opciones manuales y Cámara</summary>
-        <div class="pista-opciones-grid">
-          <button type="button" onclick="vibrar(25);sumarVueltaManual()" class="pista-btn-connect">+ VUELTA</button>
-          <button id="btnResetLipoP" type="button" class="pista-btn-neutral" onclick="vibrar();confirmarReinicioLipoP()">🔋 RESET LIPO</button>
-          <button id="btnModoOfflineP" type="button" class="pista-btn-neutral" onclick="vibrar();alternarModoOfflineP()">☁️ MODO OFFLINE: DESACTIVADO</button>
-          <button id="btnTelemetriaP" type="button" class="pista-btn-tech" onclick="vibrar();mxTelemetriaBLE.abrir()">📡 TELEMETRÍA AVANZADA <span class="ble-acceso-estado" hidden>🟢</span></button>
-        </div>
-        <div id="pistaModoSoloOpcionesP" class="pista-modo-solo-options"></div>
-        <div id="pistaOpcionesCamaraP"></div>
-      </details>
       <div id="bleIncidenteEstado" role="status" aria-live="polite" hidden></div>
       <div id="estadoModoOfflineP" role="status" aria-live="polite" style="font-size:14px;color:#ffc107"></div>
+    </div>
+    <div class="pista-session-tabs" role="group" aria-label="Modo de sesión">
+      <button type="button" class="pista-mode-tab pista-mode-tab-solo" aria-pressed="true" onclick="seleccionarModoPistaP('solo',this)">🏁 RODAR SOLO (GPS)</button>
+      <button type="button" class="pista-mode-tab pista-mode-tab-amistosa" aria-pressed="false" onclick="seleccionarModoPistaP('amistosa',this)">👥 SALA AMISTOSA</button>
+      <button type="button" class="pista-mode-tab pista-mode-tab-oficial" aria-pressed="false" onclick="seleccionarModoPistaP('oficial',this)">🏆 OFICIAL</button>
+    </div>
+    <details class="pista-opciones pista-modo-ayuda">
+      <summary>▶ Opciones manuales y Cámara</summary>
+      <div class="pista-opciones-grid">
+        <button type="button" onclick="vibrar(25);sumarVueltaManual()" class="pista-btn-connect">+ VUELTA</button>
+        <button id="btnResetLipoP" type="button" class="pista-btn-neutral" onclick="vibrar();confirmarReinicioLipoP()">🔋 RESET LIPO</button>
+        <button id="btnModoOfflineP" type="button" class="pista-btn-neutral" onclick="vibrar();alternarModoOfflineP()">☁️ MODO OFFLINE: DESACTIVADO</button>
+        <button id="btnTelemetriaP" type="button" class="pista-btn-tech" onclick="vibrar();mxTelemetriaBLE.abrir()">📡 TELEMETRÍA AVANZADA <span class="ble-acceso-estado" hidden>🟢</span></button>
+      </div>
+      <div id="pistaModoSoloOpcionesP" class="pista-modo-solo-options"></div>
+      <div id="pistaAudioOpcionesP"></div>
+      <div id="pistaOpcionesCamaraP"></div>
+    </details>
     </div>
     <div id="pistaModoAmistosaP"></div>
 
@@ -533,7 +537,30 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
     </div>
     <div id="misionLimpiaP" class="card" role="status" aria-live="polite">🎯 Misión técnica del día: 5 vueltas seguidas sin caídas notificadas.</div>
     <div id="pulsoIndividualP" class="card">Pulso individual: esperando datos de vueltas.</div>
-    </div>
+      </div>
+      <div id="pistaEnPistaP" class="pista-en-pista" hidden>
+        <header class="pista-live-header">
+          <div class="pista-live-titulo"><strong>VUELTA <span id="pistaLapNumeroP">01</span></strong><span id="pistaCircuitoLiveP">Circuito · esperando señal</span></div>
+          <div class="pista-live-gps"><span id="pistaGpsLiveP">GPS · Sin señal</span><button type="button" class="pista-live-back" onclick="volverPistaLaneP()" aria-label="Volver a PIT LANE">←</button></div>
+        </header>
+        <section class="pista-live-trazado" aria-label="Trazado del circuito en vivo">
+          <div id="pistaLiveTraceSlotP" class="pista-live-trace-slot"></div>
+          <div id="pistaLiveSatelliteSlotP" class="pista-live-satellite-slot"></div>
+        </section>
+        <div id="pistaLiveTimerSlotP" class="pista-live-timer"></div>
+        <div class="pista-live-lap-line"><div id="pistaLiveLapSlotP" class="pista-live-lap-slot"></div><span>DELTA ±0.00s</span></div>
+        <section class="pista-live-metricas" aria-label="Telemetría en vivo">
+          <div><span>VELOCIDAD</span><strong id="pistaLiveSpeedP">0</strong><small>km/h</small></div>
+          <div><span>FRENADA</span><strong id="pistaLiveBrakingP">0.0</strong><small>G</small></div>
+          <div><span>INCLINACIÓN</span><strong id="pistaLiveLeanP">0°</strong><small id="pistaLiveLeanSideP">Izq / Der</small></div>
+        </section>
+        <footer class="pista-live-controls">
+          <div id="pistaLiveStartStopSlotP" class="pista-live-start-stop"></div>
+          <div id="pistaLiveCrashSlotP" class="pista-live-crash-slot"></div>
+          <button type="button" class="pista-live-pit-button" onclick="volverPistaLaneP()">⬅️ PIT LANE</button>
+        </footer>
+        <div id="pistaLiveMapSlotP" class="pista-live-map-slot"></div>
+      </div>
 
     <div id="resultadoIndividual" role="status" style="max-width:560px;margin:0 auto 7px;color:#0dcaf0;font-size:14px"></div>
     <div id="informeTecnicoSoloP" class="card" role="status" hidden></div>
@@ -800,7 +827,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   ["mx-auth.js?v=202612160400","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612262000-gps-events",
    "mx-radio.js?v=202612190213","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612181330",
    "mx-garaje.js?v=202612190201","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612262000-gps-events","mx-piloto.js?v=202612201100-first-pass-gate","mx-telemetria-trazado.js?v=202612262000-gps-events-init-guard","mx-radio-piloto.js?v=202612262309-pista-grid-map",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612262000-gps-events","mx-piloto.js?v=202612201100-first-pass-gate","mx-telemetria-trazado.js?v=202612270100-pit-lane-live","mx-radio-piloto.js?v=202612270100-pit-lane-live",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
