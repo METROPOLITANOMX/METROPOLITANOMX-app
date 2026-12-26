@@ -36,6 +36,13 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
 </script>
 <style>
   #vivoReloj,#vivoPos,#relBol,#lblDeltaVivo,#lblUltimaVivo,#lblMejorVivo{font-variant-numeric:tabular-nums}
+  #departamentoTelemetria .ble-night-speed .ble-gps.gps-optima{color:#38f3a2;text-shadow:0 0 8px rgba(56,243,162,.55)}
+  #departamentoTelemetria .ble-night-speed .ble-gps.gps-media{color:#ffd166}
+  #departamentoTelemetria .ble-night-speed .ble-gps.sin-senal{color:#ff6577}
+  #departamentoTelemetria .ble-mapa-gps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;align-items:start}
+  #departamentoTelemetria #bleMapaEstado,#departamentoTelemetria #bleLeafletMap,#departamentoTelemetria #bleMapaVueltas{grid-column:1/-1}
+  #departamentoTelemetria #bleLeafletMap{height:clamp(260px,55vh,560px)!important}
+  #departamentoTelemetria .ble-gps-fall{background:transparent;border:0;font-size:20px}
 </style>
 </head>
 <body class="piloto-hud showroom-activo sin-modelos-3d">
@@ -270,6 +277,9 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         <button type="button" class="ble-reset" onclick="mxTelemetriaBLE.reiniciarTara()" title="Reiniciar tara" aria-label="Reiniciar tara">↺ REINICIAR TARA</button>
         <button id="bleAprender" type="button" disabled onclick="mxTrazadoGps.alternar()">🗺️ LÍNEA RÁPIDA</button>
         <button id="bleMarcarMetaGps" type="button" onclick="mxTelemetriaBLE.marcarMetaGps()">📍 MARCAR META GPS AQUÍ</button>
+        <label for="bleAnchoMetaGps">Ancho Meta (m)
+          <input id="bleAnchoMetaGps" type="number" min="0.5" max="100" step="0.1" value="2.5" inputmode="decimal">
+        </label>
         <button id="bleAprenderInterior" type="button" disabled onclick="mxTrazadoGps.borde('interior')">GRABAR BORDE INTERIOR</button>
         <button id="bleAprenderExterior" type="button" disabled onclick="mxTrazadoGps.borde('exterior')">GRABAR BORDE EXTERIOR</button>
         <button id="bleCancelarTrazado" type="button" hidden onclick="mxTrazadoGps.cancelar()">⏹ Cancelar</button>
@@ -300,7 +310,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         <div class="ble-night-dash">
           <div id="bleActitud" aria-label="Actitud medida del vehículo"></div>
           <div class="ble-night-central">
-            <div class="ble-night-speed"><small>VELOCIDAD GPS</small><div><b id="bleSPD">--</b><span> km/h</span></div><div class="ble-vmax"><span>🏆 V-MAX RÉCORD: <b id="bleVmaxRecord">--.-</b> km/h</span><span>SESIÓN: <b id="bleVmaxSession">--.-</b> km/h</span></div><span id="bleVmaxEstado" class="ble-vmax-estado" role="status" aria-live="polite"></span><span id="bleGPS" class="ble-gps sin-senal">🛰️ Sin señal GPS</span></div>
+            <div class="ble-night-speed"><small>VELOCIDAD GPS</small><div><b id="bleSPD">--</b><span> km/h</span></div><div class="ble-vmax"><span>🏆 V-MAX RÉCORD: <b id="bleVmaxRecord">--.-</b> km/h</span><span>SESIÓN: <b id="bleVmaxSession">--.-</b> km/h</span></div><span id="bleVmaxEstado" class="ble-vmax-estado" role="status" aria-live="polite"></span><span id="bleGPS" class="ble-gps sin-senal">🛰️ Sin señal GPS</span><span id="bleGPSCalidad" class="ble-gps sin-senal" role="status" aria-live="polite">GPS · esperando satélites y HDOP</span></div>
             <div class="ble-night-g"><small>FUERZAS G · LONG / LAT / VERT</small><b id="bleGForce">-- / -- / --</b><span> G</span><div id="bleGCal" class="ble-gps"></div></div>
             <div class="ble-night-radar" role="img" aria-label="Radar circular de fuerzas G, escala hasta 3G">
               <span class="ble-radar-label ble-radar-1g">1G</span><span class="ble-radar-label ble-radar-2g">2G</span><span class="ble-radar-label ble-radar-3g">3G</span>
@@ -338,6 +348,24 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         </div>
         <canvas id="bleTrazadoCircuito" width="700" height="420" aria-label="Mapa del trazado y relieve estimado del circuito"></canvas>
         <p>Relieve y meta GPS aproximados; 🚀 posible salto · ↗ pendiente · 📐 peralte. Arrastra la vista 3D para girar.</p>
+        <div class="ble-mapa-gps" aria-label="Mapa satélite y análisis GPS">
+          <label for="bleMapaCapa">Fondo del mapa
+            <select id="bleMapaCapa" onchange="mxTrazadoGps.capaMapa(this.value)">
+              <option value="oscuro">Fondo técnico oscuro</option>
+              <option value="satelite">Vista satélite PNOA / Esri</option>
+            </select>
+          </label>
+          <label for="bleMapaColor">Color de trazada
+            <select id="bleMapaColor" onchange="mxTrazadoGps.colorMapa(this.value)">
+              <option value="velocidad">Velocidad</option>
+              <option value="frenada">Frenada / Gas</option>
+              <option value="roll">Inclinación Roll</option>
+            </select>
+          </label>
+          <div id="bleMapaEstado" role="status" aria-live="polite">El mapa Leaflet se carga al abrir esta vista.</div>
+          <div id="bleLeafletMap" style="height:360px;min-height:260px;width:100%;border-radius:12px;background:#101820;display:none"></div>
+          <div id="bleMapaVueltas" role="status" aria-live="polite">Vuelta ideal GPS · S1 + S2 + S3: -- · Delta: --</div>
+        </div>
       </section>
     </section>
       </div>
@@ -366,7 +394,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
     <div id="estadoTelemetriaPublica" role="status"></div>
     <div id="pitBoardP" class="pit-board-p" role="status" aria-live="polite" hidden></div>
     <div id="vueltasDemoP" class="card" hidden></div>
-    <button id="btnUnlockAudioP" onclick="vibrar();desbloquearAudioP(true)" class="btn-shine" style="width:100%;max-width:560px;margin:0 auto 8px;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;display:block;padding:12px;font-size:14px;box-shadow:0 4px 0 #8a5600">🔊 ACTIVAR VOZ EN PISTA</button>
+    <button id="btnUnlockAudioP" onclick="vibrar();desbloquearAudioP(true);if(typeof mxTelemetriaBLE!=='undefined')mxTelemetriaBLE.desbloquearAudio()" class="btn-shine" style="width:100%;max-width:560px;margin:0 auto 8px;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;display:block;padding:12px;font-size:14px;box-shadow:0 4px 0 #8a5600">🔊 ACTIVAR VOZ EN PISTA</button>
     <button id="btnIngenieroP" class="ingeniero-toggle" onclick="vibrar();toggleIngenieroP()" aria-pressed="true">🎙️ Ingeniero: ON</button>
     <button id="btnMicroRadioP" class="ingeniero-toggle" onclick="vibrar();toggleMicroRadioP()" aria-pressed="false">🎤 Micrófono Boxes: OFF</button>
     <button class="ingeniero-hablar ingeniero-nombre" onclick="vibrar();mxIngeniero.abrir(true)">🎙️ Hablar con Ingeniero MX</button>
@@ -733,10 +761,10 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
     document.write('<script src="vendor/firebase/firebase-app-compat.js"><\/script>');
     document.write('<script src="vendor/firebase/firebase-database-compat.js"><\/script>');
   }
-  ["mx-auth.js?v=202612160400","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612211500-free-ride",
+  ["mx-auth.js?v=202612160400","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612262000-gps-events",
    "mx-radio.js?v=202612190213","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612181330",
    "mx-garaje.js?v=202612190201","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612211500-free-ride","mx-piloto.js?v=202612201100-first-pass-gate","mx-telemetria-trazado.js?v=202612211500-free-ride","mx-radio-piloto.js?v=202612211500-free-ride",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612262000-gps-events","mx-piloto.js?v=202612201100-first-pass-gate","mx-telemetria-trazado.js?v=202612262000-gps-events-init-guard","mx-radio-piloto.js?v=202612262000-gps-events-init-guard",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });

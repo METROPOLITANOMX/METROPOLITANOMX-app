@@ -1,4 +1,4 @@
-var CACHE_NAME = "mxp-cache-v202612211500-free-ride-gps";
+var CACHE_NAME = "mxp-cache-v202612262000-gps-events-init-guard";
 var CACHE_PREFIX = "mxp-cache-";
 var MODEL_VIEWER_CDN = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
 var ESSENTIAL_SHELL = [

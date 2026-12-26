@@ -49,7 +49,7 @@ var mxTelemetriaVueltas = (function() {
       publico.muestras=Array.from({length:cantidad},function(_,i){
         var m=originales[cantidad===1?0:Math.round(i*(originales.length-1)/(cantidad-1))];
         if(compartirGps && typeof m[7]==="number" && typeof m[8]==="number")
-          gps[i]=[Math.round(m[7]*100000)/100000,Math.round(m[8]*100000)/100000];
+          gps[i]=[Math.round(m[7]*10000000)/10000000,Math.round(m[8]*10000000)/10000000];
         return m.slice(0,7).concat([m[9],m[10],m[11],m[12],m[13],m[14],m[15]].map(function(x){return x===undefined?null:x;}))
           .map(function(v,j){return typeof v==="number"&&j>0?Math.round(v*100)/100:v;});
       });
@@ -71,6 +71,15 @@ var mxTelemetriaVueltas = (function() {
       inicio:Number(meta.inicio),fin:Number(meta.fin)||0,velocidadMax:datos.velocidadMax,inclinacionMax:datos.inclinacionMax,
       inclinacionIzqMax:datos.inclinacionIzqMax,inclinacionDerMax:datos.inclinacionDerMax,
       frenadaAceleracionMaxG:datos.frenadaAceleracionMaxG,mejorVueltaGpsMs:datos.mejorVueltaGpsMs,
+      gasFondoPct:datos.gasFondoPct,
+      vueltasGPS:(Array.isArray(datos.vueltasGPS)?datos.vueltasGPS:[]).slice(-50).map(function(v){
+        return {origen:"gps",lapSeq:Number(v.lapSeq)||0,tiempoVueltaMs:Number(v.tiempoVueltaMs)||0,
+          timestampGpsMs:Number(v.timestampGpsMs)||0,tSector1Ms:Number(v.tSector1Ms)||0,
+          tSector2Ms:Number(v.tSector2Ms)||0,tSector3Ms:Number(v.tSector3Ms)||0,
+          vmaxKmh:Number(v.vmaxKmh)||0,rollMaxIzq:Number(v.rollMaxIzq)||0,rollMaxDer:Number(v.rollMaxDer)||0,
+          frenadaMaxG:Number(v.frenadaMaxG)||0,acelMaxG:Number(v.acelMaxG)||0,
+          gasFondoPct:Number(v.gasFondoPct)||0,msFrenando:Number(v.msFrenando)||0};
+      }),
       temperaturaMax:datos.temperaturaMax,gasMedio:datos.muestrasGas?datos.sumaGas/datos.muestrasGas:null,
       frenoTrasMedio:datos.muestrasGas?datos.sumaFrenoTras/datos.muestrasGas:null,
       frenoDelMedio:datos.muestrasFrenoDel?datos.sumaFrenoDel/datos.muestrasFrenoDel:null};

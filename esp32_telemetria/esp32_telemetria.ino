@@ -18,8 +18,10 @@
  */
 #include <Arduino.h>
 #include <NimBLEDevice.h>
+#include <Preferences.h>
 #include <TinyGPSPlus.h>
 #include <SoftwareSerial.h>
+#include <string>
 #include <esp_random.h>
 #include <esp_timer.h>
 #include <math.h>
@@ -31,6 +33,7 @@ static HWCDC Monitor;
 #endif
 
 static const char *SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+static const char *RX_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
 static const char *TX_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
 static const uint8_t LED_PIN = 8;
 static const uint8_t PWM_PINS[] = {2, 4};
@@ -274,10 +277,11 @@ int srxl2ThrottleValue(uint32_t now) {
 
 struct Sample {
   uint64_t ts;
+  uint64_t gpsTs;
   int s, g, fb, sats;
-  float roll, pitch, yaw, gx, gy, gz, rx, ry, spd, hdg;
+  float roll, pitch, yaw, gx, gy, gz, rx, ry, spd, hdg, hdop;
   double lat, lon;
-  bool buffered;
+  bool buffered, gpsTimeValid, gpsFixFresh;
 };
 void enqueue(const Sample &sample);
 void restoreFront(Sample sample);
@@ -310,13 +314,75 @@ void restoreFront(Sample sample) {
 
 static SoftwareSerial gpsSerial;
 static TinyGPSPlus gps;
-static NimBLECharacteristic *txCharacteristic;
+static NimBLECharacteristic *txCharacteristic, *rxCharacteristic;
+static NimBLEServer *bleServer;
+static uint16_t activeConnHandle = BLE_HS_CONN_HANDLE_NONE;
+static Preferences telemetryPrefs;
 static volatile bool subscribed = false;
 static uint32_t bootId;
+static portMUX_TYPE commandMux = portMUX_INITIALIZER_UNLOCKED;
+static char rxCommand[384];
+static volatile bool rxCommandPending = false;
+
+struct GpsLine {
+  double lat, lon;
+  float heading, width;
+  bool valid;
+};
+struct TrackConfig {
+  uint32_t version;
+  GpsLine meta, sector1, sector2;
+};
+struct RecorderRecord {
+  uint32_t seq;
+  uint8_t kind, sector;
+  uint16_t reserved;
+  uint64_t timestampGpsMs;
+  uint32_t lapMs, sector1Ms, sector2Ms, sector3Ms;
+  uint32_t fullThrottleMs, brakingMs, timeLostMs;
+  float vmaxKmh, rollMaxLeft, rollMaxRight, brakingMaxG, accelerationMaxG;
+  float fullThrottlePct;
+  double lat, lon;
+};
+static const size_t RECORDER_CAPACITY = 50;
+static TrackConfig trackConfig = {};
+static RecorderRecord recorderRecords[RECORDER_CAPACITY] = {};
+static size_t recorderHead = 0, recorderCount = 0;
+static uint32_t recorderSequence = 0, recorderAckSequence = 0;
+static bool recorderReady = false;
+static float manualRollOffset = 0, manualPitchOffset = 0;
+static bool manualTareSet = false;
+static uint64_t gpsEpochAtReception = 0, gpsMonotonicAtReception = 0;
+static bool gpsUtcSynced = false;
+static uint32_t gpsPvtAt = 0, gpsDopAt = 0;
+static double gpsPvtLatitude = 0, gpsPvtLongitude = 0;
+static float gpsPvtSpeedKmh = MISSING, gpsPvtHeading = MISSING, gpsHdop = MISSING;
+static int gpsPvtSatellites = -1;
+static bool gpsPvtFix = false;
+static bool previousTrackSampleValid = false, lapActive = false;
+static Sample previousTrackSample = {};
+static RecorderRecord activeLap = {};
+static uint64_t lastMetaCrossTs = 0, lapStartTs = 0, sector1CrossTs = 0, sector2CrossTs = 0;
+static uint64_t lastMetricTs = 0, rollHighSinceTs = 0, fallStartedTs = 0, impactStartedTs = 0, impactStoppedTs = 0;
+static size_t currentFallRecord = 0;
+static bool fallActive = false, rollFallRecordedUntilRecovery = false;
+static size_t guardarEvento(RecorderRecord record);
+static const RecorderRecord *siguienteEventoPendiente();
+static bool lineaValida(const GpsLine &line);
+static bool interseccionGps(const Sample &anterior, const Sample &actual,
+  const GpsLine &line, uint64_t &timestamp, double &latitude, double &longitude);
+static void updateLapMetrics(const Sample &sample);
+static void registrarCaida(uint64_t timestamp, const Sample &sample);
+static void procesarCrucesGps(const Sample &sample);
 
 class ServerCallbacks : public NimBLEServerCallbacks {
+  void onConnect(NimBLEServer *server, NimBLEConnInfo &connectionInfo) override {
+    activeConnHandle = connectionInfo.getConnHandle();
+    server->updateConnParams(activeConnHandle, 12, 24, 0, 300);
+  }
   void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int) override {
     subscribed = false;
+    activeConnHandle = BLE_HS_CONN_HANDLE_NONE;
   }
 };
 
@@ -325,8 +391,28 @@ class TxCallbacks : public NimBLECharacteristicCallbacks {
     subscribed = (value & 1) != 0;
   }
 };
+class RxCallbacks : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic *characteristic, NimBLEConnInfo &) override {
+    std::string value = characteristic->getValue();
+    if (value.empty() || value.size() >= sizeof(rxCommand)) {
+      Monitor.println("RX BLE: comando vacio o demasiado largo.");
+      return;
+    }
+    portENTER_CRITICAL(&commandMux);
+    if (rxCommandPending) {
+      portEXIT_CRITICAL(&commandMux);
+      Monitor.println("RX BLE: comando anterior aun pendiente; comando nuevo rechazado.");
+      return;
+    }
+    memcpy(rxCommand, value.data(), value.size());
+    rxCommand[value.size()] = '\0';
+    rxCommandPending = true;
+    portEXIT_CRITICAL(&commandMux);
+  }
+};
 static ServerCallbacks serverCallbacks;
 static TxCallbacks txCallbacks;
+static RxCallbacks rxCallbacks;
 
 // IDs generated from the official 15.02.02 and 16.09 UAVObject definitions.
 static const uint32_t ATTITUDE_ID = 0xD7E0D964;
@@ -350,7 +436,7 @@ static uint32_t lastUnknownId = 0;
 static size_t lastUnknownSize = 0;
 static uint32_t gpsOverflows = 0, lastDiagnosticAt = 0, lastDroppedReported = 0, lastGpsByteAt = 0;
 static bool haveGpsBytes = false;
-static const uint32_t GPS_BAUDS[] = {115200, 9600, 38400, 4800};
+static const uint32_t GPS_BAUDS[] = {115200, 9600, 38400, 57600, 4800};
 static uint8_t gpsBaudIndex = 0;
 static uint32_t gpsRestartAt = 0;
 static uint32_t gpsCurrentBaud = 9600;
@@ -359,13 +445,40 @@ static uint32_t ubxPositionAt = 0;
 static bool ubxPositionValid = false;
 static uint8_t ubxState = 0, ubxClass = 0, ubxId = 0, ubxChecksumA = 0, ubxChecksumB = 0;
 static uint16_t ubxPayloadLength = 0, ubxPayloadPosition = 0;
-static uint8_t ubxPayload[64];
+static uint8_t ubxPayload[96];
 static bool ubxChecksumOk = false;
 static uint8_t ccPreview[16], gpsPreview[16];
 static size_t ccPreviewCount = 0, gpsPreviewCount = 0;
 static char gpsSentence[7] = "";
 static uint8_t gpsSentencePos = 0;
 uint32_t readU32(const uint8_t *p);
+
+static uint16_t readU16(const uint8_t *p) {
+  return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
+}
+
+static int32_t readI32(const uint8_t *p) {
+  return (int32_t)readU32(p);
+}
+
+static int64_t daysFromCivil(int year, unsigned month, unsigned day) {
+  year -= month <= 2;
+  const int era = (year >= 0 ? year : year - 399) / 400;
+  const unsigned yearOfEra = (unsigned)(year - era * 400);
+  const unsigned adjustedMonth = month > 2 ? month - 3 : month + 9;
+  const unsigned dayOfYear = (153 * adjustedMonth + 2) / 5 + day - 1;
+  const unsigned dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
+  return (int64_t)era * 146097 + (int64_t)dayOfEra - 719468;
+}
+
+static uint64_t utcMillis(int year, unsigned month, unsigned day, unsigned hour,
+    unsigned minute, unsigned second, int32_t nano) {
+  if (year < 2020 || month < 1 || month > 12 || day < 1 || day > 31 ||
+      hour > 23 || minute > 59 || second > 60) return 0;
+  int64_t value = ((daysFromCivil(year, month, day) * 24 + hour) * 60 + minute) * 60000 +
+    (int64_t)second * 1000 + nano / 1000000;
+  return value > 0 ? (uint64_t)value : 0;
+}
 
 static void feedUbx(uint8_t value) {
   switch (ubxState) {
@@ -394,6 +507,37 @@ static void feedUbx(uint8_t value) {
         ubxLatitude = (double)(int32_t)readU32(ubxPayload + 8) / 10000000.0;
         ubxPositionAt = millis();
         ubxPositionValid = fabs(ubxLatitude) <= 90 && fabs(ubxLongitude) <= 180;
+      } else if (ubxChecksumOk && value == ubxChecksumB && ubxClass == 0x01 &&
+          ubxId == 0x07 && ubxPayloadLength >= 92) {
+        uint32_t now = millis();
+        uint8_t fixType = ubxPayload[20], flags = ubxPayload[21], valid = ubxPayload[11];
+        int year = readU16(ubxPayload + 4);
+        double lon = (double)readI32(ubxPayload + 24) / 10000000.0;
+        double lat = (double)readI32(ubxPayload + 28) / 10000000.0;
+        gpsPvtFix = fixType >= 2 && fixType <= 4 && (flags & 0x01) &&
+          fabs(lat) <= 90 && fabs(lon) <= 180;
+        gpsPvtLatitude = lat;
+        gpsPvtLongitude = lon;
+        gpsPvtSatellites = ubxPayload[23];
+        gpsPvtSpeedKmh = (float)readI32(ubxPayload + 60) * 0.0036f;
+        gpsPvtHeading = (float)readI32(ubxPayload + 64) / 100000.0f;
+        if (gpsPvtHeading < 0) gpsPvtHeading += 360.0f;
+        gpsPvtAt = now;
+        ubxPositionAt = now;
+        ubxPositionValid = gpsPvtFix;
+        if ((valid & 0x03) == 0x03) {
+          uint64_t epoch = utcMillis(year, ubxPayload[6], ubxPayload[7],
+            ubxPayload[8], ubxPayload[9], ubxPayload[10], readI32(ubxPayload + 16));
+          if (epoch) {
+            gpsEpochAtReception = epoch;
+            gpsMonotonicAtReception = (uint64_t)(esp_timer_get_time() / 1000);
+            gpsUtcSynced = true;
+          }
+        }
+      } else if (ubxChecksumOk && value == ubxChecksumB && ubxClass == 0x01 &&
+          ubxId == 0x04 && ubxPayloadLength >= 18) {
+        gpsHdop = (float)readU16(ubxPayload + 12) / 100.0f;
+        gpsDopAt = millis();
       }
       ubxState = value == 0xB5 ? 1 : 0;
       break;
@@ -402,7 +546,8 @@ static void feedUbx(uint8_t value) {
 
 static bool iniciarGps(uint32_t baud) {
   gpsSerial.end();
-  bool iniciado = gpsSerial.begin(baud, SWSERIAL_8N1, 6, 7, false, 512) && gpsSerial.isListening();
+  gpsSerial.begin(baud, SWSERIAL_8N1, 6, 7, false, 512);
+  bool iniciado = gpsSerial.isListening();
   if (iniciado) gpsCurrentBaud = baud;
   return iniciado;
 }
@@ -476,8 +621,13 @@ static bool configurarGps(uint8_t msgClass, uint8_t msgId, const uint8_t *payloa
   return enviarUbx(msgClass, msgId, payload, length) && esperarAckUbx(msgClass, msgId, 700);
 }
 
+static bool configurarMensajeGps(uint8_t msgClass, uint8_t msgId, uint8_t rate) {
+  uint8_t payload[] = {msgClass, msgId, 0, rate, 0, rate, 0, 0};
+  return configurarGps(0x06, 0x01, payload, sizeof(payload));
+}
+
 static void configurarReceptorGps() {
-  const uint32_t baudios[] = {9600, 115200, 38400, 57600, 4800};
+  const uint32_t baudios[] = {115200, 9600, 38400, 57600, 4800};
   bool detectado = false;
   for (uint32_t baud : baudios) {
     if (detectarGpsBaud(baud, 1500)) { detectado = true; break; }
@@ -536,9 +686,12 @@ static void configurarReceptorGps() {
   memcpy(gnss + 4, bloques, sizeof(bloques));
   Monitor.printf("GPS: CFG-GNSS GPS/Galileo/GLONASS %s\n",
     configurarGps(0x06, 0x3E, gnss, sizeof(gnss)) ? "ACK" : "no compatible o sin ACK");
-  uint8_t posllh[] = {0x01, 0x02, 0, 1, 0, 0, 0, 0};
-  Monitor.printf("GPS: NAV-POSLLH binario %s\n",
-    configurarGps(0x06, 0x01, posllh, sizeof(posllh)) ? "ACK" : "sin ACK; se usara NMEA");
+  Monitor.printf("GPS: NAV-PVT 10 Hz %s\n", configurarMensajeGps(0x01, 0x07, 1) ? "ACK" : "no compatible; se usara NMEA");
+  Monitor.printf("GPS: NAV-DOP 10 Hz %s\n", configurarMensajeGps(0x01, 0x04, 1) ? "ACK" : "sin ACK; HDOP por NMEA");
+  Monitor.printf("GPS: NAV-POSLLH 10 Hz %s\n", configurarMensajeGps(0x01, 0x02, 1) ? "ACK" : "sin ACK; posicion PVT/NMEA");
+  Monitor.printf("GPS: RMC/GGA 10 Hz %s/%s\n",
+    configurarMensajeGps(0xF0, 0x04, 1) ? "ACK" : "sin ACK",
+    configurarMensajeGps(0xF0, 0x00, 1) ? "ACK" : "sin ACK");
 }
 
 uint8_t crc8(const uint8_t *bytes, size_t length) {
@@ -848,42 +1001,413 @@ Sample captureSample(uint32_t now, bool buffered) {
   bool attitudeValid = haveAttitude && (uint32_t)(now - attitudeAt) <= SENSOR_TIMEOUT_MS;
   bool accelValid = haveAccel && (uint32_t)(now - accelAt) <= SENSOR_TIMEOUT_MS;
   bool gyroValid = haveGyro && (uint32_t)(now - gyroAt) <= SENSOR_TIMEOUT_MS;
-  sample.roll = attitudeValid ? attitudeRoll : MISSING;
-  sample.pitch = attitudeValid ? attitudePitch : MISSING;
+  sample.roll = attitudeValid ? attitudeRoll - (manualTareSet ? manualRollOffset : 0) : MISSING;
+  sample.pitch = attitudeValid ? attitudePitch - (manualTareSet ? manualPitchOffset : 0) : MISSING;
   sample.gx = accelValid ? accelX : MISSING;
   sample.gy = accelValid ? accelY : MISSING;
   sample.gz = accelValid ? accelZ : MISSING;
   sample.rx = gyroValid ? gyroX : MISSING;
   sample.ry = gyroValid ? gyroY : MISSING;
   sample.yaw = gyroValid ? gyroZ : MISSING;
-  bool gpsReceiving = haveGpsBytes && (uint32_t)(millis() - lastGpsByteAt) <= GPS_TIMEOUT_MS;
-  bool gpsValid = gps.location.isValid() && gps.location.age() <= GPS_TIMEOUT_MS;
-  sample.sats = gpsReceiving ? (gps.satellites.isValid() ? (int)gps.satellites.value() : 0) : -1;
-  sample.spd = gpsValid ? (gps.speed.isValid() && gps.speed.age() <= GPS_TIMEOUT_MS ? gps.speed.kmph() : 0.0f) : MISSING;
-  bool ubxValid = ubxPositionValid && (uint32_t)(millis() - ubxPositionAt) <= GPS_TIMEOUT_MS;
-  sample.lat = gpsValid ? (ubxValid ? ubxLatitude : gps.location.lat()) : MISSING;
-  sample.lon = gpsValid ? (ubxValid ? ubxLongitude : gps.location.lng()) : MISSING;
-  sample.hdg = gps.speed.isValid() && gps.speed.age() <= GPS_TIMEOUT_MS &&
-      gps.speed.kmph() >= 2.0 && gps.course.isValid() && gps.course.age() <= GPS_TIMEOUT_MS ?
-      gps.course.deg() : (attitudeValid ? attitudeHeading : MISSING);
+  uint32_t edadPvt = (uint32_t)(millis() - gpsPvtAt);
+  bool pvtActual = gpsPvtFix && gpsPvtAt && edadPvt <= 1500;
+  bool ubxPosActual = ubxPositionValid && ubxPositionAt && (uint32_t)(millis() - ubxPositionAt) <= 1500;
+  bool nmeaActual = gps.location.isValid() && gps.location.age() <= GPS_TIMEOUT_MS;
+  bool gpsValid = pvtActual || nmeaActual;
+  sample.sats = pvtActual ? gpsPvtSatellites :
+    (haveGpsBytes && (uint32_t)(millis() - lastGpsByteAt) <= GPS_TIMEOUT_MS &&
+      gps.satellites.isValid() ? (int)gps.satellites.value() : -1);
+  sample.spd = pvtActual ? gpsPvtSpeedKmh :
+    (nmeaActual && gps.speed.isValid() && gps.speed.age() <= GPS_TIMEOUT_MS ? gps.speed.kmph() : MISSING);
+  sample.lat = gpsValid ? (pvtActual ? gpsPvtLatitude :
+    (ubxPosActual ? ubxLatitude : gps.location.lat())) : MISSING;
+  sample.lon = gpsValid ? (pvtActual ? gpsPvtLongitude :
+    (ubxPosActual ? ubxLongitude : gps.location.lng())) : MISSING;
+  sample.hdg = pvtActual && gpsPvtHeading != MISSING ? gpsPvtHeading :
+    (gps.speed.isValid() && gps.speed.age() <= GPS_TIMEOUT_MS && gps.speed.kmph() >= 2.0 &&
+      gps.course.isValid() && gps.course.age() <= GPS_TIMEOUT_MS ? gps.course.deg() :
+      (attitudeValid ? attitudeHeading : MISSING));
+  sample.hdop = gpsDopAt && (uint32_t)(millis() - gpsDopAt) <= GPS_TIMEOUT_MS ? gpsHdop :
+    (gps.hdop.isValid() && gps.hdop.age() <= GPS_TIMEOUT_MS ? (float)gps.hdop.hdop() / 100.0f : MISSING);
+  sample.gpsFixFresh = pvtActual || (gps.location.isValid() && gps.location.age() <= 1500 &&
+    gps.satellites.isValid() && gps.satellites.age() <= 1500 && sample.sats >= 5);
+  uint32_t edadUtc = (uint32_t)(millis() - gpsPvtAt);
+  if (gpsUtcSynced && pvtActual && edadUtc <= 1500) {
+    sample.gpsTs = gpsEpochAtReception + ((uint64_t)(esp_timer_get_time() / 1000) - gpsMonotonicAtReception);
+    sample.gpsTimeValid = true;
+  } else if (gps.date.isValid() && gps.time.isValid() &&
+      gps.date.age() <= GPS_TIMEOUT_MS && gps.time.age() <= GPS_TIMEOUT_MS) {
+    sample.gpsTs = utcMillis(gps.date.year(), gps.date.month(), gps.date.day(),
+      gps.time.hour(), gps.time.minute(), gps.time.second(),
+      (int32_t)gps.time.centisecond() * 10000000L);
+    sample.gpsTimeValid = sample.gpsTs > 0;
+  }
+  if (!sample.gpsTimeValid && gpsUtcSynced && gpsPvtAt &&
+      (uint32_t)(millis() - gpsPvtAt) <= GPS_TIMEOUT_MS) {
+    uint64_t elapsed = (uint64_t)(esp_timer_get_time() / 1000) - gpsMonotonicAtReception;
+    sample.gpsTs = gpsEpochAtReception + elapsed;
+    sample.gpsTimeValid = true;
+  }
   sample.buffered = buffered;
   return sample;
+}
+
+static bool jsonNumber(const char *json, const char *key, double &number) {
+  char quotedKey[32];
+  int keyLength = snprintf(quotedKey, sizeof(quotedKey), "\"%s\"", key);
+  if (keyLength < 0 || (size_t)keyLength >= sizeof(quotedKey)) return false;
+  const char *position = strstr(json, quotedKey);
+  if (!position || !(position = strchr(position + keyLength, ':'))) return false;
+  char *end = nullptr;
+  number = strtod(position + 1, &end);
+  return end != position + 1 && isfinite(number) &&
+    (*end == '\0' || *end == ',' || *end == '}' || *end == ' ' || *end == '\r' || *end == '\n');
+}
+
+static bool jsonCommandIs(const char *json, const char *command) {
+  const char *position = strstr(json, "\"cmd\"");
+  if (!position || !(position = strchr(position, ':'))) return false;
+  ++position;
+  while (*position == ' ' || *position == '\t') ++position;
+  if (*position++ != '"') return false;
+  return strncmp(position, command, strlen(command)) == 0 &&
+    position[strlen(command)] == '"';
+}
+
+static void loadRecorderStorage() {
+  recorderReady = telemetryPrefs.begin("mxtelemetry", false);
+  if (!recorderReady) {
+    Monitor.println("Caja negra: no se pudo abrir Preferences.");
+    return;
+  }
+  if (telemetryPrefs.getBytesLength("track") == sizeof(trackConfig))
+    telemetryPrefs.getBytes("track", &trackConfig, sizeof(trackConfig));
+  if (trackConfig.version != 1) trackConfig = {};
+  if (telemetryPrefs.getBytesLength("events") == sizeof(recorderRecords)) {
+    telemetryPrefs.getBytes("events", recorderRecords, sizeof(recorderRecords));
+    recorderHead = telemetryPrefs.getUInt("head", 0) % RECORDER_CAPACITY;
+    recorderCount = telemetryPrefs.getUInt("count", 0);
+    if (recorderCount > RECORDER_CAPACITY) recorderCount = RECORDER_CAPACITY;
+    recorderSequence = telemetryPrefs.getUInt("seq", 0);
+    recorderAckSequence = telemetryPrefs.getUInt("ack", 0);
+  }
+  Monitor.printf("Caja negra: restauradas %u/50 vueltas/eventos; ACK=%lu; meta=%s.\n",
+    (unsigned)recorderCount, (unsigned long)recorderAckSequence,
+    trackConfig.meta.valid ? "activa" : "sin configurar");
+}
+
+static void persistRecorder() {
+  if (!recorderReady) return;
+  bool saved = telemetryPrefs.putBytes("events", recorderRecords, sizeof(recorderRecords)) == sizeof(recorderRecords);
+  saved = telemetryPrefs.putUInt("head", (uint32_t)recorderHead) > 0 && saved;
+  saved = telemetryPrefs.putUInt("count", (uint32_t)recorderCount) > 0 && saved;
+  saved = telemetryPrefs.putUInt("seq", recorderSequence) > 0 && saved;
+  if (!saved) Monitor.println("Caja negra: fallo al persistir vueltas/eventos.");
+}
+
+static size_t guardarEvento(RecorderRecord record) {
+  record.seq = ++recorderSequence;
+  recorderRecords[recorderHead] = record;
+  size_t writtenAt = recorderHead;
+  recorderHead = (recorderHead + 1) % RECORDER_CAPACITY;
+  if (recorderCount < RECORDER_CAPACITY) ++recorderCount;
+  persistRecorder();
+  return writtenAt;
+}
+
+static const RecorderRecord *siguienteEventoPendiente() {
+  size_t first = (recorderHead + RECORDER_CAPACITY - recorderCount) % RECORDER_CAPACITY;
+  for (size_t i = 0; i < recorderCount; ++i) {
+    const RecorderRecord &record = recorderRecords[(first + i) % RECORDER_CAPACITY];
+    if (record.seq > recorderAckSequence) return &record;
+  }
+  return nullptr;
+}
+
+static bool lineaValida(const GpsLine &line) {
+  return line.valid && isfinite(line.lat) && isfinite(line.lon) &&
+    fabs(line.lat) <= 90 && fabs(line.lon) <= 180 &&
+    isfinite(line.heading) && line.heading >= 0 && line.heading <= 360 &&
+    isfinite(line.width) && line.width >= 0.5f && line.width <= 100.0f;
+}
+
+static bool aplicarConfiguracionPista(const char *json) {
+  TrackConfig nueva = {};
+  double lat, lon, heading, width;
+  if (!jsonNumber(json, "latMeta", lat) || !jsonNumber(json, "lonMeta", lon) ||
+      !jsonNumber(json, "rumboMeta", heading) || !jsonNumber(json, "anchoMetaMetros", width) ||
+      fabs(lat) > 90 || fabs(lon) > 180 || heading < 0 || heading > 360 || width < 0.5 || width > 100) {
+    Monitor.println("GPS meta: comando incompleto o fuera de rango.");
+    return false;
+  }
+  nueva.version = 1;
+  nueva.meta = {lat, lon, (float)heading, (float)width, true};
+  const char *keys[2][3] = {{"latS1", "lonS1", "rumboS1"}, {"latS2", "lonS2", "rumboS2"}};
+  GpsLine *lines[2] = {&nueva.sector1, &nueva.sector2};
+  for (size_t i = 0; i < 2; ++i) {
+    double values[3];
+    bool present[3];
+    for (size_t j = 0; j < 3; ++j) present[j] = jsonNumber(json, keys[i][j], values[j]);
+    bool any = present[0] || present[1] || present[2];
+    if (any && (!present[0] || !present[1] || !present[2] ||
+        fabs(values[0]) > 90 || fabs(values[1]) > 180 || values[2] < 0 || values[2] > 360)) {
+      Monitor.println("GPS meta: configuracion incompleta o invalida de sector.");
+      return false;
+    }
+    if (any) *lines[i] = {values[0], values[1], (float)values[2], (float)width, true};
+  }
+  if (!recorderReady || telemetryPrefs.putBytes("track", &nueva, sizeof(nueva)) != sizeof(nueva)) {
+    Monitor.println("GPS meta: error guardando geometria en Preferences.");
+    return false;
+  }
+  trackConfig = nueva;
+  previousTrackSampleValid = false;
+  lapActive = false;
+  lastMetaCrossTs = lapStartTs = sector1CrossTs = sector2CrossTs = 0;
+  Monitor.printf("GPS meta guardada: %.7f, %.7f rumbo %.1f ancho %.2f m.\n",
+    lat, lon, heading, width);
+  return true;
+}
+
+static void procesarComandoRx() {
+  char command[sizeof(rxCommand)];
+  portENTER_CRITICAL(&commandMux);
+  if (!rxCommandPending) {
+    portEXIT_CRITICAL(&commandMux);
+    return;
+  }
+  memcpy(command, rxCommand, sizeof(command));
+  rxCommandPending = false;
+  portEXIT_CRITICAL(&commandMux);
+
+  if (jsonCommandIs(command, "track") || jsonCommandIs(command, "meta")) {
+    aplicarConfiguracionPista(command);
+  } else if (jsonCommandIs(command, "ack")) {
+    double sequence;
+    if (jsonNumber(command, "lapSeq", sequence) && sequence >= recorderAckSequence &&
+        sequence <= recorderSequence && floor(sequence) == sequence) {
+      recorderAckSequence = (uint32_t)sequence;
+      if (recorderReady && !telemetryPrefs.putUInt("ack", recorderAckSequence))
+        Monitor.println("ACK: no se pudo persistir la confirmacion.");
+    } else Monitor.println("ACK: lapSeq invalido o fuera del rango guardado.");
+  } else if (jsonCommandIs(command, "tara")) {
+    uint32_t now = millis();
+    if (!haveAttitude || (uint32_t)(now - attitudeAt) > SENSOR_TIMEOUT_MS ||
+        attitudeRoll == MISSING || attitudePitch == MISSING) {
+      Monitor.println("Tara manual rechazada: falta actitud CC3D reciente.");
+    } else {
+      manualRollOffset = attitudeRoll;
+      manualPitchOffset = attitudePitch;
+      manualTareSet = true;
+      Monitor.println("Tara manual aplicada; no se ejecuta al arrancar.");
+    }
+  } else Monitor.println("RX BLE: comando no reconocido.");
+}
+
+static double productoCruz(double ax, double ay, double bx, double by) {
+  return ax * by - ay * bx;
+}
+
+static bool rumboCompatible(float actual, float esperado) {
+  if (!isfinite(actual) || actual == MISSING) return false;
+  float diferencia = fabsf(actual - esperado);
+  if (diferencia > 180.0f) diferencia = 360.0f - diferencia;
+  return diferencia <= 35.0f;
+}
+
+static bool interseccionGps(const Sample &anterior, const Sample &actual,
+    const GpsLine &line, uint64_t &timestamp, double &latitude, double &longitude) {
+  if (!lineaValida(line) || !anterior.gpsTimeValid || !actual.gpsTimeValid ||
+      actual.gpsTs <= anterior.gpsTs || anterior.sats < 5 || actual.sats < 5 ||
+      actual.gpsTs - anterior.gpsTs > 300 || anterior.spd <= 5.0f || actual.spd <= 5.0f ||
+      !rumboCompatible(anterior.hdg, line.heading) || !rumboCompatible(actual.hdg, line.heading))
+    return false;
+  const double radians = line.heading * 0.017453292519943295;
+  const double cosLatitude = cos(line.lat * 0.017453292519943295);
+  const double px = (anterior.lon - line.lon) * 111320.0 * cosLatitude;
+  const double py = (anterior.lat - line.lat) * 110540.0;
+  const double qx = (actual.lon - line.lon) * 111320.0 * cosLatitude;
+  const double qy = (actual.lat - line.lat) * 110540.0;
+  const double nx = cos(radians), ny = -sin(radians);
+  const double cx = nx * line.width * 0.5, cy = ny * line.width * 0.5;
+  const double sx = -2.0 * cx, sy = -2.0 * cy;
+  const double rx = qx - px, ry = qy - py;
+  const double denominator = productoCruz(rx, ry, sx, sy);
+  if (fabs(denominator) < 1e-9) return false;
+  const double t = productoCruz(cx - px, cy - py, sx, sy) / denominator;
+  const double u = productoCruz(cx - px, cy - py, rx, ry) / denominator;
+  if (t < 0 || t > 1 || u < 0 || u > 1) return false;
+  timestamp = anterior.gpsTs + (uint64_t)llround(t * (actual.gpsTs - anterior.gpsTs));
+  latitude = anterior.lat + t * (actual.lat - anterior.lat);
+  longitude = anterior.lon + t * (actual.lon - anterior.lon);
+  return true;
+}
+
+static void resetActiveLap(uint64_t start) {
+  activeLap = {};
+  activeLap.rollMaxLeft = 0;
+  activeLap.rollMaxRight = 0;
+  activeLap.timestampGpsMs = start;
+  lapStartTs = start;
+  sector1CrossTs = sector2CrossTs = 0;
+  lastMetricTs = start;
+}
+
+static void updateLapMetrics(const Sample &sample) {
+  if (!lapActive) return;
+  uint64_t delta = sample.gpsTs > lastMetricTs ? sample.gpsTs - lastMetricTs : 0;
+  if (delta > 300) delta = 0;
+  if (sample.spd != MISSING && isfinite(sample.spd))
+    activeLap.vmaxKmh = fmaxf(activeLap.vmaxKmh, sample.spd);
+  if (sample.roll != MISSING && isfinite(sample.roll)) {
+    if (sample.roll < 0) activeLap.rollMaxLeft = fmaxf(activeLap.rollMaxLeft, -sample.roll);
+    else activeLap.rollMaxRight = fmaxf(activeLap.rollMaxRight, sample.roll);
+  }
+  if (sample.gx != MISSING && isfinite(sample.gx)) {
+    activeLap.brakingMaxG = fmaxf(activeLap.brakingMaxG, -sample.gx);
+    activeLap.accelerationMaxG = fmaxf(activeLap.accelerationMaxG, sample.gx);
+  }
+  if (delta && sample.g > 85) activeLap.fullThrottleMs += (uint32_t)delta;
+  if (delta && ((sample.g != -999 && sample.g < 0) || sample.fb > 0))
+    activeLap.brakingMs += (uint32_t)delta;
+  lastMetricTs = sample.gpsTs;
+}
+
+static void guardarEventoSector(uint8_t sector, uint64_t timestamp, uint32_t segmentMs,
+    double latitude, double longitude) {
+  RecorderRecord event = activeLap;
+  event.kind = 2;
+  event.sector = sector;
+  event.timestampGpsMs = timestamp;
+  event.lapMs = 0;
+  event.sector1Ms = sector == 1 ? segmentMs : activeLap.sector1Ms;
+  event.sector2Ms = sector == 2 ? segmentMs : activeLap.sector2Ms;
+  event.sector3Ms = 0;
+  event.lat = latitude;
+  event.lon = longitude;
+  guardarEvento(event);
+}
+
+static void registrarCaida(uint64_t timestamp, const Sample &sample) {
+  if (fallActive) return;
+  RecorderRecord event = {};
+  event.kind = 3;
+  event.timestampGpsMs = timestamp;
+  event.lat = sample.lat;
+  event.lon = sample.lon;
+  currentFallRecord = guardarEvento(event);
+  fallActive = true;
+  rollFallRecordedUntilRecovery = true;
+  Monitor.printf("CAIDA registrada GPS %.7f, %.7f.\n", sample.lat, sample.lon);
+}
+
+static void finalizarCaida(uint64_t timestamp) {
+  if (!fallActive || currentFallRecord >= RECORDER_CAPACITY) return;
+  RecorderRecord &event = recorderRecords[currentFallRecord];
+  if (timestamp > fallStartedTs) event.timeLostMs = (uint32_t)min((uint64_t)UINT32_MAX, timestamp - fallStartedTs);
+  persistRecorder();
+  fallActive = false;
+  fallStartedTs = impactStartedTs = impactStoppedTs = 0;
+}
+
+static void procesarCrucesGps(const Sample &sample) {
+  updateLapMetrics(sample);
+  bool posicionValida = sample.gpsFixFresh && sample.gpsTimeValid &&
+    sample.lat != MISSING && sample.lon != MISSING &&
+    isfinite(sample.lat) && isfinite(sample.lon) && sample.sats >= 5;
+  if (previousTrackSampleValid && posicionValida && lineaValida(trackConfig.meta)) {
+    uint64_t cruzaMeta = 0, cruzaS1 = 0, cruzaS2 = 0;
+    double latMeta = 0, lonMeta = 0, latS1 = 0, lonS1 = 0, latS2 = 0, lonS2 = 0;
+    bool meta = interseccionGps(previousTrackSample, sample, trackConfig.meta, cruzaMeta, latMeta, lonMeta);
+    bool s1 = lapActive && !sector1CrossTs &&
+      interseccionGps(previousTrackSample, sample, trackConfig.sector1, cruzaS1, latS1, lonS1);
+    bool s2 = lapActive && sector1CrossTs && !sector2CrossTs &&
+      interseccionGps(previousTrackSample, sample, trackConfig.sector2, cruzaS2, latS2, lonS2);
+    if (s1 && cruzaS1 > lapStartTs + 1000) {
+      sector1CrossTs = cruzaS1;
+      activeLap.sector1Ms = (uint32_t)(cruzaS1 - lapStartTs);
+      guardarEventoSector(1, cruzaS1, activeLap.sector1Ms, latS1, lonS1);
+    }
+    if (s2 && cruzaS2 > sector1CrossTs) {
+      sector2CrossTs = cruzaS2;
+      activeLap.sector2Ms = (uint32_t)(cruzaS2 - sector1CrossTs);
+      guardarEventoSector(2, cruzaS2, activeLap.sector2Ms, latS2, lonS2);
+    }
+    if (meta && (!lastMetaCrossTs || cruzaMeta >= lastMetaCrossTs + 8000)) {
+      if (!lapActive) {
+        lapActive = true;
+        resetActiveLap(cruzaMeta);
+      } else if (cruzaMeta > lapStartTs) {
+        activeLap.kind = 1;
+        activeLap.sector = 0;
+        activeLap.timestampGpsMs = cruzaMeta;
+        activeLap.lapMs = (uint32_t)(cruzaMeta - lapStartTs);
+        activeLap.sector3Ms = sector2CrossTs && cruzaMeta > sector2CrossTs ?
+          (uint32_t)(cruzaMeta - sector2CrossTs) : 0;
+        activeLap.fullThrottlePct = activeLap.lapMs ?
+          fminf(100.0f, activeLap.fullThrottleMs * 100.0f / activeLap.lapMs) : 0;
+        activeLap.lat = latMeta;
+        activeLap.lon = lonMeta;
+        guardarEvento(activeLap);
+        Monitor.printf("Vuelta GPS #%lu: %lu ms Vmax %.1f km/h.\n",
+          (unsigned long)recorderSequence, (unsigned long)activeLap.lapMs, activeLap.vmaxKmh);
+        resetActiveLap(cruzaMeta);
+      }
+      lastMetaCrossTs = cruzaMeta;
+    }
+  }
+  if (sample.roll != MISSING && fabsf(sample.roll) < 35.0f) rollFallRecordedUntilRecovery = false;
+  if (posicionValida && sample.roll != MISSING && fabsf(sample.roll) > 70.0f) {
+    if (!rollHighSinceTs) rollHighSinceTs = sample.gpsTs;
+    if (sample.gpsTs >= rollHighSinceTs + 1200 && !fallActive && !rollFallRecordedUntilRecovery) {
+      fallStartedTs = rollHighSinceTs;
+      registrarCaida(sample.gpsTs, sample);
+    }
+  } else rollHighSinceTs = 0;
+
+  if (!impactStartedTs && posicionValida && sample.gx != MISSING && sample.gy != MISSING &&
+      hypotf(sample.gx, sample.gy) >= 3.0f) impactStartedTs = sample.gpsTs;
+  if (impactStartedTs && posicionValida && sample.gpsTimeValid &&
+      sample.spd != MISSING && sample.spd < 1.0f) {
+    if (!impactStoppedTs) impactStoppedTs = sample.gpsTs;
+    if (sample.gpsTs >= impactStoppedTs + 1200 && sample.gpsTs - impactStartedTs <= 5000) {
+      if (!fallActive) {
+        fallStartedTs = impactStartedTs;
+        registrarCaida(sample.gpsTs, sample);
+      }
+      impactStartedTs = impactStoppedTs = 0;
+    }
+  } else if (sample.spd == MISSING || sample.spd >= 1.0f || !sample.gpsTimeValid) {
+    impactStoppedTs = 0;
+    if (sample.spd != MISSING && sample.spd > 5.0f) impactStartedTs = 0;
+  }
+  if (impactStartedTs && sample.gpsTimeValid && sample.gpsTs > impactStartedTs + 5000) {
+    impactStartedTs = 0;
+    impactStoppedTs = 0;
+  }
+  if (fallActive && sample.gpsTimeValid && sample.spd != MISSING && sample.spd > 5.0f)
+    finalizarCaida(sample.gpsTs);
+
+  previousTrackSampleValid = posicionValida;
+  if (posicionValida) previousTrackSample = sample;
 }
 
 static Sample sending;
 static Sample pendingLive;
 static bool sendingActive = false, wasSubscribed = false, needLive = false, livePending = false;
-static char jsonLine[400];
+static char jsonLine[960];
 static size_t jsonLength = 0, jsonOffset = 0;
 static uint32_t lastFragmentAt = 0, lastSampleAt = 0;
 
 void beginSending(const Sample &sample) {
   sending = sample;
   int n = snprintf(jsonLine, sizeof(jsonLine),
-    "{\"boot\":%lu,\"buf\":%d,\"ts\":%llu,\"t1\":-999,\"t2\":-999,\"t3\":-999,\"v\":-999,"
+    "{\"boot\":%lu,\"buf\":%d,\"ts\":%llu,\"gpsTs\":%llu,\"gpsTimeValid\":%s,\"hdop\":%.2f,"
+    "\"t1\":-999,\"t2\":-999,\"t3\":-999,\"v\":-999,"
     "\"s\":%d,\"g\":%d,\"fb\":%d,\"roll\":%.2f,\"pitch\":%.2f,\"yaw\":%.2f,"
     "\"gx\":%.3f,\"gy\":%.3f,\"gz\":%.2f,\"rx\":%.1f,\"ry\":%.1f,\"sats\":%d,\"spd\":%.2f,\"lat\":%.7f,\"lon\":%.7f,\"hdg\":%.2f}\n",
     (unsigned long)bootId, sample.buffered ? 1 : 0, (unsigned long long)sample.ts,
+    (unsigned long long)sample.gpsTs, sample.gpsTimeValid ? "true" : "false", sample.hdop,
     sample.s, sample.g, sample.fb, sample.roll, sample.pitch, sample.yaw,
     sample.gx, sample.gy, sample.gz, sample.rx, sample.ry, sample.sats, sample.spd, sample.lat, sample.lon, sample.hdg);
   if (n < 0 || (size_t)n >= sizeof(jsonLine)) {
@@ -892,6 +1416,28 @@ void beginSending(const Sample &sample) {
     return;
   }
   jsonLength = (size_t)n;
+  const RecorderRecord *event = siguienteEventoPendiente();
+  if (event) {
+    const char *kind = event->kind == 1 ? "lap" : event->kind == 2 ? "sector" : "fall";
+    size_t baseLength = jsonLength >= 2 ? jsonLength - 2 : 0;
+    int extra = snprintf(jsonLine + baseLength, sizeof(jsonLine) - baseLength,
+      ",\"event\":{\"kind\":\"%s\",\"lapSeq\":%lu,\"sector\":%u,\"timestampGpsMs\":%llu,"
+      "\"tiempoVueltaMs\":%lu,\"tSector1Ms\":%lu,\"tSector2Ms\":%lu,\"tSector3Ms\":%lu,"
+      "\"vmaxKmh\":%.2f,\"rollMaxIzq\":%.2f,\"rollMaxDer\":%.2f,\"frenadaMaxG\":%.3f,"
+      "\"acelMaxG\":%.3f,\"gasFondoPct\":%.2f,\"msFrenando\":%lu,\"tiempoPerdidoMs\":%lu,"
+      "\"lat\":%.7f,\"lon\":%.7f}}\n",
+      kind, (unsigned long)event->seq, event->sector, (unsigned long long)event->timestampGpsMs,
+      (unsigned long)event->lapMs, (unsigned long)event->sector1Ms, (unsigned long)event->sector2Ms,
+      (unsigned long)event->sector3Ms, event->vmaxKmh, event->rollMaxLeft, event->rollMaxRight,
+      event->brakingMaxG, event->accelerationMaxG, event->fullThrottlePct,
+      (unsigned long)event->brakingMs, (unsigned long)event->timeLostMs, event->lat, event->lon);
+    if (extra < 0 || (size_t)extra >= sizeof(jsonLine) - baseLength) {
+      Monitor.println("BLE: evento de caja negra excede el paquete disponible.");
+      sendingActive = false;
+      return;
+    }
+    jsonLength = baseLength + (size_t)extra;
+  }
   jsonOffset = 0;
   sendingActive = true;
 }
@@ -926,7 +1472,11 @@ void serviceBle(uint32_t now) {
   }
   if (!sendingActive || (uint32_t)(now - lastFragmentAt) < 5) return;
   size_t remaining = jsonLength - jsonOffset;
-  size_t chunk = remaining < 20 ? remaining : 20;
+  uint16_t mtu = activeConnHandle != BLE_HS_CONN_HANDLE_NONE && bleServer ?
+    bleServer->getPeerMTU(activeConnHandle) : 23;
+  size_t maxChunk = mtu > 3 ? mtu - 3 : 20;
+  if (maxChunk > 244) maxChunk = 244;
+  size_t chunk = remaining < maxChunk ? remaining : maxChunk;
   if (txCharacteristic->notify((const uint8_t *)jsonLine + jsonOffset, chunk)) {
     jsonOffset += chunk;
     lastFragmentAt = now;
@@ -939,16 +1489,23 @@ void serviceBle(uint32_t now) {
 void setup() {
   Monitor.begin(115200);
   bootId = esp_random();
+  loadRecorderStorage();
   NimBLEDevice::init("METROPOLITANO-BLE");
-  if (!NimBLEDevice::setPower(0)) Monitor.println("BLE: could not set 0 dBm power");
-  NimBLEServer *server = NimBLEDevice::createServer();
-  server->setCallbacks(&serverCallbacks);
-  server->advertiseOnDisconnect(true);
-  NimBLEService *service = server->createService(SERVICE_UUID);
+  NimBLEDevice::setMTU(256);
+  if (!NimBLEDevice::setPower(20)) Monitor.println("BLE: no se pudo fijar la potencia maxima solicitada (+20 dBm).");
+  bleServer = NimBLEDevice::createServer();
+  bleServer->setCallbacks(&serverCallbacks);
+  bleServer->advertiseOnDisconnect(true);
+  NimBLEService *service = bleServer->createService(SERVICE_UUID);
   txCharacteristic = service->createCharacteristic(TX_UUID, NIMBLE_PROPERTY::NOTIFY);
   txCharacteristic->setCallbacks(&txCallbacks);
-  server->start();
+  rxCharacteristic = service->createCharacteristic(RX_UUID,
+    NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
+  rxCharacteristic->setCallbacks(&rxCallbacks);
+  bleServer->start();
   NimBLEAdvertising *advertising = NimBLEDevice::getAdvertising();
+  advertising->setMinInterval(0x20);
+  advertising->setMaxInterval(0x30);
   advertising->enableScanResponse(true);
   if (!advertising->addServiceUUID(SERVICE_UUID)) Monitor.println("BLE: service advertising failed");
   if (!advertising->setName("METROPOLITANO-BLE")) Monitor.println("BLE: advertising name failed");
@@ -986,9 +1543,11 @@ void loop() {
   serviceSrxl2(now);
   serviceGps();
   serviceCc3d(now);
+  procesarComandoRx();
   if ((uint32_t)(now - lastSampleAt) >= SAMPLE_MS) {
     lastSampleAt = now;
     Sample sample = captureSample(now, !subscribed);
+    procesarCrucesGps(sample);
     if (subscribed && wasSubscribed) {
       if (livePending) {
         pendingLive.buffered = true;
