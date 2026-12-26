@@ -2485,6 +2485,56 @@ function radioRecibirP(ev) {
     radioResponderP("Mensaje de radio de "+ev.nombre+": "+ev.texto);
   }
 }
+function seleccionarModoPistaP(modo, boton) {
+  var oficial=document.getElementById("cardSalaOficial");
+  var amistosa=document.getElementById("boxAmistosa");
+  var cuerpo=document.getElementById("contenidoAmistoso");
+  var menu=document.getElementById("menuAmistoso");
+  var flecha=document.getElementById("flechaAmistosa");
+  var clasificacion=document.getElementById("cardClasificacionOficial");
+  var activo=modo==="amistosa"?"amistosa":modo==="oficial"?"oficial":"solo";
+  document.querySelectorAll(".pista-mode-tab").forEach(function(tab){
+    tab.setAttribute("aria-pressed",String(tab===boton));
+  });
+  if(oficial)oficial.style.display=activo==="amistosa"?"none":"block";
+  if(amistosa)amistosa.style.display=activo==="amistosa"?"block":"none";
+  if(clasificacion)clasificacion.style.display=activo==="oficial"?"block":"none";
+  if(cuerpo){
+    cuerpo.style.display=activo==="amistosa"?"block":"none";
+    if(menu)menu.setAttribute("aria-expanded",String(activo==="amistosa"));
+    if(flecha)flecha.textContent=activo==="amistosa"?"▼":"▶";
+  }
+  if(activo==="solo"){
+    var modoSolo=document.getElementById("selModoSolo");
+    if(modoSolo){modoSolo.value="LIBRE";if(typeof actualizarDescripcionModoSoloP==="function")actualizarDescripcionModoSoloP();}
+  }
+}
+function prepararMaquetacionPistaP() {
+  var modoAmistoso=document.getElementById("pistaModoAmistosaP");
+  var cajaAmistosa=document.getElementById("boxAmistosa");
+  var opcionesCamara=document.getElementById("pistaOpcionesCamaraP");
+  var controlesLegacy=document.getElementById("amLegacyControls");
+  var opcionesSolo=document.getElementById("pistaModoSoloOpcionesP");
+  var tarjetaSolo=document.getElementById("cardSalaOficial");
+  if(modoAmistoso&&cajaAmistosa)modoAmistoso.appendChild(cajaAmistosa);
+  if(opcionesSolo&&tarjetaSolo){
+    var etiquetaModo=tarjetaSolo.querySelector('label[for="selModoSolo"]');
+    var selectorModo=document.getElementById("selModoSolo");
+    var ayudaModo=tarjetaSolo.querySelector(".pista-modo-ayuda");
+    [etiquetaModo,selectorModo,ayudaModo].forEach(function(elemento){
+      if(elemento)opcionesSolo.appendChild(elemento);
+    });
+  }
+  if(opcionesCamara&&controlesLegacy){
+    var calibrar=document.getElementById("btnCalAmistosa");
+    var valla=controlesLegacy.querySelector('button[onclick*="VALLA_MX"]');
+    if(calibrar)opcionesCamara.appendChild(calibrar);
+    if(valla)opcionesCamara.appendChild(valla);
+  }
+  var selector=document.querySelector('.pista-mode-tab[aria-pressed="true"]');
+  seleccionarModoPistaP("solo",selector);
+}
+prepararMaquetacionPistaP();
 radioActualizarP(usarSalaAmistosa()?amistosaCache.sala:rootCache.sala,usarSalaAmistosa());
 try {
   var notaRadioGuardadaP=localStorage.getItem("mxp_nota_radio_"+uid);

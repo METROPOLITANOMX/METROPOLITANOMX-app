@@ -27,7 +27,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612182503">
+<link rel="stylesheet" href="mx.css?v=202612262251-pista-compacta">
 <script src="mx-demo.js?v=202612152302"></script>
 <script type="module">
 if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js").catch(function(err){
@@ -271,15 +271,10 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
       <div class="ble-telemetry-button-grid grid3" role="group" aria-label="Controles de telemetría">
         <button id="bleTabVivo" type="button" aria-pressed="true" onclick="mxTelemetriaBLE.vista('vivo')">📡 En Vivo</button>
         <button id="bleTabEstudio" type="button" aria-pressed="false" onclick="mxTelemetriaBLE.vista('estudio')">📈 Estudio y Gráficas</button>
-        <button type="button" class="ble-connection-toggle ble-conectar ble-desconectar" title="Conectar o desconectar BLE" onclick="if(document.getElementById('blePanelP').hidden){mxTelemetriaBLE.conectar()}else{mxTelemetriaBLE.desconectar()}"><span class="ble-connect-label">📡 CONECTAR BLE</span><span class="ble-disconnect-label">⏏ DESCONECTAR</span></button>
         <button type="button" onclick="mxTelemetriaBLE.calibrar()">⚖️ CALIBRAR 0°</button>
         <button type="button" class="ble-etiqueta" onclick="mxTelemetriaBLE.etiquetar()" title="Etiquetar módulo">🏷️ ETIQUETA TANDA</button>
         <button type="button" class="ble-reset" onclick="mxTelemetriaBLE.reiniciarTara()" title="Reiniciar tara" aria-label="Reiniciar tara">↺ REINICIAR TARA</button>
         <button id="bleAprender" type="button" disabled onclick="mxTrazadoGps.alternar()">🗺️ LÍNEA RÁPIDA</button>
-        <button id="bleMarcarMetaGps" type="button" onclick="mxTelemetriaBLE.marcarMetaGps()">📍 MARCAR META GPS AQUÍ</button>
-        <label for="bleAnchoMetaGps">Ancho Meta (m)
-          <input id="bleAnchoMetaGps" type="number" min="0.5" max="100" step="0.1" value="2.5" inputmode="decimal">
-        </label>
         <button id="bleAprenderInterior" type="button" disabled onclick="mxTrazadoGps.borde('interior')">GRABAR BORDE INTERIOR</button>
         <button id="bleAprenderExterior" type="button" disabled onclick="mxTrazadoGps.borde('exterior')">GRABAR BORDE EXTERIOR</button>
         <button id="bleCancelarTrazado" type="button" hidden onclick="mxTrazadoGps.cancelar()">⏹ Cancelar</button>
@@ -310,7 +305,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         <div class="ble-night-dash">
           <div id="bleActitud" aria-label="Actitud medida del vehículo"></div>
           <div class="ble-night-central">
-            <div class="ble-night-speed"><small>VELOCIDAD GPS</small><div><b id="bleSPD">--</b><span> km/h</span></div><div class="ble-vmax"><span>🏆 V-MAX RÉCORD: <b id="bleVmaxRecord">--.-</b> km/h</span><span>SESIÓN: <b id="bleVmaxSession">--.-</b> km/h</span></div><span id="bleVmaxEstado" class="ble-vmax-estado" role="status" aria-live="polite"></span><span id="bleGPS" class="ble-gps sin-senal">🛰️ Sin señal GPS</span><span id="bleGPSCalidad" class="ble-gps sin-senal" role="status" aria-live="polite">GPS · esperando satélites y HDOP</span></div>
+            <div class="ble-night-speed"><small>VELOCIDAD GPS</small><div><b id="bleSPD">--</b><span> km/h</span></div><div class="ble-vmax"><span>🏆 V-MAX RÉCORD: <b id="bleVmaxRecord">--.-</b> km/h</span><span>SESIÓN: <b id="bleVmaxSession">--.-</b> km/h</span></div><span id="bleVmaxEstado" class="ble-vmax-estado" role="status" aria-live="polite"></span></div>
             <div class="ble-night-g"><small>FUERZAS G · LONG / LAT / VERT</small><b id="bleGForce">-- / -- / --</b><span> G</span><div id="bleGCal" class="ble-gps"></div></div>
             <div class="ble-night-radar" role="img" aria-label="Radar circular de fuerzas G, escala hasta 3G">
               <span class="ble-radar-label ble-radar-1g">1G</span><span class="ble-radar-label ble-radar-2g">2G</span><span class="ble-radar-label ble-radar-3g">3G</span>
@@ -337,7 +332,6 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
           <h3 id="bleTrazadoTitulo">🗺️ Trazado del circuito</h3>
         </div>
         <label class="ble-meta-gps"><input id="bleMetaGps" type="checkbox" checked> Usar meta GPS en entrenamiento libre</label>
-        <div id="bleTrazadoEstado" role="status" aria-live="polite"></div>
         <div id="bleTrazadoMetros">Cuerda estimada: -- m</div>
         <div id="bleSaltosInfo"></div>
         <button id="bleIdealTrazado" type="button" onclick="mxTrazadoGps.mostrarIdeal()">🏁 MOSTRAR TRAZADA IDEAL</button>
@@ -396,19 +390,44 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
     <div id="vueltasDemoP" class="card" hidden></div>
     <button id="btnUnlockAudioP" onclick="vibrar();desbloquearAudioP(true);if(typeof mxTelemetriaBLE!=='undefined')mxTelemetriaBLE.desbloquearAudio()" class="btn-shine" style="width:100%;max-width:560px;margin:0 auto 8px;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;display:block;padding:12px;font-size:14px;box-shadow:0 4px 0 #8a5600">🔊 ACTIVAR VOZ EN PISTA</button>
     <button id="btnIngenieroP" class="ingeniero-toggle" onclick="vibrar();toggleIngenieroP()" aria-pressed="true">🎙️ Ingeniero: ON</button>
-    <button id="btnMicroRadioP" class="ingeniero-toggle" onclick="vibrar();toggleMicroRadioP()" aria-pressed="false">🎤 Micrófono Boxes: OFF</button>
+    <button id="btnMicroRadioP" class="ingeniero-toggle" onclick="vibrar();toggleMicroRadioP()" aria-pressed="false" hidden>🎤 Micrófono Boxes: OFF</button>
     <button class="ingeniero-hablar ingeniero-nombre" onclick="vibrar();mxIngeniero.abrir(true)">🎙️ Hablar con Ingeniero MX</button>
     <div class="pista-operativa">
-    <div id="cardSalaOficial" class="card" style="border-color:#0dcaf0;text-align:center">
-      <div style="display:flex;justify-content:space-between;align-items:center">
+    <div class="pista-status-dual" aria-label="Estado rápido de pista">
+      <div class="pista-status-gps">
+        <span class="pista-status-title">GPS / TELEMETRÍA</span>
+        <span id="bleGPS" class="ble-gps sin-senal">🛰️ Sin señal GPS</span>
+        <span id="bleGPSCalidad" class="ble-gps sin-senal" role="status" aria-live="polite">GPS · esperando satélites y HDOP</span>
+        <button type="button" class="ble-connection-toggle ble-conectar ble-desconectar pista-btn-connect" title="Conectar o desconectar BLE" onclick="if(document.getElementById('blePanelP').hidden){mxTelemetriaBLE.conectar()}else{mxTelemetriaBLE.desconectar()}"><span class="ble-connect-label">📡 CONECTAR TELEMETRÍA BLE</span><span class="ble-disconnect-label">⏏ DESCONECTAR</span></button>
+      </div>
+      <div class="pista-status-race">
+        <span class="pista-status-title">CÁMARAS / ANTENAS</span>
         <span id="lblAntVivo" style="font-size:14px;font-weight:bold;color:#ff4d5e">📡 ANTENAS: BUSCANDO...</span>
+        <span class="pista-status-title">MANGA</span>
         <span id="lblEstadoSala" style="font-size:16px;font-weight:bold;color:#20c997">ESPERA</span>
       </div>
+    </div>
+    <div class="pista-meta-gps">
+      <div class="pista-meta-heading"><b>📍 META GPS</b><span id="bleTrazadoEstado" role="status" aria-live="polite">Circuito GPS · esperando posición</span></div>
+      <div class="pista-meta-actions">
+        <label for="bleAnchoMetaGps">Ancho Meta (m)
+          <input id="bleAnchoMetaGps" type="number" min="0.5" max="100" step="0.1" value="2.5" inputmode="decimal">
+        </label>
+        <button id="bleMarcarMetaGps" class="pista-btn-connect" type="button" onclick="mxTelemetriaBLE.marcarMetaGps()">📍 MARCAR META GPS</button>
+        <button type="button" class="pista-btn-tech" onclick="mxTelemetriaBLE.abrir();mxTrazadoGps.capaMapa('satelite')">🗺️ VER SATÉLITE</button>
+      </div>
+    </div>
+    <div class="pista-session-tabs" role="group" aria-label="Modo de sesión">
+      <button type="button" class="pista-mode-tab pista-mode-tab-solo" aria-pressed="true" onclick="seleccionarModoPistaP('solo',this)">🏁 RODAR SOLO (GPS)</button>
+      <button type="button" class="pista-mode-tab pista-mode-tab-amistosa" aria-pressed="false" onclick="seleccionarModoPistaP('amistosa',this)">👥 SALA AMISTOSA</button>
+      <button type="button" class="pista-mode-tab pista-mode-tab-oficial" aria-pressed="false" onclick="seleccionarModoPistaP('oficial',this)">🏆 OFICIAL</button>
+    </div>
+    <div id="cardSalaOficial" class="card" style="border-color:#0dcaf0;text-align:center">
       <div id="lblModoSala" style="font-size:14px;color:#ffc107;margin-top:4px;font-weight:bold">MODO: CARRERA NORMAL</div>
       <label for="selModoSolo" style="display:block;font-size:14px">Tipo de sesión Modo Solo</label>
       <select id="selModoSolo" aria-label="Tipo de sesión Modo Solo" onchange="actualizarDescripcionModoSoloP()" style="width:100%;padding:5px;background:#20232b;color:#fff;border:1px solid #596273;border-radius:7px">
-        <option value="CARRERA" selected>Carrera · salida con valla y tiempo de manga</option>
-        <option value="LIBRE">Entrenamiento Libre · sin valla, vueltas hasta Parar</option>
+        <option value="CARRERA">Carrera · salida con valla y tiempo de manga</option>
+        <option value="LIBRE" selected>Entrenamiento Libre · salida y vueltas por GPS</option>
       </select>
       <details class="pista-modo-ayuda"><summary>Información del modo Solo</summary><div id="descripcionModoSolo" role="status" style="font-size:14px;color:#0dcaf0">Carrera: tras calibrar, da la salida por voz o con el botón para iniciar la cuenta atrás de valla.</div></details>
       <div id="banRuleta" style="display:none;background:#321142;border:1px solid #d63384;border-radius:8px;padding:8px;margin-top:6px;font-size:14px;color:#ffc107;font-weight:bold;text-align:left"></div>
@@ -459,21 +478,29 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         <div id="lblDeltaVivo" style="font-size:14px;font-weight:bold;color:#aaa;margin-top:6px">Ultima: --</div>
         <div style="font-size:14px;font-weight:bold;color:#20c997;margin-top:3px"><span id="lblUltimaVivo">Última: --</span> · <span id="lblMejorVivo">Mejor: --</span></div>
       </div>
-      <div class="grid3" style="margin-top:8px">
-        <button id="btnPrepararIndividual" onclick="vibrar();prepararSalidaIndividual()" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;padding:10px">📱 PREPARAR SOLO</button>
+      <div class="grid3 pista-acciones">
+        <button id="btnPrepararIndividual" class="pista-btn-connect" onclick="vibrar();prepararSalidaIndividual()" style="padding:10px">▶️ INICIAR / PREPARAR</button>
         <button id="btnSalidaIndividual" type="button" onclick="vibrar();iniciarSalidaIndividualManual()" style="display:none;background:#12b886;color:#000;padding:10px">🚧 DAR SALIDA</button>
-        <button onclick="vibrar();abrirBolsillo()" style="background:linear-gradient(180deg,#2a2e38,#191c22);color:#ffc107;font-size:14px;padding:11px 4px">🔒 BOLSILLO</button>
-        <button id="btnFinalizarTandaP" class="mx-stop-action" type="button" onclick="vibrar();confirmarParadaPersonalP()" disabled style="grid-column:auto;min-height:44px;background:#c92a2a;color:#fff;font-size:14px;padding:11px 4px">⏹️ PARAR MANGA</button>
-        <button onclick="vibrar(25);sumarVueltaManual()" class="btn-shine" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;font-size:14px;padding:11px 4px;box-shadow:0 4px 0 #087f5b">+ VUELTA</button>
-        <button id="btnCaidaManualP" type="button" onclick="vibrar();registrarCaidaManualP()" style="background:#c92a2a;color:#fff;padding:10px">💥 REGISTRAR CAÍDA</button>
-        <button id="btnModoOfflineP" type="button" onclick="vibrar();alternarModoOfflineP()" style="background:#25303b;color:#fff;padding:10px">☁️ MODO OFFLINE: DESACTIVADO</button>
-        <button id="btnResetLipoP" type="button" onclick="vibrar();confirmarReinicioLipoP()" style="background:#263b32;color:#bce6c8;padding:10px">🔋 RESET LIPO</button>
-        <button id="btnTelemetriaP" type="button" onclick="vibrar();mxTelemetriaBLE.abrir()" style="background:#123d37;color:#d7ffec;padding:10px">📡 TELEMETRÍA <span class="ble-acceso-estado" hidden>🟢</span></button>
-        <button id="btnMicroPistaP" type="button" aria-pressed="false" onclick="document.getElementById('btnMicroRadioP').click()" style="padding:10px">🎙️ MICRO INGENIERO: OFF</button>
+        <button id="btnFinalizarTandaP" class="mx-stop-action pista-btn-stop" type="button" onclick="vibrar();confirmarParadaPersonalP()" disabled style="grid-column:auto;min-height:44px;font-size:14px;padding:11px 4px">⏹️ PARAR MANGA</button>
+        <button onclick="vibrar();abrirBolsillo()" class="pista-btn-neutral" style="font-size:14px;padding:11px 4px">🔒 BOLSILLO</button>
+        <button id="btnCaidaManualP" class="pista-btn-alert" type="button" onclick="vibrar();registrarCaidaManualP()" style="padding:10px">💥 REGISTRAR CAÍDA</button>
+        <button id="btnMicroPistaP" class="pista-btn-neutral" type="button" aria-pressed="false" onclick="document.getElementById('btnMicroRadioP').click()" style="padding:10px">🎙️ MICRO INGENIERO: OFF</button>
       </div>
+      <details class="pista-opciones pista-modo-ayuda">
+        <summary>▶ Opciones manuales y Cámara</summary>
+        <div class="pista-opciones-grid">
+          <button type="button" onclick="vibrar(25);sumarVueltaManual()" class="pista-btn-connect">+ VUELTA</button>
+          <button id="btnResetLipoP" type="button" class="pista-btn-neutral" onclick="vibrar();confirmarReinicioLipoP()">🔋 RESET LIPO</button>
+          <button id="btnModoOfflineP" type="button" class="pista-btn-neutral" onclick="vibrar();alternarModoOfflineP()">☁️ MODO OFFLINE: DESACTIVADO</button>
+          <button id="btnTelemetriaP" type="button" class="pista-btn-tech" onclick="vibrar();mxTelemetriaBLE.abrir()">📡 TELEMETRÍA AVANZADA <span class="ble-acceso-estado" hidden>🟢</span></button>
+        </div>
+        <div id="pistaModoSoloOpcionesP" class="pista-modo-solo-options"></div>
+        <div id="pistaOpcionesCamaraP"></div>
+      </details>
       <div id="bleIncidenteEstado" role="status" aria-live="polite" hidden></div>
       <div id="estadoModoOfflineP" role="status" aria-live="polite" style="font-size:14px;color:#ffc107"></div>
     </div>
+    <div id="pistaModoAmistosaP"></div>
 
     <div id="cardLipoP" class="card pista-lipo" aria-label="Uso de batería LiPo">
       <div class="pista-lipo-info"><span id="nombreLipoP">🔋 LiPo</span><b id="lblLipoP">00:00 / 12:00 · 0 vueltas</b></div>
@@ -490,13 +517,13 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
       <button type="button" onclick="registrarRepostajeNitroP()">⛽ REPOSTAJE</button>
       <p>Tiempo de uso estimado a partir de los pasos registrados; no mide combustible. Configura los minutos por depósito en la hoja de reglajes.</p>
     </div>
-    <div class="card" id="misionLimpiaP" role="status" aria-live="polite">🎯 Misión técnica del día: 5 vueltas seguidas sin caídas notificadas.</div>
-    <div class="card" id="pulsoIndividualP">Pulso individual: esperando datos de vueltas.</div>
     <div id="cardClasificacionOficial" class="card">
       <div class="pista-circuito-heading"><img src="logo.png" alt=""><b>METROPOLITANO CIRCUIT (MADRID)</b></div>
       <div class="pista-lista-titulo"><b id="titListaPiloto">PILOTOS EN PISTA</b><span id="lblPistaStatus">Comprobando pista...</span></div>
       <div id="listaSala">Inscribiendo piloto...</div>
     </div>
+    <div id="misionLimpiaP" class="card" role="status" aria-live="polite">🎯 Misión técnica del día: 5 vueltas seguidas sin caídas notificadas.</div>
+    <div id="pulsoIndividualP" class="card">Pulso individual: esperando datos de vueltas.</div>
     </div>
 
     <div id="resultadoIndividual" role="status" style="max-width:560px;margin:0 auto 7px;color:#0dcaf0;font-size:14px"></div>
@@ -764,7 +791,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   ["mx-auth.js?v=202612160400","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612262000-gps-events",
    "mx-radio.js?v=202612190213","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612181330",
    "mx-garaje.js?v=202612190201","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612262000-gps-events","mx-piloto.js?v=202612201100-first-pass-gate","mx-telemetria-trazado.js?v=202612262000-gps-events-init-guard","mx-radio-piloto.js?v=202612262000-gps-events-init-guard",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612262000-gps-events","mx-piloto.js?v=202612201100-first-pass-gate","mx-telemetria-trazado.js?v=202612262000-gps-events-init-guard","mx-radio-piloto.js?v=202612262251-pista-compacta",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
