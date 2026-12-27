@@ -3006,6 +3006,181 @@ body.piloto-hud #sec_garaje:has(>#parqueBateriasP[open])>#parqueBateriasP[open]{
   grid-column:1/-1!important;grid-row:auto!important;width:100%;min-width:0;height:auto!important;max-height:none!important;min-height:0
 }
 
+body.piloto-hud #sec_garaje>button[onclick="mxTelemetriaBLE.conectar()"],
+body.piloto-hud #sec_garaje>button[onclick="abrirConfigIngenieroP()"]{display:none!important}
+body.piloto-hud #sec_garaje #slotGaraje>.card>div:first-child{
+  display:flex!important;grid-column:1/-1!important;order:1;align-items:center;justify-content:space-between;gap:8px
+}
+body.piloto-hud #sec_garaje #slotGaraje>.card>div:first-child>b{display:block!important}
+body.piloto-hud #sec_garaje #slotGaraje>.card>div:first-child button.garaje-nueva-moto{
+  width:auto!important;height:38px!important;min-height:38px!important;max-height:38px!important;
+  font-size:12px!important;line-height:1!important
+}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-acciones-principales{grid-column:1/-1!important;order:2}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-gestionar{grid-column:1/-1!important;order:3}
+body.piloto-hud #sec_garaje #slotGaraje>.card>.garaje-carrusel{grid-column:1/-1!important;order:0}
+body.piloto-hud .garaje-nueva-moto,
+body.piloto-hud .garaje-btn-verde{
+  border:1px solid #147a56!important;border-radius:10px;
+  background:linear-gradient(180deg,#4be5b6,#12b886)!important;color:#071a13!important;
+  font-weight:850;box-shadow:inset 0 1px rgba(255,255,255,.18),0 3px 0 #07543d
+}
+body.piloto-hud .garaje-nueva-moto{width:auto!important;height:38px!important;min-height:38px!important;max-height:38px!important;padding:7px 12px;font-size:12px}
+body.piloto-hud .garaje-acciones-principales{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;width:100%
+}
+body.piloto-hud .garaje-acciones-principales button,
+body.piloto-hud .garaje-gestionar,
+body.piloto-hud .garaje-btn-verde,
+body.piloto-hud .garaje-btn-gris,
+body.piloto-hud .garaje-btn-naranja{
+  box-sizing:border-box;min-width:0;min-height:44px;margin:0;padding:7px 9px;
+  border-radius:9px;font-size:clamp(10px,1.1vw,12px);font-weight:800;line-height:1.2
+}
+body.piloto-hud .garaje-accion-setup{
+  border:1px solid #2979b9!important;background:linear-gradient(180deg,#3d91d2,#1765a5)!important;color:#fff!important
+}
+body.piloto-hud .garaje-accion-mantenimiento,
+body.piloto-hud .garaje-gestionar,
+body.piloto-hud .garaje-btn-gris{
+  border:1px solid #343b45!important;background:linear-gradient(180deg,#343b45,#20252d)!important;color:#edf1f5!important
+}
+body.piloto-hud .garaje-accion-foto{border:1px solid #147a56!important;background:linear-gradient(180deg,#4be5b6,#12b886)!important;color:#071a13!important}
+body.piloto-hud .garaje-gestionar{width:100%;min-height:38px}
+body.piloto-hud #selMotoGar[hidden],
+body.piloto-hud .garaje-clonar[hidden],
+body.piloto-hud .garaje-modal-overlay[hidden]{display:none!important}
+body.piloto-hud .garaje-ficha-categoria{
+  display:block;margin:2px auto 6px;color:#a7b0bb;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase
+}
+body.piloto-hud .garaje-eliminar-moto{
+  width:100%;min-height:42px;margin:8px 0 2px;padding:8px 12px;
+  border:1px solid #a52c3d!important;border-radius:9px;
+  background:linear-gradient(180deg,#c13b4d,#781e2c)!important;color:#fff!important;font-weight:800
+}
+body.piloto-hud .garaje-clonar{display:grid;gap:6px;padding:10px;border:1px solid #343b45;border-radius:10px;background:#151922}
+body.piloto-hud .garaje-paddock button[onclick*="publicarPaddock"]{
+  background:linear-gradient(180deg,#ffc24d,#e58a13)!important;color:#211506!important;border-color:#b96a0b!important
+}
+body.piloto-hud .garaje-modal-overlay{
+  position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;
+  padding:18px;box-sizing:border-box;background:rgba(2,5,9,.82);backdrop-filter:blur(8px)
+}
+body.piloto-hud .garaje-modal{
+  width:min(100%,640px);max-height:min(92dvh,900px);overflow:auto;overscroll-behavior:contain;
+  border:1px solid #313944;border-radius:16px;background:#11161e;color:#edf2f7;
+  box-shadow:0 24px 80px rgba(0,0,0,.6)
+}
+body.piloto-hud .garaje-modal>header{
+  position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:15px 18px;border-bottom:1px solid #29313b;background:#11161e
+}
+body.piloto-hud .garaje-modal>header h2{margin:0;font-size:18px;line-height:1.2;color:#f7fafc}
+body.piloto-hud .garaje-modal-cerrar{
+  display:grid;place-items:center;width:36px;height:36px;min-height:36px;margin:0;padding:0;
+  border:1px solid #343b45;border-radius:50%;background:#20252d!important;color:#f4f6f8!important;font-size:18px
+}
+body.piloto-hud .garaje-modal-contenido{display:grid;gap:12px;padding:16px 18px 20px}
+body.piloto-hud .garaje-modal [data-garaje-step][hidden]{display:none!important}
+body.piloto-hud .garaje-modal-contenido label{display:block;margin:4px 0;color:#aeb8c4;font-size:11px;font-weight:750}
+body.piloto-hud .garaje-modal-contenido input,
+body.piloto-hud .garaje-modal-contenido select{box-sizing:border-box;width:100%;min-height:40px}
+body.piloto-hud .garaje-wizard-kicker{display:block;margin-bottom:4px;color:#7f8c9a;font-size:10px;font-weight:800;letter-spacing:.13em}
+body.piloto-hud .garaje-wizard-siguiente{width:100%;margin-top:12px}
+body.piloto-hud .garaje-btn-gris,
+body.piloto-hud .garaje-btn-naranja{width:100%}
+body.piloto-hud .garaje-btn-naranja{
+  border:1px solid #ac690e!important;background:linear-gradient(180deg,#ffc24d,#e58a13)!important;color:#211506!important
+}
+body.piloto-hud .garaje-wizard-pregunta{margin:2px 0 5px;color:#f5f7fa;font-size:20px;font-weight:850}
+body.piloto-hud .garaje-wizard-resumen{
+  display:grid;grid-template-columns:minmax(100px,180px) minmax(0,1fr);align-items:center;gap:14px;
+  padding:10px;border:1px solid #2b3540;border-radius:12px;background:#0d1118
+}
+body.piloto-hud .garaje-wizard-resumen img,
+body.piloto-hud .garaje-wizard-sin-foto{display:grid;place-items:center;width:100%;height:140px;object-fit:contain;border-radius:8px;background:#0a0d12;color:#8793a0}
+body.piloto-hud .garaje-wizard-resumen strong,
+body.piloto-hud .garaje-wizard-resumen span{display:block;overflow-wrap:anywhere}
+body.piloto-hud .garaje-wizard-resumen strong{font-size:18px;color:#f8fafc}
+body.piloto-hud .garaje-wizard-resumen span{margin-top:6px;color:#a7b0bb;font-size:12px}
+body.piloto-hud .garaje-wizard-acciones{display:grid;gap:9px}
+body.piloto-hud #garajeWizardManual{border:0;background:transparent}
+body.piloto-hud #garajeWizardManual>summary{display:block;width:100%;cursor:pointer;text-align:center}
+body.piloto-hud .garaje-wizard-manual{display:grid;gap:10px;margin-top:12px;padding:10px;border:1px solid #303843;border-radius:10px;background:#0d1118}
+body.piloto-hud #garajeWizardModal #gridFotosGar{
+  display:flex;gap:10px;overflow-x:auto;overscroll-behavior-x:contain;padding:8px 4px;
+  scroll-snap-type:x mandatory;touch-action:pan-x
+}
+body.piloto-hud #garajeWizardModal #gridFotosGar>.foto-card{
+  flex:0 0 min(84vw,460px);min-width:0;display:grid;grid-template-columns:minmax(0,1fr);
+  gap:7px;padding:10px;border:1px solid #35404c;border-radius:10px;background:#121821;scroll-snap-align:center
+}
+body.piloto-hud #garajeWizardModal #gridFotosGar .foto-slot{
+  width:100%;height:clamp(190px,48vw,350px);box-sizing:border-box
+}
+body.piloto-hud #garajeWizardModal .foto-acciones-compartidas{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px
+}
+body.piloto-hud #garajeWizardModal .foto-acciones-compartidas button,
+body.piloto-hud #garajeWizardModal #btnSnapCol{
+  border:1px solid #343b45!important;border-radius:8px;
+  background:linear-gradient(180deg,#343b45,#20252d)!important;color:#edf1f5!important
+}
+body.piloto-hud #garajeWizardModal #btnFotoPodio,
+body.piloto-hud #garajeWizardModal .garaje-paddock button[onclick*="publicarPaddock"]{
+  border-color:#ac690e!important;background:linear-gradient(180deg,#ffc24d,#e58a13)!important;color:#211506!important
+}
+body.piloto-hud #garajeWizardModal #btnRetirarFotoPodio,
+body.piloto-hud #garajeWizardModal .foto-delete{
+  border-color:#a52c3d!important;background:linear-gradient(180deg,#c13b4d,#781e2c)!important;color:#fff!important
+}
+body.piloto-hud #garajeWizardEstado{min-height:18px;color:#aeb8c4;font-size:12px;line-height:1.45}
+body.piloto-hud .garaje-wizard-loader{
+  width:34px;height:34px;margin:20px auto;border:3px solid #303843;border-top-color:#20c997;border-radius:50%;animation:garaje-giro .8s linear infinite
+}
+@keyframes garaje-giro{to{transform:rotate(360deg)}}
+body.piloto-hud #garajeGestionContenido,
+body.piloto-hud #garajeMantenimientoContenido{display:grid;gap:12px}
+body.piloto-hud #garajeGestionContenido .garaje-paddock,
+body.piloto-hud #garajeMantenimientoContenido .garaje-mantenimiento,
+body.piloto-hud #garajeMantenimientoContenido #parqueBateriasP{width:100%;box-sizing:border-box}
+body.piloto-hud #garajeGestionContenido .setup-tools{display:grid;gap:8px}
+body.piloto-hud #garajeGestionContenido .setup-tools>button,
+body.piloto-hud #garajeGestionContenido .garaje-paddock summary,
+body.piloto-hud #garajeMantenimientoContenido summary{min-height:40px}
+body.piloto-hud #garajeSetupModal .garaje-setup{width:100%;box-sizing:border-box}
+body.piloto-hud #garajeSetupModal .garaje-setup>summary{
+  min-height:42px;border:1px solid #2979b9;border-radius:9px;
+  background:linear-gradient(180deg,#3d91d2,#1765a5);color:#fff;font-weight:800
+}
+body.piloto-hud #garajeSetupModal .garaje-guardar>button{
+  background:linear-gradient(180deg,#4be5b6,#12b886)!important;color:#071a13!important;border-color:#147a56!important
+}
+body.piloto-hud #garajeGestionModal #btnFotoPodio,
+body.piloto-hud #garajeGestionModal .setup-share-button{
+  border-color:#ac690e!important;background:linear-gradient(180deg,#ffc24d,#e58a13)!important;color:#211506!important
+}
+body.piloto-hud #garajeGestionModal #btnRetirarFotoPodio{
+  border-color:#a52c3d!important;background:linear-gradient(180deg,#c13b4d,#781e2c)!important;color:#fff!important
+}
+body.piloto-hud #garajeGestionModal .setup-tools>button:first-child,
+body.piloto-hud #garajeGestionModal .garaje-paddock>summary{
+  border:1px solid #343b45!important;background:linear-gradient(180deg,#343b45,#20252d)!important;color:#edf1f5!important
+}
+@media(max-width:700px){
+  body.piloto-hud .garaje-acciones-principales{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.piloto-hud .garaje-accion-foto{grid-column:1/-1}
+}
+@media(max-width:600px){
+  body.piloto-hud .garaje-modal-overlay{align-items:flex-end;padding:0}
+  body.piloto-hud .garaje-modal{width:100%;max-height:94dvh;border-radius:16px 16px 0 0}
+  body.piloto-hud .garaje-modal>header{padding:12px 14px}
+  body.piloto-hud .garaje-modal-contenido{padding:14px}
+  body.piloto-hud .garaje-wizard-resumen{grid-template-columns:100px minmax(0,1fr);gap:10px}
+  body.piloto-hud .garaje-wizard-resumen img,
+  body.piloto-hud .garaje-wizard-sin-foto{height:100px}
+}
+
 body.piloto-hud #pistaPitLaneP{width:min(100%,900px);margin:0 auto}
 body.piloto-hud .pista-salir-pista{
   display:block;width:100%;height:52px;min-height:52px;margin:3px 0 5px;

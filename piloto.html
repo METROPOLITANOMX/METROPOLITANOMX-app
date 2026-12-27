@@ -27,7 +27,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612270100-telemetry-study">
+<link rel="stylesheet" href="mx.css?v=202612271530-garage-wizard">
 <script src="mx-demo.js?v=202612152302"></script>
 <script type="module">
 if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js").catch(function(err){
@@ -888,7 +888,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   }
   ["mx-auth.js?v=202612160400","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612262000-gps-events",
    "mx-radio.js?v=202612190213","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612181330",
-   "mx-garaje.js?v=202612190201","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
+   "mx-garaje.js?v=202612271530-garage-wizard","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
    "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612270200-telemetry-study","mx-piloto.js?v=202612201100-first-pass-gate","mx-telemetria-trazado.js?v=202612271500-gps-meta-heading","mx-radio-piloto.js?v=202612271500-gps-meta-heading",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');

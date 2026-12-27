@@ -82,6 +82,7 @@ var mxGar = (function() {
   var _s = { cfg: {}, motos: [], idx: 0, cols: [], hist: [] };
   var _seleccionFoto = null, _fotoSeleccionada = 0, _edicionFoto = null, _tareaIA = null, _syncSetup = 0, _colaNube = Promise.resolve(), _estadoSetup = "";
   var _fotoCarrusel = null, _timerCarrusel = null, _timerBorradorSetup = null, _cuentagotasActivo = false, _timerPintura3D = null;
+  var _wizardGaraje=null;
   var _categoriasCargadas=false, _categoriasCargando=null, _categoriaCola=Promise.resolve();
   var _eliminandoCategoria=false;
   var _historialDbPromise=null, _historialTelemetriaReady=Promise.resolve();
@@ -546,7 +547,7 @@ var mxGar = (function() {
     destino.innerHTML='<b>🛠️ MANTENIMIENTO ORIENTATIVO</b><div id="usoMantenimientoGar"></div><div id="avisoMantenimientoGar" style="color:#ffc107"></div>'+
       Object.keys(componentesMantenimiento).map(function(id){
         var c=componentesMantenimiento[id], revision=datos.componentes[id]||{}, vueltas=Math.max(0,total-(Number(revision.desde)||0));
-        var vida=Math.max(0,100-Math.round(vueltas/c.limite*100)), color=vida>40?"#20c997":vida>0?"#ffc107":"#ff4d5e";
+        var vida=Math.max(0,100-Math.round(vueltas/c.limite*100)), color=vida>40?"#20c997":_s.cfg.galeriaUnificada?"#ffb020":"#ff4d5e";
         var fecha=revision.fecha?new Date(revision.fecha).toLocaleDateString("es-ES"):"Sin revisión registrada";
         return '<div style="margin-top:10px"><b>'+esc(c.nombre)+'</b> · '+vueltas+'/'+c.limite+' vueltas · '+vida+' %'+
           '<div style="height:7px;background:#333;border-radius:4px"><div style="height:100%;width:'+vida+'%;background:'+color+'"></div></div>'+
@@ -562,22 +563,33 @@ var mxGar = (function() {
 
   function injectUI() {
     var sg = document.getElementById(_s.cfg.garId || "slotGaraje");
+    var opcionesCategoriasWizard=CATEGORIAS_RC.map(function(categoria){
+      return '<option value="'+esc(categoria.disc)+'">'+esc(categoria.nombre)+'</option>';
+    }).join("");
     if (sg) {
       sg.innerHTML =
         '<div class="card" style="border-color:#20c997">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
-            '<b style="color:#ffc107;font-size:13px">🚗 MI VEHÍCULO ACTIVO EN PISTA</b>' +
-            '<button onclick="vibrar();mxGar.nuevaMoto()" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;padding:6px 9px;font-size:10px">+ NUEVO VEHÍCULO</button>' +
+            '<b style="color:#ffc107;font-size:13px">'+(_s.cfg.galeriaUnificada?'🏁 MOTO ACTIVA':'🚗 MI VEHÍCULO ACTIVO EN PISTA')+'</b>' +
+            (_s.cfg.galeriaUnificada ? '<button class="garaje-nueva-moto" onclick="vibrar();mxGar.nuevaMoto()">+ NUEVA MOTO</button>' :
+              '<button onclick="vibrar();mxGar.nuevaMoto()" style="background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;padding:6px 9px;font-size:10px">+ NUEVO VEHÍCULO</button>') +
           '</div>' +
-          (_s.cfg.allowEditNom ? '<div><label style="font-size:10px;color:#0dcaf0">NOMBRE EN PARRILLA</label><input id="gNomPil" placeholder="Nombre Piloto"></div>' : '') +
+          (_s.cfg.allowEditNom ? (_s.cfg.galeriaUnificada ? '<div class="garaje-nombre-piloto"><label style="font-size:10px;color:#0dcaf0">NOMBRE EN PARRILLA</label><input id="gNomPil" placeholder="Nombre Piloto"></div>' :
+            '<div><label style="font-size:10px;color:#0dcaf0">NOMBRE EN PARRILLA</label><input id="gNomPil" placeholder="Nombre Piloto"></div>') : '') +
           (!_s.cfg.galeriaUnificada ? '<label for="categoriaGarajeDir">CATEGORÍA</label><select id="categoriaGarajeDir" onchange="mxGar.cambiarCategoria(this.value)"><option value="mx">🏍️ MX (Motocross)</option><option value="sm">🏁 SM (Supermoto)</option><option value="1_5pista">🔥 1/5 Pista</option><option value="rally">🚗 RC Rally</option><option value="1_8tt">🏜️ 1/8 TT</option><option value="1_10tt">⚡ 1/10 TT</option><option value="1_10touring">🏁 1/10 Touring</option><option value="1_10crawler">🧗 1/10 Crawler</option><option value="1_8gt">🏎️ 1/8 GT</option><option value="1_10drift">💨 1/10 Drift</option></select>' : '') +
+          (_s.cfg.galeriaUnificada ? '<div class="garaje-acciones-principales" role="group" aria-label="Acciones principales del garaje">' +
+            '<button type="button" class="garaje-accion-setup" onclick="mxGar.abrirSeccionGaraje(\'setup\')">🔧 SETUP DE CARRERA</button>' +
+            '<button type="button" class="garaje-accion-mantenimiento" onclick="mxGar.abrirMantenimientoGaraje()">🛠️ MANTENIMIENTO Y BATERÍAS</button>' +
+            '<button type="button" class="garaje-accion-foto" onclick="mxGar.abrirAsistenteFoto()">📸 ACTUALIZAR FOTO / COLORES</button>' +
+          '</div><button type="button" class="garaje-gestionar" onclick="mxGar.abrirGestionGaraje()">⚙️ Gestionar Garaje</button>' : '') +
           '<select id="selMotoGar" onchange="mxGar.cambiarMoto(this.value)"></select>' +
           (_s.cfg.galeriaUnificada ? '<div id="garajeVisor3D" class="garaje-visor3d" aria-label="Vista del vehículo en el taller"></div>' : '') +
           (_s.cfg.galeriaUnificada ? '<div class="garaje-carrusel" role="region" aria-label="Vehículos guardados" onscroll="mxGar.desplazarCarrusel()"></div>' : '') +
-          '<div class="setup-tools"><button onclick="mxGar.actualizarMotos()">🔄 ACTUALIZAR TODOS MIS VEHÍCULOS AL FORMATO PRO</button><label for="selClonarSetup">Copiar reglajes desde</label><select id="selClonarSetup"></select><button onclick="mxGar.clonarSetup()">📋 CLONAR SETUP DE OTRO VEHÍCULO</button></div>' +
+          (_s.cfg.galeriaUnificada ? '<div class="setup-tools"><button type="button" onclick="mxGar.actualizarMotos()">🔄 ACTUALIZAR FORMATO DE VEHÍCULOS</button><div class="garaje-clonar"><label for="selClonarSetup">Clonar reglajes desde</label><select id="selClonarSetup"></select><button type="button" onclick="mxGar.clonarSetup()">CLONAR SETUP</button></div></div>' :
+            '<div class="setup-tools"><button onclick="mxGar.actualizarMotos()">🔄 ACTUALIZAR TODOS MIS VEHÍCULOS AL FORMATO PRO</button><label for="selClonarSetup">Copiar reglajes desde</label><select id="selClonarSetup"></select><button onclick="mxGar.clonarSetup()">📋 CLONAR SETUP DE OTRO VEHÍCULO</button></div>') +
           '<div id="escenaGaraje"></div>' +
           '<div class="grid2"><div><label style="font-size:10px;color:#aaa">MODELO</label><input id="gMod" placeholder="Losi Promoto-MX"></div><div><label style="font-size:10px;color:#aaa">DORSAL</label><input id="gDor" placeholder="46"></div></div>' +
-          '<button type="button" onclick="mxGar.eliminarMoto()" style="width:100%;margin:5px 0;background:#9b1c31;color:#fff">🗑️ ELIMINAR</button>' +
+          '<button type="button" class="'+(_s.cfg.galeriaUnificada?'garaje-eliminar-moto':'')+'" onclick="mxGar.eliminarMoto()"'+(_s.cfg.galeriaUnificada?'':' style="width:100%;margin:5px 0;background:#9b1c31;color:#fff"')+'>🗑️ '+(_s.cfg.galeriaUnificada?'Eliminar Moto':'ELIMINAR')+'</button>' +
           '<div style="font-size:11px;color:#0dcaf0;font-weight:bold;margin:4px 0 6px">📸 FOTOS DE TU VEHÍCULO</div>' +
           '<div class="foto-acciones-compartidas" role="group" aria-label="Acciones de la foto seleccionada">' +
             '<button type="button" data-foto-accion="abrirCamFoto" onclick="mxGar.accionFotoSeleccionada(\'abrirCamFoto\')">📷 Hacer foto</button>' +
@@ -622,12 +634,12 @@ var mxGar = (function() {
               '<button onclick="vibrar();mxGar.addCol(20,110,255,\'INF\')" title="Azul" style="background:#146eff;width:28px;height:26px;padding:0"></button>' +
               '<button onclick="vibrar();mxGar.addCol(255,20,147,\'SUP\')" title="Magenta Fluor" style="background:#ff1493;width:28px;height:26px;padding:0"></button>' +
               '<button onclick="vibrar();mxGar.addCol(0,229,255,\'SUP\')" title="Cian" style="background:#00e5ff;width:28px;height:26px;padding:0"></button>' +
-              '<button onclick="vibrar();mxGar.limpiarCols()" style="background:#dc3545;color:#fff;padding:5px 8px;font-size:10px">Limpiar</button>' +
+              '<button onclick="vibrar();mxGar.limpiarCols()" style="background:'+(_s.cfg.galeriaUnificada?'#333':'#dc3545')+';color:#fff;padding:5px 8px;font-size:10px">Limpiar</button>' +
             '</div>' +
             '<label for="manualColGar" style="font-size:10px;color:#aaa">Color manual</label><input id="manualColGar" type="color" value="#ff0000"><button type="button" onclick="mxGar.addManualCol()">➕ Añadir color</button>' +
             '<button onclick="vibrar(25);mxGar.guardarFirma()" style="width:100%;background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;font-size:11px">💾 GUARDAR FIRMA EN NUBE</button>' +
           '</div>' +
-          '<details class="garaje-acordeon garaje-setup"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '><summary>🔧 SETUP</summary>' +
+          '<details class="garaje-acordeon garaje-setup"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '><summary>'+(_s.cfg.galeriaUnificada?'🔧 SETUP DE CARRERA':'🔧 SETUP')+'</summary>' +
           '<b style="color:#0dcaf0;font-size:11px">🔧 FICHA TÉCNICA DE REGLAJES</b>' +
           '<p class="setup-notice">Los reglajes son valores de referencia para el vehículo activo; comprueba el montaje real. La app no los mide ni programa. Al guardar, reglajes y notas son visibles en el circuito. Guarda antes de compartir o publicar.</p>' +
           '<div id="asistenteFichaGar">'+(_s.cfg.ingeniero ? mxIngeniero.formulario() : '')+'</div>' +
@@ -640,7 +652,7 @@ var mxGar = (function() {
           '<div class="garaje-guardar" style="display:flex;gap:6px;margin:14px auto 4px">' +
             '<button onclick="vibrar(25);mxGar.guardarMoto()" style="background:linear-gradient(180deg,#ffe066,#f59f00);color:#000">💾 GUARDAR SETUP</button>' +
           '</div></details>' +
-          '<details class="garaje-acordeon garaje-mantenimiento"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '><summary>🛠️ MANT.<span id="resumenDesgasteGar"></span></summary>' +
+          '<details class="garaje-acordeon garaje-mantenimiento"' + (_s.cfg.galeriaUnificada ? '' : ' open') + '><summary>'+(_s.cfg.galeriaUnificada?'🛠️ MANTENIMIENTO':'🛠️ MANT.')+' <span id="resumenDesgasteGar"></span></summary>' +
           '<div id="infoDesgasteGar" style="margin-top:8px;font-size:11px;color:#aaa;background:#101218;padding:7px;border-radius:7px"></div></details>' +
         '</div>';
       if (_s.cfg.galeriaUnificada) {
@@ -761,6 +773,173 @@ var mxGar = (function() {
         '<div id="estadoRecorteFoto" role="status" aria-live="polite"></div></div></div>';
       document.body.appendChild(editor);
     }
+    if (sg && _s.cfg.galeriaUnificada) instalarModalesGaraje(sg,opcionesCategoriasWizard);
+  }
+
+  function instalarModalesGaraje(sg,opcionesCategoriasWizard) {
+    if(!sg || document.getElementById("garajeWizardModal"))return;
+    var gestion=document.createElement("div");
+    gestion.id="garajeGestionModal";
+    gestion.className="garaje-modal-overlay";
+    gestion.hidden=true;
+    gestion.setAttribute("role","dialog");
+    gestion.setAttribute("aria-modal","true");
+    gestion.setAttribute("aria-labelledby","garajeGestionTitulo");
+    gestion.innerHTML='<section class="garaje-modal">'+
+      '<header><h2 id="garajeGestionTitulo">⚙️ Gestionar Garaje</h2><button type="button" class="garaje-modal-cerrar" aria-label="Cerrar" onclick="mxGar.cerrarModalGaraje(\'garajeGestionModal\')">✕</button></header>'+
+      '<div class="garaje-modal-contenido" id="garajeGestionContenido"></div></section>';
+    document.body.appendChild(gestion);
+    var gestionContenido=gestion.querySelector("#garajeGestionContenido");
+    [sg.querySelector(".garaje-nombre-piloto"),sg.querySelector(".garaje-categoria-edicion")].forEach(function(nodo){if(nodo)gestionContenido.appendChild(nodo);});
+    var identidad=sg.querySelector("#gMod");
+    if(identidad)gestionContenido.appendChild(identidad.closest(".grid2"));
+    var clonar=sg.querySelector(".setup-tools");
+    if(clonar)gestionContenido.appendChild(clonar);
+    var paddock=sg.querySelector(".garaje-paddock");
+    if(paddock)gestionContenido.appendChild(paddock);
+    var eliminar=sg.querySelector(".garaje-eliminar-moto");
+    if(eliminar)gestionContenido.appendChild(eliminar);
+    var panelGestion=sg.querySelector(".garaje-gestion");
+    if(panelGestion)panelGestion.remove();
+
+    var setupModal=document.createElement("div");
+    setupModal.id="garajeSetupModal";
+    setupModal.className="garaje-modal-overlay";
+    setupModal.hidden=true;
+    setupModal.setAttribute("role","dialog");
+    setupModal.setAttribute("aria-modal","true");
+    setupModal.setAttribute("aria-labelledby","garajeSetupTitulo");
+    setupModal.innerHTML='<section class="garaje-modal">'+
+      '<header><h2 id="garajeSetupTitulo">🔧 Setup de carrera</h2><button type="button" class="garaje-modal-cerrar" aria-label="Cerrar" onclick="mxGar.cerrarModalGaraje(\'garajeSetupModal\')">✕</button></header>'+
+      '<div class="garaje-modal-contenido" id="garajeSetupContenido"></div></section>';
+    document.body.appendChild(setupModal);
+    var setup=sg.querySelector(".garaje-setup");
+    if(setup) {
+      setupModal.querySelector("#garajeSetupContenido").appendChild(setup);
+      setup.addEventListener("input",function(ev){
+        actualizarFichaCarrusel(ev);
+        programarBorradorSetup();
+        if(ev.target.closest && ev.target.closest(".garaje-setup") && _s.cfg.onSetupPreview)_s.cfg.onSetupPreview();
+      });
+      setup.addEventListener("change",function(ev){
+        actualizarFichaCarrusel(ev);
+        programarBorradorSetup();
+        if(ev.target.id==="setup_propulsion")actualizarPropulsionGar();
+        if(ev.target.id==="gDisc" && _s.cfg.ingeniero)mxIngeniero.previsualizar(true);
+        if(ev.target.closest && ev.target.closest(".garaje-setup") && _s.cfg.onSetupPreview)_s.cfg.onSetupPreview();
+      });
+      setup.addEventListener("click",function(ev){
+        var resumen=ev.target.closest && ev.target.closest(".setup-group>summary");
+        if(!resumen)return;
+        var grupo=resumen.parentElement;
+        setTimeout(function(){
+          if(!grupo.open)return;
+          setup.querySelectorAll(".setup-group[open]").forEach(function(otro){if(otro!==grupo)otro.open=false;});
+        },0);
+      });
+    }
+
+    var mantenimiento=document.createElement("div");
+    mantenimiento.id="garajeMantenimientoModal";
+    mantenimiento.className="garaje-modal-overlay";
+    mantenimiento.hidden=true;
+    mantenimiento.setAttribute("role","dialog");
+    mantenimiento.setAttribute("aria-modal","true");
+    mantenimiento.setAttribute("aria-labelledby","garajeMantenimientoTitulo");
+    mantenimiento.innerHTML='<section class="garaje-modal">'+
+      '<header><h2 id="garajeMantenimientoTitulo">🛠️ Mantenimiento y baterías</h2><button type="button" class="garaje-modal-cerrar" aria-label="Cerrar" onclick="mxGar.cerrarModalGaraje(\'garajeMantenimientoModal\')">✕</button></header>'+
+      '<div class="garaje-modal-contenido" id="garajeMantenimientoContenido"></div></section>';
+    document.body.appendChild(mantenimiento);
+    var mantenimientoContenido=mantenimiento.querySelector("#garajeMantenimientoContenido");
+    var panelMantenimiento=sg.querySelector(".garaje-mantenimiento"), baterias=document.getElementById("parqueBateriasP");
+    if(panelMantenimiento)mantenimientoContenido.appendChild(panelMantenimiento);
+    if(baterias)mantenimientoContenido.appendChild(baterias);
+
+    var wizard=document.createElement("div");
+    wizard.id="garajeWizardModal";
+    wizard.className="garaje-modal-overlay";
+    wizard.hidden=true;
+    wizard.setAttribute("role","dialog");
+    wizard.setAttribute("aria-modal","true");
+    wizard.setAttribute("aria-labelledby","garajeWizardTitulo");
+    wizard.innerHTML='<section class="garaje-modal garaje-wizard">'+
+      '<header><div><span class="garaje-wizard-kicker">TALLER · ASISTENTE</span><h2 id="garajeWizardTitulo">Nueva moto</h2></div><button type="button" class="garaje-modal-cerrar" aria-label="Cerrar" onclick="mxGar.cerrarWizardGaraje()">✕</button></header>'+
+      '<div class="garaje-modal-contenido">'+
+        '<section data-garaje-step="identidad"><p>Cuéntanos qué moto vas a preparar.</p><label for="garajeWizardCategoria">Categoría</label><select id="garajeWizardCategoria">'+opcionesCategoriasWizard+'</select><label for="garajeWizardModelo">Modelo</label><input id="garajeWizardModelo" maxlength="60" placeholder="Losi Promoto-MX"><label for="garajeWizardDorsal">Dorsal</label><input id="garajeWizardDorsal" maxlength="8" inputmode="numeric" placeholder="46"><button type="button" class="garaje-btn-verde garaje-wizard-siguiente" onclick="mxGar.continuarWizardIdentidad()">Siguiente →</button></section>'+
+        '<section data-garaje-step="foto" hidden><p id="garajeWizardFotoTexto">Haz una foto clara de la moto para preparar su ficha.</p><button type="button" class="garaje-btn-verde garaje-wizard-siguiente" onclick="mxGar.tomarFotoWizard()">📷 Abrir cámara</button><button type="button" class="garaje-btn-gris" onclick="mxGar.elegirFotoWizard()">Elegir de galería</button><button type="button" class="garaje-btn-gris" onclick="mxGar.cerrarWizardGaraje()">Ahora no</button></section>'+
+        '<section data-garaje-step="procesando" hidden><div class="garaje-wizard-loader" aria-hidden="true"></div><p id="garajeWizardProcesando" role="status" aria-live="polite">Preparando foto y colores…</p></section>'+
+        '<section data-garaje-step="confirmar" hidden><p class="garaje-wizard-pregunta">¿Todo correcto?</p><div id="garajeWizardResumen" class="garaje-wizard-resumen"></div><div id="garajeWizardFirma"></div><div class="garaje-wizard-acciones"><button type="button" class="garaje-btn-verde" onclick="mxGar.guardarWizardGaraje()">✅ SÍ, GUARDAR MOTO</button><details id="garajeWizardManual"><summary class="garaje-btn-gris">✏️ Ajustar recorte o colores a mano</summary><div class="garaje-wizard-manual"></div></details></div></section>'+
+        '<section data-garaje-step="compartir" hidden><p class="garaje-wizard-pregunta">🌍 ¿Quieres compartirla en Paddock?</p><button type="button" class="garaje-btn-naranja" onclick="mxGar.publicarWizardGaraje()">Publicar en Paddock</button><button type="button" class="garaje-btn-gris" onclick="mxGar.cerrarWizardGaraje()">Ahora no</button></section>'+
+        '<div id="garajeWizardEstado" role="status" aria-live="polite"></div>'+
+      '</div></section>';
+    document.body.appendChild(wizard);
+    var categoriaWizard=wizard.querySelector("#garajeWizardCategoria"), modeloWizard=wizard.querySelector("#garajeWizardModelo");
+    categoriaWizard.addEventListener("change",function(){
+      var anterior=this.dataset.categoriaModeloAnterior||"";
+      if(modeloWizard.value.trim()===(modelosCategoria[anterior]||""))modeloWizard.value=modelosCategoria[this.value]||"";
+      this.dataset.categoriaModeloAnterior=this.value;
+    });
+
+    var fotosManual=wizard.querySelector(".garaje-wizard-manual");
+    var contenidoWizard=wizard.querySelector(".garaje-modal-contenido");
+    ["fotoCamaraNativa","fotoGaleria"].forEach(function(id){var nodo=document.getElementById(id);if(nodo)contenidoWizard.appendChild(nodo);});
+    var estadoFotos=document.getElementById("estadoFotosGar");
+    if(estadoFotos)fotosManual.appendChild(estadoFotos);
+    var tituloFotos=sg.querySelector("#gridFotosGar").previousElementSibling;
+    [tituloFotos,sg.querySelector(".foto-acciones-compartidas"),sg.querySelector("#gridFotosGar")].forEach(function(nodo){if(nodo)fotosManual.appendChild(nodo);});
+    var boxCap=document.getElementById("boxCapGar");
+    if(boxCap)fotosManual.appendChild(boxCap);
+    var firma=sg.querySelector(".garaje-firma");
+    if(firma)wizard.querySelector("#garajeWizardFirma").appendChild(firma);
+    wizard.querySelector("#garajeWizardManual").addEventListener("toggle",function(){
+      if(this.open)requestAnimationFrame(function(){centrarFotoSeleccionada(false);});
+    });
+    var panelFotos=sg.querySelector(".garaje-fotos");
+    if(panelFotos)panelFotos.remove();
+  }
+
+  function mostrarPasoWizardGaraje(paso) {
+    var modal=document.getElementById("garajeWizardModal");
+    if(!modal)return;
+    modal.querySelectorAll("[data-garaje-step]").forEach(function(panel){panel.hidden=panel.getAttribute("data-garaje-step")!==paso;});
+  }
+
+  function actualizarResumenWizardGaraje() {
+    var contexto=_wizardGaraje, resumen=document.getElementById("garajeWizardResumen"), firma=document.getElementById("garajeWizardFirma");
+    if(!contexto || !contexto.moto || !resumen || !firma)return;
+    var moto=contexto.moto, foto=mxFotoHangar(moto), categoria=mxCategoriaMeta(moto.disc);
+    resumen.innerHTML=(mxFotoDataValida(foto)?'<img src="'+esc(foto)+'" alt="Foto preparada de '+esc(moto.modelo||"moto")+'">':'<div class="garaje-wizard-sin-foto">Foto pendiente</div>')+
+      '<div><strong>'+esc(moto.modelo||"Moto")+'</strong><span>'+esc(categoria?categoria.nombre:moto.disc)+' · Dorsal #'+esc(moto.dorsal||"--")+'</span></div>';
+  }
+
+  function procesarFotoWizardGaraje(slot) {
+    var contexto=_wizardGaraje, estado=document.getElementById("garajeWizardEstado");
+    if(!contexto || !contexto.moto || _s.motos[_s.idx]!==contexto.moto)return Promise.resolve(false);
+    contexto.slot=slot;
+    mostrarPasoWizardGaraje("procesando");
+    estado.textContent="Quitando el fondo y detectando los colores de la moto…";
+    return mxGar.quitarFondoIA(slot).then(function(recorteCorrecto){
+      if(_wizardGaraje!==contexto)return false;
+      if(!recorteCorrecto)return false;
+      estado.textContent="Fondo listo. Extrayendo colores…";
+      return mxGar.detectarColoresFoto(slot).then(function(colores){return Array.isArray(colores)&&colores.length>0;});
+    }).then(function(coloresDetectados){
+      if(_wizardGaraje!==contexto)return false;
+      contexto.procesado=!!coloresDetectados;
+      mostrarPasoWizardGaraje("confirmar");
+      actualizarResumenWizardGaraje();
+      estado.textContent=coloresDetectados?"Foto recortada y firma de colores detectada. Revisa el resultado antes de guardar.":
+        "La foto está guardada, pero el procesado automático no se completó. Puedes ajustar el recorte o los colores manualmente.";
+      return !!coloresDetectados;
+    }).catch(function(err){
+      console.error("No se pudo procesar automáticamente la foto del garaje:",err);
+      if(_wizardGaraje===contexto){
+        mostrarPasoWizardGaraje("confirmar");
+        actualizarResumenWizardGaraje();
+        estado.textContent="No se pudo completar el procesado automático: "+err.message+". La foto original se conserva; puedes continuar o ajustar manualmente.";
+      }
+      return false;
+    });
   }
 
   function actualizarPropulsionGar() {
@@ -828,12 +1007,13 @@ var mxGar = (function() {
     var carrusel = document.querySelector(".garaje-carrusel");
     if (!carrusel) return;
     carrusel.innerHTML = indicesVehiculosCategoria().map(function(i) {
-      var moto=_s.motos[i], tipo=mxEtiquetaVehiculo(moto.disc), complemento=tipo==="coche"?"del coche":"de la moto";
+      var moto=_s.motos[i], tipo=mxEtiquetaVehiculo(moto.disc), categoria=mxCategoriaMeta(moto.disc), complemento=tipo==="coche"?"del coche":"de la moto";
       var slots = slotsFotoCarrusel(moto), slot = i === _s.idx && slots.indexOf(_fotoCarrusel) >= 0 ? _fotoCarrusel : null;
       var foto = slot === null ? mxFotoHangar(moto) : fotoCarrusel(moto,slot);
       var imagen = mxFotoDataValida(foto) ? '<img src="' + esc(foto) + '" alt="Foto '+complemento+' · ' + esc(moto.modelo || "vehículo") + '">' : '<div class="garaje-carrusel-sin-foto">Sin foto '+complemento+'</div>';
       return '<article class="garaje-ficha-moto' + (i === _s.idx ? ' activa' : '') + '" data-moto-indice="' + i + '" role="group" aria-label="Ficha de ' + esc(moto.modelo || "vehículo") + ' · '+tipo+'" onclick="mxGar.seleccionarMotoCarrusel(' + i + ')">' +
         '<button type="button" class="garaje-ficha-titulo" aria-pressed="' + (i === _s.idx) + '" onclick="event.stopPropagation();mxGar.seleccionarMotoCarrusel(' + i + ')">' + esc(moto.modelo || "Vehículo") + ' · #' + esc(moto.dorsal || "--") + '</button>' +
+        '<span class="garaje-ficha-categoria">'+esc(categoria?categoria.nombre:moto.disc)+'</span>' +
         (i === _s.idx && _s.cfg.mostrarModelos3D !== false ? '<div id="selectorModelo3DGar" class="selector-modelo3d"></div>' : '') +
         '<div class="garaje-ficha-imagen">' + imagen + '</div>' +
         (i === _s.idx ? '<div class="garaje-ficha-acciones-foto"><button type="button" onclick="event.stopPropagation();mxGar.alternarFotoCarrusel(-1)"' + (slots.length < 2 ? ' disabled' : '') + '>‹ Foto anterior</button><button type="button" onclick="event.stopPropagation();mxGar.alternarFotoCarrusel(1)"' + (slots.length < 2 ? ' disabled' : '') + '>Foto siguiente ›</button></div>' +
@@ -1007,6 +1187,146 @@ var mxGar = (function() {
     sincronizarEtiquetaBLE:encolarCategoriaNube,
     sincronizarTandaNube:sincronizarTandaNube,
     colorMoto3D: colorMoto3D, colorHex3D: colorHex3D,
+    abrirSeccionGaraje:function(nombre) {
+      var panel=document.querySelector(".garaje-setup");
+      if(nombre!=="setup"||!panel)return;
+      var modal=document.getElementById("garajeSetupModal");
+      if(modal){modal.hidden=false;modal.style.display="flex";}
+      panel.open=true;
+      panel.scrollIntoView({behavior:"smooth",block:"start"});
+    },
+    abrirGestionGaraje:function() {
+      var modal=document.getElementById("garajeGestionModal");
+      if(modal){modal.hidden=false;modal.style.display="flex";}
+    },
+    abrirMantenimientoGaraje:function() {
+      var modal=document.getElementById("garajeMantenimientoModal");
+      if(modal){modal.hidden=false;modal.style.display="flex";}
+      var panel=document.querySelector("#garajeMantenimientoContenido .garaje-mantenimiento");
+      var baterias=document.getElementById("parqueBateriasP");
+      if(panel)panel.open=true;
+      if(baterias)baterias.open=true;
+    },
+    cerrarModalGaraje:function(id) {
+      var modal=document.getElementById(id);
+      if(modal){modal.hidden=true;modal.style.removeProperty("display");}
+    },
+    abrirAsistenteFoto:function() {
+      var moto=_s.motos[_s.idx];
+      if(!moto)return false;
+      var slot=Number.isInteger(moto.fotoShowroomSlot)&&moto.fotoShowroomSlot>=0&&moto.fotoShowroomSlot<4?moto.fotoShowroomSlot:0;
+      if(!moto.fotos || !moto.fotos[slot]) {
+        var disponible=Array.isArray(moto.fotos)?moto.fotos.findIndex(Boolean):-1;
+        if(disponible>=0)slot=disponible;
+      }
+      _fotoSeleccionada=slot;
+      _wizardGaraje={tipo:"foto",moto:moto,slot:slot,procesado:false};
+      var titulo=document.getElementById("garajeWizardTitulo");
+      if(titulo)titulo.textContent="Actualizar foto y colores";
+      mostrarPasoWizardGaraje("foto");
+      actualizarResumenWizardGaraje();
+      var modal=document.getElementById("garajeWizardModal");
+      if(modal){modal.hidden=false;modal.style.display="flex";}
+      document.getElementById("garajeWizardEstado").textContent="Captura o elige una foto lateral o frontal de la moto.";
+      this.tomarFotoWizard();
+      return true;
+    },
+    abrirWizardMoto:function() {
+      var modal=document.getElementById("garajeWizardModal"), moto=_s.motos[_s.idx]||{};
+      if(!modal)return false;
+      _wizardGaraje={tipo:"nueva",moto:null,slot:0,procesado:false};
+      document.getElementById("garajeWizardTitulo").textContent="Nueva moto";
+      var categoria=document.getElementById("garajeWizardCategoria");
+      var modelo=document.getElementById("garajeWizardModelo");
+      var dorsal=document.getElementById("garajeWizardDorsal");
+      categoria.value=Object.prototype.hasOwnProperty.call(modelosCategoria,moto.disc)?moto.disc:"MX";
+      modelo.value=modelosCategoria[categoria.value]||"";
+      categoria.dataset.categoriaModeloAnterior=categoria.value;
+      dorsal.value="";
+      mostrarPasoWizardGaraje("identidad");
+      document.getElementById("garajeWizardEstado").textContent="";
+      modal.hidden=false;
+      modal.style.display="flex";
+      modelo.focus();
+      return true;
+    },
+    continuarWizardIdentidad:function() {
+      var categoria=document.getElementById("garajeWizardCategoria").value;
+      var modelo=document.getElementById("garajeWizardModelo").value.trim();
+      var dorsal=document.getElementById("garajeWizardDorsal").value.trim()||"1";
+      var estado=document.getElementById("garajeWizardEstado");
+      if(!Object.prototype.hasOwnProperty.call(modelosCategoria,categoria)||!modelo) {
+        estado.textContent="Selecciona una categoría y escribe el modelo de la moto.";
+        return false;
+      }
+      if(_s.cfg.puedeCambiarCategoria && categoria!==_s.motos[_s.idx].disc && !_s.cfg.puedeCambiarCategoria()) {
+        estado.textContent="Detén la sesión antes de crear una moto de otra categoría.";
+        return false;
+      }
+      if(!this.nuevaMoto(modelo,dorsal,categoria)) {
+        estado.textContent="No se pudo crear la moto en este dispositivo.";
+        return false;
+      }
+      _wizardGaraje={tipo:"nueva",moto:_s.motos[_s.idx],slot:0,procesado:false};
+      document.getElementById("garajeWizardTitulo").textContent="Captura rápida";
+      document.getElementById("garajeWizardFotoTexto").textContent="Haz una foto clara de la moto para preparar su ficha.";
+      mostrarPasoWizardGaraje("foto");
+      estado.textContent="Ficha creada. Abriendo la cámara…";
+      this.tomarFotoWizard();
+      return true;
+    },
+    tomarFotoWizard:function() {
+      if(!_wizardGaraje || !_wizardGaraje.moto || _s.motos[_s.idx]!==_wizardGaraje.moto)return false;
+      _fotoSeleccionada=_wizardGaraje.slot;
+      this.abrirCamFoto(_wizardGaraje.slot);
+      return true;
+    },
+    elegirFotoWizard:function() {
+      if(!_wizardGaraje || !_wizardGaraje.moto || _s.motos[_s.idx]!==_wizardGaraje.moto)return false;
+      _fotoSeleccionada=_wizardGaraje.slot;
+      this.abrirGaleriaFoto(_wizardGaraje.slot);
+      return true;
+    },
+    cerrarWizardGaraje:function() {
+      var modal=document.getElementById("garajeWizardModal");
+      if(modal){modal.hidden=true;modal.style.removeProperty("display");}
+      _wizardGaraje=null;
+    },
+    guardarWizardGaraje:function() {
+      var contexto=_wizardGaraje, estado=document.getElementById("garajeWizardEstado");
+      if(!contexto || !contexto.moto || _s.motos[_s.idx]!==contexto.moto) {
+        estado.textContent="La moto activa cambió. Vuelve a abrir el asistente antes de guardar.";
+        return false;
+      }
+      var moto=contexto.moto, coloresAnteriores=moto.colores, pinturaAnterior=moto.color3d;
+      moto.colores=_s.cols.slice();
+      if(_s.cols.length) {
+        var pintura=this.colorHex3D(_s.cols[0]);
+        if(pintura)moto.color3d=pintura;
+      }
+      if(!saveMotos()) {
+        moto.colores=coloresAnteriores;
+        moto.color3d=pinturaAnterior;
+        estado.textContent="No se pudo guardar la moto. Libera espacio o revisa los permisos de almacenamiento.";
+        return false;
+      }
+      contexto.confirmado=true;
+      this.subirNube();
+      encolarCategoriaNube(contexto.moto);
+      if(contexto.tipo==="nueva") {
+        document.getElementById("garajeWizardTitulo").textContent="Moto guardada";
+        mostrarPasoWizardGaraje("compartir");
+        estado.textContent="La moto se guardó en el garaje.";
+      } else {
+        estado.textContent="Foto y colores guardados.";
+        this.cerrarWizardGaraje();
+      }
+      return true;
+    },
+    publicarWizardGaraje:function() {
+      this.publicarPaddock();
+      this.cerrarWizardGaraje();
+    },
     aplicarColorCapturado3D: function(color) {
       var hex=colorHex3D(color);
       if (!hex) throw new Error("No se pudo interpretar el color para el visor 3D.");
@@ -1050,36 +1370,51 @@ var mxGar = (function() {
     detectarColoresFoto: function(slot) {
       var moto=_s.motos[_s.idx], indice=Number.isInteger(slot)?slot:_fotoSeleccionada, fuente=moto&&moto.fotosRecortadas&&moto.fotosRecortadas[indice];
       var estado=document.getElementById("estadoFotosGar");
-      if(!fuente){estado.textContent="Selecciona una foto y aplica Fondo IA antes de detectar colores.";return;}
+      if(!fuente){estado.textContent="Selecciona una foto y aplica Fondo IA antes de detectar colores.";return Promise.resolve(null);}
       var img=new Image(), self=this;
-      img.onload=function(){
-        if(_s.motos[_s.idx]!==moto || !moto.fotosRecortadas || moto.fotosRecortadas[indice]!==fuente){estado.textContent="La foto o la moto cambió; vuelve a detectar los colores.";return;}
-        try {
-        var cv=document.createElement("canvas"),escala=Math.min(1,240/img.naturalWidth,160/img.naturalHeight);
-        cv.width=Math.max(1,Math.round(img.naturalWidth*escala));cv.height=Math.max(1,Math.round(img.naturalHeight*escala));
-        var cx=cv.getContext("2d",{willReadFrequently:true});cx.drawImage(img,0,0,cv.width,cv.height);
-        var pixels=cx.getImageData(0,0,cv.width,cv.height).data, cubetas={};
-        for(var y=0;y<cv.height;y+=2)for(var x=0;x<cv.width;x+=2){
-          var k=(y*cv.width+x)*4;
-          if(pixels[k+3]<=200)continue;
-          var r=pixels[k],g=pixels[k+1],b=pixels[k+2],color=mxAnalizarColorVivo(r,g,b);
-          if(!color)continue;
-          var zona=y<cv.height/2?"SUP":"INF",clave=zona+"_"+color.nombre+"_"+Math.round(r/32)+"_"+Math.round(g/32)+"_"+Math.round(b/32);
-          if(!cubetas[clave])cubetas[clave]={cnt:0,r:0,g:0,b:0,zona:zona};
-          cubetas[clave].cnt++;cubetas[clave].r+=r;cubetas[clave].g+=g;cubetas[clave].b+=b;
-        }
-        var arr=Object.keys(cubetas).map(function(key){
-          var c=cubetas[key],r=Math.round(c.r/c.cnt),g=Math.round(c.g/c.cnt),b=Math.round(c.b/c.cnt);
-          return {cnt:c.cnt,r:r,g:g,b:b,zona:c.zona,hex:"rgb("+r+","+g+","+b+")",lab:rgbLab(r,g,b)};
-        }).filter(function(c){return c.cnt>=Math.max(3,Math.floor(cv.width*cv.height*0.0007));}).sort(function(a,b){return b.cnt-a.cnt;}).slice(0,6);
-        if(!arr.length){estado.textContent="El clasificador Antena no encontró colores suficientemente dominantes en el recorte.";return;}
-        _s.cols=arr;self._pintarMuestras();
-        if (self.aplicarColorCapturado3D(arr[0])===false) { estado.textContent="Colores detectados, pero no se pudo guardar el color 3D."; return; }
-        estado.textContent="Colores detectados en el recorte con el clasificador Antena. Revisa la firma y pulsa Guardar.";
-        } catch(err) { console.error("No se pudieron analizar los colores de la foto:",err); estado.textContent="No se pudieron analizar los colores: "+err.message; }
-      };
-      img.onerror=function(){estado.textContent="No se pudo cargar el recorte para analizar sus colores.";};
-      img.src=fuente;
+      return new Promise(function(resolve){
+        img.onload=function(){
+          if(_s.motos[_s.idx]!==moto || !moto.fotosRecortadas || moto.fotosRecortadas[indice]!==fuente){
+            estado.textContent="La foto o la moto cambió; vuelve a detectar los colores.";
+            resolve(null);
+            return;
+          }
+          try {
+            var cv=document.createElement("canvas"),escala=Math.min(1,240/img.naturalWidth,160/img.naturalHeight);
+            cv.width=Math.max(1,Math.round(img.naturalWidth*escala));cv.height=Math.max(1,Math.round(img.naturalHeight*escala));
+            var cx=cv.getContext("2d",{willReadFrequently:true});cx.drawImage(img,0,0,cv.width,cv.height);
+            var pixels=cx.getImageData(0,0,cv.width,cv.height).data, cubetas={};
+            for(var y=0;y<cv.height;y+=2)for(var x=0;x<cv.width;x+=2){
+              var k=(y*cv.width+x)*4;
+              if(pixels[k+3]<=200)continue;
+              var r=pixels[k],g=pixels[k+1],b=pixels[k+2],color=mxAnalizarColorVivo(r,g,b);
+              if(!color)continue;
+              var zona=y<cv.height/2?"SUP":"INF",clave=zona+"_"+color.nombre+"_"+Math.round(r/32)+"_"+Math.round(g/32)+"_"+Math.round(b/32);
+              if(!cubetas[clave])cubetas[clave]={cnt:0,r:0,g:0,b:0,zona:zona};
+              cubetas[clave].cnt++;cubetas[clave].r+=r;cubetas[clave].g+=g;cubetas[clave].b+=b;
+            }
+            var arr=Object.keys(cubetas).map(function(key){
+              var c=cubetas[key],r=Math.round(c.r/c.cnt),g=Math.round(c.g/c.cnt),b=Math.round(c.b/c.cnt);
+              return {cnt:c.cnt,r:r,g:g,b:b,zona:c.zona,hex:"rgb("+r+","+g+","+b+")",lab:rgbLab(r,g,b)};
+            }).filter(function(c){return c.cnt>=Math.max(3,Math.floor(cv.width*cv.height*0.0007));}).sort(function(a,b){return b.cnt-a.cnt;}).slice(0,6);
+            if(!arr.length){estado.textContent="El clasificador Antena no encontró colores suficientemente dominantes en el recorte.";resolve(null);return;}
+            _s.cols=arr;self._pintarMuestras();
+            if (self.aplicarColorCapturado3D(arr[0])===false) {
+              estado.textContent="Colores detectados, pero no se pudo guardar el color 3D.";
+              resolve(null);
+              return;
+            }
+            estado.textContent="Colores detectados en el recorte con el clasificador Antena. Revisa la firma y pulsa Guardar.";
+            resolve(arr);
+          } catch(err) {
+            console.error("No se pudieron analizar los colores de la foto:",err);
+            estado.textContent="No se pudieron analizar los colores: "+err.message;
+            resolve(null);
+          }
+        };
+        img.onerror=function(){estado.textContent="No se pudo cargar el recorte para analizar sus colores.";resolve(null);};
+        img.src=fuente;
+      });
     },
     addManualCol: function() {
       var hex=document.getElementById("manualColGar").value, r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
@@ -1240,6 +1575,10 @@ var mxGar = (function() {
       prepararFichaActiva(m);
       var clonar = document.getElementById("selClonarSetup");
       if (clonar) clonar.innerHTML = indicesVehiculosCategoria(m.disc).map(function(i){var b=_s.motos[i];return i === _s.idx ? "" : '<option value="' + i + '">' + esc(b.modelo || "Vehículo") + ' (#' + esc(b.dorsal || "--") + ')</option>'; }).join("");
+      var grupoClonar=document.querySelector(".garaje-clonar");
+      if(grupoClonar && _s.cfg.galeriaUnificada)grupoClonar.hidden=indicesVehiculosCategoria(m.disc).length<2;
+      var selectorMoto=document.getElementById("selMotoGar");
+      if(selectorMoto && _s.cfg.galeriaUnificada)selectorMoto.hidden=indicesVehiculosCategoria(m.disc).length<2;
       if (!Array.isArray(m.fotos)) m.fotos = ["", "", "", ""];
       var gn = document.getElementById("gNomPil"); if (gn) gn.value = _s.cfg.getNom();
       mxFichaPintar(m);
@@ -1263,6 +1602,7 @@ var mxGar = (function() {
       _s.cols = Array.isArray(m.colores) ? m.colores.slice() : [];
       pintarFotos(); pintarMuestras();
       pintarMantenimiento(m);
+      if(_wizardGaraje && _wizardGaraje.moto===m)actualizarResumenWizardGaraje();
     },
     registrarUsoMantenimiento: function(id, vueltas) {
       var m=_s.motos[_s.idx], cuenta=Number(vueltas);
@@ -1305,7 +1645,7 @@ var mxGar = (function() {
       pintarMantenimiento(m);
       return true;
     },
-    cambiarMoto: function(ix) {
+    cambiarMoto: function(ix, deferSync) {
       var indice=Number(ix) || 0;
       var destino=_s.motos[indice], anterior=_s.motos[_s.idx];
       if(!destino)return;
@@ -1319,8 +1659,13 @@ var mxGar = (function() {
       _s.idx=indice;
       if(typeof modoRally!=="undefined")modoRally=destino.disc==="RALLY";
       if(typeof modoPistaDemo!=="undefined")modoPistaDemo=destino.disc==="PISTA_1_5";
-      if(cambiaCategoria && !_s.cfg.demo){cargarHistorialActual();localStorage.setItem("mxp_categoria_"+_s.cfg.uid,mxCategoriaId(destino.disc));cargarCategoriasNube();}
-      this.pintarGaraje(); this.subirNube();
+      if(cambiaCategoria && !_s.cfg.demo){
+        cargarHistorialActual();
+        localStorage.setItem("mxp_categoria_"+_s.cfg.uid,mxCategoriaId(destino.disc));
+        if(!deferSync)cargarCategoriasNube();
+      }
+      this.pintarGaraje();
+      if(!deferSync)this.subirNube();
     },
     cambiarCategoria: function(disc) {
       disc=mxCategoriaDisc(disc);
@@ -1375,18 +1720,35 @@ var mxGar = (function() {
       if (!saveMotos()) { moto.color3d = anterior; return false; }
       if (_s.cfg.onGarageChange) _s.cfg.onGarageChange();
       if (_timerPintura3D) clearTimeout(_timerPintura3D);
+      if(_wizardGaraje && _wizardGaraje.moto===moto && !_wizardGaraje.confirmado)return true;
       _timerPintura3D = setTimeout(function(){
         _timerPintura3D = null;
         if (_s.motos[_s.idx] === moto) mxGar.subirNube();
       }, 500);
       return true;
     },
-    nuevaMoto: function() {
-      var disc=(_s.motos[_s.idx]||{}).disc||"MX";
-      var mod = prompt("Modelo del vehículo:", modelosCategoria[disc]||"Losi Promoto-MX"); if (!mod) return;
-      var dor = prompt("Numero de dorsal:", "46") || "1";
-      _s.motos.push(migrarReglajesLosi({ modelo: mod.trim(), dorsal: dor.trim(), disc: disc, colores: [], fotos: ["", "", "", ""], vtas: 0, setup: {} }));
-      _s.idx = _s.motos.length - 1; this.pintarGaraje(); this.guardarMoto();
+    nuevaMoto: function(modelo,dorsal,categoria) {
+      if(!arguments.length && _s.cfg.galeriaUnificada)return this.abrirWizardMoto();
+      if(!arguments.length) {
+        var discActual=(_s.motos[_s.idx]||{}).disc||"MX";
+        var modeloNuevo=prompt("Modelo del vehículo:",modelosCategoria[discActual]||"Losi Promoto-MX");
+        if(!modeloNuevo)return false;
+        var dorsalNuevo=prompt("Numero de dorsal:","46")||"1";
+        _s.motos.push(migrarReglajesLosi({modelo:modeloNuevo.trim(),dorsal:dorsalNuevo.trim(),disc:discActual,colores:[],fotos:["","","",""],vtas:0,setup:{}}));
+        _s.idx=_s.motos.length-1;
+        this.pintarGaraje();
+        return this.guardarMoto();
+      }
+      var disc=mxCategoriaDisc(categoria||(_s.motos[_s.idx]||{}).disc||"MX"), mod=String(modelo||"").trim(), dor=String(dorsal||"1").trim()||"1";
+      if(!Object.prototype.hasOwnProperty.call(modelosCategoria,disc)||!mod)return false;
+      if(disc!==(_s.motos[_s.idx]||{}).disc && _s.cfg.puedeCambiarCategoria && !_s.cfg.puedeCambiarCategoria())return false;
+      var moto=migrarReglajesLosi({modelo:mod,dorsal:dor,disc:disc,colores:[],fotos:["","","",""],vtas:0,setup:{ficha:{chasis:mod,terreno:terrenoCategoria[disc]}}});
+      _s.motos.push(moto);
+      var indice=_s.motos.length-1;
+      if(!saveMotos()){_s.motos.pop();return false;}
+      this.cambiarMoto(indice,!!_s.cfg.galeriaUnificada);
+      if(!_s.cfg.galeriaUnificada)encolarCategoriaNube(moto);
+      return true;
     },
     actualizarMotos: function() {
       var copia = JSON.stringify(_s.motos);
@@ -1513,24 +1875,44 @@ var mxGar = (function() {
       var seleccion = _seleccionFoto, archivo = input.files && input.files[0], estado = document.getElementById("estadoFotosGar");
       _seleccionFoto = null; input.value = "";
       if (!archivo || !seleccion) return;
-      if (!/^image\/(?:jpeg|jpg|png|webp|gif|bmp|avif|heic|heif)$/i.test(archivo.type)) { estado.textContent = "Formato no compatible. Selecciona una foto compatible con tu navegador."; return; }
+      if (!/^image\/(?:jpeg|jpg|png|webp|gif|bmp|avif|heic|heif)$/i.test(archivo.type)) {
+        estado.textContent = "Formato no compatible. Selecciona una foto compatible con tu navegador.";
+        var estadoWizard=document.getElementById("garajeWizardEstado");if(estadoWizard)estadoWizard.textContent=estado.textContent;
+        return;
+      }
       estado.textContent = "Preparando foto original…";
       var lector = new FileReader();
-      lector.onerror = function() { estado.textContent = "No se pudo leer la foto. Vuelve a intentarlo."; };
+      lector.onerror = function() {
+        estado.textContent = "No se pudo leer la foto. Vuelve a intentarlo.";
+        var estadoWizard=document.getElementById("garajeWizardEstado");if(estadoWizard)estadoWizard.textContent=estado.textContent;
+      };
       lector.onload = function() {
         var foto = lector.result, img = new Image();
-        img.onerror = function(){ estado.textContent = "No se pudo abrir la imagen seleccionada."; };
+        img.onerror = function(){
+          estado.textContent = "No se pudo abrir la imagen seleccionada.";
+          var estadoWizard=document.getElementById("garajeWizardEstado");if(estadoWizard)estadoWizard.textContent=estado.textContent;
+        };
         img.onload = function() {
           var m = seleccion.moto, slot = seleccion.slot;
-          if (_s.motos[_s.idx] !== m || m.fotos[slot] !== seleccion.original) { estado.textContent = "La moto o la foto cambió; vuelve a seleccionar la imagen."; return; }
+          if (_s.motos[_s.idx] !== m || m.fotos[slot] !== seleccion.original) {
+            estado.textContent = "La moto o la foto cambió; vuelve a seleccionar la imagen.";
+            var estadoWizard=document.getElementById("garajeWizardEstado");if(estadoWizard)estadoWizard.textContent=estado.textContent;
+            return;
+          }
           if (!Array.isArray(m.fotos)) m.fotos = ["", "", "", ""];
           if (!Array.isArray(m.fotosRecortadas)) m.fotosRecortadas = ["", "", "", ""];
           var anterior = m.fotos[slot], recorteAnterior = m.fotosRecortadas[slot], preferida = m.fotoShowroomSlot;
           try { m.fotos[slot] = mxOptimizarFoto(img, img.naturalWidth, img.naturalHeight); }
           catch (err) { console.error("No se pudo preparar la foto:", err); estado.textContent = "No se pudo preparar la foto: " + err.message; return; }
           m.fotosRecortadas[slot] = ""; m.fotoShowroomSlot = slot;
-          if (!saveMotos()) { m.fotos[slot] = anterior; m.fotosRecortadas[slot] = recorteAnterior; m.fotoShowroomSlot = preferida; estado.textContent = "No se pudo guardar la foto en el navegador."; return; }
+          if (!saveMotos()) {
+            m.fotos[slot] = anterior; m.fotosRecortadas[slot] = recorteAnterior; m.fotoShowroomSlot = preferida;
+            estado.textContent = "No se pudo guardar la foto en el navegador.";
+            var estadoWizard=document.getElementById("garajeWizardEstado");if(estadoWizard)estadoWizard.textContent=estado.textContent;
+            return;
+          }
           pintarFotos(); estado.textContent = "Foto original guardada. Puedes quitar el fondo con IA o retocarla.";
+          if(_wizardGaraje && _wizardGaraje.moto===m && _wizardGaraje.slot===slot)procesarFotoWizardGaraje(slot);
         };
         img.src = foto;
       };
@@ -1538,14 +1920,18 @@ var mxGar = (function() {
     },
     quitarFondoIA: function(slot) {
       var m = _s.motos[_s.idx], foto = m && m.fotos && m.fotos[slot], estado = document.getElementById("estadoFotosGar");
-      if (!foto) { estado.textContent = "Selecciona primero una foto."; return; }
-      if (_tareaIA) { estado.textContent = "Ya hay un recorte IA en curso. Espera a que termine."; return; }
+      if (!foto) { estado.textContent = "Selecciona primero una foto."; return Promise.resolve(false); }
+      if (_tareaIA) { estado.textContent = "Ya hay un recorte IA en curso. Espera a que termine."; return Promise.resolve(false); }
       var tarea = _tareaIA = {moto:m,slot:slot,original:foto,recorte:m.fotosRecortadas && m.fotosRecortadas[slot]};
       estado.textContent = "Recortando moto y piloto con IA (puede tardar unos segundos la primera vez)...";
-      Promise.all([mxCargarModeloFoto(), fetch(foto).then(function(r){ if (!r.ok) throw new Error("No se pudo leer la foto original."); return r.blob(); })])
+      return Promise.all([mxCargarModeloFoto(), fetch(foto).then(function(r){ if (!r.ok) throw new Error("No se pudo leer la foto original."); return r.blob(); })])
         .then(function(resultados) {
           return resultados[0].removeBackground(resultados[1], {model:"isnet",output:{format:"image/png",quality:0.95},progress:function(key,actual,total) {
-            if (_tareaIA === tarea && total > 0) estado.textContent = "Recortando moto y piloto con IA (puede tardar unos segundos la primera vez)... " + Math.floor(actual*100/total) + "%";
+            if (_tareaIA === tarea && total > 0) {
+              estado.textContent = "Recortando moto y piloto con IA (puede tardar unos segundos la primera vez)... " + Math.floor(actual*100/total) + "%";
+              var progresoWizard=document.getElementById("garajeWizardEstado");
+              if(_wizardGaraje && _wizardGaraje.moto===m && progresoWizard)progresoWizard.textContent=estado.textContent;
+            }
           }});
         }).then(function(blob) {
           return new Promise(function(resolve,reject) {
@@ -1562,11 +1948,13 @@ var mxGar = (function() {
           if (!Array.isArray(m.fotosRecortadas)) m.fotosRecortadas = ["", "", "", ""];
           var anterior = m.fotosRecortadas[slot], preferida = m.fotoShowroomSlot;
           m.fotosRecortadas[slot] = resultado; m.fotoShowroomSlot = slot;
-          if (!saveMotos()) { m.fotosRecortadas[slot] = anterior; m.fotoShowroomSlot = preferida; estado.textContent = "No se pudo guardar el recorte en el navegador."; return; }
+          if (!saveMotos()) { m.fotosRecortadas[slot] = anterior; m.fotoShowroomSlot = preferida; estado.textContent = "No se pudo guardar el recorte en el navegador."; return false; }
           pintarFotos(); estado.textContent = "Recorte guardado. Revisa moto y piloto y retoca si es necesario.";
+          return true;
         }).catch(function(err) {
           console.error("No se pudo quitar el fondo con IA:",err);
           estado.textContent = "No se pudo quitar el fondo con IA: " + err.message + ". Comprueba la conexión y vuelve a intentarlo.";
+          return false;
         }).finally(function(){ if (_tareaIA === tarea) _tareaIA = null; });
     },
     descargarFoto: function(slot) {
