@@ -19,6 +19,7 @@ var mxTelemetriaBLE = (function() {
     eventosGpsClaveLeida="", ackGpsPendientes={}, ackGpsAvisos={}, ultimoPasoGpsCarrera=0,
     ultimaLapGpsSeq=0, ultimaActualizacionMapa=0, vmaxVozAt=0;
   var trackGpsSincronizado=false, trackReintentoAt=0;
+  var metaGpsBorrador=null,metaGpsBrujulaHandler=null,metaGpsBrujulaTimeout=0,metaGpsBrujulaGeneracion=0;
   var rangos={t1:[-55,300],t2:[-55,300],t3:[-55,300],v:[0,100],s:[-100,100],g:[-100,100],fb:[0,100],
     roll:[-180,180],pitch:[-180,180],yaw:[-2000,2000],gx:[-20,20],gy:[-20,20],gz:[-20,20],rx:[-2000,2000],ry:[-2000,2000],spd:[0,400],lat:[-90,90],lon:[-180,180],hdg:[0,360],hdop:[0,100]};
   function vehiculo(){return mxGar._s.motos[mxGar._s.idx]||{};}
@@ -1232,6 +1233,94 @@ var mxTelemetriaBLE = (function() {
       return {v:ultimaMuestra.v,t1:ultimaMuestra.t1,t2:ultimaMuestra.t2,spd:ultimaMuestra.spd,
         roll:ultimaMuestra.roll,pitch:ultimaMuestra.pitch,gx:ultimaMuestra.gx,gy:ultimaMuestra.gy,gz:ultimaMuestra.gz};
     }
+    function avisarMetaGps(texto) {
+      var el=document.getElementById("pistaMetaGpsAviso");
+      if(el)el.textContent=texto;
+      aviso(texto);
+    }
+    function normalizarRumboMetaGps(rumbo) {
+      return (Number(rumbo)%360+360)%360;
+    }
+    function actualizarPrevisualizacionMetaGps() {
+      if(!metaGpsBorrador)return Promise.resolve(false);
+      var campoRumbo=document.getElementById("pistaMetaGpsRumbo");
+      var campoAncho=document.getElementById("bleAnchoMetaGps");
+      var rumboTexto=campoRumbo?campoRumbo.value.trim():"";
+      var anchoTexto=campoAncho?campoAncho.value.trim():"";
+      var rumbo=Number(rumboTexto),ancho=Number(anchoTexto);
+      if(!rumboTexto || !Number.isFinite(rumbo) || rumbo<0 || rumbo>=360) {
+        var avisoRumbo=document.getElementById("pistaMetaGpsAviso");
+        if(avisoRumbo)avisoRumbo.textContent="El rumbo debe estar entre 0° y 359.9°.";
+        return Promise.resolve(false);
+      }
+      if(!anchoTexto || !Number.isFinite(ancho) || ancho<0.5 || ancho>100) {
+        var avisoAncho=document.getElementById("pistaMetaGpsAviso");
+        if(avisoAncho)avisoAncho.textContent="El ancho de meta debe estar entre 0.5 y 100 metros.";
+        return Promise.resolve(false);
+      }
+      metaGpsBorrador.rumbo=rumbo;metaGpsBorrador.anchoMetaMetros=ancho;
+      var avisoValidacion=document.getElementById("pistaMetaGpsAviso");
+      if(avisoValidacion)avisoValidacion.textContent="";
+      return mxTrazadoGps.previsualizarMetaGps(metaGpsBorrador);
+    }
+    function cancelarBrujulaMetaGps() {
+      metaGpsBrujulaGeneracion++;
+      if(metaGpsBrujulaHandler) {
+        window.removeEventListener("deviceorientation",metaGpsBrujulaHandler,true);
+        window.removeEventListener("deviceorientationabsolute",metaGpsBrujulaHandler,true);
+        metaGpsBrujulaHandler=null;
+      }
+      if(metaGpsBrujulaTimeout)clearTimeout(metaGpsBrujulaTimeout);
+      metaGpsBrujulaTimeout=0;
+    }
+    function apuntarBrujulaMetaGps() {
+      if(!metaGpsBorrador){avisarMetaGps("Primero captura una posición GPS válida.");return;}
+      cancelarBrujulaMetaGps();
+      var generacion=metaGpsBrujulaGeneracion,Sensor=window.DeviceOrientationEvent;
+      if(!Sensor){avisarMetaGps("Este dispositivo no ofrece brújula del navegador; ajusta el rumbo manualmente.");return;}
+      var permiso;
+      try {
+        permiso=typeof Sensor.requestPermission==="function"?Sensor.requestPermission():Promise.resolve("granted");
+      } catch(err) {
+        avisarMetaGps("No se pudo solicitar permiso de brújula: "+err.message);return;
+      }
+      Promise.resolve(permiso).then(function(resultado){
+        if(generacion!==metaGpsBrujulaGeneracion)return;
+        if(resultado!=="granted")throw new Error("Permiso de orientación denegado.");
+        function recibirOrientacion(evento) {
+          if(generacion!==metaGpsBrujulaGeneracion)return;
+          var rumbo=null;
+          if(Number.isFinite(evento.webkitCompassHeading))rumbo=evento.webkitCompassHeading;
+          else if(evento.absolute===true && Number.isFinite(evento.alpha)) {
+            var orientacionPantalla=window.screen&&window.screen.orientation&&
+              Number.isFinite(window.screen.orientation.angle)?window.screen.orientation.angle:
+              Number.isFinite(window.orientation)?window.orientation:0;
+            rumbo=360-Number(evento.alpha)+orientacionPantalla;
+          }
+          if(!Number.isFinite(rumbo))return;
+          cancelarBrujulaMetaGps();
+          metaGpsBorrador.rumbo=normalizarRumboMetaGps(rumbo);
+          var campoRumbo=document.getElementById("pistaMetaGpsRumbo");
+          if(campoRumbo)campoRumbo.value=metaGpsBorrador.rumbo.toFixed(1);
+          actualizarPrevisualizacionMetaGps();
+          avisarMetaGps("Rumbo de brújula capturado: "+metaGpsBorrador.rumbo.toFixed(1)+"°.");
+        }
+        metaGpsBrujulaHandler=recibirOrientacion;
+        window.addEventListener("deviceorientation",metaGpsBrujulaHandler,true);
+        window.addEventListener("deviceorientationabsolute",metaGpsBrujulaHandler,true);
+        metaGpsBrujulaTimeout=setTimeout(function(){
+          if(generacion!==metaGpsBrujulaGeneracion)return;
+          cancelarBrujulaMetaGps();
+          avisarMetaGps("No llegó un rumbo absoluto de la brújula. Comprueba permisos o ajusta el rumbo manualmente.");
+        },10000);
+        avisarMetaGps("Mueve el móvil para obtener el rumbo absoluto de la brújula…");
+      }).catch(function(err){
+        if(generacion!==metaGpsBrujulaGeneracion)return;
+        cancelarBrujulaMetaGps();
+        console.error("No se pudo leer la brújula del móvil:",err);
+        avisarMetaGps("No se pudo leer la brújula: "+err.message+" Ajusta el rumbo manualmente.");
+      });
+    }
   function procesarObjeto(obj,tanda) {
     if(!obj || typeof obj!=="object" || Array.isArray(obj))throw new Error("El paquete BLE no es un objeto JSON.");
     var cruda={};Object.keys(rangos).forEach(function(k){
@@ -1511,18 +1600,53 @@ var mxTelemetriaBLE = (function() {
       var campoAncho=document.getElementById("bleAnchoMetaGps");
       var avisoAncho=document.getElementById("pistaMetaGpsAviso");
       var configuracion=mxTrazadoGps.configuracionMeta();
-      if(campoAncho)campoAncho.value=configuracion&&Number.isFinite(Number(configuracion.anchoMetaMetros))?
-        String(configuracion.anchoMetaMetros):"2.5";
+      if(!muestrasFrescas || !ultimaMuestra || Date.now()-ultimaMuestraTs>3000 ||
+        !Number.isFinite(ultimaMuestra.lat) || !Number.isFinite(ultimaMuestra.lon) ||
+        Math.abs(ultimaMuestra.lat)>90 || Math.abs(ultimaMuestra.lon)>180 ||
+        !Number.isSafeInteger(Number(ultimaMuestra.sats)) || Number(ultimaMuestra.sats)<5) {
+        avisarMetaGps("Para marcar la meta se necesita una posición GPS reciente con al menos 5 satélites.");
+        return false;
+      }
+      cancelarBrujulaMetaGps();
+      metaGpsBorrador={lat:Number(ultimaMuestra.lat),lon:Number(ultimaMuestra.lon),sats:Number(ultimaMuestra.sats),
+        ts:ultimaMuestraTs,rumbo:configuracion&&Number.isFinite(Number(configuracion.rumboMeta))?
+          Number(configuracion.rumboMeta):Number.isFinite(ultimaMuestra.hdg)?normalizarRumboMetaGps(ultimaMuestra.hdg):0,
+        anchoMetaMetros:configuracion&&Number.isFinite(Number(configuracion.anchoMetaMetros))?
+          Number(configuracion.anchoMetaMetros):2.5};
+      if(campoAncho)campoAncho.value=String(metaGpsBorrador.anchoMetaMetros);
+      var campoRumbo=document.getElementById("pistaMetaGpsRumbo");
+      if(campoRumbo)campoRumbo.value=metaGpsBorrador.rumbo.toFixed(1);
       if(avisoAncho)avisoAncho.textContent="";
-      if(modal)modal.hidden=false;
-      if(campoAncho)campoAncho.focus();
-      return !!modal;
+      if(!modal){metaGpsBorrador=null;avisarMetaGps("No se encontró el cuadro para confirmar la meta GPS.");return false;}
+      modal.hidden=false;
+      actualizarPrevisualizacionMetaGps();
+      if(campoRumbo)campoRumbo.focus();else if(campoAncho)campoAncho.focus();
+      return true;
+    },
+    actualizarPrevisualizacionMetaGps:actualizarPrevisualizacionMetaGps,
+    ajustarRumboMetaGps:function(delta){
+      if(!metaGpsBorrador)return;
+      var campo=document.getElementById("pistaMetaGpsRumbo");
+      var actual=campo&&campo.value.trim()!==""?Number(campo.value):metaGpsBorrador.rumbo;
+      if(!Number.isFinite(actual)){avisarMetaGps("Introduce un rumbo válido entre 0° y 359.9°.");return;}
+      metaGpsBorrador.rumbo=normalizarRumboMetaGps(actual+Number(delta));
+      if(campo)campo.value=metaGpsBorrador.rumbo.toFixed(1);
+      actualizarPrevisualizacionMetaGps();
+    },
+    apuntarBrujulaMetaGps:apuntarBrujulaMetaGps,
+    cancelarMetaGps:function(){
+      cancelarBrujulaMetaGps();metaGpsBorrador=null;
     },
     confirmarMetaGps:function(){
       try {
-        if(!muestrasFrescas || !ultimaMuestra || Date.now()-ultimaMuestraTs>3000)
-          throw new Error("Espera una muestra GPS reciente antes de marcar la meta.");
-        mxTrazadoGps.marcarMetaGps(ultimaMuestra);
+        if(!metaGpsBorrador)throw new Error("Vuelve a capturar una posición GPS antes de guardar la meta.");
+        var campoRumbo=document.getElementById("pistaMetaGpsRumbo");
+        var campoAncho=document.getElementById("bleAnchoMetaGps");
+        if(!campoRumbo || !campoAncho)throw new Error("No se encontraron los campos de rumbo y ancho de meta.");
+        var rumboTexto=campoRumbo.value.trim(),anchoTexto=campoAncho.value.trim();
+        if(!rumboTexto || !anchoTexto)throw new Error("Introduce un rumbo y un ancho de meta válidos.");
+        metaGpsBorrador.rumbo=Number(rumboTexto);metaGpsBorrador.anchoMetaMetros=Number(anchoTexto);
+        mxTrazadoGps.marcarMetaGps(metaGpsBorrador,metaGpsBorrador.rumbo,metaGpsBorrador.anchoMetaMetros);
         var config=mxTrazadoGps.configuracionMeta();
         if(!config)throw new Error("La meta guardada no tiene una configuración BLE válida.");
         cerrarModalMetaGpsP();
@@ -1536,8 +1660,8 @@ var mxTelemetriaBLE = (function() {
         return true;
       } catch(err) {
         console.error("No se pudo marcar la meta GPS:",err);
-        var avisoAncho=document.getElementById("pistaMetaGpsAviso");
-        if(avisoAncho)avisoAncho.textContent=err.message;
+        var avisoError=document.getElementById("pistaMetaGpsAviso");
+        if(avisoError)avisoError.textContent=err.message;
         aviso("No se pudo marcar la meta GPS: "+err.message);
         return false;
       }
@@ -2537,6 +2661,8 @@ function seleccionarModoPistaP(modo, boton) {
 function cerrarModalMetaGpsP() {
   var modal=document.getElementById("pistaMetaGpsModal");
   if(modal)modal.hidden=true;
+  if(window.mxTelemetriaBLE && typeof window.mxTelemetriaBLE.cancelarMetaGps==="function")
+    window.mxTelemetriaBLE.cancelarMetaGps();
 }
 function abrirMapaPistaP() {
   var panel=document.getElementById("pistaMapaModalP");

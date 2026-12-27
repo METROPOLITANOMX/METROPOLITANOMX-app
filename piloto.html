@@ -43,6 +43,17 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
   #departamentoTelemetria #bleMapaEstado,#departamentoTelemetria #bleLeafletMap,#departamentoTelemetria #bleMapaVueltas{grid-column:1/-1}
   #departamentoTelemetria #bleLeafletMap{height:clamp(260px,55vh,560px)!important}
   #departamentoTelemetria .ble-gps-fall{background:transparent;border:0;font-size:20px}
+  body.piloto-hud .pista-meta-modal-box{width:min(520px,100%);max-height:92vh;overflow:auto}
+  body.piloto-hud .pista-meta-mapa{height:170px;min-height:150px;overflow:hidden;border:1px solid #35424d;border-radius:8px;background:#101820}
+  body.piloto-hud #pistaMetaGpsMapaEstado{min-height:18px;color:#aab5c2;font-size:11px}
+  body.piloto-hud .pista-meta-rumbo{display:grid;grid-template-columns:1fr;gap:7px}
+  body.piloto-hud .pista-meta-rumbo-controles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+  body.piloto-hud .pista-meta-rumbo-controles button{min-height:36px;padding:4px;font-size:12px}
+  body.piloto-hud .pista-meta-brujula{width:100%;min-height:38px}
+  @media(max-width:420px){
+    body.piloto-hud .pista-meta-rumbo-controles{grid-template-columns:repeat(2,minmax(0,1fr))}
+    body.piloto-hud .pista-meta-modal-box{padding:12px}
+  }
 </style>
 </head>
 <body class="piloto-hud showroom-activo sin-modelos-3d">
@@ -518,10 +529,24 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
       </section>
       <div id="pistaMetaGpsModal" class="pista-meta-modal" hidden role="dialog" aria-modal="true" aria-labelledby="pistaMetaGpsTitulo" onclick="if(event.target===this)cerrarModalMetaGpsP()">
         <div class="pista-meta-modal-box">
-          <b id="pistaMetaGpsTitulo">📍 Ancho de línea de meta</b>
-          <label for="bleAnchoMetaGps">Ancho de línea de meta (m)
-            <input id="bleAnchoMetaGps" type="number" min="0.5" max="100" step="0.1" value="2.5" inputmode="decimal">
-          </label>
+          <b id="pistaMetaGpsTitulo">📍 Ajusta el rumbo y ancho de la meta</b>
+          <div id="pistaMetaGpsMapa" class="pista-meta-mapa" role="img" aria-label="Previsualización satélite de la línea de meta y sentido de paso"></div>
+          <div id="pistaMetaGpsMapaEstado" role="status" aria-live="polite">La miniatura satélite se centrará en la posición capturada.</div>
+          <div class="pista-meta-rumbo">
+            <label for="pistaMetaGpsRumbo">Rumbo de paso (°)
+              <input id="pistaMetaGpsRumbo" type="number" min="0" max="359.9" step="0.1" value="0" inputmode="decimal" oninput="mxTelemetriaBLE.actualizarPrevisualizacionMetaGps()">
+            </label>
+            <div class="pista-meta-rumbo-controles" role="group" aria-label="Ajustar rumbo de paso">
+              <button type="button" class="pista-btn-neutral" onclick="mxTelemetriaBLE.ajustarRumboMetaGps(-15)">↺ -15°</button>
+              <button type="button" class="pista-btn-neutral" onclick="mxTelemetriaBLE.ajustarRumboMetaGps(-5)">↺ -5°</button>
+              <button type="button" class="pista-btn-neutral" onclick="mxTelemetriaBLE.ajustarRumboMetaGps(5)">↻ +5°</button>
+              <button type="button" class="pista-btn-neutral" onclick="mxTelemetriaBLE.ajustarRumboMetaGps(15)">↻ +15°</button>
+            </div>
+            <button type="button" class="pista-btn-tech pista-meta-brujula" onclick="mxTelemetriaBLE.apuntarBrujulaMetaGps()">🧭 Apuntar con brújula del móvil</button>
+            <label for="bleAnchoMetaGps">Ancho de Meta (m)
+              <input id="bleAnchoMetaGps" type="number" min="0.5" max="100" step="0.1" value="2.5" inputmode="decimal" oninput="mxTelemetriaBLE.actualizarPrevisualizacionMetaGps()">
+            </label>
+          </div>
           <div id="pistaMetaGpsAviso" role="status" aria-live="polite"></div>
           <div class="pista-meta-modal-actions">
             <button type="button" class="pista-btn-neutral" onclick="cerrarModalMetaGpsP()">CANCELAR</button>
@@ -864,7 +889,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   ["mx-auth.js?v=202612160400","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612262000-gps-events",
    "mx-radio.js?v=202612190213","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612181330",
    "mx-garaje.js?v=202612190201","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612270200-telemetry-study","mx-piloto.js?v=202612201100-first-pass-gate","mx-telemetria-trazado.js?v=202612270100-pit-lane-live","mx-radio-piloto.js?v=202612270100-pit-lane-live",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612270200-telemetry-study","mx-piloto.js?v=202612201100-first-pass-gate","mx-telemetria-trazado.js?v=202612271500-gps-meta-heading","mx-radio-piloto.js?v=202612271500-gps-meta-heading",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });

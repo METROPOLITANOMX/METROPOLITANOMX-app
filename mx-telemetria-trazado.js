@@ -10,6 +10,8 @@ var mxTrazadoGps = (function() {
   var pasoLibre={id:"",clave:"",anterior:null,ultimaMuestra:0,ultimoCruce:0};
   var fusion={elevacion:0,pitch:0,roll:0,yaw:0,ts:0}, editorActivo=false, editorBordes=null, editorNodo=null, editorArrastre=null, editorMapa=null, editorTransform=null;
   var mapaLeaflet=null, capasMapa=null, capaBaseMapa=null, capaMapaActual="oscuro", colorMapaActual="velocidad",
+    mapaPrevisualizacionMeta=null,capasPrevisualizacionMeta=null,capaBasePrevisualizacionMeta=null,
+    fallosPnoaPrevisualizacion=0,previsualizacionUsaEsri=false,
     cargaLeaflet=null, mapaUltimoDibujo=0, mapaForzarEncuadre=true, datosMapa={eventos:[],muestras:[]}, fallosPnoa=0,
     metaGpsSincronizada="";
   var canvas=document.getElementById("bleTrazadoCircuito"), contexto=canvas.getContext("2d");
@@ -87,6 +89,10 @@ var mxTrazadoGps = (function() {
   }
   function seleccionarMetaCercana(m) {
     if(!coordenadas(m))return null;
+    if(metaManual && metaManual.manual===true && String(metaManual.circId||circId)===String(circId)) {
+      var metaFijada=configuracionMetaGps(metaManual);
+      return metaFijada&&JSON.stringify(metaFijada)!==metaGpsSincronizada?metaFijada:null;
+    }
     var candidatas=metasGps.slice();
     if(guardado && guardado.meta && coordenadas(guardado.meta)) {
       var metaCircuito=Object.assign({circId:String(circId),anchoMetaMetros:2.5},guardado.meta);
@@ -270,14 +276,15 @@ var mxTrazadoGps = (function() {
     }
     return configAuto||config;
   }
-  function marcarMetaGps(m) {
-    if(!coordenadas(m) || !Number.isFinite(m.hdg) || !Number.isFinite(m.spd) || m.spd<3)
-      throw new Error("Para fijar la meta GPS, espera una muestra con posición y rumbo en movimiento (>3 km/h).");
-    var campoAncho=document.getElementById("bleAnchoMetaGps");
-    var ancho=campoAncho?Number(campoAncho.value):2.5;
+  function marcarMetaGps(m,rumbo,ancho) {
+    if(!coordenadas(m) || !Number.isSafeInteger(Number(m.sats)) || Number(m.sats)<5)
+      throw new Error("Para fijar la meta GPS, espera una posición válida con al menos 5 satélites.");
+    rumbo=Number(rumbo);ancho=Number(ancho);
+    if(!Number.isFinite(rumbo)||rumbo<0||rumbo>=360)
+      throw new Error("El rumbo de paso debe estar entre 0° y 359.9°.");
     if(!Number.isFinite(ancho)||ancho<0.5||ancho>100)
       throw new Error("El ancho de meta debe estar entre 0.5 y 100 metros.");
-    var nueva=guardarMetaLocal({lat:Number(m.lat),lon:Number(m.lon),rumbo:(m.hdg+360)%360,anchoMetaMetros:ancho,
+    var nueva=guardarMetaLocal({lat:Number(m.lat),lon:Number(m.lon),rumbo:rumbo,anchoMetaMetros:ancho,
       radio:8,enfriamiento:10000,actualizado:Date.now(),manual:true,circId:String(circId)});
     estado("Meta GPS manual guardada con ancho de "+ancho.toFixed(1)+" m.");
     mapaForzarEncuadre=true;actualizarMapaAnalitica();
@@ -529,15 +536,67 @@ var mxTrazadoGps = (function() {
     return Number.isFinite(Number(m.lat))&&Number.isFinite(Number(m.lon))?
       [Number(m.lat),Number(m.lon)]:null;
   }
-  function lineMeta(L,meta,color) {
+  function lineMeta(L,meta,color,grupo) {
     if(!meta||!validarMetaGps(meta))return;
     var rad=Math.PI/180, heading=Number(meta.rumbo)*rad, ancho=Number(meta.anchoMetaMetros)/2;
-    var dLat=Math.cos(heading)*ancho/110540;
-    var dLon=-Math.sin(heading)*ancho/(111320*Math.cos(Number(meta.lat)*rad)||1);
+    var dLat=-Math.sin(heading)*ancho/110540;
+    var dLon=Math.cos(heading)*ancho/(111320*Math.cos(Number(meta.lat)*rad)||1);
     var a=[Number(meta.lat)-dLat,Number(meta.lon)-dLon], b=[Number(meta.lat)+dLat,Number(meta.lon)+dLon];
-    L.polyline([a,b],{color:color,weight:4,opacity:0.95,dashArray:"8 5"}).addTo(capasMapa);
+    var destino=grupo||capasMapa;
+    L.polyline([a,b],{color:color,weight:4,opacity:0.95,dashArray:"8 5"}).addTo(destino);
     L.circleMarker([Number(meta.lat),Number(meta.lon)],{radius:5,color:color,fillColor:color,fillOpacity:1})
-      .bindTooltip("META GPS · "+Number(meta.anchoMetaMetros).toFixed(1)+" m").addTo(capasMapa);
+      .bindTooltip("META GPS · "+Number(meta.anchoMetaMetros).toFixed(1)+" m").addTo(destino);
+  }
+  function capaBasePrevisualizacion(L) {
+    if(capaBasePrevisualizacionMeta)mapaPrevisualizacionMeta.removeLayer(capaBasePrevisualizacionMeta);
+    fallosPnoaPrevisualizacion=0;previsualizacionUsaEsri=false;
+    var pnoa=L.tileLayer("https://www.ign.es/wmts/pnoa-ma?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=OI.OrthoimageCoverage&STYLE=default&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg",
+      {maxZoom:19,attribution:'© <a href="https://www.ign.es/" target="_blank" rel="noopener">IGN España · PNOA</a>'});
+    capaBasePrevisualizacionMeta=pnoa;
+    var estadoInicial=document.getElementById("pistaMetaGpsMapaEstado");
+    if(estadoInicial)estadoInicial.textContent="Vista satélite IGN PNOA.";
+    pnoa.on("tileerror",function(){
+      if(capaBasePrevisualizacionMeta!==pnoa || ++fallosPnoaPrevisualizacion<3)return;
+      pnoa.off("tileerror");
+      var esri=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        {maxZoom:19,attribution:'Tiles © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>'});
+      capaBasePrevisualizacionMeta=esri;previsualizacionUsaEsri=true;esri.addTo(mapaPrevisualizacionMeta);
+      var estadoMapa=document.getElementById("pistaMetaGpsMapaEstado");
+      if(estadoMapa)estadoMapa.textContent="PNOA no disponible; usando Esri World Imagery.";
+    });
+    pnoa.addTo(mapaPrevisualizacionMeta);
+  }
+  function previsualizarMetaGps(meta) {
+    if(!validarMetaGps(meta))return Promise.reject(new Error("La posición, el rumbo o el ancho de meta no son válidos."));
+    var contenedor=document.getElementById("pistaMetaGpsMapa");
+    if(!contenedor)return Promise.reject(new Error("No se encontró el visor de previsualización de la meta."));
+    var estadoMapa=document.getElementById("pistaMetaGpsMapaEstado");
+    if(estadoMapa)estadoMapa.textContent="Cargando mapa satélite IGN PNOA…";
+    return cargarLeaflet().then(function(L){
+      if(!mapaPrevisualizacionMeta) {
+        mapaPrevisualizacionMeta=L.map(contenedor,{zoomControl:false,attributionControl:true,preferCanvas:true})
+          .setView([Number(meta.lat),Number(meta.lon)],18);
+        capasPrevisualizacionMeta=L.layerGroup().addTo(mapaPrevisualizacionMeta);
+        capaBasePrevisualizacion(L);
+      }
+      capasPrevisualizacionMeta.clearLayers();
+      lineMeta(L,meta,"#ffd34e",capasPrevisualizacionMeta);
+      var rad=Math.PI/180,heading=Number(meta.rumbo)*rad,lat=Number(meta.lat),lon=Number(meta.lon);
+      var latFlecha=lat+Math.cos(heading)*8/110540;
+      var lonFlecha=lon+Math.sin(heading)*8/(111320*Math.cos(lat*rad)||1);
+      var icono=L.divIcon({className:"",iconSize:[34,34],iconAnchor:[17,17],
+        html:'<svg viewBox="0 0 34 34" width="34" height="34" aria-hidden="true"><path d="M17 30V5M8 14l9-9 9 9" fill="none" stroke="#18e0ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" transform="rotate('+Number(meta.rumbo)+' 17 17)"/></svg>'});
+      L.marker([latFlecha,lonFlecha],{icon:icono}).bindTooltip("Sentido de paso · "+Number(meta.rumbo).toFixed(1)+"°").addTo(capasPrevisualizacionMeta);
+      mapaPrevisualizacionMeta.setView([lat,lon],18,{animate:false});
+      window.requestAnimationFrame(function(){if(mapaPrevisualizacionMeta)mapaPrevisualizacionMeta.invalidateSize(true);});
+      if(estadoMapa)estadoMapa.textContent=previsualizacionUsaEsri?
+        "Vista satélite Esri World Imagery.":"Vista satélite IGN PNOA.";
+      return true;
+    }).catch(function(err){
+      console.error("No se pudo cargar la previsualización satélite de la meta:",err);
+      if(estadoMapa)estadoMapa.textContent="Mapa satélite no disponible: "+err.message;
+      return false;
+    });
   }
   function dibujarMapa(forzarEncuadre) {
     if(!mapaLeaflet||!capasMapa)return;
@@ -1051,7 +1110,7 @@ var mxTrazadoGps = (function() {
     configuracionMeta:function(){return configuracionMetaGps(metaManual);},
     confirmarMeta:function(){var config=configuracionMetaGps(metaManual);if(config)metaGpsSincronizada=JSON.stringify(config);},
     invalidarMeta:function(){metaGpsSincronizada="";},
-    capaMapa:capaMapa,colorMapa:colorMapa,
+    capaMapa:capaMapa,colorMapa:colorMapa,previsualizarMetaGps:previsualizarMetaGps,
     usarMeta:function(){
       if(!document.getElementById("bleMetaGps").checked || aprendiendo)return null;
       var meta=metaManual&&coordenadas(metaManual)?metaManual:null;
