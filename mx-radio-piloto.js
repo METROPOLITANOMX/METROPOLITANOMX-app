@@ -2645,6 +2645,11 @@ function seleccionarModoPistaP(modo, boton) {
   document.querySelectorAll(".pista-mode-tab").forEach(function(tab){
     tab.setAttribute("aria-pressed",String(tab===boton));
   });
+  ["solo","amistosa","oficial"].forEach(function(nombre){
+    document.body.classList.toggle("pista-modo-"+nombre,activo===nombre);
+  });
+  var formato=document.getElementById("pistaFormatoSesionP");
+  if(formato)formato.hidden=activo!=="solo";
   if(oficial)oficial.style.display=activo==="amistosa"?"none":"block";
   if(amistosa)amistosa.style.display=activo==="amistosa"?"block":"none";
   if(clasificacion)clasificacion.style.display=activo==="oficial"?"block":"none";
@@ -2709,6 +2714,15 @@ function observarEstadoUltimaP() {
 function compactarEstadoBarraP() {
   var antenas=document.getElementById("lblAntVivo");
   var manga=document.getElementById("lblEstadoSala");
+  var panelBLE=document.getElementById("blePanelP");
+  var estadoBLE=document.getElementById("pistaBleEstadoP");
+  function actualizarBLE(){
+    if(!estadoBLE)return;
+    var conectado=!!panelBLE&&!panelBLE.hidden;
+    estadoBLE.textContent=conectado?"BLE · ON":"BLE · OFF";
+    estadoBLE.classList.toggle("is-on",conectado);
+    estadoBLE.setAttribute("aria-label",conectado?"Telemetría BLE conectada":"Telemetría BLE desconectada");
+  }
   function actualizarAntenas(){
     if(!antenas)return;
     var original=antenas.textContent.trim();
@@ -2725,10 +2739,11 @@ function compactarEstadoBarraP() {
     manga.title=original;manga.setAttribute("aria-label",original);
     manga.textContent=estado;
   }
-  actualizarAntenas();actualizarManga();
+  actualizarAntenas();actualizarManga();actualizarBLE();
   if(typeof MutationObserver==="function"){
     if(antenas)new MutationObserver(actualizarAntenas).observe(antenas,{childList:true,subtree:true,characterData:true});
     if(manga)new MutationObserver(actualizarManga).observe(manga,{childList:true,subtree:true,characterData:true});
+    if(panelBLE)new MutationObserver(actualizarBLE).observe(panelBLE,{attributes:true,attributeFilter:["hidden"]});
   }
 }
 function prepararMaquetacionPistaP() {
@@ -2737,6 +2752,9 @@ function prepararMaquetacionPistaP() {
   var opcionesCamara=document.getElementById("pistaOpcionesCamaraP");
   var controlesLegacy=document.getElementById("amLegacyControls");
   var opcionesSolo=document.getElementById("pistaModoSoloOpcionesP");
+  var formatoSesion=document.getElementById("pistaFormatoSesionP");
+  var showroom=document.getElementById("showroomEscena");
+  var botonShowroom=document.querySelector(".showroom-go");
   var tarjetaSolo=document.getElementById("cardSalaOficial");
   var mapaPista=document.getElementById("pistaMapaContenidoP");
   var mapaTelemetria=document.querySelector("#departamentoTelemetria .ble-mapa-gps");
@@ -2774,6 +2792,7 @@ function prepararMaquetacionPistaP() {
     if(botonParar)destinoInicio.appendChild(botonParar);
   }
   if(destinoCaida&&botonCaida){botonCaida.textContent="💥 CAÍDA";destinoCaida.appendChild(botonCaida);}
+  if(showroom&&botonShowroom)document.body.appendChild(botonShowroom);
   if(botonParar)botonParar.textContent="⏹️ PARAR";
   if(destinoAudio){
     ["btnUnlockAudioP","btnIngenieroP","btnMicroRadioP"].forEach(function(id){
@@ -2817,6 +2836,7 @@ function prepararMaquetacionPistaP() {
     [etiquetaModo,selectorModo,ayudaModo].forEach(function(elemento){
       if(elemento)opcionesSolo.appendChild(elemento);
     });
+    if(formatoSesion)formatoSesion.appendChild(opcionesSolo);
   }
   if(opcionesCamara&&controlesLegacy){
     var calibrar=document.getElementById("btnCalAmistosa");

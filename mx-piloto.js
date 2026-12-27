@@ -3689,6 +3689,8 @@ function prepararSalidaIndividual(lipoConfirmada) {
   desbloquearAudioP(false);
   mxCancelarVoz();
   mxGar.cerrarCamaras();
+  var botonAnalizar=document.getElementById("btnAnalizarTandaP");
+  if(botonAnalizar)botonAnalizar.hidden=true;
   var ahora = performance.now(), iframe = document.createElement("iframe"), motoSnapshot=motoActivaSnapshot(), modoSolo=modoSalidaIndividualP();
   _soloIndividual = {
     fase: "preparando", limite: ahora + 30000, inicioEspera: ahora, frame: 0, frameVisto: 0,
@@ -3868,6 +3870,7 @@ function detenerSalidaIndividual(motivo, solicitada) {
   }
   s.iframe.remove();
   _soloIndividual = null;
+  actualizarBotonParadaPersonalP();
   if (_vistaPiloto === "ingeniero") {
     document.body.classList.remove("radio-en-solo");
     document.getElementById("sec_sala").style.display = "none";
@@ -3968,11 +3971,52 @@ function actualizarBotonParadaPersonalP() {
   if (!amistosa && monitor) activa = monitor.estado === "ACTIVO" && !monitor.cierreTs;
   if (amistosa && (amistosaCache.sala || {}).cierreTs) activa = false;
   var boton = document.getElementById("btnFinalizarTandaP");
-  boton.textContent = _soloIndividual ? "⏹️ PARAR TANDA" : "⏹️ PARAR MANGA";
+  boton.textContent = "⏹️ PARAR";
   boton.disabled=!!_deteniendoTandaP || !(_soloIndividual || activa);
+  if(!boton.disabled){
+    var botonAnalizar=document.getElementById("btnAnalizarTandaP");
+    if(botonAnalizar)botonAnalizar.hidden=true;
+  }
 }
 function confirmarParadaPersonalP() {
-  if (confirm(_soloIndividual ? "¿Detener tu tanda individual?" : "¿Finalizar la manga para todos? Los pasos posteriores al corte se publicarán sin sumar vuelta.")) return finalizarTandaPiloto();
+  if (!confirm(_soloIndividual ? "¿Detener tu tanda individual?" : "¿Finalizar la manga para todos? Los pasos posteriores al corte se publicarán sin sumar vuelta.")) return;
+  var parada=document.getElementById("btnFinalizarTandaP");
+  var estabaActiva=!!parada&&!parada.disabled;
+  var eraIndividual=!!_soloIndividual;
+  var resultado=finalizarTandaPiloto();
+  if(!estabaActiva)return resultado;
+  if(resultado&&typeof resultado.then==="function"){
+    return resultado.then(function(valor){
+      var botonAnalizar=document.getElementById("btnAnalizarTandaP");
+      if(botonAnalizar&&(eraIndividual||parada.disabled))botonAnalizar.hidden=false;
+      return valor;
+    });
+  }
+  var boton=document.getElementById("btnAnalizarTandaP");
+  if(boton&&(eraIndividual||parada.disabled))boton.hidden=false;
+  return resultado;
+}
+function analizarUltimaTandaP() {
+  try {
+    if(typeof mxTelemetriaBLE==="undefined"||!mxTelemetriaBLE){
+      throw new Error("El módulo de telemetría no está disponible.");
+    }
+    mxTelemetriaBLE.abrir();
+    mxTelemetriaBLE.vista("estudio");
+    var selector=document.getElementById("bleEstudioA");
+    if(!selector)return;
+    var vueltas=Array.prototype.filter.call(selector.options,function(opcion){
+      return /^local\d+$/.test(opcion.value);
+    });
+    if(vueltas.length){
+      selector.value=vueltas[vueltas.length-1].value;
+      if(typeof selector.onchange==="function")selector.onchange();
+    }
+  } catch(err) {
+    console.error("No se pudo abrir el análisis de la tanda:",err);
+    var estado=document.getElementById("bleEstudioEstado");
+    if(estado)estado.textContent="No se pudo abrir el análisis de la tanda: "+err.message;
+  }
 }
 function cambioMenuAmistoso() {
   var cuerpo = document.getElementById("contenidoAmistoso"), abrir = cuerpo.style.display === "none";

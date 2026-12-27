@@ -686,6 +686,11 @@ body.piloto-hud.showroom-activo #showroomEscena .showroom-modelo3d,
 body.piloto-hud.showroom-activo #showroomEscena .taller-controles,
 body.piloto-hud.showroom-activo #showroomEscena .selector-modelo3d-taller,
 body.piloto-hud.showroom-activo #showroomEscena #estadoVistaMotoP{display:none!important}
+body.piloto-hud.showroom-activo .showroom-go{
+  position:fixed;left:50%;bottom:calc(var(--taller-tabs-bottom,80px) + env(safe-area-inset-bottom,0px) + 10px);
+  z-index:6;width:min(560px,calc(100% - 24px));margin:0;transform:translateX(-50%)
+}
+body.piloto-hud:not(.showroom-activo) .showroom-go{display:none!important}
 body.piloto-hud .taller-escena-viewport{position:relative;width:100%;height:100%}
 body.piloto-hud .taller-escena-wrapper{
   position:relative;width:100%;height:100%;display:flex;align-items:flex-start;
@@ -871,6 +876,8 @@ body.piloto-hud .pista-status-race{justify-content:flex-end}
 body.piloto-hud .pista-status-title{color:#8d9aa6;font-size:10px;font-weight:bold;letter-spacing:.2px;white-space:nowrap}
 body.piloto-hud .pista-status-gps #bleGPS{display:none!important}
 body.piloto-hud .pista-status-gps .ble-gps{margin:0;padding:0;font-size:11px;white-space:nowrap}
+body.piloto-hud .pista-ble-status{flex:none;color:#ff9292;font-size:10px;font-weight:700;white-space:nowrap}
+body.piloto-hud .pista-ble-status.is-on{color:#80eea0}
 body.piloto-hud .pista-status-gps .pista-circuito-status{min-width:0;max-width:clamp(55px,22vw,180px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9aa8ad}
 body.piloto-hud .pista-status-race #lblAntVivo,body.piloto-hud .pista-status-race #lblEstadoSala{font-size:11px!important;white-space:nowrap}
 body.piloto-hud .pista-status-race #lblAntVivo{color:#abb4bc!important}
@@ -890,6 +897,14 @@ body.piloto-hud .pista-session-tabs{display:grid;grid-template-columns:repeat(3,
 body.piloto-hud .pista-session-tabs button{min-width:0;min-height:38px;padding:5px 3px;font-size:14px;line-height:1.1}
 body.piloto-hud .pista-session-tabs .pista-mode-tab{background:linear-gradient(180deg,#272b34,#1a1d23);color:#c7cdd3;border:1px solid #3a424d}
 body.piloto-hud .pista-session-tabs .pista-mode-tab[aria-pressed="true"]{background:linear-gradient(180deg,#ffd166,#f08c00);color:#17120a;border-color:#ffb02e}
+body.piloto-hud .pista-formato-sesion:not([hidden]){margin-top:4px}
+body.piloto-hud #pistaFormatoSesionP #pistaModoSoloOpcionesP{
+  display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;align-items:center;margin:0;padding:6px 8px;
+  border:1px solid #343b45;border-radius:7px;background:#14181f
+}
+body.piloto-hud #pistaFormatoSesionP label{color:#aab5c2;font-size:12px;white-space:nowrap}
+body.piloto-hud #pistaFormatoSesionP select{width:100%;min-height:36px;padding:5px;background:#20232b;color:#fff;border:1px solid #596273;border-radius:7px}
+body.piloto-hud #pistaFormatoSesionP details{display:none}
 body.piloto-hud .pista-acciones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px}
 body.piloto-hud .pista-acciones button{width:100%;height:44px!important;min-width:0;min-height:44px!important;margin:0!important;padding:5px;font-size:14px;line-height:1.1}
 body.piloto-hud #cardSalaOficial .pista-acciones{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
@@ -941,6 +956,7 @@ body.piloto-hud:has(#blePanelP:not([hidden])) .pista-acciones .ble-connection-to
 body.piloto-hud:has(#blePanelP:not([hidden])) #departamentoTelemetria .ble-connection-toggle{background:linear-gradient(180deg,#ff6b6b,#e03131)!important;color:#fff!important;border-color:#9e202c!important}
 body.piloto-hud #pistaOpcionesCamaraP{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:5px}
 body.piloto-hud #pistaOpcionesCamaraP button{min-width:0;min-height:38px;padding:5px;font-size:14px}
+body.piloto-hud.pista-modo-solo #pistaOpcionesCamaraP{display:none!important}
 body.piloto-hud .pista-acciones #btnMicroPistaP{grid-column:auto}
 body.piloto-hud #panelIndividual button[onclick*="sumarVueltaManual"]{display:none!important}
 body.piloto-hud #btnMicroRadioP[hidden]{display:none!important}
@@ -977,6 +993,7 @@ body.piloto-hud #bleGuardarTrazadoManual{background:linear-gradient(180deg,#4be5
 @media(max-width:520px){
   body.piloto-hud .pista-status-dual{grid-template-columns:minmax(0,1fr) auto}
   body.piloto-hud .pista-status-gps{gap:3px}
+  body.piloto-hud .pista-status-gps .ble-gps{font-size:10px}
   body.piloto-hud .pista-status-gps .ble-connection-toggle{flex-basis:100%}
   body.piloto-hud .pista-status-race{align-content:center}
   body.piloto-hud .pista-meta-actions{grid-template-columns:75px repeat(2,minmax(0,1fr))}
@@ -3222,7 +3239,7 @@ body.piloto-hud #bleTrazadoCircuito{display:block;width:100%;height:100%;max-hei
 body.piloto-hud .pista-live-satellite-slot{position:absolute;top:7px;right:7px;z-index:2}
 body.piloto-hud .pista-live-satellite-slot button{
   width:auto;min-height:30px;margin:0;padding:4px 9px;border:1px solid #34404c;border-radius:7px;
-  background:rgba(13,18,26,.82)!important;color:#d5e1ea!important;border-color:#34404c!important;font-size:11px
+  background:linear-gradient(180deg,#66d9e8,#1098ad)!important;color:#061317!important;border-color:#087f94!important;font-size:11px
 }
 body.piloto-hud .pista-live-timer{flex:none;text-align:center}
 body.piloto-hud #pistaEnPistaP .pista-cronometro{display:block;margin:0!important;padding:0;border:0;background:none}
@@ -3259,6 +3276,10 @@ body.piloto-hud .pista-live-start-stop #btnFinalizarTandaP{background:linear-gra
 body.piloto-hud .pista-live-start-stop #btnPrepararIndividual:disabled,
 body.piloto-hud .pista-live-start-stop #btnFinalizarTandaP:disabled,
 body.piloto-hud .pista-live-start-stop #btnSalidaIndividual[style*="display: none"]{display:none!important}
+body.piloto-hud .pista-live-start-stop #btnAnalizarTandaP[hidden]{display:none!important}
+body.piloto-hud .pista-live-start-stop #btnAnalizarTandaP{
+  background:linear-gradient(180deg,#66d9e8,#1098ad);color:#061317;border:1px solid #087f94
+}
 body.piloto-hud .pista-live-crash-slot #btnCaidaManualP{background:linear-gradient(180deg,#ffd166,#f08c00)!important;color:#1c1407!important;border-color:#c56b00!important}
 body.piloto-hud .pista-live-pit-button{background:linear-gradient(180deg,#2a2e38,#191c22);color:#c4cbd2;border:1px solid #3d4652}
 body.piloto-hud .pista-live-map-slot:empty{display:none}
