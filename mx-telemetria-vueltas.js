@@ -451,6 +451,21 @@ var mxTelemetriaVueltas = (function() {
       });
     });
   }
+  function estudioSeleccionarReciente() {
+    var a=document.getElementById("bleEstudioA"),b=document.getElementById("bleEstudioB");
+    var ids=Object.keys(estudioOpciones).filter(function(id){return /^local\d+$/.test(id);});
+    if(!ids.length)return false;
+    ids.sort(function(x,y){
+      var xv=estudioOpciones[x].vuelta,yv=estudioOpciones[y].vuelta;
+      return Number(yv.inicio||0)-Number(xv.inicio||0)||Number(y.slice(5))-Number(x.slice(5));
+    });
+    a.value=ids[0];
+    b.value=estudioOpciones.recordLocal?"recordLocal":ids.slice().sort(function(x,y){
+      return Number(estudioOpciones[x].vuelta.ms)-Number(estudioOpciones[y].vuelta.ms);
+    })[0];
+    estudioSeleccionar();
+    return true;
+  }
   function estudioProgresoMuestra(v,indice) {
     var rango=estudioRangoGlobal(),clave=estudioClave(v,indice);
     return rango>0&&clave!==null?clave/rango:null;
@@ -805,5 +820,5 @@ var mxTelemetriaVueltas = (function() {
     var enlace=document.createElement("a");enlace.download="metropolitanomx-ficha-"+Date.now()+".png";enlace.href=ficha.toDataURL("image/png");enlace.click();
   }
   window.addEventListener("pagehide",function(){parar();estudioDetenerReplay();});
-  return {crear:crear,publicar:publicar,publicarSesion:publicarSesion,eliminarGps:eliminarGps,listar:listar,abrirVueltaPublica:abrirVueltaPublica,estudioActualizar:estudioActualizar};
+  return {crear:crear,publicar:publicar,publicarSesion:publicarSesion,eliminarGps:eliminarGps,listar:listar,abrirVueltaPublica:abrirVueltaPublica,estudioActualizar:estudioActualizar,estudioSeleccionarReciente:estudioSeleccionarReciente};
 })();

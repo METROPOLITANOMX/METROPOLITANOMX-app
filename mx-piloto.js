@@ -942,7 +942,7 @@ function guardarNombreIngenieroP() {
 function prepararConfigIngenieroP() {
   var panel=document.getElementById("configIngenieroP"), resumen=panel.querySelector("summary");
   var botonShowroom=document.createElement("button");
-  botonShowroom.type="button";botonShowroom.textContent="🎙️ Configurar Ingeniero";
+  botonShowroom.type="button";botonShowroom.textContent="⚙️ Ajustes de voz";
   botonShowroom.addEventListener("click",abrirConfigIngenieroP);
   panel.parentNode.insertBefore(botonShowroom,panel);
   var subtitulo=document.createElement("span");
@@ -968,13 +968,13 @@ function prepararConfigIngenieroP() {
   resumen.style.display="none";
   var cabecera=document.createElement("div");
   cabecera.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px";
-  var titulo=document.createElement("h2");titulo.id="tituloConfigIngenieroP";titulo.textContent="🎙️ Configurar Ingeniero";titulo.style.cssText="margin:0;font-size:17px";
+  var titulo=document.createElement("h2");titulo.id="tituloConfigIngenieroP";titulo.textContent="⚙️ Ajustes de voz";titulo.style.cssText="margin:0;font-size:17px";
   var cerrar=document.createElement("button");cerrar.type="button";cerrar.textContent="✕";cerrar.setAttribute("aria-label","Cerrar configuración");
   cerrar.style.cssText="width:auto;margin:0;padding:8px 12px";cerrar.addEventListener("click",cerrarConfigIngenieroP);
   cabecera.appendChild(titulo);cabecera.appendChild(cerrar);panel.insertBefore(cabecera,resumen.nextSibling);
   panel.querySelector('label[for="nombreIngenieroP"]').textContent="Nombre de tu Ingeniero";
   var nombreInput=document.getElementById("nombreIngenieroP"), entrenar=document.createElement("button");
-  entrenar.id="btnEntrenarIngenieroP";entrenar.type="button";entrenar.textContent="🎤 Decir nombre con mi voz";
+  entrenar.id="btnEntrenarIngenieroP";entrenar.type="button";entrenar.textContent="🎤 Grabar mi nombre con voz";
   entrenar.style.cssText="width:auto;max-width:100%;margin:4px 0 8px;padding:7px 10px;font-size:11px";
   entrenar.addEventListener("click",entrenarNombreIngenieroP);
   nombreInput.parentNode.insertBefore(entrenar,nombreInput.nextSibling);
@@ -1655,6 +1655,24 @@ function ayudaTab() {
     tiempos: "TIEMPOS:\nConsulta tu mejor vuelta, regularidad, vueltas acumuladas, rango, campeonato del dia, comparacion con otros pilotos e historial diario."
   };
   alert(g[_tabAct] || g.sala);
+}
+function mostrarSubvistaDatosP(vista) {
+  var estudio=vista==="estudio";
+  document.getElementById("datosHistorialP").hidden=estudio;
+  document.getElementById("datosEstudioP").hidden=!estudio;
+  document.getElementById("btnDatosHistorialP").setAttribute("aria-pressed",String(!estudio));
+  document.getElementById("btnDatosEstudioP").setAttribute("aria-pressed",String(estudio));
+}
+function abrirEstudioDatosP() {
+  mostrarSubvistaDatosP("estudio");
+  try {
+    mxTelemetriaBLE.abrir();
+    mxTelemetriaBLE.vista("estudio");
+  } catch(err) {
+    console.error("No se pudo abrir el estudio de telemetría:",err);
+    var estado=document.getElementById("bleEstudioEstado");
+    if(estado)estado.textContent="No se pudo abrir el estudio de telemetría: "+err.message;
+  }
 }
 function verTab(t, desdeAtras) {
   if (t === _vistaPiloto && t !== "showroom") t = (_soloIndividual && t === "ingeniero") ? "sala" : "showroom";
@@ -4001,17 +4019,12 @@ function analizarUltimaTandaP() {
     if(typeof mxTelemetriaBLE==="undefined"||!mxTelemetriaBLE){
       throw new Error("El módulo de telemetría no está disponible.");
     }
+    verTab("tiempos");
+    mostrarSubvistaDatosP("estudio");
     mxTelemetriaBLE.abrir();
     mxTelemetriaBLE.vista("estudio");
-    var selector=document.getElementById("bleEstudioA");
-    if(!selector)return;
-    var vueltas=Array.prototype.filter.call(selector.options,function(opcion){
-      return /^local\d+$/.test(opcion.value);
-    });
-    if(vueltas.length){
-      selector.value=vueltas[vueltas.length-1].value;
-      if(typeof selector.onchange==="function")selector.onchange();
-    }
+    if(typeof mxTelemetriaVueltas!=="undefined"&&typeof mxTelemetriaVueltas.estudioSeleccionarReciente==="function")
+      mxTelemetriaVueltas.estudioSeleccionarReciente();
   } catch(err) {
     console.error("No se pudo abrir el análisis de la tanda:",err);
     var estado=document.getElementById("bleEstudioEstado");

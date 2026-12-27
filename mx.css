@@ -662,7 +662,7 @@ body.piloto-hud .tabs .tab span:first-child{font-size:26px}
 body.piloto-hud .tabs .tab span:not(:first-child){white-space:nowrap;font-size:clamp(8px,2.4vw,10px)}
 body.piloto-hud .tabs .tab .ble-acceso-estado{font-size:7px;line-height:1}
 body.piloto-hud .tabs .tab.act{background:#ffcf39;color:#111;border-color:#fff}
-body.piloto-hud #tShow,body.piloto-hud #sec_showroom{display:none!important}
+body.piloto-hud #tShow{display:none!important}
 body.piloto-hud.showroom-activo,body.piloto-hud.sol.showroom-activo{background:#090a0c}
 body.piloto-hud #showroomEscena{position:fixed;inset:0;z-index:0;pointer-events:none}
 body.piloto-hud.showroom-activo #showroomEscena{pointer-events:auto}
@@ -3298,4 +3298,102 @@ body.piloto-hud #cardSalaOficial .pista-acciones button{height:44px!important;mi
   body.piloto-hud .pista-live-trazado{flex-basis:40dvh;max-height:40dvh;min-height:100px}
   body.piloto-hud #pistaEnPistaP #vivoReloj{font-size:44px!important}
   body.piloto-hud .pista-live-metricas strong{font-size:22px}
+}
+
+body.piloto-hud #tShow,
+body.piloto-hud #tBle{display:none!important}
+body.piloto-hud #showroomHud+button,
+body.piloto-hud .showroom-actions>button{display:none!important}
+body.piloto-hud .showroom-actions{grid-template-columns:1fr}
+body.piloto-hud .showroom-go{
+  border:1px solid #4ade80;background:linear-gradient(180deg,#22c55e,#15803d);
+  color:#f0fdf4;font-weight:900
+}
+body.piloto-hud .showroom-link{border-color:#fbbf24;background:#b45309;color:#fff7ed}
+body.piloto-hud .datos-subpestanas{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:4px 0 12px
+}
+body.piloto-hud .datos-subpestanas button{
+  min-width:0;min-height:44px;margin:0;padding:8px 6px;border:1px solid #4b5967;border-radius:10px;
+  background:#252d36;color:#e6edf3;font-size:clamp(10px,2.8vw,14px);font-weight:800;line-height:1.15
+}
+body.piloto-hud .datos-subpestanas button[aria-pressed="true"]{
+  border-color:#60a5fa;background:linear-gradient(180deg,#60a5fa,#2563eb);color:#071525
+}
+body.piloto-hud .datos-estudio{
+  padding:clamp(12px,3vw,22px);border:1px solid rgba(96,165,250,.3);border-radius:14px;
+  background:linear-gradient(145deg,rgba(17,27,40,.96),rgba(10,15,22,.96))
+}
+body.piloto-hud .datos-estudio-cabecera{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;max-width:900px;margin:auto
+}
+body.piloto-hud .datos-estudio-cabecera h3{margin:0;color:#dbeafe}
+body.piloto-hud .datos-estudio-cabecera p{margin:6px 0 0;color:#aab8c6}
+body.piloto-hud .datos-estudio-cabecera button{
+  flex:0 0 auto;min-height:44px;margin:0;background:linear-gradient(180deg,#60a5fa,#2563eb);
+  border:1px solid #93c5fd;color:#071525;font-weight:900
+}
+body.piloto-hud .ble-ajustes-avanzados{
+  margin:6px 0;padding:8px;border:1px solid #3a4652;border-radius:10px;background:#171d24
+}
+body.piloto-hud .ble-ajustes-avanzados>summary{
+  min-height:38px;padding:8px 10px;border-radius:7px;background:#252d36;color:#d3dbe3;
+  font-weight:800;cursor:pointer
+}
+body.piloto-hud .ble-ajustes-avanzados-controles{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:6px;padding-top:8px
+}
+body.piloto-hud .ble-ajustes-avanzados-controles button{
+  min-width:0;min-height:42px;margin:0;padding:7px;background:#303944;border:1px solid #4b5967;
+  color:#e6edf3;font-size:12px;font-weight:800
+}
+body.piloto-hud .ble-ajustes-avanzados-controles button[onclick*="calibrar"],
+body.piloto-hud .ble-ajustes-avanzados-controles #bleAprender,
+body.piloto-hud .ble-ajustes-avanzados-controles #bleVista2D,
+body.piloto-hud .ble-ajustes-avanzados-controles #bleVista3D{
+  background:#1d4ed8;border-color:#60a5fa;color:#eff6ff
+}
+body.piloto-hud .ble-ajustes-avanzados-controles #bleCancelarTrazado{
+  background:#b91c1c;border-color:#f87171;color:#fff
+}
+body.piloto-hud .ble-ajustes-avanzados-controles #blePublicarTrazado{
+  background:#b45309;border-color:#fbbf24;color:#fff7ed
+}
+body.piloto-hud .ble-ajustes-avanzados-controles .ble-ajustes-boton,
+body.piloto-hud .ble-ajustes-avanzados-controles .ble-reset{
+  background:#303944;border-color:#64748b;color:#f1f5f9
+}
+body.piloto-hud #departamentoTelemetria .ble-telemetry-button-grid>#bleTabEstudio[aria-pressed="true"]{
+  border-color:#60a5fa!important;background:linear-gradient(180deg,#60a5fa,#2563eb)!important;color:#071525!important
+}
+body.piloto-hud #sec_ingeniero #btnPanelAjustesP[aria-expanded="true"]{
+  border-color:#64748b;background:#303944;color:#f1f5f9
+}
+body.piloto-hud #sec_ingeniero #btnPanelIngenieroP[aria-expanded="true"],
+body.piloto-hud #sec_ingeniero #btnPanelJefaP[aria-expanded="true"]{
+  border-color:#60a5fa;background:#1d4ed8;color:#eff6ff
+}
+body.piloto-hud #sec_ingeniero #btnAvisosP{background:#b45309;border-color:#fbbf24;color:#fff7ed}
+body.piloto-hud #sec_ingeniero #btnPermisosP{background:#303944;border-color:#64748b;color:#f1f5f9}
+body.piloto-hud [onclick="probarRadioP()"]{background:#1d4ed8!important;border-color:#60a5fa!important;color:#eff6ff!important}
+body.piloto-hud #btnEntrenarIngenieroP{background:#303944;border-color:#64748b;color:#f1f5f9}
+body.piloto-hud [onclick="guardarNombreIngenieroP()"]{background:#15803d!important;border-color:#4ade80!important;color:#f0fdf4!important}
+body.piloto-hud #sec_garaje>button[onclick="mxTelemetriaBLE.conectar()"],
+body.piloto-hud #sec_garaje>button[onclick="abrirConfigIngenieroP()"]{display:none!important}
+body.piloto-hud #departamentoTelemetria #bleEstudioPlay[aria-pressed="false"]{
+  border-color:#4ade80;background:#15803d;color:#f0fdf4
+}
+body.piloto-hud #departamentoTelemetria #bleEstudioPlay[aria-pressed="true"]{
+  border-color:#f87171;background:#b91c1c;color:#fff
+}
+body.piloto-hud #departamentoTelemetria #bleEstudioCapa,
+body.piloto-hud #departamentoTelemetria #bleEstudioSetupBoton{
+  border-color:#60a5fa;background:#1d4ed8;color:#eff6ff
+}
+body.piloto-hud #departamentoTelemetria #bleEstudioCompartir{
+  border-color:#fbbf24;background:#b45309;color:#fff7ed
+}
+@media(max-width:600px){
+  body.piloto-hud .datos-estudio-cabecera{align-items:stretch;flex-direction:column}
+  body.piloto-hud .datos-estudio-cabecera button{width:100%}
 }

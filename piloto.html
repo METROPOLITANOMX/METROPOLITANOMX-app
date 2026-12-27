@@ -27,7 +27,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612281200-pitlane-phase2">
+<link rel="stylesheet" href="mx.css?v=202612281500-phase3-data-engineer">
 <script src="mx-demo.js?v=202612152302"></script>
 <script type="module">
 if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js").catch(function(err){
@@ -188,10 +188,10 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
   <div class="tabs">
     <div id="avisoDemoP" role="status" hidden style="position:relative;z-index:3;background:#302600;color:#fff;padding:7px;text-align:center;font-size:14px"></div>
     <button id="tShow" class="tab act" onclick="vibrar();verTab('showroom')"><span aria-hidden="true">🏍️</span><span>Showroom</span></button>
-    <button id="tSala" class="tab" onclick="vibrar();desbloquearAudioP(false);verTab('sala')"><span aria-hidden="true">🏁</span><span>PIT LANE</span></button>
-    <button id="tGar" class="tab" onclick="vibrar();verTab('garaje')"><span aria-hidden="true">🔧</span><span>Garaje</span></button>
-    <button id="tIng" class="tab" onclick="vibrar();verTab('ingeniero')"><span aria-hidden="true">🎙️</span><span>Ingeniero</span></button>
-    <button id="tTmp" class="tab" onclick="vibrar();verTab('tiempos')"><span aria-hidden="true">⏱️</span><span>Tiempos</span></button>
+    <button id="tSala" class="tab" onclick="vibrar();desbloquearAudioP(false);verTab('sala')"><span aria-hidden="true">🏁</span><span>PISTA</span></button>
+    <button id="tGar" class="tab" onclick="vibrar();verTab('garaje')"><span aria-hidden="true">🏍️</span><span>GARAJE</span></button>
+    <button id="tIng" class="tab" onclick="vibrar();verTab('ingeniero')"><span aria-hidden="true">🎙️</span><span>INGENIERO</span></button>
+    <button id="tTmp" class="tab" onclick="vibrar();verTab('tiempos')"><span aria-hidden="true">📊</span><span>DATOS</span></button>
     <button id="tBle" class="tab" type="button" onclick="vibrar();mxTelemetriaBLE.abrir()"><span aria-hidden="true">📡</span><span>Telemetría</span><span class="ble-acceso-estado" hidden>🟢 EN VIVO</span></button>
   </div>
   <div id="presenciaPiloto" class="card" style="font-size:14px"></div>
@@ -222,7 +222,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
       <button type="button" onclick="cerrarFichaModelo3DP()">Cerrar</button>
     </div>
   </div>
-  <section id="sec_showroom" class="card showroom" style="display:none">
+  <section id="sec_showroom" class="card showroom">
     <div class="showroom-kicker">MXPRO · TU HANGAR</div>
     <div id="showroomHud"></div>
     <details id="configIngenieroP" class="box-sub" ontoggle="if(this.open)cargarConfigIngenieroP()">
@@ -234,7 +234,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
       <label for="vozIngenieroP">Voz del sistema</label>
       <div style="display:flex;gap:6px;align-items:center">
         <select id="vozIngenieroP" onchange="guardarVozIngenieroP()" style="flex:1;min-width:0"></select>
-        <button type="button" onclick="probarRadioP()" style="width:auto">🔊 Probar Radio</button>
+        <button type="button" onclick="probarRadioP()" style="width:auto">🔊 Probar voz del Ingeniero</button>
       </div>
       <label for="estiloIngenieroP">Estilo / Actitud de Radio</label>
       <select id="estiloIngenieroP" style="width:100%"></select>
@@ -279,9 +279,13 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
   <div id="departamentoTelemetria" class="ble-telemetry-fullscreen" role="dialog" aria-modal="true" aria-labelledby="tituloDepartamentoBLE">
     <div class="ble-departamento">
       <div class="ble-depto-cabecera"><h2 id="tituloDepartamentoBLE">📡 TELEMETRÍA</h2><button type="button" onclick="mxTelemetriaBLE.cerrar()" aria-label="Cerrar departamento">✕</button></div>
-      <div class="ble-telemetry-button-grid grid3" role="group" aria-label="Controles de telemetría">
+      <div class="ble-telemetry-button-grid grid3" role="group" aria-label="Vistas de telemetría">
         <button id="bleTabVivo" type="button" aria-pressed="true" onclick="mxTelemetriaBLE.vista('vivo')">📡 En Vivo</button>
         <button id="bleTabEstudio" type="button" aria-pressed="false" onclick="mxTelemetriaBLE.vista('estudio')">📈 Estudio y Gráficas</button>
+      </div>
+      <details class="ble-ajustes-avanzados">
+        <summary>⚙️ Calibración y edición avanzada</summary>
+        <div class="ble-ajustes-avanzados-controles">
         <button type="button" onclick="mxTelemetriaBLE.calibrar()">⚖️ CALIBRAR 0°</button>
         <button type="button" class="ble-etiqueta" onclick="mxTelemetriaBLE.etiquetar()" title="Etiquetar módulo">🏷️ ETIQUETA TANDA</button>
         <button type="button" class="ble-reset" onclick="mxTelemetriaBLE.reiniciarTara()" title="Reiniciar tara" aria-label="Reiniciar tara">↺ REINICIAR TARA</button>
@@ -293,7 +297,8 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         <button id="bleVista2D" type="button" aria-pressed="true" onclick="mxTrazadoGps.vista('2d')">2D</button>
         <button id="bleVista3D" type="button" aria-pressed="false" onclick="mxTrazadoGps.vista('3d')">3D RELIEVE</button>
         <button type="button" class="ble-ajustes-boton" aria-label="Ajustes de telemetría" aria-expanded="false" aria-controls="bleAjustes" onclick="mxTelemetriaBLE.alternarAjustes(this)">⚙️ AJUSTES</button>
-      </div>
+        </div>
+      </details>
       <div class="ble-connection-status" role="status" aria-live="polite">ESTADO BLE · <span class="ble-estado">Desconectado</span> · MÓDULO <span id="bleAlias">SIN ETIQUETA</span></div>
       <div id="bleAjustes" class="ble-ajustes-cajon" hidden>
         <label><input id="bleCompartir" type="checkbox" onchange="mxTelemetriaBLE.cambiarPrivacidad('compartir')"> 📡 Compartir telemetría y vueltas de la tanda actual, incluidos datos anteriores</label>
@@ -761,8 +766,8 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
   <div id="sec_ingeniero" style="display:none">
     <div class="grid3" role="group" aria-label="Secciones del Ingeniero">
       <button type="button" id="btnPanelIngenieroP" aria-expanded="true" aria-controls="panelConversacionIngenieroP" onclick="abrirPanelIngenieroP('ingeniero')">🎧 INGENIERO</button>
-      <button type="button" id="btnPanelJefaP" aria-expanded="false" aria-controls="panelConversacionJefaP" onclick="abrirPanelIngenieroP('jefa')">👑 JEFA DE EQUIPO</button>
-      <button type="button" id="btnPanelAjustesP" aria-expanded="false" aria-controls="panelAjustesIngenieroP" onclick="abrirPanelIngenieroP('ajustes')">⚙️ AJUSTES Y VOZ</button>
+      <button type="button" id="btnPanelJefaP" aria-expanded="false" aria-controls="panelConversacionJefaP" onclick="abrirPanelIngenieroP('jefa')">👩‍💼 JEFA DE EQUIPO</button>
+      <button type="button" id="btnPanelAjustesP" aria-expanded="false" aria-controls="panelAjustesIngenieroP" onclick="abrirPanelIngenieroP('ajustes')">⚙️ AJUSTES DE VOZ</button>
     </div>
     <div id="panelConversacionIngenieroP">
     <section class="ingeniero-tarjeta">
@@ -810,7 +815,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         <div class="ingeniero-herramientas">
           <button id="btnComandosIngenieroP" type="button" onclick="abrirComandosIngenieroP()">📋 Ver comandos</button>
           <button type="button" onclick="escucharComandosIngenieroP()">📢 Escuchar Comandos</button>
-          <button type="button" onclick="vibrar();abrirConfigIngenieroP()">⚙️ Configurar</button>
+          <button type="button" onclick="vibrar();abrirConfigIngenieroP()">⚙️ AJUSTES DE VOZ</button>
           <button id="btnPermisosP" type="button" onclick="mxPermisos.abrir()">🔐 Permisos</button>
           <button id="btnAvisosP" type="button" onclick="mxPush.alternar()" disabled>🔔 Avisos: no disponibles</button>
         </div>
@@ -819,14 +824,26 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
     </div>
   </div>
   <div id="sec_tiempos" style="display:none">
-    <section class="card">
-      <h3>⏱️ Tandas individuales del cronómetro por voz</h3>
-      <p>Guardadas solo en este dispositivo. Abre cada tanda para consultar sus vueltas.</p>
-      <button type="button" onclick="mostrarTandasCronoVozIngenieroP()">📋 VER TANDAS GUARDADAS</button>
-      <div id="listaTandasCronoVozIngenieroP" aria-live="polite"></div>
+    <div class="datos-subpestanas" role="group" aria-label="Secciones de Datos">
+      <button id="btnDatosHistorialP" type="button" aria-pressed="true" onclick="mostrarSubvistaDatosP('historial')">⏱️ TIEMPOS E HISTORIAL</button>
+      <button id="btnDatosEstudioP" type="button" aria-pressed="false" onclick="mostrarSubvistaDatosP('estudio')">📈 ESTUDIO DE TELEMETRÍA</button>
+    </div>
+    <div id="datosHistorialP">
+      <section class="card">
+        <h3>⏱️ Tandas individuales del cronómetro por voz</h3>
+        <p>Guardadas solo en este dispositivo. Abre cada tanda para consultar sus vueltas.</p>
+        <button type="button" onclick="mostrarTandasCronoVozIngenieroP()">📋 VER TANDAS GUARDADAS</button>
+        <div id="listaTandasCronoVozIngenieroP" aria-live="polite"></div>
+      </section>
+      <button type="button" onclick="mxTelemetriaVueltas.listar((mxGar._s.motos[mxGar._s.idx]||{}).disc||'MX',circId)">📊 VUELTAS PÚBLICAS CON TELEMETRÍA</button>
+      <div id="slotTiempos"></div>
+    </div>
+    <section id="datosEstudioP" class="datos-estudio" hidden>
+      <div class="datos-estudio-cabecera">
+        <div><h3>📈 Estudio de telemetría</h3><p>Compara vueltas, revisa la trazada sincronizada y consulta el setup asociado.</p></div>
+        <button type="button" onclick="abrirEstudioDatosP()">📊 ABRIR ESTUDIO DE TELEMETRÍA</button>
+      </div>
     </section>
-    <button type="button" onclick="mxTelemetriaVueltas.listar((mxGar._s.motos[mxGar._s.idx]||{}).disc||'MX',circId)">📊 VUELTAS PÚBLICAS CON TELEMETRÍA</button>
-    <div id="slotTiempos"></div>
   </div>
 
   <div id="modalComandosIngenieroP" class="ingeniero-modal comandos-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="tituloComandosIngenieroP" onclick="if(event.target===this)cerrarComandosIngenieroP()" onkeydown="teclasComandosIngenieroP(event)">
@@ -894,7 +911,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   ["mx-auth.js?v=202612160400","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612262000-gps-events",
    "mx-radio.js?v=202612190213","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612181330",
    "mx-garaje.js?v=202612271530-garage-wizard","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612270200-telemetry-study","mx-piloto.js?v=202612281200-pitlane-phase2","mx-telemetria-trazado.js?v=202612271500-gps-meta-heading","mx-radio-piloto.js?v=202612281200-pitlane-phase2",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612281500-phase3-data-engineer","mx-piloto.js?v=202612281500-phase3-data-engineer","mx-telemetria-trazado.js?v=202612271500-gps-meta-heading","mx-radio-piloto.js?v=202612281200-pitlane-phase2",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
