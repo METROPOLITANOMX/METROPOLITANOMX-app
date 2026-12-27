@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Antena Meta Pro - Metropolitano MX</title>
-<link rel="stylesheet" href="mx.css?v=202612160912">
+<link rel="stylesheet" href="mx.css?v=202612281700-phase4-direccion-antena">
 <style>html.mx-install-block body{display:none!important}</style>
 <script>
 var paramsInst = new URLSearchParams(location.search);
@@ -24,7 +24,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
 <style>
   .top{max-width:none;border-bottom-color:#6f42c1}
   .modal{display:flex;background:rgba(0,0,0,0.96);z-index:999;padding:20px}
-  .caja{background:#161820;border:2px solid #ffc107;border-radius:16px;padding:20px;width:100%;max-width:380px}
+  .caja{background:#161820;border:2px solid #ffc107;border-radius:16px;padding:20px;width:100%;max-width:380px;max-height:90dvh;overflow:auto}
   .visor{position:fixed;inset:0;width:100vw;height:100dvh;background:#000;border:0;border-radius:0;overflow:hidden;margin:0;z-index:1}
   video{width:100%;height:100%;object-fit:cover;display:block}
   .visor-imagen{position:absolute;overflow:hidden;pointer-events:none}
@@ -38,12 +38,12 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
   .top>div:last-child{gap:2px!important}
   .top button{height:28px!important;min-height:28px!important;padding:4px 6px!important;margin:0!important;font-size:11px!important;line-height:1!important;border-radius:8px!important}
   .panel{position:fixed;left:50%;right:auto;bottom:3px;transform:translateX(-50%);width:min(94%,420px);z-index:2;background:rgba(21,23,30,.92);border:1px solid #353b47;border-radius:6px;padding:3px 8px!important}
-  .panel>*:not(#lblEstado){display:none!important}
+  .panel>*:not([id="lblEstado"]):not([id="antenaFlujoP"]):not([id="antenaFlujoEstado"]):not(.antena-herramientas-primary):not(.antena-herramientas-secundarias){display:none!important}
   .panel #lblEstado{display:block!important;font-size:11px!important;line-height:1.1!important;margin:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #oledBlack{display:none;position:fixed;inset:0;background:#000;z-index:990;flex-direction:column;justify-content:center;align-items:center;color:#2b2b2b;user-select:none}
   .mx-solo-piloto .top,.mx-solo-piloto #banBanderaAnt,.mx-solo-piloto .panel button:not(.solo-control-button){display:none}
   .mx-solo-piloto .visor{height:100dvh}
-  .mx-usb-dir-ant .top button[onclick*="modalRanura"],.mx-usb-dir-ant .top button[onclick*="salirAntena"]{display:none!important}
+  .mx-usb-dir-ant .antena-herramientas-primary button[onclick*="modalRanura"],.mx-usb-dir-ant .antena-herramientas-primary button[onclick*="salirAntena"]{display:none!important}
   .mx-usb-dir-ant .panel #panelAjustesCamaraAntena{display:block!important;position:static;width:auto;max-width:none;transform:none;padding:5px!important}
   .mx-usb-dir-ant .panel #panelAjustesCamaraAntena select{color:#111;background:#fff}
   @media(orientation:landscape){.visor{height:100dvh}}
@@ -62,13 +62,16 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
       <div id="txtCircModal" style="font-size:14px;color:#0dcaf0;margin-bottom:12px">Circuito: METROPOLITANO</div>
       <button id="btnPuestoMeta" onclick="vibrar();elegirRanura('ant_1','ANTENA 1 (META)')" style="width:100%;background:linear-gradient(180deg,#4be5b6,#12b886);color:#000;margin-bottom:8px;box-shadow:0 4px 0 #087f5b">📡 ANTENA 1 (META)</button>
       <button id="btnPuestoRefuerzo" onclick="vibrar();elegirRanura('ant_2','ANTENA 2 (REFUERZO)')" style="width:100%;background:linear-gradient(180deg,#3bc9db,#0dcaf0);color:#000;margin-bottom:8px;box-shadow:0 4px 0 #087990">📡 ANTENA 2 (REFUERZO)</button>
-      <button id="btnPuestoRadar" onclick="vibrar();elegirRanura('radar','RADAR')" style="width:100%;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;margin-bottom:8px;box-shadow:0 4px 0 #8a5600">📡 RADAR (TERCER MÓVIL)</button>
-      <button onclick="vibrar();elegirRanura('radar_a','RADAR A')" style="width:100%;background:#ffe066;color:#000;margin-bottom:8px">📡 RADAR A (INICIO RECTA)</button>
-      <button onclick="vibrar();elegirRanura('radar_b','RADAR B')" style="width:100%;background:#ffe066;color:#000;margin-bottom:8px">📡 RADAR B (FINAL RECTA)</button>
-      <button id="btnPuestoSectores" onclick="vibrar();abrirSelectorSectores()" style="width:100%;background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff;margin-bottom:8px;box-shadow:0 4px 0 #362078">⏱️ SECTORES</button>
-      <div id="listaSectoresAntena" style="display:none;margin:0 0 8px"></div>
-      <button id="btnPuestoTemporal" onclick="vibrar();elegirTemporal()" style="width:100%;background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff;margin-bottom:8px;box-shadow:0 4px 0 #362078">📱 ANTENA TEMPORAL / PILOTO</button>
-      <button id="btnModoSolo" onclick="vibrar(25);iniciarModoSolo()" style="width:100%;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;margin-bottom:10px;box-shadow:0 4px 0 #8a5600">🏁 RODAR SOLO (1 MOVIL EN META)</button>
+      <button id="btnModoSolo" onclick="vibrar(25);iniciarModoSolo()" style="width:100%;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;margin-bottom:10px;box-shadow:0 4px 0 #8a5600">🏁 RODAR SOLO (1 MÓVIL)</button>
+      <details class="antena-puestos-avanzados">
+        <summary>▶ Otros puestos avanzados</summary>
+        <button id="btnPuestoRadar" onclick="vibrar();elegirRanura('radar','RADAR')" style="width:100%;background:linear-gradient(180deg,#ffe066,#f59f00);color:#000;margin:8px 0;box-shadow:0 4px 0 #8a5600">📡 RADAR</button>
+        <button onclick="vibrar();elegirRanura('radar_a','RADAR A')" style="width:100%;background:#ffe066;color:#000;margin-bottom:8px">📡 RADAR A (INICIO RECTA)</button>
+        <button onclick="vibrar();elegirRanura('radar_b','RADAR B')" style="width:100%;background:#ffe066;color:#000;margin-bottom:8px">📡 RADAR B (FINAL RECTA)</button>
+        <button id="btnPuestoSectores" onclick="vibrar();abrirSelectorSectores()" style="width:100%;background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff;margin-bottom:8px;box-shadow:0 4px 0 #362078">⏱️ SECTORES</button>
+        <div id="listaSectoresAntena" style="display:none;margin:0 0 8px"></div>
+        <button id="btnPuestoTemporal" onclick="vibrar();elegirTemporal()" style="width:100%;background:linear-gradient(180deg,#845ef7,#5f3dc4);color:#fff;margin-bottom:8px;box-shadow:0 4px 0 #362078">📱 ANTENA TEMPORAL / PILOTO</button>
+      </details>
       <button onclick="vibrar();document.getElementById('modalRanura').style.display='none'" style="width:100%;background:#343a40;color:#fff;margin-bottom:8px">CERRAR</button>
       <button onclick="vibrar();location.href='index.html'" style="width:100%;background:#2b2b2b;color:#ccc;padding:9px;font-size:14px">VOLVER</button>
     </div>
@@ -81,14 +84,7 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
       <b id="lblNomAnt" style="color:#b197fc;font-size:15px">📡 SIN PUESTO · ELIGE PUESTO</b>
       <div id="lblCircAntTop" style="font-size:14px;color:#0dcaf0">PISTA: METROPOLITANO</div>
     </div>
-    <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">
-      <button onclick="vibrar();ayudaAnt()" style="background:#0dcaf0;color:#000;padding:7px 8px;font-size:14px">? GUIA</button>
-      <button id="btnAudioAnt" onclick="vibrar();desbloquearAudio(true)" style="background:#ffc107;color:#000;padding:7px 8px;font-size:14px">🔊 AUDIO</button>
-      <button onclick="vibrar();toggleOled(true)" style="background:#262626;color:#20c997;padding:7px 8px;font-size:14px">🌙 OLED</button>
-      <button onclick="vibrar();document.getElementById('modalRanura').style.display='flex'" style="background:#2b2b2b;color:#ffc107;padding:7px 8px;font-size:14px">Puesto</button>
-      <button id="btnVoz" onclick="vibrar();toggleVoz()" style="background:#20c997;color:#000;padding:7px 8px;font-size:14px">Voz ON</button>
-      <button onclick="vibrar();salirAntena()" style="background:#dc3545;color:#fff;padding:7px 8px;font-size:14px">Salir</button>
-    </div>
+    <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"></div>
   </div>
 
   <div id="presenciaAntena" class="card" style="font-size:14px"></div>
@@ -106,8 +102,26 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
   <canvas id="cnvWu" width="160" height="112" style="display:none"></canvas>
 
   <div class="panel">
-    <div id="lblEstado" style="font-size:17px;font-weight:bold;color:#ffc107;margin-bottom:4px">SELECCIONA PUESTO EN EL BOTÓN SUPERIOR</div>
-    <button onclick="vibrar();reintentarCamaraAntena()" style="background:#343a40;color:#fff;padding:6px 10px;font-size:14px;margin-bottom:4px">🔄 REINTENTAR CÁMARA</button>
+    <ol id="antenaFlujoP" class="antena-pasos" aria-label="Pasos de configuración de antena">
+      <li data-antena-paso="1">1. Elegir puesto</li>
+      <li data-antena-paso="2">2. Conectar cámara</li>
+      <li data-antena-paso="3">3. Calibrar</li>
+      <li data-antena-paso="4">4. Antena activa</li>
+    </ol>
+    <div id="antenaFlujoEstado" class="antena-flujo-estado" role="status" aria-live="polite">Paso 1 · Elige el puesto de la antena.</div>
+    <div id="lblEstado" style="font-size:17px;font-weight:bold;color:#ffc107;margin-bottom:4px">SELECCIONA PUESTO PARA CONTINUAR</div>
+    <div class="antena-herramientas-primary" role="group" aria-label="Controles operativos de antena">
+      <button id="btnAudioAnt" onclick="vibrar();desbloquearAudio(true)">🔊 AUDIO</button>
+      <button onclick="vibrar();toggleOled(true)">🌙 OLED / AHORRO</button>
+      <button onclick="vibrar();reintentarCamaraAntena()">🔄 REINTENTAR CÁMARA</button>
+      <button onclick="vibrar();document.getElementById('modalRanura').style.display='flex'">↔️ CAMBIAR PUESTO</button>
+      <button onclick="vibrar();salirAntena()">🚪 SALIR</button>
+    </div>
+    <details class="antena-herramientas-secundarias">
+      <summary>⚙️ Utilidades secundarias</summary>
+      <button onclick="vibrar();ayudaAnt()">? GUÍA</button>
+      <button id="btnVoz" onclick="vibrar();toggleVoz()">Voz ON</button>
+    </details>
     <div id="lblDatos" style="font-size:14px;color:#0dcaf0;font-family:monospace">MODO: ESPERA | MOV: 0% | DISPARO: 7%</div>
     <div id="lblMegaAnt" style="font-size:14px;color:#20c997;margin-top:4px;min-height:14px"></div>
     <div style="font-size:14px;color:#888;margin-top:4px">Pulsa 🌙 OLED tras calibrar para evitar calor bajo el sol.</div>
@@ -121,6 +135,6 @@ if (localStorage.getItem("mxp_inst_role") !== "DIRECCION" && localStorage.getIte
 <script src="mx-zona-pista.js?v=202612131955"></script>
 <script src="mx-presencia.js?v=202611300200"></script>
 <script src="mx-antena-ocr.js?v=202612100100"></script>
-<script src="mx-antena.js?v=202612201100-hybrid-pass-fallback"></script>
+<script src="mx-antena.js?v=202612281700-phase4-direccion-antena"></script>
 </body>
 </html>

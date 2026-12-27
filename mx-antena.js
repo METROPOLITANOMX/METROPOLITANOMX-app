@@ -252,7 +252,32 @@ function desbloquearAudio(avisar) {
 }
 function toggleOled(on) { desbloquearAudio(false); document.getElementById("oledBlack").style.display = on ? "flex" : "none"; }
 
-if (antId && antNom) { document.getElementById("modalRanura").style.display = "none"; document.getElementById("lblNomAnt").textContent = "📡 " + antNom; }
+var _pasoFlujoAntena = 1;
+function actualizarFlujoAntena(paso, mensaje) {
+  _pasoFlujoAntena = Math.max(1, Math.min(4, Number(paso) || 1));
+  var etiquetas = document.querySelectorAll("#antenaFlujoP [data-antena-paso]");
+  Array.prototype.forEach.call(etiquetas, function(etiqueta) {
+    var numero = Number(etiqueta.getAttribute("data-antena-paso"));
+    etiqueta.classList.toggle("completado", numero < _pasoFlujoAntena);
+    etiqueta.classList.toggle("actual", numero === _pasoFlujoAntena);
+    if (numero === _pasoFlujoAntena) etiqueta.setAttribute("aria-current", "step");
+    else etiqueta.removeAttribute("aria-current");
+  });
+  var estado = document.getElementById("antenaFlujoEstado");
+  if (estado) estado.textContent = mensaje || [
+    "",
+    "Paso 1 · Elige el puesto de esta antena.",
+    "Paso 2 · Conectando con la cámara.",
+    "Paso 3 · Calibra con la pista vacía.",
+    "Paso 4 · Antena activa y calibrada."
+  ][_pasoFlujoAntena];
+}
+
+if (antId && antNom) {
+  document.getElementById("modalRanura").style.display = "none";
+  document.getElementById("lblNomAnt").textContent = "📡 " + antNom;
+  actualizarFlujoAntena(calibradaOk ? 4 : 2);
+} else actualizarFlujoAntena(1);
 
 function elegirRanura(id, nom) {
   if (_esAmistosaAnt && id !== _amistosaAntId) { alert("Vuelve a la sala para reservar otro puesto."); return; }
@@ -261,6 +286,7 @@ function elegirRanura(id, nom) {
   localStorage.setItem("mxp_ant_id", id); localStorage.setItem("mxp_ant_nom", nom);
   document.getElementById("modalRanura").style.display = "none"; document.getElementById("lblNomAnt").textContent = "📡 " + nom;
   liberarCruceAnt(); _cruceOcupado = false; calibradaOk = false; est = "SIN_CAL"; _imgCleared = false; enviarTelemetria();
+  actualizarFlujoAntena(_camStream ? 3 : 2, _camStream ? "Paso 3 · Cámara conectada; calibra con la pista vacía." : null);
   hablarAnt(nom + " conectada, esperando calibracion", true);
 }
 function abrirSelectorSectores() {
@@ -283,6 +309,7 @@ function iniciarModoSolo() {
   if (rolInstalacionAntena === "ANTENA") return;
   _zonaSincronizadaAnt = true;
   desbloquearAudio(false); antId = "ant_1"; antNom = "ANTENA 1 (SOLO)";
+  actualizarFlujoAntena(_camStream ? 3 : 2, _camStream ? "Paso 3 · Cámara conectada; calibrando para rodar solo." : null);
   localStorage.setItem("mxp_ant_id", antId); localStorage.setItem("mxp_ant_nom", antNom);
   document.getElementById("modalRanura").style.display = "none"; document.getElementById("lblNomAnt").textContent = "📡 " + antNom;
   if (_tSoloCal) clearInterval(_tSoloCal);
@@ -317,6 +344,7 @@ function pintarOverlaysVisor() {
 }
 
 function calibrarFondo(ordenId) {
+  if (antId) actualizarFlujoAntena(3);
   _calibracionOrdenActiva = "";
   if (!_zonaSincronizadaAnt) {
     invalidarCalibracionCamaraAntena("Esperando la zona de pista de la sala. Comprueba la conexión y vuelve a calibrar.");
@@ -1182,6 +1210,7 @@ function procFrame() {
       _calibracionOrdenActiva = "";
       enviarTelemetria();
       document.getElementById("lblEstado").textContent = "✅ Antena calibrada"; document.getElementById("lblEstado").style.color = "#20c997";
+      actualizarFlujoAntena(4);
     } else {
       document.getElementById("lblEstado").textContent = "CALIBRANDO PISTA VACIA..."; document.getElementById("lblEstado").style.color = "#0dcaf0";
     }
@@ -1871,6 +1900,7 @@ function crearPanelCamaraAntena() {
 }
 
 function invalidarCalibracionCamaraAntena(mensaje) {
+  if (antId) actualizarFlujoAntena(3, "Paso 3 · " + mensaje);
   _calibracionOrdenActiva = "";
   fondoFull = null; calibradaOk = false; est = "SIN_CAL"; framesHit = 0; _trigPendTs = 0;
   _fondoQuietoDesde = 0; _escenaAnteriorFondo = null;
@@ -2104,7 +2134,11 @@ function iniciarCamaraAntena(reinicio) {
       } catch (e) { console.error("No se pudo leer la cámara activa:", e); mostrarAvisoAnt("No se pudo leer la cámara activa: " + (e.message || e)); }
       return Promise.resolve(v.play()).then(function(){
         pintarOverlaysVisor(); iniciarBucleVision(!!reinicio);
-        return aplicarAjustesCamaraAntena(tr, false).then(function(){ pintarTelemetriaCamaraAntena(); return true; });
+        return aplicarAjustesCamaraAntena(tr, false).then(function(){
+          pintarTelemetriaCamaraAntena();
+          if (antId && _pasoFlujoAntena < 3) actualizarFlujoAntena(3);
+          return true;
+        });
       });
     }).catch(function(e) {
       detenerStreamCamaraAntena(); camOk = false;
@@ -2114,6 +2148,7 @@ function iniciarCamaraAntena(reinicio) {
       else if (e.name === "NotReadableError" || e.name === "TrackStartError") mensaje = "La cámara está ocupada por otra aplicación.";
       document.getElementById("lblEstado").textContent = "ERROR CAMARA: " + mensaje;
       document.getElementById("lblEstado").style.color = "#ff4d5e";
+      if (antId) actualizarFlujoAntena(2, "Paso 2 · " + mensaje);
       enviarTelemetria();
       return false;
     }).finally(function(){ _camStarting = null; if (selector) selector.disabled = false; });

@@ -54,6 +54,20 @@ var _panelesDireccion = {
   clasificacion:"panelDirClasificacion", antenas:"panelDirAntenas"
 };
 
+function mostrarEspacioDireccion(nombre) {
+  var espacios = {
+    pista:"dirEspacioPista", formato:"dirEspacioFormato",
+    camaras:"dirEspacioCamaras", resultados:"dirEspacioResultados"
+  };
+  if (!espacios[nombre]) return;
+  Object.keys(espacios).forEach(function(clave) {
+    document.getElementById(espacios[clave]).hidden = clave !== nombre;
+  });
+  document.querySelectorAll(".dir-workspace-tabs [data-dir-espacio]").forEach(function(boton) {
+    boton.setAttribute("aria-pressed",String(boton.getAttribute("data-dir-espacio") === nombre));
+  });
+}
+
 function prepararSubtabsDireccion() {
   var pilotos=document.getElementById("panelDirPilotos"), formato=document.getElementById("panelDirFormato");
   var sala=document.getElementById("panelDirSala"), radar=document.getElementById("panelDirRadar");
@@ -64,14 +78,23 @@ function prepararSubtabsDireccion() {
   document.getElementById("relojFijoDireccion").appendChild(document.getElementById("lblWarmupCronoDir"));
   document.getElementById("relojFijoDireccion").appendChild(document.getElementById("lblEstadoGlobDir"));
   clasificacion.appendChild(document.getElementById("btnReintentarMangaDir"));
-  ["controlesInicioDir","btnIniciarEntrenamiento","controlesMangaDir"].forEach(function(id){
-    document.getElementById("accionesFijasDireccion").appendChild(document.getElementById(id));
-  });
+  var accionesUrgentes=document.getElementById("accionesFijasDireccion");
+  accionesUrgentes.appendChild(document.getElementById("btnIniciarEntrenamiento"));
+  accionesUrgentes.appendChild(document.querySelector("#controlesMangaDir button:first-child"));
   document.getElementById("accionesFijasDireccion").after(document.getElementById("monitorError"));
-  document.getElementById("banderasFijasDireccion").appendChild(document.getElementById("banderasRapidasDir"));
+  var espacioPista=document.getElementById("dirEspacioPista");
+  espacioPista.appendChild(document.getElementById("banderasRapidasDir"));
+  var botonRojo=document.querySelector(".dir-bandera-roja");
+  if(botonRojo)document.querySelector("#banderasRapidasDir .grid3").appendChild(botonRojo);
   var lista=document.getElementById("pilotosRegistradosDir"); lista.open=true; pilotos.appendChild(lista);
   sala.appendChild(document.getElementById("configRadioDireccion"));
   ["btnDirPiloto","btnSolDir","estadoDirPiloto","accesoCuentaPilotoDir"].forEach(function(id){sala.appendChild(document.getElementById(id));});
+  var utilidades=document.getElementById("dirUtilidadesDireccion");
+  ["desbloquearAudioD","ayudaDir","salirDirector"].forEach(function(fragmento) {
+    var boton=document.querySelector(".top button[onclick*='"+fragmento+"']");
+    if(boton)utilidades.appendChild(boton);
+  });
+  document.querySelector(".top").style.display="none";
   document.getElementById("extrasDireccion").appendChild(document.getElementById("megafoniaRapidaDir"));
   ["tabsDirPiloto","secDir_pista","secDir_garaje","secDir_tiempos"].forEach(function(id){document.getElementById("herramientasDirPiloto").appendChild(document.getElementById(id));});
   var formatoCard=document.createElement("div"); formatoCard.className="card";
@@ -89,6 +112,7 @@ function prepararSubtabsDireccion() {
   radar.appendChild(document.getElementById("radarPuestoEstadoDir").parentNode);
   prepararZonaPistaDir();
   pintarControlRadioDir();
+  mostrarEspacioDireccion("pista");
 }
 
 function cerrarFotoFinishDirectaDir() {
