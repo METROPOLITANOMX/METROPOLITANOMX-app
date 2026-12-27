@@ -27,7 +27,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612281500-phase3-data-engineer">
+<link rel="stylesheet" href="mx.css?v=202612271915-piloto-nav">
 <script src="mx-demo.js?v=202612152302"></script>
 <script type="module">
 if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js").catch(function(err){
@@ -192,7 +192,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
     <button id="tGar" class="tab" onclick="vibrar();verTab('garaje')"><span aria-hidden="true">🏍️</span><span>GARAJE</span></button>
     <button id="tIng" class="tab" onclick="vibrar();verTab('ingeniero')"><span aria-hidden="true">🎙️</span><span>INGENIERO</span></button>
     <button id="tTmp" class="tab" onclick="vibrar();verTab('tiempos')"><span aria-hidden="true">📊</span><span>DATOS</span></button>
-    <button id="tBle" class="tab" type="button" onclick="vibrar();mxTelemetriaBLE.abrir()"><span aria-hidden="true">📡</span><span>Telemetría</span><span class="ble-acceso-estado" hidden>🟢 EN VIVO</span></button>
+    <button id="tBle" class="tab" type="button" onclick="vibrar();mxTelemetriaBLE.abrir()"><span aria-hidden="true">📡</span><span>TELEMETRÍA</span><span class="ble-acceso-estado" hidden>🟢 EN VIVO</span></button>
   </div>
   <div id="presenciaPiloto" class="card" style="font-size:14px"></div>
   <div id="estadoMicroRadioP" role="status" aria-live="polite" hidden></div>

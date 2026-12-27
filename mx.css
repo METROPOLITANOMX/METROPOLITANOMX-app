@@ -687,7 +687,7 @@ body.piloto-hud.showroom-activo #showroomEscena .taller-controles,
 body.piloto-hud.showroom-activo #showroomEscena .selector-modelo3d-taller,
 body.piloto-hud.showroom-activo #showroomEscena #estadoVistaMotoP{display:none!important}
 body.piloto-hud.showroom-activo .showroom-go{
-  position:fixed;left:50%;bottom:calc(var(--taller-tabs-bottom,80px) + env(safe-area-inset-bottom,0px) + 10px);
+  display:none!important;position:fixed;left:50%;bottom:calc(var(--taller-tabs-bottom,80px) + env(safe-area-inset-bottom,0px) + 10px);
   z-index:6;width:min(560px,calc(100% - 24px));margin:0;transform:translateX(-50%)
 }
 body.piloto-hud:not(.showroom-activo) .showroom-go{display:none!important}
@@ -3300,8 +3300,7 @@ body.piloto-hud #cardSalaOficial .pista-acciones button{height:44px!important;mi
   body.piloto-hud .pista-live-metricas strong{font-size:22px}
 }
 
-body.piloto-hud #tShow,
-body.piloto-hud #tBle{display:none!important}
+body.piloto-hud #tShow{display:none!important}
 body.piloto-hud #showroomHud+button,
 body.piloto-hud .showroom-actions>button{display:none!important}
 body.piloto-hud .showroom-actions{grid-template-columns:1fr}
