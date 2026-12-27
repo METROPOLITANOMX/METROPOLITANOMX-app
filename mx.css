@@ -1389,13 +1389,57 @@ body.piloto-hud .tabs #tBle .ble-acceso-estado{font-size:8px;white-space:nowrap}
 .ble-mini-barras{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:5px}
 .ble-mini-barras span{display:block}.ble-mini-barras progress{display:block;width:100%;height:14px;accent-color:#32dd8d}.ble-mini-barras div:last-child progress{accent-color:#ff5964}
 .ble-mini-barras progress[hidden]{display:none}
-.ble-estudio-selectores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:8px;align-items:end;margin-top:10px}
-.ble-estudio-selectores label{min-width:0}.ble-estudio-selectores select{display:block;width:100%}
-.ble-estudio-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(200px,1fr);gap:10px}
-.ble-estudio-graficas{display:grid;gap:8px}.ble-estudio-layout label{display:block;font-size:12px}
-.ble-estudio-layout canvas{display:block;width:100%;height:auto;background:#101e29;touch-action:none}
-#bleEstudioCursor{width:100%}#bleEstudioLectura{font-size:13px;color:#e3f5ef}
-@media(max-width:600px){.ble-estudio-selectores{grid-template-columns:1fr}.ble-estudio-layout{grid-template-columns:1fr}}
+#bleVistaEstudio{padding:clamp(12px,2vw,24px);background:#0d1015;color:#e8edf4;border:1px solid #252c35;border-radius:14px}
+.ble-estudio-cabecera{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding-bottom:14px;border-bottom:1px solid #252c35}
+.ble-estudio-cabecera h2{margin:3px 0;font-size:20px;color:#f8fafc}
+.ble-estudio-cabecera p{margin:0;color:#9ca8b8;font-size:13px}
+.ble-estudio-eyebrow{font-size:10px;letter-spacing:.16em;color:#8391a2;font-weight:800}
+.ble-estudio-cabecera button,.ble-estudio-selectores>button,.ble-estudio-controles button,.ble-estudio-panel-titulo button{min-height:36px;padding:8px 12px;border:1px solid #34404e;border-radius:7px;background:#18212b;color:#e7edf5;font-size:11px;font-weight:800}
+.ble-estudio-setup{grid-column:1/-1;max-height:220px;overflow:auto;padding:10px 12px;border:1px solid #313b49;border-radius:8px;background:#111820;color:#bac5d2;font:12px/1.55 ui-monospace,Consolas,monospace;white-space:pre-wrap}
+.ble-estudio-selectores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:10px;align-items:end;margin:14px 0 8px}
+.ble-estudio-selectores label{display:block;min-width:0;color:#aeb8c6;font-size:10px;font-weight:800;letter-spacing:.08em}
+.ble-estudio-selectores label span{display:block;margin-bottom:5px}
+.ble-estudio-selectores .ble-estudio-a-label{color:#22c55e}
+.ble-estudio-selectores .ble-estudio-b-label{color:#f8fafc}
+.ble-estudio-selectores select,.ble-estudio-controles select{display:block;width:100%;min-height:38px;margin-top:4px;padding:7px 9px;border:1px solid #303b49;border-radius:7px;background:#131a22;color:#eef2f7;font-size:12px}
+#bleEstudioEstado{min-height:17px;margin:5px 0 10px;color:#8491a1;font-size:11px}
+.ble-estudio-controles{display:flex;flex-wrap:wrap;gap:9px;align-items:end;padding:9px 10px;margin-bottom:12px;border:1px solid #252d38;border-radius:9px;background:#11161d}
+.ble-estudio-controles>label{min-width:120px;color:#9ba8b8;font-size:10px;font-weight:700}
+.ble-estudio-controles select{min-height:32px}
+.ble-estudio-controles #bleEstudioPlay{background:#123225;border-color:#247748;color:#a8f0c3}
+.ble-estudio-controles #bleEstudioCompartir{margin-left:auto;background:#182235;border-color:#394a67;color:#c9d8ff}
+#bleEstudioTiempo{align-self:center;color:#f8fafc;font:700 14px ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+.ble-estudio-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(240px,.85fr);gap:12px;align-items:start}
+.ble-estudio-mapa-panel,.ble-estudio-tips-panel{min-width:0;padding:12px;border:1px solid #252d38;border-radius:10px;background:#11161d}
+.ble-estudio-panel-titulo{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px}
+.ble-estudio-panel-titulo h3,.ble-estudio-tips-panel h3{margin:0;color:#e8edf4;font-size:12px;letter-spacing:.1em}
+.ble-estudio-panel-titulo small{display:block;margin-top:4px;color:#8491a1;font-size:10px}
+.ble-estudio-panel-titulo button{min-height:30px;padding:6px 9px}
+.ble-estudio-mapa-panel canvas{display:block;width:100%;height:auto;min-height:190px;border-radius:7px;background:#0a0d12;touch-action:none}
+#bleEstudioLeaflet{width:100%;height:clamp(260px,38vw,440px);min-height:240px;border-radius:7px;background:#0a0d12}
+#bleEstudioLeaflet[hidden]{display:none}
+.ble-estudio-datos-laps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:9px}
+.ble-estudio-lap-card{min-width:0;padding:9px;border-left:2px solid #22c55e;background:#171d25}
+.ble-estudio-lap-b{border-color:#f8fafc}
+.ble-estudio-lap-card h4{margin:0 0 6px;font-size:10px;letter-spacing:.08em;color:#f8fafc}
+.ble-estudio-lap-card div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;color:#aab5c3;font-size:10px}
+.ble-estudio-lap-card strong{color:#f4f7fa;font-size:12px;font-variant-numeric:tabular-nums}
+.ble-estudio-tips-panel{height:100%}
+.ble-estudio-tips-panel ol{display:grid;gap:8px;padding:0;margin:12px 0;list-style:none;counter-reset:tip}
+.ble-estudio-tips-panel li{counter-increment:tip}
+.ble-estudio-tips-panel button{display:grid;grid-template-columns:26px 1fr;gap:8px;width:100%;padding:9px;text-align:left;border:1px solid #2b3541;border-radius:7px;background:#171d25;color:#c3ccd7;font-size:11px;line-height:1.45}
+.ble-estudio-tips-panel button:before{content:counter(tip);display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:#273342;color:#fff;font-weight:900}
+.ble-estudio-tips-panel button:hover{border-color:#728198}
+.ble-estudio-coasting{margin:0;padding-top:9px;border-top:1px solid #2b3541;color:#aeb8c6;font-size:10px;font-weight:800}
+.ble-estudio-graficas{display:grid;grid-template-columns:1fr;gap:10px;margin-top:12px}
+.ble-estudio-graficas label{display:block;min-width:0;padding:9px 10px;border:1px solid #252d38;border-radius:9px;background:#11161d;color:#aeb8c6;font-size:10px;font-weight:800;letter-spacing:.05em}
+.ble-estudio-graficas canvas{display:block;width:100%;height:auto;margin-top:6px;background:#0d1218;touch-action:none}
+.ble-estudio-cursor-label{display:block;margin-top:12px;color:#98a4b3;font-size:11px}
+#bleEstudioCursor{display:block;width:100%;accent-color:#a855f7;touch-action:none}
+#bleEstudioLectura{margin-top:7px;padding:9px;border-radius:7px;background:#121a22;color:#dce7f2;font-size:12px;font-variant-numeric:tabular-nums}
+.ble-estudio-tip-marker{display:grid;place-items:center;border:2px solid #0d1015;border-radius:50%;background:#f8fafc;color:#0d1015;font-size:12px;font-weight:900;line-height:1}
+@media(max-width:760px){#bleVistaEstudio{display:grid;grid-template-columns:1fr}#bleVistaEstudio[hidden]{display:none}.ble-estudio-layout{display:contents}.ble-estudio-mapa-panel{grid-row:5}.ble-estudio-graficas{grid-row:6}.ble-estudio-tips-panel{grid-row:7;height:auto}}
+@media(max-width:520px){#bleVistaEstudio{padding:10px}.ble-estudio-cabecera{grid-template-columns:1fr}.ble-estudio-cabecera button{justify-self:start}.ble-estudio-selectores{grid-template-columns:1fr}.ble-estudio-selectores>button{width:100%}.ble-estudio-datos-laps{grid-template-columns:1fr 1fr}.ble-estudio-controles{align-items:stretch}.ble-estudio-controles>label{flex:1 1 42%}.ble-estudio-controles #bleEstudioCompartir{margin-left:0;flex:1}.ble-estudio-panel-titulo{align-items:flex-start;flex-direction:column}}
 .ble-aprender{margin-top:10px;padding:8px;border:1px solid #31515d;border-radius:8px;background:#10212a;color:#e5f8f2}
 .ble-aprender h3{margin:0}.ble-aprender p{font-size:12px;color:#bed3d1;margin:6px 0 0}
 .ble-trazado-controles{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px;padding:7px;border:1px solid #273943;border-radius:9px;background:linear-gradient(110deg,#0b171d,#121820)}

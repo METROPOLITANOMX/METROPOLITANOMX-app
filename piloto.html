@@ -27,7 +27,7 @@ if (!modoDemo && tipoDemo === null) {
 if (mxAccesoPilotoPermitido) document.documentElement.style.visibility = "visible";
 else window.location.replace(tipoDemo === null ? "index.html" : "index.html?demo=" + encodeURIComponent(tipoDemo));
 </script>
-<link rel="stylesheet" href="mx.css?v=202612270100-pit-lane-live">
+<link rel="stylesheet" href="mx.css?v=202612270100-telemetry-study">
 <script src="mx-demo.js?v=202612152302"></script>
 <script type="module">
 if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js").catch(function(err){
@@ -364,22 +364,59 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
     </section>
       </div>
       <section id="bleVistaEstudio" hidden aria-label="Estudio comparativo de vueltas">
+        <header class="ble-estudio-cabecera">
+          <div>
+            <span class="ble-estudio-eyebrow">ANÁLISIS DE TELEMETRÍA</span>
+            <h2 id="bleEstudioMoto">Moto activa</h2>
+            <p id="bleEstudioCircuito"></p>
+          </div>
+          <button id="bleEstudioSetupBoton" type="button" aria-expanded="false">🔧 VER SETUP DE ESTA TANDA</button>
+          <div id="bleEstudioSetup" class="ble-estudio-setup" hidden></div>
+        </header>
         <div class="ble-estudio-selectores">
-          <label>Vuelta A · propia<select id="bleEstudioA"></select></label>
-          <label>Vuelta B · propia o pública<select id="bleEstudioB"></select></label>
+          <label><span class="ble-estudio-a-label">VUELTA A · PRINCIPAL</span><select id="bleEstudioA"></select></label>
+          <label><span class="ble-estudio-b-label">VUELTA B · REFERENCIA</span><select id="bleEstudioB"></select></label>
           <button type="button" onclick="mxTelemetriaVueltas.estudioActualizar(true)">🔄 Actualizar vueltas</button>
         </div>
         <p id="bleEstudioEstado" role="status"></p>
-        <p>Comparación por porcentaje de tiempo de cada vuelta, no por distancia. A: línea continua · B: discontinua. Datos ausentes: sin línea.</p>
-        <div class="ble-estudio-layout">
-          <div class="ble-estudio-graficas">
-            <label>Velocidad · azul: km/h <canvas id="bleGrafVel" width="640" height="160" aria-label="Velocidad de ambas vueltas"></canvas></label>
-            <label>Mandos · verde: gas · naranja: freno trasero · rojo: delantero <canvas id="bleGrafMandos" width="640" height="160" aria-label="Gas y frenos de ambas vueltas"></canvas></label>
-            <label>Actitud · violeta: inclinación ° (izquierda) · cian: G lateral · amarillo: G vertical (derecha) <canvas id="bleGrafActitud" width="640" height="160" aria-label="Inclinación y fuerzas G lateral y vertical de ambas vueltas"></canvas></label>
-          </div>
-          <div><b>Trazada GPS · A continua / B discontinua</b><p>Verde: gas · rojo: frenada · amarillo: paso sin gas ni frenada · gris: sin datos. Cursor A blanco / B azul.</p><canvas id="bleGrafMapa" width="400" height="300" aria-label="Trazadas GPS coloreadas por acción"></canvas></div>
+        <div class="ble-estudio-controles">
+          <button id="bleEstudioPlay" type="button" aria-pressed="false">▶️ PLAY</button>
+          <output id="bleEstudioTiempo">0:00.000</output>
+          <label>Sincronizar por
+            <select id="bleEstudioEje"><option value="tiempo">Tiempo (s)</option><option value="distancia">Distancia (m)</option></select>
+          </label>
+          <label>Replay
+            <select id="bleEstudioVelocidad"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+          </label>
+          <button id="bleEstudioCompartir" type="button">📤 COMPARTIR FICHA</button>
         </div>
-        <label for="bleEstudioCursor">Posición en las vueltas</label><input id="bleEstudioCursor" type="range" min="0" max="1000" value="0">
+        <div class="ble-estudio-layout">
+          <section class="ble-estudio-mapa-panel">
+            <div class="ble-estudio-panel-titulo">
+              <div><h3>TRAZADA DUAL</h3><small>A: gas/frenada/coasting · B: referencia discontinua</small></div>
+              <button id="bleEstudioCapa" type="button" aria-pressed="false">🛰️ VISTA SATÉLITE</button>
+            </div>
+            <canvas id="bleGrafMapa" width="640" height="400" aria-label="Trazadas GPS duales, sectores, tips y posiciones de replay"></canvas>
+            <div id="bleEstudioLeaflet" hidden aria-label="Mapa satélite de las vueltas comparadas"></div>
+            <div class="ble-estudio-datos-laps">
+              <article class="ble-estudio-lap-card ble-estudio-lap-a"><h4 id="bleEstudioTituloA">VUELTA A</h4><div id="bleEstudioDatosA"></div></article>
+              <article class="ble-estudio-lap-card ble-estudio-lap-b"><h4 id="bleEstudioTituloB">VUELTA B</h4><div id="bleEstudioDatosB"></div></article>
+            </div>
+            </section>
+          <aside class="ble-estudio-tips-panel">
+            <h3>3 TIPS DEL INGENIERO</h3>
+            <ol id="bleEstudioTips"></ol>
+            <p id="bleEstudioCoasting" class="ble-estudio-coasting">COASTING TOTAL · --</p>
+          </aside>
+        </div>
+        <div class="ble-estudio-graficas">
+          <label>VELOCIDAD · km/h <canvas id="bleGrafVel" width="900" height="150" aria-label="Velocidad de ambas vueltas"></canvas></label>
+          <label>GAS Y FRENOS · % <canvas id="bleGrafMandos" width="900" height="150" aria-label="Gas y frenos delantero y trasero de ambas vueltas"></canvas></label>
+          <label>ROLL Y DIRECCIÓN · grados / % <canvas id="bleGrafActitud" width="900" height="150" aria-label="Inclinación y dirección de ambas vueltas"></canvas></label>
+          <label>FUERZAS G · longitudinal / lateral <canvas id="bleGrafG" width="900" height="150" aria-label="Fuerzas G longitudinal y lateral de ambas vueltas"></canvas></label>
+        </div>
+        <label class="ble-estudio-cursor-label" for="bleEstudioCursor">Cursor sincronizado · arrastra o pulsa una gráfica para saltar al instante</label>
+        <input id="bleEstudioCursor" type="range" min="0" max="1000" value="0" aria-label="Instante sincronizado de las dos vueltas">
         <div id="bleEstudioLectura" role="status"></div>
       </section>
     </div>
@@ -827,7 +864,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   ["mx-auth.js?v=202612160400","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612262000-gps-events",
    "mx-radio.js?v=202612190213","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612181330",
    "mx-garaje.js?v=202612190201","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612262000-gps-events","mx-piloto.js?v=202612201100-first-pass-gate","mx-telemetria-trazado.js?v=202612270100-pit-lane-live","mx-radio-piloto.js?v=202612270100-pit-lane-live",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612270200-telemetry-study","mx-piloto.js?v=202612201100-first-pass-gate","mx-telemetria-trazado.js?v=202612270100-pit-lane-live","mx-radio-piloto.js?v=202612270100-pit-lane-live",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
