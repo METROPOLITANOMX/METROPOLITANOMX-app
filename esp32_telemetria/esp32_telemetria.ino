@@ -492,6 +492,8 @@ static String firebaseToken, firebaseUid, firebaseDeviceToken, firebaseUrl, fire
 static String firebaseName = "Piloto", firebaseDisc = "MX", firebaseCircuit;
 static bool firebaseAuthReady = false, firebaseDeviceReady = false,
   firebaseHttpReady = false, firebaseServerReady = false;
+static bool firebaseFirstWriteReported = false;
+static bool bleVinculacionAckPending = false, bleWifiConfigAckPending = false;
 static bool wifiPasswordConfigurada = false;
 static bool firebasePublishEnabled = false, firebaseHideLocation = true, firebaseGpsReadyBeeped = false;
 static bool firebaseClearPublicPending = false;
@@ -1409,6 +1411,7 @@ static bool procesarComandoTexto(const char *command) {
     firebasePublishLeaseAt = 0;
     firebaseClearPublicPending = false;
     firebaseServerReady = false;
+    firebaseFirstWriteReported = false;
     lastWifiLiveAt = 0;
     firebaseRetryAt = 0;
     firebaseUrl = "";
@@ -1416,6 +1419,9 @@ static bool procesarComandoTexto(const char *command) {
     firebaseCommandsUrl = "";
     firebaseStatusUrl = "";
     Monitor.println("Firebase: ruta hardware vinculada; UID y deviceToken guardados en Preferences.");
+    Monitor.printf("Firebase: VINCULACION_OK UID=%s; deviceToken guardado en NVS.\n",
+      firebaseUid.c_str());
+    bleVinculacionAckPending = true;
     return true;
   }
   if (jsonCommandIs(command, "wifi_config")) {
@@ -1444,6 +1450,7 @@ static bool procesarComandoTexto(const char *command) {
     WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
     lastWifiReconnectAt = millis();
     Monitor.println("Wi-Fi: credenciales guardadas en Preferences; conectando.");
+    bleWifiConfigAckPending = true;
     return true;
   }
   if (jsonCommandIs(command, "firebase_auth_start")) {
@@ -1780,6 +1787,12 @@ static void cargarPreferenciasTelemetria() {
     guardado = wifiPrefs.putString("lastCmd", previousCommand) > 0 && guardado;
   wifiPrefs.end();
 
+  Monitor.printf("NVS telemetria: SSID=%s; password=%s; UID=%s; deviceToken=%s\n",
+    wifiSsid.length() ? wifiSsid.c_str() : "ausente",
+    wifiPasswordConfigurada ? "guardada" : "ausente",
+    firebaseUid.length() ? firebaseUid.c_str() : "ausente",
+    deviceTokenValido(firebaseDeviceToken.c_str()) ? "guardado (64 hex)" :
+      firebaseDeviceToken.length() ? "presente pero invalido" : "ausente");
   if (firebaseDeviceReady)
     Monitor.println("Firebase: UID y token recuperados; publicacion automatica preparada.");
   else
@@ -1847,6 +1860,13 @@ static void enviarMuestraFirebase(const Sample &sample) {
   }
   String payload(body);
   int code = enviarFirebase(firebaseHttp, firebaseHttpReady, "PATCH", payload);
+  if (!firebaseFirstWriteReported) {
+    firebaseFirstWriteReported = true;
+    if (code >= 0)
+      Monitor.printf("Firebase primer PATCH UID=%s: HTTP %d.\n", firebaseUid.c_str(), code);
+    else
+      Monitor.printf("Firebase primer PATCH UID=%s: transporte %d.\n", firebaseUid.c_str(), code);
+  }
   if (code == 200) {
     lastWifiLiveAt = millis();
     if ((uint32_t)(lastWifiLiveAt - lastFirebaseOkLogAt) >= 5000) {
@@ -2256,6 +2276,19 @@ void serviceBle(uint32_t now) {
     wasSubscribed = ready;
   }
   if (!ready) return;
+  if (!sendingActive && (bleVinculacionAckPending || bleWifiConfigAckPending)) {
+    static const char vinculado[] = "VINCULACION_OK\n";
+    static const char wifiGuardado[] = "WIFI_CONFIG_OK\n";
+    const char *ack = bleVinculacionAckPending ? vinculado : wifiGuardado;
+    size_t ackLength = bleVinculacionAckPending ?
+      sizeof(vinculado) - 1 : sizeof(wifiGuardado) - 1;
+    if (txCharacteristic->notify((const uint8_t *)ack, ackLength)) {
+      if (bleVinculacionAckPending) bleVinculacionAckPending = false;
+      else bleWifiConfigAckPending = false;
+      lastFragmentAt = now;
+    }
+    return;
+  }
   if (!sendingActive && needLive) {
     beginSending(captureSample(now, false));
     needLive = false;

@@ -1854,6 +1854,8 @@ var mxTelemetriaBLE = (function() {
       while((pos=buffer.indexOf("\n"))>=0){
         var linea=buffer.slice(0,pos).trim();buffer=buffer.slice(pos+1);
         if(!linea)continue;
+        if(linea==="VINCULACION_OK"){estadoWifi("VINCULACION_OK: UID y deviceToken confirmados en NVS del ESP32.");continue;}
+        if(linea==="WIFI_CONFIG_OK"){estadoWifi("WIFI_CONFIG_OK: SSID y contraseña confirmados en NVS del ESP32.");continue;}
         try {var procesada=procesarLinea(linea,tanda);if(procesada && !procesada.retrasada){ultima=procesada;procesarMuestraEnPista(procesada,tanda);}}catch(err){console.error("No se pudo procesar una línea BLE:",err);aviso("No se pudo procesar una línea BLE: "+err.message);}
       }
       if(buffer.trim()) {
