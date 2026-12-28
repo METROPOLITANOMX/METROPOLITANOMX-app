@@ -242,7 +242,7 @@ var mxTelemetriaBLE = (function() {
       return Promise.reject(new Error("Conecta el ESP32 por BLE antes de sincronizar Firebase."));
     estadoWifi("Vinculando acceso Firebase seguro del ESP32...");
     firebaseEnvioToken=prepararVinculoFirebase().then(function(vinculo){
-      return enviarComandoBLE({cmd:"firebase_device_config",uid:vinculo.uid,deviceToken:vinculo.deviceToken});
+      return enviarComandoBleSeguro({cmd:"firebase_device_config",uid:vinculo.uid,deviceToken:vinculo.deviceToken});
     }).then(function(){
       firebaseTokenEnviadoAt=Date.now();
       return enviarSesionWifi();
@@ -276,7 +276,7 @@ var mxTelemetriaBLE = (function() {
     return firebaseCloudCola;
   }
   function enviarComandoDispositivo(comando) {
-    return wifiFirebase?enviarComandoFirebase(comando):enviarComandoBLE(comando);
+    return wifiFirebase?enviarComandoFirebase(comando):enviarComandoBleSeguro(comando);
   }
   function encolarPublicacion(datos,revision,fechaMuestra,idTanda) {
     publicacionCola=publicacionCola.catch(function(){}).then(function(){
@@ -469,19 +469,54 @@ var mxTelemetriaBLE = (function() {
     if(typeof radioResponderP==="function")radioResponderP(texto,1);
   }
   function enviarComandoBLE(comando) {
+    return enviarComandoBleSeguro(comando);
+  }
+  function enviarComandoBleSeguro(objJson) {
     if(!caracteristicaRx||!dispositivo||!dispositivo.gatt.connected)
       return Promise.reject(new Error("El canal BLE de escritura del ESP32 no está conectado."));
-    var bytes=new TextEncoder().encode(JSON.stringify(comando));
+    var texto;
+    try {texto=JSON.stringify(objJson);}
+    catch(err) {return Promise.reject(new Error("No se pudo serializar el comando BLE: "+err.message));}
+    if(typeof texto!=="string"||!texto.length)
+      return Promise.reject(new Error("El comando BLE está vacío o no es serializable."));
+    texto=texto.replace(/[\r\n]+$/,"")+"\n";
+    var bytes=new TextEncoder().encode(texto);
     if(bytes.length>512)return Promise.reject(new Error("El comando BLE supera el tamaño permitido."));
+    var fragmentos=[];
+    for(var offset=0;offset<bytes.length;offset+=18)fragmentos.push(bytes.slice(offset,offset+18));
     var tarea=colaEscrituraBLE.catch(function(){}).then(function(){
       if(!caracteristicaRx||!dispositivo||!dispositivo.gatt.connected)
         throw new Error("Se perdió la conexión BLE antes de enviar el comando.");
-      if(caracteristicaRx.properties.write&&caracteristicaRx.writeValueWithResponse)
-        return caracteristicaRx.writeValueWithResponse(bytes);
-      if(caracteristicaRx.properties.writeWithoutResponse&&caracteristicaRx.writeValueWithoutResponse)
-        return caracteristicaRx.writeValueWithoutResponse(bytes);
-      if(caracteristicaRx.writeValue)return caracteristicaRx.writeValue(bytes);
-      throw new Error("La característica BLE RX no permite escritura.");
+      var cadena=Promise.resolve();
+      fragmentos.forEach(function(fragmento,indice){
+        cadena=cadena.then(function(){
+          if(!caracteristicaRx||!dispositivo||!dispositivo.gatt.connected)
+            throw new Error("Se perdió la conexión BLE durante el envío.");
+          var properties=caracteristicaRx.properties||{}, escritura;
+          if(properties.write&&typeof caracteristicaRx.writeValueWithResponse==="function") {
+            escritura=caracteristicaRx.writeValueWithResponse(fragmento).catch(function(err){
+              if(properties.writeWithoutResponse&&
+                typeof caracteristicaRx.writeValueWithoutResponse==="function")
+                return caracteristicaRx.writeValueWithoutResponse(fragmento);
+              throw err;
+            });
+          } else if(properties.writeWithoutResponse&&
+            typeof caracteristicaRx.writeValueWithoutResponse==="function") {
+            escritura=caracteristicaRx.writeValueWithoutResponse(fragmento);
+          } else if(typeof caracteristicaRx.writeValue==="function") {
+            escritura=caracteristicaRx.writeValue(fragmento);
+          } else {
+            throw new Error("La característica BLE RX no permite escritura.");
+          }
+          return escritura.catch(function(err){
+            throw new Error("Falló el fragmento BLE "+(indice+1)+"/"+fragmentos.length+": "+err.message);
+          });
+        }).then(function(){
+          if(indice<fragmentos.length-1)
+            return new Promise(function(resolve){setTimeout(resolve,45);});
+        });
+      });
+      return cadena;
     });
     colaEscrituraBLE=tarea;
     return tarea;
@@ -2153,7 +2188,7 @@ var mxTelemetriaBLE = (function() {
         return Promise.resolve(false);
       }
       return sincronizarFirebaseConESP32().then(function(){
-        return enviarComandoBLE({cmd:"wifi_config",ssid:ssid,password:password});
+        return enviarComandoBleSeguro({cmd:"wifi_config",ssid:ssid,password:password});
       }).then(function(){
         if(passwordEl)passwordEl.value="";
         estadoWifi("Credenciales enviadas; el ESP32 las guardará y conectará a Wi-Fi.");

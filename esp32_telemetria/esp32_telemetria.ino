@@ -373,7 +373,12 @@ static volatile bool subscribed = false;
 static uint32_t bootId;
 static portMUX_TYPE commandMux = portMUX_INITIALIZER_UNLOCKED;
 static char rxCommand[384];
-static volatile bool rxCommandPending = false;
+static const size_t RX_FRAGMENT_CAPACITY = 512;
+static uint8_t rxFragmentQueue[RX_FRAGMENT_CAPACITY] = {};
+static size_t rxFragmentHead = 0, rxFragmentCount = 0;
+static bool rxFragmentOverflow = false;
+static String rxBuffer;
+static uint32_t rxBufferLastByteAt = 0;
 
 struct GpsLine {
   double lat, lon;
@@ -447,20 +452,27 @@ class TxCallbacks : public NimBLECharacteristicCallbacks {
 class RxCallbacks : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic *characteristic, NimBLEConnInfo &) override {
     std::string value = characteristic->getValue();
-    if (value.empty() || value.size() >= sizeof(rxCommand)) {
-      Monitor.println("RX BLE: comando vacio o demasiado largo.");
+    if (value.empty()) {
+      Monitor.println("RX BLE: fragmento vacio.");
       return;
     }
+    bool notifyOverflow = false;
     portENTER_CRITICAL(&commandMux);
-    if (rxCommandPending) {
-      portEXIT_CRITICAL(&commandMux);
-      Monitor.println("RX BLE: comando anterior aun pendiente; comando nuevo rechazado.");
-      return;
+    if (rxFragmentOverflow || value.size() > RX_FRAGMENT_CAPACITY - rxFragmentCount) {
+      notifyOverflow = !rxFragmentOverflow;
+      rxFragmentOverflow = true;
+      rxFragmentHead = 0;
+      rxFragmentCount = 0;
+    } else {
+      for (size_t i = 0; i < value.size(); ++i) {
+        rxFragmentQueue[(rxFragmentHead + rxFragmentCount) % RX_FRAGMENT_CAPACITY] =
+          (uint8_t)value[i];
+        ++rxFragmentCount;
+      }
     }
-    memcpy(rxCommand, value.data(), value.size());
-    rxCommand[value.size()] = '\0';
-    rxCommandPending = true;
     portEXIT_CRITICAL(&commandMux);
+    if (notifyOverflow)
+      Monitor.println("RX BLE: cola de fragmentos llena; se descarta el comando parcial.");
   }
 };
 static ServerCallbacks serverCallbacks;
@@ -1535,18 +1547,89 @@ static bool procesarComandoTexto(const char *command) {
   return false;
 }
 
-static void procesarComandoRx() {
-  char command[sizeof(rxCommand)];
-  portENTER_CRITICAL(&commandMux);
-  if (!rxCommandPending) {
-    portEXIT_CRITICAL(&commandMux);
-    return;
+static bool rxJsonCompleto() {
+  if (!rxBuffer.length()) return false;
+  size_t position = 0;
+  while (position < rxBuffer.length() &&
+      (rxBuffer[position] == ' ' || rxBuffer[position] == '\t' ||
+       rxBuffer[position] == '\r' || rxBuffer[position] == '\n')) ++position;
+  if (position >= rxBuffer.length() || rxBuffer[position] != '{') return false;
+  int depth = 0;
+  bool inString = false, escaped = false, started = false;
+  for (; position < rxBuffer.length(); ++position) {
+    char c = rxBuffer[position];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (c == '\\') escaped = true;
+      else if (c == '"') inString = false;
+      continue;
+    }
+    if (c == '"') inString = true;
+    else if (c == '{') { ++depth; started = true; }
+    else if (c == '}' && started && --depth == 0) {
+      for (++position; position < rxBuffer.length(); ++position)
+        if (rxBuffer[position] != ' ' && rxBuffer[position] != '\t' &&
+            rxBuffer[position] != '\r' && rxBuffer[position] != '\n') return false;
+      return true;
+    }
   }
-  memcpy(command, rxCommand, sizeof(command));
-  rxCommandPending = false;
+  return false;
+}
+
+static void procesarComandoRx() {
+  uint8_t fragmentos[RX_FRAGMENT_CAPACITY];
+  size_t cantidad = 0;
+  bool desbordamiento = false;
+  portENTER_CRITICAL(&commandMux);
+  while (rxFragmentCount && cantidad < sizeof(fragmentos)) {
+    fragmentos[cantidad++] = rxFragmentQueue[rxFragmentHead];
+    rxFragmentHead = (rxFragmentHead + 1) % RX_FRAGMENT_CAPACITY;
+    --rxFragmentCount;
+  }
+  desbordamiento = rxFragmentOverflow;
+  rxFragmentOverflow = false;
   portEXIT_CRITICAL(&commandMux);
 
-  procesarComandoTexto(command);
+  if (desbordamiento) {
+    rxBuffer = "";
+    rxBufferLastByteAt = 0;
+    Monitor.println("RX BLE: se descarto el comando incompleto por desbordamiento.");
+  }
+  if (!cantidad) return;
+
+  uint32_t now = millis();
+  for (size_t i = 0; i < cantidad; ++i) {
+    char byte = (char)fragmentos[i];
+    if (rxBuffer.length() && rxBufferLastByteAt &&
+        (uint32_t)(now - rxBufferLastByteAt) > 2500) {
+      rxBuffer = "";
+      Monitor.println("RX BLE: se descarto un comando incompleto por timeout.");
+    }
+    if (byte == '\r') continue;
+    if (byte == '\n') {
+      String command = rxBuffer;
+      rxBuffer = "";
+      rxBufferLastByteAt = 0;
+      command.trim();
+      if (command.length()) procesarComandoTexto(command.c_str());
+      continue;
+    }
+    if (rxBuffer.length() >= sizeof(rxCommand) - 1) {
+      rxBuffer = "";
+      rxBufferLastByteAt = 0;
+      Monitor.println("RX BLE: comando supera el limite de 383 bytes.");
+      continue;
+    }
+    rxBuffer += byte;
+    rxBufferLastByteAt = now;
+    if (rxJsonCompleto()) {
+      String command = rxBuffer;
+      rxBuffer = "";
+      rxBufferLastByteAt = 0;
+      command.trim();
+      if (command.length()) procesarComandoTexto(command.c_str());
+    }
+  }
 }
 
 static void cerrarFirebaseHttp() {
@@ -2204,6 +2287,7 @@ void serviceBle(uint32_t now) {
 void setup() {
   Monitor.begin(115200);
   bootId = esp_random();
+  rxBuffer.reserve(sizeof(rxCommand) - 1);
   loadRecorderStorage();
   pinMode(LED_RED_PIN, OUTPUT);
   pinMode(LED_GREEN_PIN, OUTPUT);
