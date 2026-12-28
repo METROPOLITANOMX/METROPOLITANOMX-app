@@ -465,14 +465,16 @@ static bool mpuReady = false, haveAttitude = false, haveAccel = false, haveGyro 
 static Preferences wifiPrefs;
 static WiFiClientSecure firebaseTls;
 static HTTPClient firebaseHttp;
-static String firebaseToken, firebaseUid, firebaseUrl, firebaseEventsUrl, firebaseActiveUrl, wifiSsid, wifiPassword;
+static String firebaseToken, firebaseUid, firebaseDeviceToken, firebaseUrl, firebaseEventsUrl,
+  firebaseCommandsUrl, firebaseStatusUrl, firebaseActiveUrl, wifiSsid, wifiPassword;
 static String firebaseName = "Piloto", firebaseDisc = "MX", firebaseCircuit;
-static bool firebaseAuthReady = false, firebaseHttpReady = false, firebaseServerReady = false;
+static bool firebaseAuthReady = false, firebaseDeviceReady = false,
+  firebaseHttpReady = false, firebaseServerReady = false;
 static bool firebasePublishEnabled = false, firebaseHideLocation = true, firebaseGpsReadyBeeped = false;
 static bool firebaseClearPublicPending = false;
 static uint16_t firebaseTokenExpected = 0;
 static uint32_t firebasePublishLeaseAt = 0, lastWifiLiveAt = 0, lastWifiCommandAt = 0,
-  lastWifiReconnectAt = 0, firebaseRetryAt = 0;
+  lastWifiReconnectAt = 0, firebaseRetryAt = 0, lastFirebaseOkLogAt = 0;
 static char lastCloudCommandId[48] = "";
 static bool buzzerReady = false, buzzerActive = false;
 struct BeepStep { uint16_t frequency, duration, pause; };
@@ -976,7 +978,8 @@ void printDiagnostics(uint32_t now) {
   Monitor.printf("Wi-Fi: %s RSSI=%d dBm Firebase=%s buzzer GPIO10=%s\n",
     WiFi.status() == WL_CONNECTED ? WiFi.SSID().c_str() : "desconectado",
     WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0,
-    firebaseAuthReady ? "autenticado" : "sin sesion",
+    !firebaseDeviceReady ? "sin vincular" :
+      firebaseServerReady ? "OK (200)" : "ruta vinculada; pendiente",
     buzzerReady ? "listo" : "no disponible");
 
   Monitor.printf("GPS GPIO6 RX / GPIO7 TX: %lu baud bytes=%lu checksum_ok=%lu checksum_error=%lu fix=%lu overflow=%lu tipo=%s\n",
@@ -1274,7 +1277,67 @@ static String jsonEscaped(const String &value) {
   return escaped;
 }
 
+static bool uidFirebaseValido(const char *value) {
+  size_t length = strlen(value);
+  if (!length || length > 64) return false;
+  for (size_t i = 0; i < length; ++i) {
+    char c = value[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+        (c >= '0' && c <= '9') || c == '_' || c == '-')) return false;
+  }
+  return true;
+}
+
+static bool deviceTokenValido(const char *value) {
+  if (strlen(value) != 64) return false;
+  for (size_t i = 0; i < 64; ++i) {
+    char c = value[i];
+    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+  }
+  return true;
+}
+
 static bool procesarComandoTexto(const char *command) {
+  if (jsonCommandIs(command, "firebase_device_config")) {
+    char uid[80], token[80];
+    if (!jsonStringField(command, "uid", uid, sizeof(uid)) ||
+        !jsonStringField(command, "deviceToken", token, sizeof(token)) ||
+        !uidFirebaseValido(uid) || !deviceTokenValido(token)) {
+      Monitor.println("Firebase: vinculacion de dispositivo invalida.");
+      return false;
+    }
+    if (!wifiPrefs.begin("mxwifi", false)) {
+      Monitor.println("Firebase: no se pudo abrir Preferences para la vinculacion.");
+      return false;
+    }
+    bool saved = true;
+    if (wifiPrefs.getString("authUid", "") != uid)
+      saved = wifiPrefs.putString("authUid", uid) > 0 && saved;
+    if (wifiPrefs.getString("devToken", "") != token)
+      saved = wifiPrefs.putString("devToken", token) > 0 && saved;
+    if (!wifiPrefs.getBool("fbEnabled", false))
+      saved = wifiPrefs.putBool("fbEnabled", true) > 0 && saved;
+    wifiPrefs.end();
+    if (!saved) {
+      Monitor.println("Firebase: no se pudo persistir la vinculacion segura.");
+      return false;
+    }
+    firebaseUid = uid;
+    firebaseDeviceToken = token;
+    firebaseDeviceReady = true;
+    firebasePublishEnabled = true;
+    firebasePublishLeaseAt = 0;
+    firebaseClearPublicPending = false;
+    firebaseServerReady = false;
+    lastWifiLiveAt = 0;
+    firebaseRetryAt = 0;
+    firebaseUrl = "";
+    firebaseEventsUrl = "";
+    firebaseCommandsUrl = "";
+    firebaseStatusUrl = "";
+    Monitor.println("Firebase: ruta hardware vinculada; UID y deviceToken guardados en Preferences.");
+    return true;
+  }
   if (jsonCommandIs(command, "wifi_config")) {
     char ssid[64], password[64];
     if (!jsonStringField(command, "ssid", ssid, sizeof(ssid)) ||
@@ -1354,10 +1417,18 @@ static bool procesarComandoTexto(const char *command) {
     bool share, hideGps;
     if (!jsonBoolField(command, "share", share) ||
         !jsonBoolField(command, "hideGps", hideGps)) return false;
-    if (firebasePublishEnabled && !share) firebaseClearPublicPending = true;
-    firebasePublishEnabled = share;
-    firebaseHideLocation = hideGps;
-    firebasePublishLeaseAt = millis() + WIFI_PUBLISH_LEASE_MS;
+    if (!firebaseDeviceReady) {
+      if (firebasePublishEnabled && !share) firebaseClearPublicPending = true;
+      firebasePublishEnabled = share;
+      firebasePublishLeaseAt = millis() + WIFI_PUBLISH_LEASE_MS;
+    }
+    if (firebaseHideLocation != hideGps) {
+      firebaseHideLocation = hideGps;
+      if (wifiPrefs.begin("mxwifi", false)) {
+        wifiPrefs.putBool("hideGps", firebaseHideLocation);
+        wifiPrefs.end();
+      }
+    }
     char text[64];
     if (jsonStringField(command, "name", text, sizeof(text))) firebaseName = text;
     if (jsonStringField(command, "disc", text, sizeof(text))) firebaseDisc = text;
@@ -1416,15 +1487,20 @@ static void cerrarFirebaseHttp() {
 }
 
 static bool prepararFirebaseHttp(const String &endpoint) {
-  if (!firebaseAuthReady || WiFi.status() != WL_CONNECTED) return false;
-  String rootUrl = String(FIREBASE_ROOT) + "/telemetriaEnVivo/" +
-    firebaseUid + ".json?auth=" + firebaseToken;
-  String eventsUrl = String(FIREBASE_ROOT) + "/telemetriaEnVivo/" +
-    firebaseUid + "/esp32Events.json?auth=" + firebaseToken;
-  if (rootUrl != firebaseUrl || eventsUrl != firebaseEventsUrl) {
+  if (!firebaseDeviceReady || WiFi.status() != WL_CONNECTED) return false;
+  String baseUrl = String(FIREBASE_ROOT) + "/telemetria_esp/" +
+    firebaseUid + "/" + firebaseDeviceToken;
+  String liveUrl = baseUrl + "/live.json";
+  String eventsUrl = baseUrl + "/events.json";
+  String commandsUrl = baseUrl + "/commands.json";
+  String statusUrl = baseUrl + "/status.json";
+  if (liveUrl != firebaseUrl || eventsUrl != firebaseEventsUrl ||
+      commandsUrl != firebaseCommandsUrl || statusUrl != firebaseStatusUrl) {
     cerrarFirebaseHttp();
-    firebaseUrl = rootUrl;
+    firebaseUrl = liveUrl;
     firebaseEventsUrl = eventsUrl;
+    firebaseCommandsUrl = commandsUrl;
+    firebaseStatusUrl = statusUrl;
   }
   if (firebaseHttpReady && endpoint != firebaseActiveUrl) cerrarFirebaseHttp();
   if (!firebaseHttpReady) {
@@ -1514,7 +1590,13 @@ static void enviarMuestraFirebase(const Sample &sample) {
   }
   String payload(body);
   int code = enviarFirebase(firebaseHttp, firebaseHttpReady, "PATCH", payload);
-  if (code == 200) lastWifiLiveAt = millis();
+  if (code == 200) {
+    lastWifiLiveAt = millis();
+    if ((uint32_t)(lastWifiLiveAt - lastFirebaseOkLogAt) >= 5000) {
+      lastFirebaseOkLogAt = lastWifiLiveAt;
+      Monitor.println("Firebase OK (200): telemetria Wi-Fi guardada en ruta privada.");
+    }
+  }
 }
 
 static void retirarMuestraFirebase() {
@@ -1573,7 +1655,8 @@ static void serviceFirebase(uint32_t now, const Sample &sample) {
     return;
   }
   if (firebaseRetryAt && (int32_t)(now - firebaseRetryAt) < 0) return;
-  if (firebasePublishEnabled && (int32_t)(now - firebasePublishLeaseAt) >= 0) {
+  if (!firebaseDeviceReady && firebasePublishEnabled &&
+      (int32_t)(now - firebasePublishLeaseAt) >= 0) {
     firebasePublishEnabled = false;
     firebaseClearPublicPending = true;
     Monitor.println("Firebase: expiró el permiso temporal para compartir.");
@@ -1583,17 +1666,17 @@ static void serviceFirebase(uint32_t now, const Sample &sample) {
   if (firebasePublishEnabled && (uint32_t)(now - lastWifiLiveAt) >= WIFI_LIVE_MS) {
     enviarMuestraFirebase(sample);
   }
-  if (firebasePublishEnabled) {
+  if (firebaseDeviceReady && firebasePublishEnabled) {
     const RecorderRecord *event = siguienteEventoPendiente();
     if (event) publicarEventoFirebase(*event);
   }
-  if (!prepararFirebaseHttp(firebaseUrl)) return;
+  if (!prepararFirebaseHttp(firebaseCommandsUrl)) return;
   if ((uint32_t)(now - lastWifiCommandAt) >= WIFI_COMMAND_MS) {
     lastWifiCommandAt = now;
     String response;
     if (enviarFirebase(firebaseHttp, firebaseHttpReady, "GET", "", &response) != 200) return;
     char command[sizeof(rxCommand)], commandId[sizeof(lastCloudCommandId)];
-    if (!jsonObjectField(response.c_str(), "esp32Command", command, sizeof(command)) ||
+    if (!jsonObjectField(response.c_str(), "command", command, sizeof(command)) ||
         !jsonStringField(command, "id", commandId, sizeof(commandId)) || !commandId[0]) return;
     if (strcmp(commandId, lastCloudCommandId) != 0) {
       if (!procesarComandoTexto(command)) return;
@@ -1604,9 +1687,12 @@ static void serviceFirebase(uint32_t now, const Sample &sample) {
         wifiPrefs.end();
       }
     }
-    String ack = "{\"esp32Command\":null,\"esp32Ack\":\"" +
-      jsonEscaped(String(commandId)) + "\"}";
-    enviarFirebase(firebaseHttp, firebaseHttpReady, "PATCH", ack);
+    String ack = "{\"ack\":\"" + jsonEscaped(String(commandId)) +
+      "\",\"wifi\":true,\"firebase\":true,\"ts\":{\".sv\":\"timestamp\"}}";
+    if (prepararFirebaseHttp(firebaseStatusUrl))
+      enviarFirebase(firebaseHttp, firebaseHttpReady, "PATCH", ack);
+    if (prepararFirebaseHttp(firebaseCommandsUrl))
+      enviarFirebase(firebaseHttp, firebaseHttpReady, "PATCH", "{\"command\":null}");
   }
 }
 
@@ -1921,9 +2007,19 @@ void setup() {
   if (wifiPrefs.begin("mxwifi", false)) {
     wifiSsid = wifiPrefs.getString("ssid", "");
     wifiPassword = wifiPrefs.getString("pass", "");
+    firebaseUid = wifiPrefs.getString("authUid", "");
+    firebaseDeviceToken = wifiPrefs.getString("devToken", "");
+    firebaseHideLocation = wifiPrefs.getBool("hideGps", true);
+    bool publishSaved = wifiPrefs.getBool("fbEnabled", false);
     String previousCommand = wifiPrefs.getString("lastCmd", "");
     strlcpy(lastCloudCommandId, previousCommand.c_str(), sizeof(lastCloudCommandId));
     wifiPrefs.end();
+    firebaseDeviceReady = uidFirebaseValido(firebaseUid.c_str()) &&
+      deviceTokenValido(firebaseDeviceToken.c_str());
+    firebasePublishEnabled = firebaseDeviceReady && publishSaved;
+    if (firebaseDeviceReady)
+      Monitor.println("Firebase: ruta privada recuperada de Preferences; publicacion lista.");
+    else Monitor.println("Firebase: falta vincular el dispositivo desde Telemetria.");
   } else Monitor.println("Wi-Fi: no se pudieron leer credenciales guardadas.");
   if (!wifiSsid.length()) {
     wifiSsid = WIFI_DEFAULT_SSID;
