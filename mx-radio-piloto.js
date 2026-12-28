@@ -13,6 +13,8 @@ var mxTelemetriaBLE = (function() {
   var vmaxRecord=null,vmaxSesion=null,vmaxSesionId="",vmaxLocalLeido=false,vmaxRemotoListo=false,vmaxRemotoCargando=false,vmaxRemotoMax=null,vmaxReintento=0,vmaxUltimoEnvio=0;
   var claveTaraLeida="", historialTara=[], timerTara=null, ultimoVehiculoHUD="";
   var publicar=false, ocultarUbicacion=true, publicacionCola=Promise.resolve(), revisionPublicacion=0, remotoPosible=false, retiradaPendiente=false;
+  var wifiDispositivo=false,wifiFirebase=false,firebaseEnvioToken=null,firebaseCloudCola=Promise.resolve(),
+    firebaseTokenEnviadoAt=0,timerSesionWifi=null;
   var relojesBLE={}, esperaBLE=[], ultimaTandaBLE="", publicadasBLE={}, publicadasSesionesBLE={}, timerEmision=0, paginaSuspendida=false;
   var deteccionBLE={id:"",item:null,evento:null,candidatos:{},ultimo:0,indice:0,bloqueado:false};
   var contextoAudio=null, colaVozPista=[], gpsOptimoAnunciado=false, eventosGpsLocal=[], eventosGpsLeidos=false,
@@ -26,13 +28,86 @@ var mxTelemetriaBLE = (function() {
   function estadoPublicacion(texto){var el=document.getElementById("blePublicacionEstado");if(el)el.textContent=texto;}
   function pintarAlias(){var el=document.getElementById("bleAlias");if(el)el.textContent=vehiculo().bleAlias||"Sin etiqueta";}
   function rutaPublica(){return FB_ROOT+"/telemetriaEnVivo/"+encodeURIComponent(uid)+".json";}
+  function estadoWifi(texto) {
+    var el=document.getElementById("bleWifiEstado");
+    if(el)el.textContent=texto;
+  }
+  function pintarEstadoWifi() {
+    estadoWifi(!wifiDispositivo?"Wi-Fi ESP32: desconectado":
+      !wifiFirebase?"Wi-Fi conectado; Firebase aún no verificado":
+      "Wi-Fi y Firebase ESP32: conectados");
+  }
+  function payloadSesionWifi(compartir) {
+    return {cmd:"fb_session",share:compartir===undefined?!!publicar:!!compartir,hideGps:!!ocultarUbicacion,
+      name:String(miNom||"Piloto").slice(0,40),disc:String(vehiculo().disc||"MX").slice(0,40),
+      circuit:String(circId||"").slice(0,40)};
+  }
+  function enviarSesionWifi() {
+    if(!caracteristicaRx||!dispositivo||!dispositivo.gatt.connected)return Promise.resolve(false);
+    return enviarComandoBLE(payloadSesionWifi()).then(function(){return true;});
+  }
+  function sincronizarFirebaseConESP32() {
+    if(firebaseEnvioToken)return firebaseEnvioToken;
+    if(!caracteristicaRx||!dispositivo||!dispositivo.gatt.connected)
+      return Promise.reject(new Error("Conecta el ESP32 por BLE antes de sincronizar Firebase."));
+    estadoWifi("Wi-Fi ESP32: enviando token Firebase de forma temporal...");
+    firebaseEnvioToken=mxAuthAnonimo.token().then(function(token){
+      if(typeof token!=="string"||!token||!uid)throw new Error("No hay token o UID Firebase activo.");
+      var mensajes=[{cmd:"firebase_auth_start",uid:String(uid),length:token.length}];
+      for(var offset=0;offset<token.length;offset+=96)
+        mensajes.push({cmd:"firebase_auth_chunk",offset:offset,data:token.slice(offset,offset+96)});
+      mensajes.push({cmd:"firebase_auth_finish"});
+      return mensajes.reduce(function(promesa,mensaje){
+        return promesa.then(function(){
+          return enviarComandoBLE(mensaje).then(function(){
+            return new Promise(function(resolve){setTimeout(resolve,25);});
+          });
+        });
+      },Promise.resolve());
+    }).then(function(){
+      firebaseTokenEnviadoAt=Date.now();
+      return enviarSesionWifi();
+    }).then(function(){
+      estadoWifi("Token Firebase enviado al ESP32; esperando conexión Wi-Fi...");
+      return true;
+    }).catch(function(err){
+      estadoWifi("No se pudo sincronizar Firebase con el ESP32: "+err.message);
+      throw err;
+    }).finally(function(){firebaseEnvioToken=null;});
+    return firebaseEnvioToken;
+  }
+  function esperarAckFirebase(id,inicio) {
+    return fbJson(FB_ROOT+"/telemetriaEnVivo/"+encodeURIComponent(uid)+"/esp32Ack.json").then(function(ack){
+      if(String(ack||"")===id)return true;
+      if(Date.now()-inicio>=8000)throw new Error("El ESP32 no confirmó el comando Firebase en 8 segundos.");
+      return new Promise(function(resolve){setTimeout(resolve,400);}).then(function(){
+        return esperarAckFirebase(id,inicio);
+      });
+    });
+  }
+  function enviarComandoFirebase(comando) {
+    var id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10),
+      mensaje=Object.assign({},comando,{id:id});
+    firebaseCloudCola=firebaseCloudCola.catch(function(){}).then(function(){
+      if(!wifiFirebase)throw new Error("Firebase por Wi-Fi no está listo.");
+      return fbJson(rutaPublica(),{method:"PATCH",body:JSON.stringify({esp32Command:mensaje})});
+    }).then(function(){return esperarAckFirebase(id,Date.now());});
+    return firebaseCloudCola;
+  }
+  function enviarComandoDispositivo(comando) {
+    return wifiFirebase?enviarComandoFirebase(comando):enviarComandoBLE(comando);
+  }
   function encolarPublicacion(datos,revision,fechaMuestra,idTanda) {
     publicacionCola=publicacionCola.catch(function(){}).then(function(){
       if(revision!==revisionPublicacion)return;
       var tanda=datos && sesionActiva();
       if(datos && (!publicar || !dispositivo || !dispositivo.gatt.connected || !caracteristica || !tanda || tanda.id!==idTanda || Date.now()-fechaMuestra>3000))return;
       if(datos)remotoPosible=true;
-      return fbJson(rutaPublica(),{method:datos?"PUT":"DELETE",body:datos?JSON.stringify(datos):undefined,keepalive:!datos}).then(function(){
+      if(datos&&wifiFirebase)return;
+      var body=datos?JSON.stringify(datos):JSON.stringify({nombre:null,disc:null,circuito:null,
+        muestra:null,inclinacionMax:null,ts:null,lat:null,lon:null,vel:null,roll:null,pitch:null,
+        g:null,gas:null,freno:null,sats:null,hdop:null,gpsTs:null,wifi:null});
+      return fbJson(rutaPublica(),{method:"PATCH",body:body,keepalive:!datos}).then(function(){
         if(revision!==revisionPublicacion)return;
         remotoPosible=!!datos;
         if(!datos)retiradaPendiente=false;
@@ -70,6 +145,10 @@ var mxTelemetriaBLE = (function() {
     try {localStorage.setItem("mxp_ble_publicar_"+uid,publicar?"1":"0");localStorage.setItem("mxp_ble_privacidad_"+uid,ocultarUbicacion?"1":"0");}
     catch(err){console.error("No se pudieron guardar las preferencias BLE:",err);estadoPublicacion("No se pudieron guardar las preferencias: "+err.message);}
     retirarPublicacion();
+    enviarSesionWifi().catch(function(err){
+      console.error("No se pudo actualizar la privacidad Wi-Fi del ESP32:",err);
+      estadoWifi("No se pudo actualizar la privacidad del ESP32: "+err.message);
+    });
     publicadasBLE={};publicadasSesionesBLE={};
     if(origen==="ubicacion"){
       try {if(ocultarUbicacion)localStorage.setItem("mxp_ble_retirar_gps_"+uid,"1");else localStorage.removeItem("mxp_ble_retirar_gps_"+uid);}
@@ -178,10 +257,10 @@ var mxTelemetriaBLE = (function() {
     var tarea=colaEscrituraBLE.catch(function(){}).then(function(){
       if(!caracteristicaRx||!dispositivo||!dispositivo.gatt.connected)
         throw new Error("Se perdió la conexión BLE antes de enviar el comando.");
-      if(caracteristicaRx.properties.writeWithoutResponse&&caracteristicaRx.writeValueWithoutResponse)
-        return caracteristicaRx.writeValueWithoutResponse(bytes);
       if(caracteristicaRx.properties.write&&caracteristicaRx.writeValueWithResponse)
         return caracteristicaRx.writeValueWithResponse(bytes);
+      if(caracteristicaRx.properties.writeWithoutResponse&&caracteristicaRx.writeValueWithoutResponse)
+        return caracteristicaRx.writeValueWithoutResponse(bytes);
       if(caracteristicaRx.writeValue)return caracteristicaRx.writeValue(bytes);
       throw new Error("La característica BLE RX no permite escritura.");
     });
@@ -341,7 +420,7 @@ var mxTelemetriaBLE = (function() {
     if(evento.kind==="lap") {
       var sectores=mxTrazadoGps.aprenderSectores(evento,fecha-(Number(evento.tiempoVueltaMs)||0),
         item&&item.datos.muestrasCron?item.datos.muestrasCron.map(muestraMapa).filter(Boolean):[]);
-      if(sectores)enviarComandoBLE(sectores).then(function(){
+      if(sectores)enviarComandoDispositivo(sectores).then(function(){
         trackGpsSincronizado=true;trackReintentoAt=0;mxTrazadoGps.confirmarMeta();
       }).catch(function(err){
         trackGpsSincronizado=false;trackReintentoAt=Date.now()+5000;
@@ -715,6 +794,28 @@ var mxTelemetriaBLE = (function() {
       console.error("No se pudo guardar la calibración BLE:",err);
       avisoTara("No se pudo calibrar: "+err.message);
     }
+  }
+  function calibrarMpu() {
+    if(!dispositivo||!dispositivo.gatt.connected||!caracteristicaRx) {
+      guardarTara(false);
+      return;
+    }
+    enviarComandoDispositivo({cmd:"tara"}).then(function(){
+      var muestraAnterior=ultimaMuestraTs, limite=Date.now()+4000;
+      return new Promise(function(resolve,reject){
+        function esperar(){
+          if(ultimaMuestraTs>muestraAnterior&&ultimaCruda)return resolve();
+          if(Date.now()>=limite)return reject(new Error("El ESP32 no emitió una muestra posterior a la tara."));
+          setTimeout(esperar,40);
+        }
+        esperar();
+      });
+    }).then(function(){
+      guardarTara(false);
+    }).catch(function(err){
+      console.error("No se pudo poner a cero el MPU del ESP32:",err);
+      avisoTara("No se pudo poner a cero el MPU: "+err.message);
+    });
   }
   function claveCeldas() {
     var moto=mxGar._s.motos[mxGar._s.idx]||{};
@@ -1323,6 +1424,9 @@ var mxTelemetriaBLE = (function() {
     }
   function procesarObjeto(obj,tanda) {
     if(!obj || typeof obj!=="object" || Array.isArray(obj))throw new Error("El paquete BLE no es un objeto JSON.");
+    if(typeof obj.wifi==="boolean")wifiDispositivo=obj.wifi;
+    if(typeof obj.firebase==="boolean")wifiFirebase=obj.wifi===true&&obj.firebase;
+    pintarEstadoWifi();
     var cruda={};Object.keys(rangos).forEach(function(k){
       var firmado=["s","g","roll","pitch","yaw","gx","gy","gz","rx","ry"].indexOf(k)>=0;
       cruda[k]=limpiarDato(obj[k],rangos[k],k==="gz" || k==="rx" || k==="ry" || firmado && Number.isSafeInteger(obj.boot));
@@ -1376,7 +1480,7 @@ var mxTelemetriaBLE = (function() {
   }
   function procesarMuestraEnPista(procesada,tanda) {
     var configMeta=mxTrazadoGps.muestra(procesada.muestra,procesada.tiempo);
-    if(configMeta&&caracteristicaRx&&Date.now()>=trackReintentoAt)enviarComandoBLE(configMeta).then(function(){
+    if(configMeta&&caracteristicaRx&&Date.now()>=trackReintentoAt)enviarComandoDispositivo(configMeta).then(function(){
       trackGpsSincronizado=true;trackReintentoAt=0;mxTrazadoGps.confirmarMeta();
       aviso("Meta GPS cercana sincronizada con el ESP32.");
     }).catch(function(err){
@@ -1487,6 +1591,7 @@ var mxTelemetriaBLE = (function() {
   function perdida() {
     var notificar=muestrasFrescas;
     muestrasFrescas=false;ultimaMuestraTs=0;conexionDesde=0;
+    wifiDispositivo=false;wifiFirebase=false;pintarEstadoWifi();
     trackGpsSincronizado=false;trackReintentoAt=0;mxTrazadoGps.invalidarMeta();
     interrumpirIncidente("Conexión BLE perdida");
     mxTrazadoGps.perdida();
@@ -1518,6 +1623,9 @@ var mxTelemetriaBLE = (function() {
       conexionDesde=Date.now();muestrasFrescas=false;
       estado("🟢 Conectado",true);aviso("Conectado · esperando datos.");
       celdas();
+      sincronizarFirebaseConESP32().catch(function(err){
+        console.error("No se pudo sincronizar Firebase con el ESP32:",err);
+      });
     }).catch(function(err){
       if(turno!==generacion)return;
       console.error("No se pudo conectar la telemetría BLE:",err);
@@ -1532,6 +1640,7 @@ var mxTelemetriaBLE = (function() {
   function desconectar() {
     var notificar=muestrasFrescas;
     muestrasFrescas=false;ultimaMuestraTs=0;conexionDesde=0;
+    wifiDispositivo=false;wifiFirebase=false;pintarEstadoWifi();
     trackGpsSincronizado=false;trackReintentoAt=0;mxTrazadoGps.invalidarMeta();
     interrumpirIncidente("Telemetría desconectada");
     mxTrazadoGps.perdida();
@@ -1570,12 +1679,36 @@ var mxTelemetriaBLE = (function() {
   ultimoVehiculoHUD=vehiculo().mxVehiculoId||"";
   rehidratarEventosGps();
   pintarAlias();timerEmision=setInterval(emitir,1500);timerVigencia=setInterval(revisarVigencia,500);
+  timerSesionWifi=setInterval(function(){
+    if(!dispositivo||!dispositivo.gatt.connected||!caracteristicaRx)return;
+    if(paginaSuspendida||document.visibilityState!=="visible")return;
+    if(firebaseEnvioToken)return;
+    if(firebaseTokenEnviadoAt&&Date.now()-firebaseTokenEnviadoAt>=45*60*1000) {
+      sincronizarFirebaseConESP32().catch(function(err){
+        console.error("No se pudo renovar el token Firebase del ESP32:",err);
+      });
+    } else enviarSesionWifi().catch(function(err){
+      console.error("No se pudo renovar la sesión Wi-Fi del ESP32:",err);
+    });
+  },25000);
   document.addEventListener("visibilitychange",function(){
     paginaSuspendida=document.visibilityState!=="visible";
-    if(paginaSuspendida){interrumpirIncidente("Aplicación en segundo plano");retirarPublicacion();}
+    if(paginaSuspendida){
+      interrumpirIncidente("Aplicación en segundo plano");retirarPublicacion();
+      if(caracteristicaRx&&dispositivo&&dispositivo.gatt.connected)
+        enviarComandoBLE(payloadSesionWifi(false)).catch(function(err){
+          console.error("No se pudo pausar la publicación Wi-Fi al ocultar la app:",err);
+        });
+    } else enviarSesionWifi().catch(function(err){
+      console.error("No se pudo reanudar la sesión Wi-Fi del ESP32:",err);
+    });
   });
   window.addEventListener("pagehide",function(){
     paginaSuspendida=true;
+    if(caracteristicaRx&&dispositivo&&dispositivo.gatt.connected)
+      enviarComandoBLE(payloadSesionWifi(false)).catch(function(err){
+        console.error("No se pudo pausar la publicación Wi-Fi al cerrar la app:",err);
+      });
     if(timerEmision)clearInterval(timerEmision);
     if(timerVigencia)clearInterval(timerVigencia);
     timerEmision=0;
@@ -1650,7 +1783,7 @@ var mxTelemetriaBLE = (function() {
         var config=mxTrazadoGps.configuracionMeta();
         if(!config)throw new Error("La meta guardada no tiene una configuración BLE válida.");
         cerrarModalMetaGpsP();
-        enviarComandoBLE(config).then(function(){
+        enviarComandoDispositivo(config).then(function(){
           trackGpsSincronizado=true;trackReintentoAt=0;mxTrazadoGps.confirmarMeta();
           aviso("📍 Meta GPS guardada y enviada al ESP32.");
         }).catch(function(err){
@@ -1695,9 +1828,27 @@ var mxTelemetriaBLE = (function() {
       }).finally(function(){seleccionando=false;});
     },
     desconectar:desconectar,
+    configurarWifi:function(){
+      var ssidEl=document.getElementById("bleWifiSsid"),
+        passwordEl=document.getElementById("bleWifiPassword"),
+        ssid=ssidEl?ssidEl.value.trim():"",
+        password=passwordEl?passwordEl.value:"";
+      if(!ssid||ssid.length>32||password.length>63) {
+        estadoWifi("Introduce un SSID válido (1-32 caracteres) y una contraseña de hasta 63.");
+        return Promise.resolve(false);
+      }
+      return enviarComandoBLE({cmd:"wifi_config",ssid:ssid,password:password}).then(function(){
+        if(passwordEl)passwordEl.value="";
+        estadoWifi("Credenciales enviadas; el ESP32 las guardará y conectará a Wi-Fi.");
+      }).catch(function(err){
+        estadoWifi("No se pudo guardar la configuración Wi-Fi: "+err.message);
+        console.error("No se pudo guardar la configuración Wi-Fi del ESP32:",err);
+        return false;
+      });
+    },
     conectado:function(){return !!(dispositivo && dispositivo.gatt.connected);},
     recuperar:recuperar,
-    calibrar:function(){guardarTara(false);},
+    calibrar:calibrarMpu,
     reiniciarTara:function(){guardarTara(true);},
     alternarAjustes:function(boton){
       var cajon=document.getElementById("bleAjustes");

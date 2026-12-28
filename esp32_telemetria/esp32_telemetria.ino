@@ -1,30 +1,27 @@
 /*
- * METROPOLITANO-BLE: ESP32-C3, ESP32 core 3.0.7,
+ * METROPOLITANO telemetry: ESP32-C3, ESP32 core 3.1.x,
  * NimBLE-Arduino 2.x, TinyGPSPlus and EspSoftwareSerial.
  *
- * GPS: TX -> GPIO6, RX -> GPIO7. CC3D telemetry: TX -> GPIO20,
- * RX -> GPIO21. SRXL2 throttle CH1: RX -> GPIO3 at 115200 baud.
- * Steering PWM -> GPIO2; front-brake PWM -> GPIO4. All signals must be 3.3 V and share ground.
- * Keep the transmitter neutral at startup so GPIO4 can capture its brake baseline.
- * Set the CC3D MainPort or FlexiPort to Telemetry and disconnect its USB
- * data cable: on these firmware versions USB takes priority over UART.
- * GPIO2 and GPIO8 are boot strapping pins: external circuitry must not
- * force an incompatible level during reset. The onboard LED is active-low
- * on the usual ESP32-C3 SuperMini.
- *
- * UAVObject IDs and layouts below are for OpenPilot 15.02.02 and LibrePilot
- * 16.09. Other firmware may use different IDs. Attitude yaw is not necessarily
- * magnetic north. Temperature and voltage hardware is not specified.
+ * MPU I2C: SDA GPIO8, SCL GPIO9 at 400 kHz. GPS UART: TX -> GPIO6,
+ * RX -> GPIO7. SRXL2 throttle CH1: RX -> GPIO3 at 115200 baud.
+ * Steering PWM -> GPIO2; front-brake PWM -> GPIO4; piezo -> GPIO10.
+ * All signals must be 3.3 V and share ground.
  */
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 #include <Preferences.h>
 #include <TinyGPSPlus.h>
 #include <SoftwareSerial.h>
+#include <Wire.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
 #include <string>
 #include <esp_random.h>
 #include <esp_timer.h>
 #include <math.h>
+struct Sample;
+struct RecorderRecord;
 #if ARDUINO_USB_CDC_ON_BOOT
 #define Monitor Serial
 #else
@@ -35,10 +32,54 @@ static HWCDC Monitor;
 static const char *SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 static const char *RX_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
 static const char *TX_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
-static const uint8_t LED_PIN = 8;
+static const uint8_t MPU_ADDRESS = 0x68;
+static uint8_t mpuAddress = MPU_ADDRESS;
+static const uint8_t MPU_SDA_PIN = 8, MPU_SCL_PIN = 9;
+static const uint8_t BUZZER_PIN = 10;
+static const char *WIFI_DEFAULT_SSID = "Richi";
+static const uint32_t MPU_SAMPLE_US = 10000;
+static const uint32_t MPU_DLPF_HZ = 42;
 static const uint8_t PWM_PINS[] = {2, 4};
 static const size_t PWM_CHANNEL_COUNT = sizeof(PWM_PINS) / sizeof(PWM_PINS[0]);
 static const uint32_t SAMPLE_MS = 100;
+static const uint32_t WIFI_LIVE_MS = 200;
+static const uint32_t WIFI_COMMAND_MS = 1500;
+static const uint32_t WIFI_RETRY_MS = 10000;
+static const uint32_t WIFI_PUBLISH_LEASE_MS = 60000;
+static const uint32_t FIREBASE_TIMEOUT_MS = 1200;
+static const char *FIREBASE_ROOT = "https://metropolitano2-fb8ff-default-rtdb.europe-west1.firebasedatabase.app/mx_pro";
+static const char GTS_ROOT_R1[] =
+  "-----BEGIN CERTIFICATE-----\n"
+  "MIIFVzCCAz+gAwIBAgINAgPlk28xsBNJiGuiFzANBgkqhkiG9w0BAQwFADBHMQsw\n"
+  "CQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2VzIExMQzEU\n"
+  "MBIGA1UEAxMLR1RTIFJvb3QgUjEwHhcNMTYwNjIyMDAwMDAwWhcNMzYwNjIyMDAw\n"
+  "MDAwWjBHMQswCQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZp\n"
+  "Y2VzIExMQzEUMBIGA1UEAxMLR1RTIFJvb3QgUjEwggIiMA0GCSqGSIb3DQEBAQUA\n"
+  "A4ICDwAwggIKAoICAQC2EQKLHuOhd5s73L+UPreVp0A8of2C+X0yBoJx9vaMf/vo\n"
+  "27xqLpeXo4xL+Sv2sfnOhB2x+cWX3u+58qPpvBKJXqeqUqv4IyfLpLGcY9vXmX7w\n"
+  "Cl7raKb0xlpHDU0QM+NOsROjyBhsS+z8CZDfnWQpJSMHobTSPS5g4M/SCYe7zUjw\n"
+  "TcLCeoiKu7rPWRnWr4+wB7CeMfGCwcDfLqZtbBkOtdh+JhpFAz2weaSUKK0Pfybl\n"
+  "qAj+lug8aJRT7oM6iCsVlgmy4HqMLnXWnOunVmSPlk9orj2XwoSPwLxAwAtcvfaH\n"
+  "szVsrBhQf4TgTM2S0yDpM7xSma8ytSmzJSq0SPly4cpk9+aCEI3oncKKiPo4Zor8\n"
+  "Y/kB+Xj9e1x3+naH+uzfsQ55lVe0vSbv1gHR6xYKu44LtcXFilWr06zqkUspzBmk\n"
+  "MiVOKvFlRNACzqrOSbTqn3yDsEB750Orp2yjj32JgfpMpf/VjsPOS+C12LOORc92\n"
+  "wO1AK/1TD7Cn1TsNsYqiA94xrcx36m97PtbfkSIS5r762DL8EGMUUXLeXdYWk70p\n"
+  "aDPvOmbsB4om3xPXV2V4J95eSRQAogB/mqghtqmxlbCluQ0WEdrHbEg8QOB+DVrN\n"
+  "VjzRlwW5y0vtOUucxD/SVRNuJLDWcfr0wbrM7Rv1/oFB2ACYPTrIrnqYNxgFlQID\n"
+  "AQABo0IwQDAOBgNVHQ8BAf8EBAMCAYYwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4E\n"
+  "FgQU5K8rJnEaK0gnhS9SZizv8IkTcT4wDQYJKoZIhvcNAQEMBQADggIBAJ+qQibb\n"
+  "C5u+/x6Wki4+omVKapi6Ist9wTrYggoGxval3sBOh2Z5ofmmWJyq+bXmYOfg6LEe\n"
+  "QkEzCzc9zolwFcq1JKjPa7XSQCGYzyI0zzvFIoTgxQ6KfF2I5DUkzps+GlQebtuy\n"
+  "h6f88/qBVRRiClmpIgUxPoLW7ttXNLwzldMXG+gnoot7TiYaelpkttGsN/H9oPM4\n"
+  "7HLwEXWdyzRSjeZ2axfG34arJ45JK3VmgRAhpuo+9K4l/3wV3s6MJT/KYnAK9y8J\n"
+  "ZgfIPxz88NtFMN9iiMG1D53Dn0reWVlHxYciNuaCp+0KueIHoI17eko8cdLiA6Ef\n"
+  "MgfdG+RCzgwARWGAtQsgWSl4vflVy2PFPEz0tv/bal8xa5meLMFrUKTX5hgUvYU/\n"
+  "Z6tGn6D/Qqc6f1zLXbBwHSs09dR2CQzreExZBfMzQsNhFRAbd03OIozUhfJFfbdT\n"
+  "6u9AWpQKXCBfTkBdYiJ23//OYb2MI3jSNwLgjt7RETeJ9r/tSQdirpLsQBqvFAnZ\n"
+  "0E6yove+7u7Y/9waLd64NnHi/Hm3lCXRSHNboTXns5lndcEZOitHTtNCjv0xyBZm\n"
+  "2tIMPNuzjsmhDYAPexZ3FL//2wmUspO8IFgV6dtxQ/PeEMMA3KgqlbbC1j+Qa3bb\n"
+  "bP6MvPJwNQzcmRk13NfIRmPVNnGuV/u3gm3c\n"
+  "-----END CERTIFICATE-----\n";
 static const float MISSING = -999.0f;
 static const uint32_t SENSOR_TIMEOUT_MS = 3000;
 static const uint32_t GPS_TIMEOUT_MS = 6000;
@@ -347,6 +388,7 @@ struct RecorderRecord {
 static const size_t RECORDER_CAPACITY = 50;
 static TrackConfig trackConfig = {};
 static RecorderRecord recorderRecords[RECORDER_CAPACITY] = {};
+static Sample firebaseLatestSample = {};
 static size_t recorderHead = 0, recorderCount = 0;
 static uint32_t recorderSequence = 0, recorderAckSequence = 0;
 static bool recorderReady = false;
@@ -362,6 +404,7 @@ static bool gpsPvtFix = false;
 static bool previousTrackSampleValid = false, lapActive = false;
 static Sample previousTrackSample = {};
 static RecorderRecord activeLap = {};
+static uint32_t sessionBestLapMs = 0;
 static uint64_t lastMetaCrossTs = 0, lapStartTs = 0, sector1CrossTs = 0, sector2CrossTs = 0;
 static uint64_t lastMetricTs = 0, rollHighSinceTs = 0, fallStartedTs = 0, impactStartedTs = 0, impactStoppedTs = 0;
 static size_t currentFallRecord = 0;
@@ -414,26 +457,28 @@ static ServerCallbacks serverCallbacks;
 static TxCallbacks txCallbacks;
 static RxCallbacks rxCallbacks;
 
-// IDs generated from the official 15.02.02 and 16.09 UAVObject definitions.
-static const uint32_t ATTITUDE_ID = 0xD7E0D964;
-static const uint32_t ACCEL_ID = 0xAD3C0E06;
-static const uint32_t GYRO_OP_ID = 0x8C2D810A;
-static const uint32_t GYRO_LP_ID = 0x1A163914;
-static const uint32_t FLIGHT_STATS_ID = 0x6737BB5A;
-static const uint32_t GCS_STATS_ID = 0xCAD1DC0A;
-static float attitudeRoll = MISSING, attitudePitch = MISSING, attitudeHeading = MISSING;
-static float accelX = MISSING, accelY = MISSING, accelZ = MISSING, gyroX = MISSING, gyroY = MISSING, gyroZ = MISSING;
-static uint32_t attitudeAt = 0, accelAt = 0, gyroAt = 0, lastValidFrame = 0;
-static bool haveAttitude = false, haveAccel = false, haveGyro = false, haveFrame = false;
-static uint8_t frame[266];
-static size_t frameCount = 0, frameLength = 0;
-static uint32_t baudStarted = 0, baudRate = 57600;
-static uint32_t lastFrameByteAt = 0, lastHandshakeAt = 0, lastRequestAt = 0;
-static uint8_t flightStatus = 255, gcsStatus = 1;
-static uint32_t ccBytes = 0, ccFrames = 0, ccBadCrc = 0, ccBadHeader = 0;
-static uint32_t ccAttitude = 0, ccAccel = 0, ccGyro = 0, ccUnknown = 0;
-static uint32_t lastUnknownId = 0;
-static size_t lastUnknownSize = 0;
+static float attitudeRoll = MISSING, attitudePitch = MISSING;
+static float accelX = MISSING, accelY = MISSING, accelZ = MISSING;
+static float gyroX = MISSING, gyroY = MISSING, gyroZ = MISSING;
+static uint32_t attitudeAt = 0, accelAt = 0, gyroAt = 0, lastMpuReadAt = 0;
+static bool mpuReady = false, haveAttitude = false, haveAccel = false, haveGyro = false, imuFilterReady = false;
+static Preferences wifiPrefs;
+static WiFiClientSecure firebaseTls;
+static HTTPClient firebaseHttp;
+static String firebaseToken, firebaseUid, firebaseUrl, firebaseEventsUrl, firebaseActiveUrl, wifiSsid, wifiPassword;
+static String firebaseName = "Piloto", firebaseDisc = "MX", firebaseCircuit;
+static bool firebaseAuthReady = false, firebaseHttpReady = false, firebaseServerReady = false;
+static bool firebasePublishEnabled = false, firebaseHideLocation = true, firebaseGpsReadyBeeped = false;
+static bool firebaseClearPublicPending = false;
+static uint16_t firebaseTokenExpected = 0;
+static uint32_t firebasePublishLeaseAt = 0, lastWifiLiveAt = 0, lastWifiCommandAt = 0,
+  lastWifiReconnectAt = 0, firebaseRetryAt = 0;
+static char lastCloudCommandId[48] = "";
+static bool buzzerReady = false, buzzerActive = false;
+struct BeepStep { uint16_t frequency, duration, pause; };
+static BeepStep beepQueue[12] = {};
+static uint8_t beepHead = 0, beepCount = 0;
+static uint32_t beepEndsAt = 0, beepNextAt = 0;
 static uint32_t gpsOverflows = 0, lastDiagnosticAt = 0, lastDroppedReported = 0, lastGpsByteAt = 0;
 static bool haveGpsBytes = false;
 static const uint32_t GPS_BAUDS[] = {115200, 9600, 38400, 57600, 4800};
@@ -447,8 +492,8 @@ static uint8_t ubxState = 0, ubxClass = 0, ubxId = 0, ubxChecksumA = 0, ubxCheck
 static uint16_t ubxPayloadLength = 0, ubxPayloadPosition = 0;
 static uint8_t ubxPayload[96];
 static bool ubxChecksumOk = false;
-static uint8_t ccPreview[16], gpsPreview[16];
-static size_t ccPreviewCount = 0, gpsPreviewCount = 0;
+static uint8_t gpsPreview[16];
+static size_t gpsPreviewCount = 0;
 static char gpsSentence[7] = "";
 static uint8_t gpsSentencePos = 0;
 uint32_t readU32(const uint8_t *p);
@@ -709,172 +754,121 @@ uint32_t readU32(const uint8_t *p) {
          ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-float readFloat(const uint8_t *p) {
-  uint32_t bits = readU32(p);
-  float value;
-  memcpy(&value, &bits, sizeof(value));
-  return isfinite(value) ? value : MISSING;
+static bool mpuWrite(uint8_t reg, uint8_t value) {
+  Wire.beginTransmission(mpuAddress);
+  Wire.write(reg);
+  Wire.write(value);
+  return Wire.endTransmission() == 0;
 }
 
-bool sendUav(uint8_t type, uint32_t id, const uint8_t *payload, size_t payloadLength) {
-  uint8_t packet[48] = {};
-  size_t length = 10 + payloadLength;
-  if (length + 1 > sizeof(packet) || Serial1.availableForWrite() < (int)(length + 1)) {
+static bool mpuRead(uint8_t reg, uint8_t *destination, size_t length) {
+  Wire.beginTransmission(mpuAddress);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return false;
+  size_t received = Wire.requestFrom((uint8_t)mpuAddress, (uint8_t)length, (uint8_t)true);
+  if (received != length) {
+    while (Wire.available()) Wire.read();
     return false;
   }
-  packet[0] = 0x3c;
-  packet[1] = type;
-  packet[2] = (uint8_t)length;
-  packet[3] = (uint8_t)(length >> 8);
-  for (int i = 0; i < 4; ++i) packet[4 + i] = (uint8_t)(id >> (8 * i));
-  if (payloadLength) memcpy(packet + 10, payload, payloadLength);
-  packet[length] = crc8(packet, length);
-  return Serial1.write(packet, length + 1) == length + 1;
+  for (size_t i = 0; i < length; ++i) destination[i] = (uint8_t)Wire.read();
+  return true;
 }
 
-void sendHandshake() {
-  // Nine 32-bit statistics followed by the status byte, in wire order.
-  uint8_t payload[37] = {};
-  payload[36] = gcsStatus;
-  if (!sendUav(0x20, GCS_STATS_ID, payload, sizeof(payload))) {
-    Monitor.println("CC3D: no se pudo enviar handshake por UART");
-  }
-}
-
-void requestObject(uint32_t id) {
-  if (!sendUav(0x21, id, nullptr, 0)) {
-    Monitor.printf("CC3D: no se pudo solicitar objeto %08lX\n", (unsigned long)id);
-  }
-}
-
-void processFrame(uint32_t now) {
-  uint8_t type = frame[1];
-  if ((type & 0x7f) != 0x20 && (type & 0x7f) != 0x22) return;
-  uint32_t id = readU32(frame + 4);
-  // OpenPilot 15.02 and LibrePilot 16.09 send an instance ID even for
-  // single-instance objects; timestamp, if present, follows that ID.
-  size_t offset = 10 + ((type & 0x80) ? 2 : 0);
-  if (frameLength < offset) return;
-  size_t payload = frameLength - offset;
-  if (frame[8] || frame[9]) {
-    ++ccUnknown;
-    lastUnknownId = id;
-    lastUnknownSize = payload;
-    return;
-  }
-  bool known = false;
-  if (id == FLIGHT_STATS_ID && payload == 37 && frame[offset + 36] <= 3) {
-    flightStatus = frame[offset + 36];
-    gcsStatus = (flightStatus == 2 || flightStatus == 3) ? 3 : 1;
-    known = true;
-  } else if (id == ATTITUDE_ID && payload == 28) {
-    attitudeRoll = readFloat(frame + offset + 16);
-    attitudePitch = readFloat(frame + offset + 20);
-    attitudeHeading = readFloat(frame + offset + 24);
-    if (attitudeHeading != MISSING && attitudeHeading < 0) attitudeHeading += 360;
-    attitudeAt = now;
-    haveAttitude = true;
-    ++ccAttitude;
-    known = true;
-  } else if (id == ACCEL_ID && payload == 12) {
-    accelX = readFloat(frame + offset);
-    accelY = readFloat(frame + offset + 4);
-    accelZ = readFloat(frame + offset + 8);
-    if (accelX != MISSING) accelX /= 9.80665f;
-    if (accelY != MISSING) accelY /= 9.80665f;
-    if (accelZ != MISSING) accelZ /= 9.80665f;
-    accelAt = now;
-    haveAccel = true;
-    ++ccAccel;
-    known = true;
-  } else if ((id == GYRO_OP_ID && payload == 12) || (id == GYRO_LP_ID && payload == 16)) {
-    gyroX = readFloat(frame + offset);
-    gyroY = readFloat(frame + offset + 4);
-    gyroZ = readFloat(frame + offset + 8);
-    gyroAt = now;
-    haveGyro = true;
-    ++ccGyro;
-    known = true;
-  }
-  if (!known) {
-    ++ccUnknown;
-    lastUnknownId = id;
-    lastUnknownSize = payload;
-  } else if ((type & 0x7f) == 0x22 && !sendUav(0x23, id, nullptr, 0)) {
-    Monitor.printf("CC3D: no se pudo confirmar objeto %08lX\n", (unsigned long)id);
-  }
-}
-
-void receiveUavByte(uint8_t byte, uint32_t now) {
-  if (!frameCount) {
-    if (byte != 0x3c) return;
-    frame[frameCount++] = byte;
-    return;
-  }
-  frame[frameCount++] = byte;
-  if (frameCount == 2 && (byte & 0x78) != 0x20) {
-    ++ccBadHeader;
-    frameCount = 0;
-    return;
-  }
-  if (frameCount == 4) {
-    frameLength = frame[2] | ((size_t)frame[3] << 8);
-    if (frameLength < 10 || frameLength >= sizeof(frame)) {
-      ++ccBadHeader;
-      frameCount = 0;
-      return;
+static void escanearCombinacionI2c(uint8_t sda, uint8_t scl) {
+  Wire.begin(sda, scl, 100000);
+  Wire.setClock(100000);
+  Wire.setTimeOut(5);
+  Monitor.printf("Escaneo I2C: SDA=GPIO%u, SCL=GPIO%u, 100 kHz (0x01-0x7F):\n", sda, scl);
+  bool encontrada = false;
+  for (uint8_t address = 0x01; address <= 0x7F; ++address) {
+    Wire.beginTransmission(address);
+    if (Wire.endTransmission() == 0) {
+      Monitor.printf("I2C detectado en SDA=%u/SCL=%u: 0x%02X\n", sda, scl, address);
+      encontrada = true;
     }
   }
-  if (frameCount >= 4 && frameCount == frameLength + 1) {
-    if (crc8(frame, frameLength) == frame[frameLength]) {
-      lastValidFrame = now;
-      haveFrame = true;
-      ++ccFrames;
-      processFrame(now);
-    } else {
-      ++ccBadCrc;
-    }
-    frameCount = 0;
-  }
+  if (!encontrada)
+    Monitor.printf("Sin dispositivos en SDA=GPIO%u, SCL=GPIO%u.\n", sda, scl);
+  Wire.end();
 }
 
-void serviceCc3d(uint32_t now) {
-  if (frameCount && (uint32_t)(now - lastFrameByteAt) > 250) {
-    ++ccBadHeader;
-    frameCount = 0;
-  }
-  while (Serial1.available()) {
-    uint8_t byte = (uint8_t)Serial1.read();
-    ++ccBytes;
-    if (ccPreviewCount < sizeof(ccPreview)) ccPreview[ccPreviewCount++] = byte;
-    receiveUavByte(byte, now);
-    lastFrameByteAt = now;
-  }
-  if ((!haveFrame && (uint32_t)(now - baudStarted) > 10000) ||
-      (haveFrame && (uint32_t)(now - lastValidFrame) > 10000)) {
-    baudRate = baudRate == 57600 ? 115200 : 57600;
-    Serial1.end();
-    Serial1.begin(baudRate, SERIAL_8N1, 20, 21);
-    baudStarted = now;
-    haveFrame = false;
-    frameCount = 0;
-    flightStatus = 255;
-    gcsStatus = 1;
-    Monitor.printf("CC3D: sin tramas validas; probando %lu baudios\n", (unsigned long)baudRate);
-  }
-  if ((uint32_t)(now - lastHandshakeAt) >= 1000) {
-    lastHandshakeAt = now;
-    sendHandshake();
-  }
-  if (haveFrame && gcsStatus == 3 && (uint32_t)(now - lastRequestAt) >= 2000) {
-    lastRequestAt = now;
-    if (!haveAttitude || (uint32_t)(now - attitudeAt) > SENSOR_TIMEOUT_MS) requestObject(ATTITUDE_ID);
-    if (!haveAccel || (uint32_t)(now - accelAt) > SENSOR_TIMEOUT_MS) requestObject(ACCEL_ID);
-    if (!haveGyro || (uint32_t)(now - gyroAt) > SENSOR_TIMEOUT_MS) {
-      requestObject(GYRO_OP_ID);
-      requestObject(GYRO_LP_ID);
+static void escanearBusI2c() {
+  pinMode(MPU_SDA_PIN, INPUT_PULLUP);
+  pinMode(MPU_SCL_PIN, INPUT_PULLUP);
+  delay(5);
+  Monitor.printf("Nivel previo a Wire: GPIO8=%s, GPIO9=%s (INPUT_PULLUP).\n",
+    digitalRead(MPU_SDA_PIN) ? "HIGH" : "LOW",
+    digitalRead(MPU_SCL_PIN) ? "HIGH" : "LOW");
+  escanearCombinacionI2c(8, 9);
+  escanearCombinacionI2c(9, 8);
+  Wire.begin(MPU_SDA_PIN, MPU_SCL_PIN, 400000);
+  Wire.setClock(400000);
+}
+
+static bool iniciarMpu() {
+  Wire.setClock(400000);
+  const uint8_t addresses[] = {0x68, 0x69};
+  for (uint8_t address : addresses) {
+    mpuAddress = address;
+    uint8_t identity = 0;
+    if (!mpuRead(0x75, &identity, 1)) continue;
+    if (identity != 0x68 && identity != 0x70 && identity != 0x71 && identity != 0x73) {
+      Monitor.printf("MPU: WHO_AM_I=0x%02X inesperado en I2C 0x%02X.\n", identity, address);
+      continue;
     }
+    if (!mpuWrite(0x6B, 0x01)) continue;
+    delay(100);
+    const bool configurado = mpuWrite(0x1A, 0x03) && mpuWrite(0x1B, 0x08) &&
+      mpuWrite(0x1C, 0x08) && mpuWrite(0x1D, 0x03) &&
+      mpuWrite(0x19, 9) && mpuWrite(0x6A, 0x00);
+    if (!configurado) {
+      Monitor.printf("MPU: fallo de configuracion en I2C 0x%02X.\n", address);
+      continue;
+    }
+    Monitor.printf("MPU: I2C 0x%02X responde, WHO_AM_I=0x%02X; DLPF 42 Hz, 100 Hz.\n",
+      address, identity);
+    return true;
   }
+  mpuAddress = MPU_ADDRESS;
+  Monitor.println("MPU: no responde o no se pudo configurar en I2C 0x68 ni 0x69 (SDA 8, SCL 9).");
+  return false;
+}
+
+static void serviceMpu(uint32_t now) {
+  const uint32_t nowUs = micros();
+  if (!mpuReady || (uint32_t)(nowUs - lastMpuReadAt) < MPU_SAMPLE_US) return;
+  const uint32_t previousReadAt = lastMpuReadAt;
+  lastMpuReadAt = nowUs;
+  uint8_t data[14];
+  if (!mpuRead(0x3B, data, sizeof(data))) {
+    haveAttitude = haveAccel = haveGyro = false;
+    return;
+  }
+  const int16_t ax = (int16_t)(((uint16_t)data[0] << 8) | data[1]);
+  const int16_t ay = (int16_t)(((uint16_t)data[2] << 8) | data[3]);
+  const int16_t az = (int16_t)(((uint16_t)data[4] << 8) | data[5]);
+  const int16_t gx = (int16_t)(((uint16_t)data[8] << 8) | data[9]);
+  const int16_t gy = (int16_t)(((uint16_t)data[10] << 8) | data[11]);
+  const int16_t gz = (int16_t)(((uint16_t)data[12] << 8) | data[13]);
+  accelX = ax / 8192.0f;
+  accelY = ay / 8192.0f;
+  accelZ = az / 8192.0f;
+  gyroX = gx / 65.5f;
+  gyroY = gy / 65.5f;
+  gyroZ = gz / 65.5f;
+  const float rollAcc = atan2f(accelY, accelZ) * 57.2957795f;
+  const float pitchAcc = atan2f(-accelX, sqrtf(accelY * accelY + accelZ * accelZ)) * 57.2957795f;
+  const float dt = previousReadAt ? (uint32_t)(nowUs - previousReadAt) / 1000000.0f : 0.01f;
+  if (!imuFilterReady || dt <= 0 || dt > 0.05f) {
+    attitudeRoll = rollAcc;
+    attitudePitch = pitchAcc;
+    imuFilterReady = true;
+  } else {
+    attitudeRoll = 0.98f * (attitudeRoll + gyroX * dt) + 0.02f * rollAcc;
+    attitudePitch = 0.98f * (attitudePitch + gyroY * dt) + 0.02f * pitchAcc;
+  }
+  attitudeAt = accelAt = gyroAt = now;
+  haveAttitude = haveAccel = haveGyro = true;
 }
 
 void serviceGps() {
@@ -920,6 +914,43 @@ void printPreview(const uint8_t *bytes, size_t count) {
   for (size_t i = 0; i < count; ++i) Monitor.printf("%02X%s", bytes[i], i + 1 == count ? "" : " ");
 }
 
+static void queueBeep(uint16_t frequency, uint16_t duration, uint16_t pause = 50) {
+  if (beepCount == sizeof(beepQueue) / sizeof(beepQueue[0])) {
+    Monitor.println("Buzzer: cola saturada; se omitio un aviso.");
+    return;
+  }
+  uint8_t index = (beepHead + beepCount) % (sizeof(beepQueue) / sizeof(beepQueue[0]));
+  beepQueue[index] = {frequency, duration, pause};
+  ++beepCount;
+}
+
+static void serviceBuzzer(uint32_t now) {
+  if (!buzzerReady) return;
+  if (buzzerActive && (int32_t)(now - beepEndsAt) >= 0) {
+    ledcWriteTone(BUZZER_PIN, 0);
+    ledcWrite(BUZZER_PIN, 0);
+    buzzerActive = false;
+    beepNextAt = now + beepQueue[beepHead].pause;
+    beepHead = (beepHead + 1) % (sizeof(beepQueue) / sizeof(beepQueue[0]));
+    --beepCount;
+  }
+  if (!buzzerActive && beepCount && (int32_t)(now - beepNextAt) >= 0) {
+    BeepStep step = beepQueue[beepHead];
+    ledcWriteTone(BUZZER_PIN, step.frequency);
+    ledcWrite(BUZZER_PIN, 128);
+    beepEndsAt = now + step.duration;
+    buzzerActive = true;
+  }
+}
+
+static void beepLap(bool personalBest) {
+  if (personalBest) {
+    queueBeep(2700, 140, 35);
+    queueBeep(3100, 140, 35);
+    queueBeep(3600, 140, 45);
+  } else queueBeep(3000, 220, 45);
+}
+
 void printDiagnostics(uint32_t now) {
   if ((uint32_t)(now - lastDiagnosticAt) < 5000) return;
   lastDiagnosticAt = now;
@@ -934,32 +965,19 @@ void printDiagnostics(uint32_t now) {
     }
   }
   Monitor.println();
-  Monitor.printf("CC3D GPIO20 RX / GPIO21 TX: baud=%lu bytes=%lu tramas=%lu CRC_error=%lu cabecera_error=%lu estado=%d\n",
-    (unsigned long)baudRate, (unsigned long)ccBytes, (unsigned long)ccFrames,
-    (unsigned long)ccBadCrc, (unsigned long)ccBadHeader, flightStatus == 255 ? -1 : flightStatus);
-  Monitor.print("CC3D RX hex (muestra): ");
-  printPreview(ccPreview, ccPreviewCount);
-  Monitor.printf(" | actitud=%lu acelerometro=%lu giroscopio=%lu otros=%lu ultimo=%08lX/%u bytes\n",
-    (unsigned long)ccAttitude, (unsigned long)ccAccel, (unsigned long)ccGyro,
-    (unsigned long)ccUnknown, (unsigned long)lastUnknownId, (unsigned)lastUnknownSize);
-  if (!ccPreviewCount) {
-    Monitor.println("CC3D: sin bytes recientes; revisar alimentacion, TX->20, GND, puerto Telemetry y USB de CC3D desconectado.");
-  } else if (!haveFrame) {
-    Monitor.println("CC3D: llegan bytes pero no tramas UAVTalk validas; revisar baud, protocolo y cableado.");
-  } else if (flightStatus == 255) {
-    Monitor.println("CC3D: hay tramas pero no FlightTelemetryStats compatible; revisar version/IDs.");
-  } else if (flightStatus != 3) {
-    Monitor.println("CC3D: handshake sin completar; comprobar GPIO21->RX CC3D y puerto bidireccional.");
-  }
-  if (haveAttitude && (uint32_t)(now - attitudeAt) <= SENSOR_TIMEOUT_MS) {
-    Monitor.printf("CC3D actual: roll=%.2f pitch=%.2f\n", attitudeRoll, attitudePitch);
-  } else {
-    Monitor.println("CC3D: sin actitud reciente; comprobar objeto AttitudeState y version del firmware.");
-  }
-  if (haveAccel && (uint32_t)(now - accelAt) <= SENSOR_TIMEOUT_MS)
-    Monitor.printf("CC3D actual: gx=%.3f gy=%.3f gz=%.3f G\n", accelX, accelY, accelZ);
-  if (haveGyro && (uint32_t)(now - gyroAt) <= SENSOR_TIMEOUT_MS)
-    Monitor.printf("CC3D actual: rx=%.1f ry=%.1f yaw=%.1f grados/s\n", gyroX, gyroY, gyroZ);
+  const bool imuActual = mpuReady && haveAttitude &&
+    (uint32_t)(now - attitudeAt) <= SENSOR_TIMEOUT_MS;
+  Monitor.printf("MPU I2C 0x%02X SDA8/SCL9: %s DLPF=%lu Hz muestreo=100 Hz roll=%.2f pitch=%.2f gx=%.3f gy=%.3f gz=%.3f G\n",
+    mpuAddress,
+    imuActual ? "OK" : "SIN DATOS", (unsigned long)MPU_DLPF_HZ,
+    imuActual ? attitudeRoll - (manualTareSet ? manualRollOffset : 0) : MISSING,
+    imuActual ? attitudePitch - (manualTareSet ? manualPitchOffset : 0) : MISSING,
+    haveAccel ? accelX : MISSING, haveAccel ? accelY : MISSING, haveAccel ? accelZ : MISSING);
+  Monitor.printf("Wi-Fi: %s RSSI=%d dBm Firebase=%s buzzer GPIO10=%s\n",
+    WiFi.status() == WL_CONNECTED ? WiFi.SSID().c_str() : "desconectado",
+    WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0,
+    firebaseAuthReady ? "autenticado" : "sin sesion",
+    buzzerReady ? "listo" : "no disponible");
 
   Monitor.printf("GPS GPIO6 RX / GPIO7 TX: %lu baud bytes=%lu checksum_ok=%lu checksum_error=%lu fix=%lu overflow=%lu tipo=%s\n",
     (unsigned long)gpsCurrentBaud,
@@ -988,7 +1006,6 @@ void printDiagnostics(uint32_t now) {
     Monitor.printf("BLE: muestras descartadas por buffer lleno=%lu\n", (unsigned long)droppedSamples);
     lastDroppedReported = droppedSamples;
   }
-  ccPreviewCount = 0;
   gpsPreviewCount = 0;
 }
 
@@ -1025,8 +1042,7 @@ Sample captureSample(uint32_t now, bool buffered) {
     (ubxPosActual ? ubxLongitude : gps.location.lng())) : MISSING;
   sample.hdg = pvtActual && gpsPvtHeading != MISSING ? gpsPvtHeading :
     (gps.speed.isValid() && gps.speed.age() <= GPS_TIMEOUT_MS && gps.speed.kmph() >= 2.0 &&
-      gps.course.isValid() && gps.course.age() <= GPS_TIMEOUT_MS ? gps.course.deg() :
-      (attitudeValid ? attitudeHeading : MISSING));
+      gps.course.isValid() && gps.course.age() <= GPS_TIMEOUT_MS ? gps.course.deg() : MISSING);
   sample.hdop = gpsDopAt && (uint32_t)(millis() - gpsDopAt) <= GPS_TIMEOUT_MS ? gpsHdop :
     (gps.hdop.isValid() && gps.hdop.age() <= GPS_TIMEOUT_MS ? (float)gps.hdop.hdop() / 100.0f : MISSING);
   sample.gpsFixFresh = pvtActual || (gps.location.isValid() && gps.location.age() <= 1500 &&
@@ -1062,6 +1078,84 @@ static bool jsonNumber(const char *json, const char *key, double &number) {
   number = strtod(position + 1, &end);
   return end != position + 1 && isfinite(number) &&
     (*end == '\0' || *end == ',' || *end == '}' || *end == ' ' || *end == '\r' || *end == '\n');
+}
+
+static bool jsonStringField(const char *json, const char *key, char *output, size_t capacity) {
+  if (!capacity) return false;
+  char quotedKey[32];
+  int keyLength = snprintf(quotedKey, sizeof(quotedKey), "\"%s\"", key);
+  if (keyLength < 0 || (size_t)keyLength >= sizeof(quotedKey)) return false;
+  const char *position = strstr(json, quotedKey);
+  if (!position || !(position = strchr(position + keyLength, ':'))) return false;
+  while (*++position == ' ' || *position == '\t') {}
+  if (*position++ != '"') return false;
+  size_t written = 0;
+  while (*position && *position != '"') {
+    char value = *position++;
+    if (value == '\\') {
+      if (!*position) return false;
+      char escaped = *position++;
+      switch (escaped) {
+        case '"': value = '"'; break;
+        case '\\': value = '\\'; break;
+        case '/': value = '/'; break;
+        case 'b': value = '\b'; break;
+        case 'f': value = '\f'; break;
+        case 'n': value = '\n'; break;
+        case 'r': value = '\r'; break;
+        case 't': value = '\t'; break;
+        default: return false;
+      }
+    }
+    if (written + 1 >= capacity) return false;
+    output[written++] = value;
+  }
+  if (*position != '"') return false;
+  output[written] = '\0';
+  return true;
+}
+
+static bool jsonObjectField(const char *json, const char *key, char *output, size_t capacity) {
+  if (!capacity) return false;
+  char quotedKey[32];
+  int keyLength = snprintf(quotedKey, sizeof(quotedKey), "\"%s\"", key);
+  if (keyLength < 0 || (size_t)keyLength >= sizeof(quotedKey)) return false;
+  const char *position = strstr(json, quotedKey);
+  if (!position || !(position = strchr(position + keyLength, ':'))) return false;
+  while (*++position == ' ' || *position == '\t') {}
+  if (*position != '{') return false;
+  const char *start = position;
+  int depth = 0;
+  bool inString = false, escaped = false;
+  do {
+    char value = *position;
+    if (!value) return false;
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (value == '\\') escaped = true;
+      else if (value == '"') inString = false;
+    } else if (value == '"') inString = true;
+    else if (value == '{') ++depth;
+    else if (value == '}') --depth;
+    ++position;
+  } while (depth > 0);
+  size_t length = position - start;
+  if (length + 1 > capacity) return false;
+  memcpy(output, start, length);
+  output[length] = '\0';
+  return true;
+}
+
+static bool jsonBoolField(const char *json, const char *key, bool &value) {
+  char quotedKey[32];
+  int keyLength = snprintf(quotedKey, sizeof(quotedKey), "\"%s\"", key);
+  if (keyLength < 0 || (size_t)keyLength >= sizeof(quotedKey)) return false;
+  const char *position = strstr(json, quotedKey);
+  if (!position || !(position = strchr(position + keyLength, ':'))) return false;
+  while (*++position == ' ' || *position == '\t') {}
+  if (strncmp(position, "true", 4) == 0) { value = true; return true; }
+  if (strncmp(position, "false", 5) == 0) { value = false; return true; }
+  return false;
 }
 
 static bool jsonCommandIs(const char *json, const char *command) {
@@ -1169,6 +1263,138 @@ static bool aplicarConfiguracionPista(const char *json) {
   return true;
 }
 
+static String jsonEscaped(const String &value) {
+  String escaped;
+  escaped.reserve(value.length() + 8);
+  for (size_t i = 0; i < value.length(); ++i) {
+    char c = value[i];
+    if (c == '"' || c == '\\') escaped += '\\';
+    if ((uint8_t)c >= 0x20) escaped += c;
+  }
+  return escaped;
+}
+
+static bool procesarComandoTexto(const char *command) {
+  if (jsonCommandIs(command, "wifi_config")) {
+    char ssid[64], password[64];
+    if (!jsonStringField(command, "ssid", ssid, sizeof(ssid)) ||
+        !jsonStringField(command, "password", password, sizeof(password)) ||
+        !ssid[0] || strlen(ssid) > 32 || strlen(password) > 63) {
+      Monitor.println("Wi-Fi: configuracion rechazada; revisa SSID y contrasena.");
+      return false;
+    }
+    wifiSsid = ssid;
+    wifiPassword = password;
+    if (!wifiPrefs.begin("mxwifi", false)) {
+      Monitor.println("Wi-Fi: no se pudo abrir Preferences.");
+      return false;
+    }
+    bool saved = wifiPrefs.putString("ssid", wifiSsid) > 0;
+    saved = wifiPrefs.putString("pass", wifiPassword) > 0 && saved;
+    wifiPrefs.end();
+    if (!saved) {
+      Monitor.println("Wi-Fi: no se pudieron guardar las credenciales.");
+      return false;
+    }
+    WiFi.disconnect();
+    WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
+    lastWifiReconnectAt = millis();
+    Monitor.println("Wi-Fi: credenciales guardadas en Preferences; conectando.");
+    return true;
+  }
+  if (jsonCommandIs(command, "firebase_auth_start")) {
+    char uid[80];
+    double length;
+    if (!jsonStringField(command, "uid", uid, sizeof(uid)) ||
+        !uid[0] || strlen(uid) >= sizeof(lastCloudCommandId) ||
+        !jsonNumber(command, "length", length) || length < 100 ||
+        length >= 2048 || floor(length) != length) {
+      Monitor.println("Firebase: inicio de autenticacion invalido.");
+      return false;
+    }
+    firebaseUid = uid;
+    firebaseToken = "";
+    firebaseToken.reserve((size_t)length);
+    firebaseTokenExpected = (uint16_t)length;
+    firebaseAuthReady = false;
+    return true;
+  }
+  if (jsonCommandIs(command, "firebase_auth_chunk")) {
+    double offset;
+    char chunk[160];
+    if (!jsonNumber(command, "offset", offset) || floor(offset) != offset ||
+        !jsonStringField(command, "data", chunk, sizeof(chunk))) {
+      Monitor.println("Firebase: fragmento de token invalido.");
+      return false;
+    }
+    if ((size_t)offset != firebaseToken.length() ||
+        firebaseToken.length() + strlen(chunk) > firebaseTokenExpected) {
+      Monitor.println("Firebase: fragmento de token fuera de secuencia.");
+      return false;
+    }
+    firebaseToken.concat(chunk);
+    return true;
+  }
+  if (jsonCommandIs(command, "firebase_auth_finish")) {
+    if (!firebaseTokenExpected) return false;
+    if (firebaseToken.length() != (size_t)firebaseTokenExpected) {
+      Monitor.println("Firebase: token incompleto; se conserva BLE.");
+      firebaseToken = "";
+      return false;
+    }
+    firebaseAuthReady = true;
+    firebaseServerReady = false;
+    firebaseRetryAt = 0;
+    firebaseUrl = "";
+    firebaseEventsUrl = "";
+    Monitor.println("Firebase: token activo recibido en RAM; no se persiste.");
+    return true;
+  }
+  if (jsonCommandIs(command, "fb_session")) {
+    bool share, hideGps;
+    if (!jsonBoolField(command, "share", share) ||
+        !jsonBoolField(command, "hideGps", hideGps)) return false;
+    if (firebasePublishEnabled && !share) firebaseClearPublicPending = true;
+    firebasePublishEnabled = share;
+    firebaseHideLocation = hideGps;
+    firebasePublishLeaseAt = millis() + WIFI_PUBLISH_LEASE_MS;
+    char text[64];
+    if (jsonStringField(command, "name", text, sizeof(text))) firebaseName = text;
+    if (jsonStringField(command, "disc", text, sizeof(text))) firebaseDisc = text;
+    if (jsonStringField(command, "circuit", text, sizeof(text))) firebaseCircuit = text;
+    return true;
+  }
+  if (jsonCommandIs(command, "track") || jsonCommandIs(command, "meta"))
+    return aplicarConfiguracionPista(command);
+  if (jsonCommandIs(command, "ack")) {
+    double sequence;
+    if (jsonNumber(command, "lapSeq", sequence) && sequence >= recorderAckSequence &&
+        sequence <= recorderSequence && floor(sequence) == sequence) {
+      recorderAckSequence = (uint32_t)sequence;
+      if (recorderReady && !telemetryPrefs.putUInt("ack", recorderAckSequence))
+        Monitor.println("ACK: no se pudo persistir la confirmacion.");
+      return true;
+    }
+    Monitor.println("ACK: lapSeq invalido o fuera del rango guardado.");
+    return false;
+  }
+  if (jsonCommandIs(command, "tara")) {
+    uint32_t now = millis();
+    if (!haveAttitude || (uint32_t)(now - attitudeAt) > SENSOR_TIMEOUT_MS ||
+        attitudeRoll == MISSING || attitudePitch == MISSING) {
+      Monitor.println("Tara manual rechazada: falta actitud MPU reciente.");
+      return false;
+    }
+    manualRollOffset = attitudeRoll;
+    manualPitchOffset = attitudePitch;
+    manualTareSet = true;
+    Monitor.println("Tara manual aplicada; no se ejecuta al arrancar.");
+    return true;
+  }
+  Monitor.println("RX: comando no reconocido.");
+  return false;
+}
+
 static void procesarComandoRx() {
   char command[sizeof(rxCommand)];
   portENTER_CRITICAL(&commandMux);
@@ -1180,28 +1406,208 @@ static void procesarComandoRx() {
   rxCommandPending = false;
   portEXIT_CRITICAL(&commandMux);
 
-  if (jsonCommandIs(command, "track") || jsonCommandIs(command, "meta")) {
-    aplicarConfiguracionPista(command);
-  } else if (jsonCommandIs(command, "ack")) {
-    double sequence;
-    if (jsonNumber(command, "lapSeq", sequence) && sequence >= recorderAckSequence &&
-        sequence <= recorderSequence && floor(sequence) == sequence) {
-      recorderAckSequence = (uint32_t)sequence;
-      if (recorderReady && !telemetryPrefs.putUInt("ack", recorderAckSequence))
-        Monitor.println("ACK: no se pudo persistir la confirmacion.");
-    } else Monitor.println("ACK: lapSeq invalido o fuera del rango guardado.");
-  } else if (jsonCommandIs(command, "tara")) {
-    uint32_t now = millis();
-    if (!haveAttitude || (uint32_t)(now - attitudeAt) > SENSOR_TIMEOUT_MS ||
-        attitudeRoll == MISSING || attitudePitch == MISSING) {
-      Monitor.println("Tara manual rechazada: falta actitud CC3D reciente.");
-    } else {
-      manualRollOffset = attitudeRoll;
-      manualPitchOffset = attitudePitch;
-      manualTareSet = true;
-      Monitor.println("Tara manual aplicada; no se ejecuta al arrancar.");
+  procesarComandoTexto(command);
+}
+
+static void cerrarFirebaseHttp() {
+  if (firebaseHttpReady) firebaseHttp.end();
+  firebaseHttpReady = false;
+  firebaseActiveUrl = "";
+}
+
+static bool prepararFirebaseHttp(const String &endpoint) {
+  if (!firebaseAuthReady || WiFi.status() != WL_CONNECTED) return false;
+  String rootUrl = String(FIREBASE_ROOT) + "/telemetriaEnVivo/" +
+    firebaseUid + ".json?auth=" + firebaseToken;
+  String eventsUrl = String(FIREBASE_ROOT) + "/telemetriaEnVivo/" +
+    firebaseUid + "/esp32Events.json?auth=" + firebaseToken;
+  if (rootUrl != firebaseUrl || eventsUrl != firebaseEventsUrl) {
+    cerrarFirebaseHttp();
+    firebaseUrl = rootUrl;
+    firebaseEventsUrl = eventsUrl;
+  }
+  if (firebaseHttpReady && endpoint != firebaseActiveUrl) cerrarFirebaseHttp();
+  if (!firebaseHttpReady) {
+    firebaseTls.setCACert(GTS_ROOT_R1);
+    firebaseTls.setTimeout(FIREBASE_TIMEOUT_MS);
+    firebaseHttp.setReuse(true);
+    firebaseHttp.setTimeout(FIREBASE_TIMEOUT_MS);
+    if (!firebaseHttp.begin(firebaseTls, endpoint)) {
+      Monitor.println("Firebase: no se pudo abrir el canal RTDB.");
+      firebaseRetryAt = millis() + 10000;
+      return false;
     }
-  } else Monitor.println("RX BLE: comando no reconocido.");
+    firebaseHttp.addHeader("Content-Type", "application/json");
+    firebaseHttpReady = true;
+    firebaseActiveUrl = endpoint;
+  }
+  return true;
+}
+
+static int enviarFirebase(HTTPClient &http, bool &ready, const char *method,
+    const String &body, String *response = nullptr) {
+  int code = body.length() ? http.sendRequest(method, body) : http.sendRequest(method);
+  if (code < 0) {
+    Monitor.printf("Firebase %s: error de transporte %d (%s).\n",
+      method, code, http.errorToString(code).c_str());
+    http.end();
+    ready = false;
+    firebaseServerReady = false;
+    firebaseRetryAt = millis() + 10000;
+    return code;
+  }
+  if (response) *response = http.getString();
+  else if (http.getSize() != -1) http.getString();
+  if (code < 200 || code >= 300) {
+    Monitor.printf("Firebase %s: HTTP %d.\n", method, code);
+    firebaseServerReady = false;
+    firebaseRetryAt = millis() + 10000;
+  } else {
+    firebaseServerReady = true;
+    firebaseRetryAt = 0;
+  }
+  return code;
+}
+
+static void iniciarWiFi() {
+  if (!wifiSsid.length()) {
+    Monitor.println("Wi-Fi: configura el SSID desde Ajustes de Telemetria.");
+    return;
+  }
+  WiFi.mode(WIFI_STA);
+  WiFi.setTxPower(WIFI_POWER_19_5dBm);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
+  lastWifiReconnectAt = millis();
+  Monitor.printf("Wi-Fi: conectando a SSID guardado (%u caracteres).\n",
+    (unsigned)wifiSsid.length());
+}
+
+static void enviarMuestraFirebase(const Sample &sample) {
+  char lat[24], lon[24];
+  bool gpsVisible = !firebaseHideLocation && sample.gpsFixFresh &&
+    sample.lat != MISSING && sample.lon != MISSING;
+  snprintf(lat, sizeof(lat), gpsVisible ? "%.7f" : "null", sample.lat);
+  snprintf(lon, sizeof(lon), gpsVisible ? "%.7f" : "null", sample.lon);
+  String nombre = jsonEscaped(firebaseName);
+  String disc = jsonEscaped(firebaseDisc);
+  String circuito = jsonEscaped(firebaseCircuit);
+  char body[1200];
+  int length = snprintf(body, sizeof(body),
+    "{\"ts\":{\".sv\":\"timestamp\"},\"nombre\":\"%s\",\"disc\":\"%s\",\"circuito\":\"%s\","
+    "\"wifi\":true,\"lat\":%s,\"lon\":%s,\"vel\":%.2f,\"roll\":%.2f,\"pitch\":%.2f,"
+    "\"g\":%d,\"gas\":%d,\"freno\":%d,\"sats\":%d,\"hdop\":%.2f,\"gpsTs\":%llu,"
+    "\"muestra\":{\"ts\":%llu,\"gpsTs\":%llu,\"gpsTimeValid\":%s,\"wifi\":true,"
+    "\"sats\":%d,\"hdop\":%.2f,\"spd\":%.2f,\"vel\":%.2f,\"lat\":%s,\"lon\":%s,"
+    "\"roll\":%.2f,\"pitch\":%.2f,\"g\":%d,\"gas\":%d,\"fb\":%d,\"freno\":%d,"
+    "\"gx\":%.3f,\"gy\":%.3f,\"gz\":%.3f,\"rx\":%.2f,\"ry\":%.2f,\"yaw\":%.2f}}",
+    nombre.c_str(), disc.c_str(), circuito.c_str(), lat, lon, sample.spd, sample.roll,
+    sample.pitch, sample.g, sample.g, sample.fb, sample.sats, sample.hdop,
+    (unsigned long long)sample.gpsTs, (unsigned long long)sample.ts,
+    (unsigned long long)sample.gpsTs, sample.gpsTimeValid ? "true" : "false",
+    sample.sats, sample.hdop, sample.spd, sample.spd, lat, lon, sample.roll,
+    sample.pitch, sample.g, sample.g, sample.fb, sample.fb, sample.gx, sample.gy,
+    sample.gz, sample.rx, sample.ry, sample.yaw);
+  if (length < 0 || (size_t)length >= sizeof(body)) {
+    Monitor.println("Firebase: muestra demasiado larga; se omite.");
+    return;
+  }
+  String payload(body);
+  int code = enviarFirebase(firebaseHttp, firebaseHttpReady, "PATCH", payload);
+  if (code == 200) lastWifiLiveAt = millis();
+}
+
+static void retirarMuestraFirebase() {
+  const String body =
+    "{\"nombre\":null,\"disc\":null,\"circuito\":null,\"muestra\":null,"
+    "\"lat\":null,\"lon\":null,\"vel\":null,\"roll\":null,\"pitch\":null,"
+    "\"g\":null,\"gas\":null,\"freno\":null,\"sats\":null,\"hdop\":null,\"gpsTs\":null}";
+  if (enviarFirebase(firebaseHttp, firebaseHttpReady, "PATCH", body) == 200)
+    firebaseClearPublicPending = false;
+}
+
+static void publicarEventoFirebase(const RecorderRecord &event) {
+  const char *kind = event.kind == 1 ? "lap" : event.kind == 2 ? "sector" : "fall";
+  char lat[24], lon[24];
+  if (firebaseHideLocation || !isfinite(event.lat) || !isfinite(event.lon) ||
+      fabs(event.lat) > 90 || fabs(event.lon) > 180) {
+    strcpy(lat, "null");
+    strcpy(lon, "null");
+  } else {
+    snprintf(lat, sizeof(lat), "%.7f", event.lat);
+    snprintf(lon, sizeof(lon), "%.7f", event.lon);
+  }
+  char body[640];
+  int length = snprintf(body, sizeof(body),
+    "{\"%lu\":{\"kind\":\"%s\",\"lapSeq\":%lu,\"sector\":%u,"
+    "\"timestampGpsMs\":%llu,\"tiempoVueltaMs\":%lu,\"tSector1Ms\":%lu,"
+    "\"tSector2Ms\":%lu,\"tSector3Ms\":%lu,\"vmaxKmh\":%.2f,"
+    "\"rollMaxIzq\":%.2f,\"rollMaxDer\":%.2f,\"frenadaMaxG\":%.3f,"
+    "\"acelMaxG\":%.3f,\"gasFondoPct\":%.2f,\"msFrenando\":%lu,"
+    "\"tiempoPerdidoMs\":%lu,\"lat\":%s,\"lon\":%s}}",
+    (unsigned long)event.seq, kind, (unsigned long)event.seq, event.sector,
+    (unsigned long long)event.timestampGpsMs, (unsigned long)event.lapMs,
+    (unsigned long)event.sector1Ms, (unsigned long)event.sector2Ms,
+    (unsigned long)event.sector3Ms, event.vmaxKmh, event.rollMaxLeft,
+    event.rollMaxRight, event.brakingMaxG, event.accelerationMaxG,
+    event.fullThrottlePct, (unsigned long)event.brakingMs,
+    (unsigned long)event.timeLostMs, lat, lon);
+  if (length < 0 || (size_t)length >= sizeof(body)) return;
+  if (!prepararFirebaseHttp(firebaseEventsUrl)) return;
+  if (enviarFirebase(firebaseHttp, firebaseHttpReady, "PATCH", String(body)) == 200) {
+    recorderAckSequence = event.seq;
+    if (recorderReady && !telemetryPrefs.putUInt("ack", recorderAckSequence))
+      Monitor.println("Firebase: no se pudo guardar el ACK del evento.");
+  }
+}
+
+static void serviceFirebase(uint32_t now, const Sample &sample) {
+  if (wifiSsid.length() && WiFi.status() != WL_CONNECTED &&
+      (uint32_t)(now - lastWifiReconnectAt) >= WIFI_RETRY_MS) {
+    WiFi.reconnect();
+    lastWifiReconnectAt = now;
+  }
+  if (WiFi.status() != WL_CONNECTED) {
+    if (firebaseHttpReady) cerrarFirebaseHttp();
+    firebaseServerReady = false;
+    return;
+  }
+  if (firebaseRetryAt && (int32_t)(now - firebaseRetryAt) < 0) return;
+  if (firebasePublishEnabled && (int32_t)(now - firebasePublishLeaseAt) >= 0) {
+    firebasePublishEnabled = false;
+    firebaseClearPublicPending = true;
+    Monitor.println("Firebase: expiró el permiso temporal para compartir.");
+  }
+  if (!prepararFirebaseHttp(firebaseUrl)) return;
+  if (firebaseClearPublicPending) retirarMuestraFirebase();
+  if (firebasePublishEnabled && (uint32_t)(now - lastWifiLiveAt) >= WIFI_LIVE_MS) {
+    enviarMuestraFirebase(sample);
+  }
+  if (firebasePublishEnabled) {
+    const RecorderRecord *event = siguienteEventoPendiente();
+    if (event) publicarEventoFirebase(*event);
+  }
+  if (!prepararFirebaseHttp(firebaseUrl)) return;
+  if ((uint32_t)(now - lastWifiCommandAt) >= WIFI_COMMAND_MS) {
+    lastWifiCommandAt = now;
+    String response;
+    if (enviarFirebase(firebaseHttp, firebaseHttpReady, "GET", "", &response) != 200) return;
+    char command[sizeof(rxCommand)], commandId[sizeof(lastCloudCommandId)];
+    if (!jsonObjectField(response.c_str(), "esp32Command", command, sizeof(command)) ||
+        !jsonStringField(command, "id", commandId, sizeof(commandId)) || !commandId[0]) return;
+    if (strcmp(commandId, lastCloudCommandId) != 0) {
+      if (!procesarComandoTexto(command)) return;
+      strncpy(lastCloudCommandId, commandId, sizeof(lastCloudCommandId) - 1);
+      lastCloudCommandId[sizeof(lastCloudCommandId) - 1] = '\0';
+      if (wifiPrefs.begin("mxwifi", false)) {
+        wifiPrefs.putString("lastCmd", lastCloudCommandId);
+        wifiPrefs.end();
+      }
+    }
+    String ack = "{\"esp32Command\":null,\"esp32Ack\":\"" +
+      jsonEscaped(String(commandId)) + "\"}";
+    enviarFirebase(firebaseHttp, firebaseHttpReady, "PATCH", ack);
+  }
 }
 
 static double productoCruz(double ax, double ay, double bx, double by) {
@@ -1286,6 +1692,7 @@ static void guardarEventoSector(uint8_t sector, uint64_t timestamp, uint32_t seg
   event.lat = latitude;
   event.lon = longitude;
   guardarEvento(event);
+  queueBeep(2600, 70, 35);
 }
 
 static void registrarCaida(uint64_t timestamp, const Sample &sample) {
@@ -1296,6 +1703,8 @@ static void registrarCaida(uint64_t timestamp, const Sample &sample) {
   event.lat = sample.lat;
   event.lon = sample.lon;
   currentFallRecord = guardarEvento(event);
+  queueBeep(2700, 250, 80);
+  queueBeep(3300, 250, 60);
   fallActive = true;
   rollFallRecordedUntilRecovery = true;
   Monitor.printf("CAIDA registrada GPS %.7f, %.7f.\n", sample.lat, sample.lon);
@@ -1348,7 +1757,11 @@ static void procesarCrucesGps(const Sample &sample) {
           fminf(100.0f, activeLap.fullThrottleMs * 100.0f / activeLap.lapMs) : 0;
         activeLap.lat = latMeta;
         activeLap.lon = lonMeta;
+        bool personalBest = sessionBestLapMs && activeLap.lapMs < sessionBestLapMs;
+        if (!sessionBestLapMs || activeLap.lapMs < sessionBestLapMs)
+          sessionBestLapMs = activeLap.lapMs;
         guardarEvento(activeLap);
+        beepLap(personalBest);
         Monitor.printf("Vuelta GPS #%lu: %lu ms Vmax %.1f km/h.\n",
           (unsigned long)recorderSequence, (unsigned long)activeLap.lapMs, activeLap.vmaxKmh);
         resetActiveLap(cruzaMeta);
@@ -1402,11 +1815,13 @@ static uint32_t lastFragmentAt = 0, lastSampleAt = 0;
 void beginSending(const Sample &sample) {
   sending = sample;
   int n = snprintf(jsonLine, sizeof(jsonLine),
-    "{\"boot\":%lu,\"buf\":%d,\"ts\":%llu,\"gpsTs\":%llu,\"gpsTimeValid\":%s,\"hdop\":%.2f,"
+    "{\"boot\":%lu,\"wifi\":%s,\"firebase\":%s,\"buf\":%d,\"ts\":%llu,\"gpsTs\":%llu,\"gpsTimeValid\":%s,\"hdop\":%.2f,"
     "\"t1\":-999,\"t2\":-999,\"t3\":-999,\"v\":-999,"
     "\"s\":%d,\"g\":%d,\"fb\":%d,\"roll\":%.2f,\"pitch\":%.2f,\"yaw\":%.2f,"
     "\"gx\":%.3f,\"gy\":%.3f,\"gz\":%.2f,\"rx\":%.1f,\"ry\":%.1f,\"sats\":%d,\"spd\":%.2f,\"lat\":%.7f,\"lon\":%.7f,\"hdg\":%.2f}\n",
-    (unsigned long)bootId, sample.buffered ? 1 : 0, (unsigned long long)sample.ts,
+    (unsigned long)bootId, WiFi.status() == WL_CONNECTED ? "true" : "false",
+    WiFi.status() == WL_CONNECTED && firebaseServerReady ? "true" : "false",
+    sample.buffered ? 1 : 0, (unsigned long long)sample.ts,
     (unsigned long long)sample.gpsTs, sample.gpsTimeValid ? "true" : "false", sample.hdop,
     sample.s, sample.g, sample.fb, sample.roll, sample.pitch, sample.yaw,
     sample.gx, sample.gy, sample.gz, sample.rx, sample.ry, sample.sats, sample.spd, sample.lat, sample.lon, sample.hdg);
@@ -1490,9 +1905,39 @@ void setup() {
   Monitor.begin(115200);
   bootId = esp_random();
   loadRecorderStorage();
+  pinMode(BUZZER_PIN, OUTPUT);
+  buzzerReady = ledcAttach(BUZZER_PIN, 2800, 8);
+  if (buzzerReady) {
+    queueBeep(2800, 100, 100);
+    serviceBuzzer(millis());
+    delay(80);
+    serviceBuzzer(millis());
+    Monitor.println("Buzzer GPIO10 inicializado; tono de arranque enviado.");
+  } else {
+    Monitor.println("Buzzer GPIO10: no se pudo inicializar LEDC.");
+  }
+  escanearBusI2c();
+  mpuReady = iniciarMpu();
+  if (wifiPrefs.begin("mxwifi", false)) {
+    wifiSsid = wifiPrefs.getString("ssid", "");
+    wifiPassword = wifiPrefs.getString("pass", "");
+    String previousCommand = wifiPrefs.getString("lastCmd", "");
+    strlcpy(lastCloudCommandId, previousCommand.c_str(), sizeof(lastCloudCommandId));
+    wifiPrefs.end();
+  } else Monitor.println("Wi-Fi: no se pudieron leer credenciales guardadas.");
+  if (!wifiSsid.length()) {
+    wifiSsid = WIFI_DEFAULT_SSID;
+    Monitor.println("Wi-Fi: usando SSID predeterminado Richi.");
+  }
+  if (!wifiPassword.length())
+    Monitor.println("Wi-Fi: falta contraseña guardada; configúrala en Telemetría desde la app.");
+  WiFi.mode(WIFI_STA);
+  WiFi.setTxPower(WIFI_POWER_19_5dBm);
+  WiFi.setAutoReconnect(true);
+  iniciarWiFi();
   NimBLEDevice::init("METROPOLITANO-BLE");
   NimBLEDevice::setMTU(256);
-  if (!NimBLEDevice::setPower(20)) Monitor.println("BLE: no se pudo fijar la potencia maxima solicitada (+20 dBm).");
+  if (!NimBLEDevice::setPower(ESP_PWR_LVL_P9)) Monitor.println("BLE: no se pudo fijar potencia +9 dBm.");
   bleServer = NimBLEDevice::createServer();
   bleServer->setCallbacks(&serverCallbacks);
   bleServer->advertiseOnDisconnect(true);
@@ -1511,8 +1956,6 @@ void setup() {
   if (!advertising->setName("METROPOLITANO-BLE")) Monitor.println("BLE: advertising name failed");
   if (!advertising->start()) Monitor.println("BLE: advertising failed");
 
-  pinMode(LED_PIN, OUTPUT);
-  digitalWrite(LED_PIN, HIGH);
   for (size_t i = 0; i < PWM_CHANNEL_COUNT; ++i) {
     pulses[i].pin = PWM_PINS[i];
     pinMode(PWM_PINS[i], INPUT_PULLUP);
@@ -1527,14 +1970,10 @@ void setup() {
   if (!gpsSerial || !gpsSerial.isListening()) Monitor.println("GPS: error al iniciar SoftwareSerial en GPIO6/7");
   configurarReceptorGps();
   gpsRestartAt = millis();
-  if (Serial1.setRxBufferSize(2048) < 2048) Monitor.println("CC3D: no se pudo ampliar buffer UART");
-  Serial1.begin(baudRate, SERIAL_8N1, 20, 21);
-  if (!Serial1) Monitor.println("CC3D: error al iniciar Serial1 en GPIO20/21");
-  baudStarted = millis();
   lastSampleAt = millis();
   Monitor.println("METROPOLITANO-BLE ready");
   Monitor.println("SRXL2 en GPIO3 RX 115200, CH1=acelerador/freno; Direccion GPIO2 y freno delantero GPIO4 por PWM.");
-  Monitor.println("GPS: UBX auto-configuracion; muestreo 10 Hz. Tara IMU exclusivamente manual desde la app.");
+  Monitor.println("MPU: tara exclusivamente manual desde la app; GPS: UART en GPIO6/7.");
   Monitor.println("Diagnostico cada 5 segundos; Monitor USB 115200 baud.");
 }
 
@@ -1542,12 +1981,19 @@ void loop() {
   uint32_t now = millis();
   serviceSrxl2(now);
   serviceGps();
-  serviceCc3d(now);
+  serviceMpu(now);
   procesarComandoRx();
   if ((uint32_t)(now - lastSampleAt) >= SAMPLE_MS) {
     lastSampleAt = now;
     Sample sample = captureSample(now, !subscribed);
+    firebaseLatestSample = sample;
     procesarCrucesGps(sample);
+    if (!firebaseGpsReadyBeeped && sample.sats >= 6 && lineaValida(trackConfig.meta)) {
+      queueBeep(2700, 150, 70);
+      queueBeep(3300, 150, 60);
+      firebaseGpsReadyBeeped = true;
+      Monitor.println("GPS listo con meta configurada; avisos acusticos confirmados.");
+    }
     if (subscribed && wasSubscribed) {
       if (livePending) {
         pendingLive.buffered = true;
@@ -1559,10 +2005,9 @@ void loop() {
       sample.buffered = true;
       enqueue(sample);
     }
-    static bool led = false;
-    led = subscribed ? !led : false;
-    digitalWrite(LED_PIN, led ? LOW : HIGH);
   }
+  serviceFirebase(now, firebaseLatestSample);
+  serviceBuzzer(now);
   serviceBle(now);
   printDiagnostics(now);
   delay(1);
