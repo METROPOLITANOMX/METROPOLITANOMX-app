@@ -14,8 +14,90 @@ var mxTrazadoGps = (function() {
     fallosPnoaPrevisualizacion=0,previsualizacionUsaEsri=false,
     cargaLeaflet=null, mapaUltimoDibujo=0, mapaForzarEncuadre=true, datosMapa={eventos:[],muestras:[]}, fallosPnoa=0,
     metaGpsSincronizada="";
+  var cacheBorradoBanderasClave="",banderasCaidaBorradas={};
   var canvas=document.getElementById("bleTrazadoCircuito"), contexto=canvas.getContext("2d");
   function estado(texto){document.getElementById("bleTrazadoEstado").textContent=texto;}
+  function claveEventosGpsLocal() {
+    var moto=typeof mxGar!=="undefined"&&mxGar._s&&mxGar._s.motos?
+      mxGar._s.motos[mxGar._s.idx]||{}:{};
+    return "mxp_ble_gps_events_"+encodeURIComponent(uidTrazado)+"_"+
+      encodeURIComponent(moto.mxVehiculoId||"vehiculo");
+  }
+  function claveBorradoBanderas() {
+    return "mxp_ble_gps_cleared_falls_"+claveEventosGpsLocal().replace("mxp_ble_gps_events_","");
+  }
+  function claveEventoGpsMapa(evento) {
+    return [Number(evento&&evento.lapSeq),evento&&evento.kind,Number(evento&&evento.sector)||0,
+      Number(evento&&evento.timestampGpsMs)||0].join(":");
+  }
+  function leerBanderasCaidaBorradas() {
+    var clave=claveBorradoBanderas();
+    if(cacheBorradoBanderasClave===clave)return;
+    cacheBorradoBanderasClave=clave;
+    banderasCaidaBorradas={};
+    try {
+      var lista=JSON.parse(localStorage.getItem(clave)||"[]");
+      if(Array.isArray(lista))lista.forEach(function(id){if(typeof id==="string")banderasCaidaBorradas[id]=true;});
+    } catch(err) {
+      console.error("No se pudieron leer las banderas de caída limpiadas:",err);
+      var aviso=document.getElementById("bleMapaEstado");
+      if(aviso)aviso.textContent="No se pudo leer el filtro local de banderas de caída: "+err.message;
+    }
+  }
+  function eventoCaidaVisible(evento) {
+    leerBanderasCaidaBorradas();
+    return !evento||evento.kind!=="fall"||!banderasCaidaBorradas[claveEventoGpsMapa(evento)];
+  }
+  function purgarBanderasGpsLocales() {
+    leerBanderasCaidaBorradas();
+    try {
+      var clave=claveEventosGpsLocal(), raw=localStorage.getItem(clave);
+      if(!raw)return;
+      var lista=JSON.parse(raw);
+      if(!Array.isArray(lista))throw new Error("La lista local de eventos GPS no es válida.");
+      var filtrada=lista.filter(eventoCaidaVisible);
+      if(filtrada.length!==lista.length)localStorage.setItem(clave,JSON.stringify(filtrada));
+    } catch(err) {
+      console.error("No se pudieron purgar las banderas de caída del almacenamiento local:",err);
+      var aviso=document.getElementById("bleMapaEstado");
+      if(aviso)aviso.textContent="El mapa aplicó el filtro, pero no se pudo limpiar el almacenamiento local: "+err.message;
+    }
+  }
+  function limpiarBanderasCaida() {
+    var nuevas={}, ids=Object.keys(banderasCaidaBorradas);
+    try {
+      leerBanderasCaidaBorradas();
+      ids=Object.keys(banderasCaidaBorradas);
+      var eventosLocales=JSON.parse(localStorage.getItem(claveEventosGpsLocal())||"[]");
+      if(!Array.isArray(eventosLocales))throw new Error("La lista local de eventos GPS no es válida.");
+      eventosLocales.forEach(function(evento){
+        if(evento&&evento.kind==="fall")nuevas[claveEventoGpsMapa(evento)]=true;
+      });
+      datosMapa.eventos.forEach(function(evento){
+        if(evento&&evento.kind==="fall")nuevas[claveEventoGpsMapa(evento)]=true;
+      });
+      ids.forEach(function(id){nuevas[id]=true;});
+      var listaIds=Object.keys(nuevas);
+      localStorage.setItem(claveBorradoBanderas(),JSON.stringify(listaIds));
+      cacheBorradoBanderasClave="";
+      leerBanderasCaidaBorradas();
+      var eventosFiltrados=eventosLocales.filter(eventoCaidaVisible);
+      localStorage.setItem(claveEventosGpsLocal(),JSON.stringify(eventosFiltrados));
+      var antes=datosMapa.eventos.length;
+      datosMapa.eventos=datosMapa.eventos.filter(eventoCaidaVisible);
+      mapaForzarEncuadre=true;
+      dibujarMapa(true);
+      var aviso=document.getElementById("bleMapaEstado");
+      if(aviso)aviso.textContent="Banderas de caída limpiadas del mapa y del almacenamiento local ("+
+        Math.max(Object.keys(nuevas).length-ids.length,antes-datosMapa.eventos.length)+").";
+      return true;
+    } catch(err) {
+      console.error("No se pudieron limpiar las banderas de caída:",err);
+      var estadoMapa=document.getElementById("bleMapaEstado");
+      if(estadoMapa)estadoMapa.textContent="No se pudieron limpiar las banderas de caída: "+err.message;
+      return false;
+    }
+  }
   function distancia(a,b) {
     var rad=Math.PI/180, dlat=(b.lat-a.lat)*rad, dlon=(b.lon-a.lon)*rad;
     var h=Math.sin(dlat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dlon/2)**2;
@@ -651,7 +733,8 @@ var mxTrazadoGps = (function() {
     }
   }
   function actualizarMapaAnalitica(eventos,muestras) {
-    if(Array.isArray(eventos))datosMapa.eventos=eventos.slice(-500);
+    if(Array.isArray(eventos))datosMapa.eventos=eventos.filter(eventoCaidaVisible).slice(-500);
+    purgarBanderasGpsLocales();
     if(Array.isArray(muestras))datosMapa.muestras=muestras.slice(-5000);
     dibujarMapa(false);
     var laps=datosMapa.eventos.filter(function(e){return e&&e.kind==="lap"&&Number(e.tiempoVueltaMs)>0;});
@@ -1106,7 +1189,8 @@ var mxTrazadoGps = (function() {
         impactoMaxG:lista && lista.length?Math.max.apply(null,lista.map(function(s){return s.impactoG;})):null,
         vueloMaxMs:lista && lista.length?Math.max.apply(null,lista.map(function(s){return s.tiempoAireMs;})):null};
     },
-    actualizarMapa:actualizarMapaAnalitica,redibujar:dibujar,aprenderSectores:aprenderSectores,
+    actualizarMapa:actualizarMapaAnalitica,limpiarBanderasCaida:limpiarBanderasCaida,
+    redibujar:dibujar,aprenderSectores:aprenderSectores,
     configuracionMeta:function(){return configuracionMetaGps(metaManual);},
     confirmarMeta:function(){var config=configuracionMetaGps(metaManual);if(config)metaGpsSincronizada=JSON.stringify(config);},
     invalidarMeta:function(){metaGpsSincronizada="";},
