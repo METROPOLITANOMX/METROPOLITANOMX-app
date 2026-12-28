@@ -43,6 +43,13 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
   #departamentoTelemetria #bleMapaEstado,#departamentoTelemetria #bleLeafletMap,#departamentoTelemetria #bleMapaVueltas{grid-column:1/-1}
   #departamentoTelemetria #bleLeafletMap{height:clamp(260px,55vh,560px)!important}
   #departamentoTelemetria .ble-gps-fall{background:transparent;border:0;font-size:20px}
+  .ble-moto-marker-icon{background:transparent!important;border:0!important}
+  .ble-moto-marker-pulse{position:relative;display:block;width:26px;height:26px}
+  .ble-moto-marker-pulse:before,.ble-moto-marker-pulse:after{position:absolute;content:"";border-radius:50%}
+  .ble-moto-marker-pulse:before{inset:1px;border:2px solid #19a7ff;background:#19a7ff44;box-shadow:0 0 12px #19a7ff;animation:ble-moto-pulse 1.4s ease-out infinite}
+  .ble-moto-marker-pulse:after{inset:8px;border:2px solid #fff;background:#078cff;box-shadow:0 0 8px #078cff}
+  @keyframes ble-moto-pulse{0%{transform:scale(.7);opacity:.95}100%{transform:scale(1.5);opacity:0}}
+  .ble-centrar-moto{grid-column:1/-1;justify-self:start;min-height:36px;padding:7px 11px;border:1px solid #087f94;border-radius:8px;background:linear-gradient(180deg,#66d9e8,#1098ad);color:#061317;font-size:12px;font-weight:800}
   .ble-limpiar-banderas{grid-column:1/-1;justify-self:end;min-height:34px;padding:6px 10px;border:1px solid rgba(255,92,108,.5);border-radius:8px;background:#31171c;color:#ff7885;font-size:12px;font-weight:700}
   .ble-limpiar-banderas:hover{background:#4a1c24;color:#fff}
   body.piloto-hud .pista-meta-modal-box{width:min(520px,100%);max-height:92vh;overflow:auto}
@@ -383,6 +390,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
               <option value="roll">Inclinación Roll</option>
             </select>
           </label>
+          <button class="pista-btn-tech ble-centrar-moto" type="button" onclick="mxTrazadoGps.centrarMoto()" aria-label="Centrar el mapa en la posición GPS de la moto">🎯 CENTRAR EN MOTO</button>
           <button class="ble-limpiar-banderas" type="button" onclick="mxTrazadoGps.limpiarBanderasCaida()" aria-label="Limpiar todas las banderas de caída del mapa">🗑️ Limpiar banderas</button>
           <div id="bleMapaEstado" role="status" aria-live="polite">El mapa Leaflet se carga al abrir esta vista.</div>
           <div id="bleLeafletMap" style="height:360px;min-height:260px;width:100%;border-radius:12px;background:#101820;display:none"></div>
@@ -923,7 +931,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   ["mx-auth.js?v=202612160400","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612262000-gps-events",
    "mx-radio.js?v=202612190213","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612181330",
    "mx-garaje.js?v=202612271530-garage-wizard","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612281500-phase3-data-engineer","mx-piloto.js?v=202612281500-phase3-data-engineer","mx-telemetria-trazado.js?v=202612281930-clear-fall-flags","mx-radio-piloto.js?v=202612281320-wifi-live-auto-secure-device-token",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612281500-phase3-data-engineer","mx-piloto.js?v=202612281500-phase3-data-engineer","mx-telemetria-trazado.js?v=202612281410-gps-marker-center-shared","mx-radio-piloto.js?v=202612281410-gps-map-shared-view",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });

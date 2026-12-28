@@ -1,6 +1,7 @@
 var _radioDatosP = {}, _radioSesionP = "", _radioObjetivoP = null, _radioAtaqueP = null, _radioGestionP = null, _radioAvisoTimerP = null;
 var _radioCaidasP = {}, _radioBanderasPropiasP = {};
 var _salidaVozLipoPendienteP = false, _salidaVozLipoTimerP = null;
+var _mapaGpsCompartidoP = null, _mapaGpsTelemetriaParentP = null, _mapaGpsTelemetriaNextP = null;
 var mxTelemetriaBLE = (function() {
   var UART="6e400001-b5a3-f393-e0a9-e50e24dcca9e", UART_TX="6e400003-b5a3-f393-e0a9-e50e24dcca9e",
     UART_RX="6e400002-b5a3-f393-e0a9-e50e24dcca9e";
@@ -1910,6 +1911,8 @@ var mxTelemetriaBLE = (function() {
   });
   return {
     abrir:function(){
+      if(typeof devolverMapaTelemetriaP==="function")devolverMapaTelemetriaP();
+      if(typeof cerrarMapaPistaP==="function")cerrarMapaPistaP();
       document.getElementById("departamentoTelemetria").style.display="flex";
       mxTrazadoGps.abrir();
       this.vista("vivo");
@@ -3014,10 +3017,18 @@ function cerrarModalMetaGpsP() {
   if(window.mxTelemetriaBLE && typeof window.mxTelemetriaBLE.cancelarMetaGps==="function")
     window.mxTelemetriaBLE.cancelarMetaGps();
 }
+function devolverMapaTelemetriaP() {
+  if(!_mapaGpsCompartidoP||!_mapaGpsTelemetriaParentP)return;
+  var siguiente=_mapaGpsTelemetriaNextP&&_mapaGpsTelemetriaNextP.parentNode===_mapaGpsTelemetriaParentP?
+    _mapaGpsTelemetriaNextP:null;
+  _mapaGpsTelemetriaParentP.insertBefore(_mapaGpsCompartidoP,siguiente);
+}
 function abrirMapaPistaP() {
   var panel=document.getElementById("pistaMapaModalP");
   if(!panel)return;
   panel.hidden=false;
+  var destino=document.getElementById("pistaMapaContenidoP");
+  if(_mapaGpsCompartidoP&&destino)destino.appendChild(_mapaGpsCompartidoP);
   document.body.classList.add("pista-mapa-abierto");
   mxTrazadoGps.abrir();
   mxTrazadoGps.capaMapa("satelite");
@@ -3025,6 +3036,7 @@ function abrirMapaPistaP() {
 function cerrarMapaPistaP() {
   var panel=document.getElementById("pistaMapaModalP");
   if(panel)panel.hidden=true;
+  devolverMapaTelemetriaP();
   document.body.classList.remove("pista-mapa-abierto");
 }
 function abrirVistaEnPistaP() {
@@ -3124,7 +3136,11 @@ function prepararMaquetacionPistaP() {
   var resumenVueltas=document.querySelector(".pista-ultimas");
   var trazado=document.getElementById("bleTrazadoCircuito");
   if(modoAmistoso&&cajaAmistosa)modoAmistoso.appendChild(cajaAmistosa);
-  if(mapaPista&&mapaTelemetria)mapaPista.appendChild(mapaTelemetria);
+  if(mapaTelemetria&&!_mapaGpsCompartidoP) {
+    _mapaGpsCompartidoP=mapaTelemetria;
+    _mapaGpsTelemetriaParentP=mapaTelemetria.parentNode;
+    _mapaGpsTelemetriaNextP=mapaTelemetria.nextSibling;
+  }
   if(mapaPista&&destinoEstadoMapa&&estadoTrazado)destinoEstadoMapa.appendChild(estadoTrazado);
   if(destinoTrazado&&trazado)destinoTrazado.appendChild(trazado);
   if(destinoMapa&&panelMapa)destinoMapa.appendChild(panelMapa);

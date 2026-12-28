@@ -9,7 +9,8 @@ var mxTrazadoGps = (function() {
     claveMetasGps="mxp_metas_gps_"+encodeURIComponent(uidTrazado), metaManual=null, metasGps=[];
   var pasoLibre={id:"",clave:"",anterior:null,ultimaMuestra:0,ultimoCruce:0};
   var fusion={elevacion:0,pitch:0,roll:0,yaw:0,ts:0}, editorActivo=false, editorBordes=null, editorNodo=null, editorArrastre=null, editorMapa=null, editorTransform=null;
-  var mapaLeaflet=null, capasMapa=null, capaBaseMapa=null, capaMapaActual="oscuro", colorMapaActual="velocidad",
+  var mapaLeaflet=null, capasMapa=null, capaBaseMapa=null, markerMoto=null, mapaCentradoEnMoto=false,
+    capaMapaActual="oscuro", colorMapaActual="velocidad",
     mapaPrevisualizacionMeta=null,capasPrevisualizacionMeta=null,capaBasePrevisualizacionMeta=null,
     fallosPnoaPrevisualizacion=0,previsualizacionUsaEsri=false,
     cargaLeaflet=null, mapaUltimoDibujo=0, mapaForzarEncuadre=true, datosMapa={eventos:[],muestras:[]}, fallosPnoa=0,
@@ -105,6 +106,10 @@ var mxTrazadoGps = (function() {
   }
   function coordenadas(p) {
     return p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat)<=90 && Math.abs(p.lon)<=180;
+  }
+  function posicionMotoValida(m) {
+    return coordenadas(m)&&Number(m.lat)!==0&&Number(m.lon)!==0&&
+      Number.isFinite(Number(m.sats))&&Number(m.sats)>=4;
   }
   function rumboEntre(a,b) {
     var rad=Math.PI/180, lat1=a.lat*rad, lat2=b.lat*rad, dlon=(b.lon-a.lon)*rad;
@@ -326,6 +331,14 @@ var mxTrazadoGps = (function() {
     if(document.visibilityState!=="visible"){perdida();return;}
     ultimaDirecta=Date.now();gpsDisponible=coordenadas(m);actualizarControles();
     if(!gpsDisponible){armado=false;if(aprendiendo){interrumpido=true;aprendiendo=false;estado("Se perdió la posición GPS. Vuelve a empezar el aprendizaje.");}actualizarControles();return;}
+    if(posicionMotoValida(m)) {
+      posicionActual={lat:Number(m.lat),lon:Number(m.lon)};
+      if(!mapaCentradoEnMoto&&mapaLeaflet) {
+        mapaLeaflet.setView([posicionActual.lat,posicionActual.lon],17,{animate:false});
+        mapaCentradoEnMoto=true;mapaForzarEncuadre=false;
+      }
+      actualizarMarkerMoto(window.L);
+    }
     if(aprendiendo) {
       detectarSalto(m,ts);
       var punto={lat:m.lat,lon:m.lon,pitch:m.pitch,roll:m.roll,gx:m.gx,gy:m.gy,gz:m.gz,rx:m.rx,ry:m.ry,yaw:m.yaw,gzCalibrado:m.gzCalibrado};
@@ -340,7 +353,6 @@ var mxTrazadoGps = (function() {
       if(Date.now()-ultimoDibujo>=500){ultimoDibujo=Date.now();actualizarControles();dibujar();}
       return;
     }
-    posicionActual={lat:m.lat,lon:m.lon};
     var configAuto=seleccionarMetaCercana(posicionActual);
     var config=actualizarMapaAnalitica();
     var anchoPosicion=posicionAncho(m);
@@ -405,6 +417,9 @@ var mxTrazadoGps = (function() {
   }
   function perdida() {
     gpsDisponible=false;armado=false;sesionMeta=null;vuelo=null;posicionActual=null;
+    mapaCentradoEnMoto=false;
+    if(markerMoto&&mapaLeaflet)mapaLeaflet.removeLayer(markerMoto);
+    markerMoto=null;
     pasoLibre={id:"",clave:"",anterior:null,ultimaMuestra:0,ultimoCruce:0};
     if(aprendiendo){aprendiendo=false;interrumpido=true;estado("Se perdió el enlace BLE. Vuelve a empezar el aprendizaje.");}
     actualizarControles();dibujar();
@@ -591,6 +606,7 @@ var mxTrazadoGps = (function() {
       if(!mapaLeaflet) {
         mapaLeaflet=L.map(contenedor,{zoomControl:true,preferCanvas:true}).setView(
           posicionActual?[posicionActual.lat,posicionActual.lon]:[19.4326,-99.1332],posicionActual?17:5);
+        mapaCentradoEnMoto=!!posicionActual;
         capasMapa=L.layerGroup().addTo(mapaLeaflet);
         capaBaseLeaflet(L,document.getElementById("bleMapaCapa").value||"oscuro");
       }
@@ -617,6 +633,18 @@ var mxTrazadoGps = (function() {
   function puntosDeMuestra(m) {
     return Number.isFinite(Number(m.lat))&&Number.isFinite(Number(m.lon))?
       [Number(m.lat),Number(m.lon)]:null;
+  }
+  function actualizarMarkerMoto(L) {
+    if(!mapaLeaflet||!posicionActual)return;
+    L=L||window.L;
+    if(!L)return;
+    if(!markerMoto) {
+      var icono=L.divIcon({className:"ble-moto-marker-icon",iconSize:[26,26],iconAnchor:[13,13],
+        html:'<span class="ble-moto-marker-pulse" aria-hidden="true"></span>'});
+      markerMoto=L.marker([posicionActual.lat,posicionActual.lon],{icon:icono})
+        .bindTooltip("Posición GPS actual");
+    } else markerMoto.setLatLng([posicionActual.lat,posicionActual.lon]);
+    if(!mapaLeaflet.hasLayer(markerMoto))markerMoto.addTo(mapaLeaflet);
   }
   function lineMeta(L,meta,color,grupo) {
     if(!meta||!validarMetaGps(meta))return;
@@ -723,14 +751,37 @@ var mxTrazadoGps = (function() {
     });
     if(posicionActual) {
       sumar(posicionActual);
-      L.circleMarker([posicionActual.lat,posicionActual.lon],{radius:7,color:"#fff",weight:2,fillColor:"#00eaff",fillOpacity:1})
-        .bindTooltip("Posición GPS actual").addTo(capasMapa);
+      actualizarMarkerMoto(L);
     }
     if((forzarEncuadre||mapaForzarEncuadre)&&limites.length) {
-      if(limites.length===1)mapaLeaflet.setView(limites[0],17);
-      else mapaLeaflet.fitBounds(limites,{padding:[24,24],maxZoom:18});
+      if(!mapaCentradoEnMoto) {
+        if(limites.length===1)mapaLeaflet.setView(limites[0],17);
+        else mapaLeaflet.fitBounds(limites,{padding:[24,24],maxZoom:18});
+      }
       mapaForzarEncuadre=false;
     }
+  }
+  function centrarMoto() {
+    if(!posicionActual) {
+      var estadoMapa=document.getElementById("bleMapaEstado");
+      if(estadoMapa)estadoMapa.textContent="No hay una posición GPS válida disponible (requiere 4 satélites o más).";
+      return false;
+    }
+    function centrar() {
+      if(!mapaLeaflet)return false;
+      mapaLeaflet.setView([posicionActual.lat,posicionActual.lon],19);
+      mapaCentradoEnMoto=true;mapaForzarEncuadre=false;
+      actualizarMarkerMoto(window.L);dibujarMapa(true);
+      return true;
+    }
+    if(mapaLeaflet)return centrar();
+    iniciarMapa();
+    return cargarLeaflet().then(function(){return centrar();}).catch(function(err){
+      console.error("No se pudo centrar el mapa en la moto:",err);
+      var estadoMapa=document.getElementById("bleMapaEstado");
+      if(estadoMapa)estadoMapa.textContent="No se pudo centrar el mapa: "+err.message;
+      return false;
+    });
   }
   function actualizarMapaAnalitica(eventos,muestras) {
     if(Array.isArray(eventos))datosMapa.eventos=eventos.filter(eventoCaidaVisible).slice(-500);
@@ -1189,7 +1240,7 @@ var mxTrazadoGps = (function() {
         impactoMaxG:lista && lista.length?Math.max.apply(null,lista.map(function(s){return s.impactoG;})):null,
         vueloMaxMs:lista && lista.length?Math.max.apply(null,lista.map(function(s){return s.tiempoAireMs;})):null};
     },
-    actualizarMapa:actualizarMapaAnalitica,limpiarBanderasCaida:limpiarBanderasCaida,
+    actualizarMapa:actualizarMapaAnalitica,limpiarBanderasCaida:limpiarBanderasCaida,centrarMoto:centrarMoto,
     redibujar:dibujar,aprenderSectores:aprenderSectores,
     configuracionMeta:function(){return configuracionMetaGps(metaManual);},
     confirmarMeta:function(){var config=configuracionMetaGps(metaManual);if(config)metaGpsSincronizada=JSON.stringify(config);},
