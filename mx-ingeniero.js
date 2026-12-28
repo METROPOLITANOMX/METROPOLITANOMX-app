@@ -127,10 +127,55 @@ var mxIngeniero = (function() {
     if((inicioRollAlto&&ahora-inicioRollAlto>=1500&&velocidad<3)||
       (impactoHasta>=ahora&&inicioQuietud&&ahora-inicioQuietud>=1000))preguntarCaida(true,true);
   }
+  function esConsultaEstadoHardware(texto) {
+    return /\btodo\s+(?:esta\s+)?ok\b/.test(texto) ||
+      /\bpuedo\s+salir\s+(?:a\s+)?pista\b/.test(texto) ||
+      /\bestado\b.*\b(?:moto|gps|telemetria)\b/.test(texto) ||
+      /\b(?:como|que tal)\b.*\b(?:gps|telemetria|moto)\b/.test(texto) ||
+      /\b(?:gps|telemetria)\b.*\b(?:como|esta|estado)\b/.test(texto) ||
+      /\besta\b.*\b(?:gps|telemetria)\b/.test(texto);
+  }
+  function responderEstadoHardware(vozPermitida,desdeRadio) {
+    var hardware=null;
+    try {
+      hardware=cfg&&typeof cfg.telemetriaHardware==="function"?cfg.telemetriaHardware():null;
+    } catch(err) {
+      console.error("No se pudo leer el semaforo hardware para el Ingeniero:",err);
+    }
+    var estadoHardware=hardware&&hardware.origen==="en vivo"&&hardware.estadoHardware;
+    if(!estadoHardware||typeof estadoHardware.hwOk!=="boolean") {
+      responderLocal("No hay un semáforo hardware completo en vivo; no puedo confirmar la salida a pista.",vozPermitida,desdeRadio);
+      return true;
+    }
+    if(estadoHardware.hwOk) {
+      var sats=Number.isFinite(estadoHardware.sats)?String(estadoHardware.sats):"válidos",
+        enlace=estadoHardware.wifi&&estadoHardware.firebase?"Wi-Fi":
+          estadoHardware.ble?"BLE":"activo";
+      responderLocal("Todo OK, luz verde: tienes "+sats+" satélites, meta GPS cargada y enlace "+enlace+". Puedes salir a pista.",
+        vozPermitida,desdeRadio);
+      return true;
+    }
+    var motivo="",satsActuales=estadoHardware.sats,hdopActual=estadoHardware.hdop;
+    if(!Number.isFinite(satsActuales)||satsActuales<6)
+      motivo=Number.isFinite(satsActuales)?"solo tienes "+satsActuales+" satélites, espera unos segundos.":
+        "el GPS aún no tiene satélites suficientes, espera unos segundos.";
+    else if(!Number.isFinite(hdopActual)||hdopActual>=2.5)
+      motivo=Number.isFinite(hdopActual)?"HDOP "+hdopActual.toFixed(1)+" supera 2.5, espera una posición más precisa.":
+        "el HDOP todavía no está disponible.";
+    else if(estadoHardware.hasTrack!==true)
+      motivo="falta marcar la línea de meta GPS.";
+    else if(estadoHardware.linkActive!==true)
+      motivo="telemetría desconectada.";
+    else
+      motivo=String(estadoHardware.hwStatus||"falta una condición de GPS o enlace").replace(/^ESPERA:\s*/i,"").toLowerCase()+".";
+    responderLocal("Aún en rojo: "+motivo,vozPermitida,desdeRadio);
+    return true;
+  }
   function comandoRapido(texto,vozPermitida,desdeRadio) {
     var t=comandoVoz(texto), datos=telemetriaActual(), lectura=datos.lecturaActual||{}, contexto={};
     try { contexto=cfg&&typeof cfg.contextoPista==="function"?cfg.contextoPista()||{}:{}; }
     catch(err) { console.error("No se pudo leer el estado del vehículo:",err); }
+    if(esConsultaEstadoHardware(t))return responderEstadoHardware(vozPermitida,desdeRadio);
     if(/^(?:silencio|callate|callar)(?:\b|$)/.test(t)) {
       avisosAutomaticosSilenciados=true;window.mxAvisosIngenieroSilenciadosP=true;
       responderLocal("Avisos automáticos silenciados hasta que vuelvas a llamarme.",vozPermitida,desdeRadio);return true;
@@ -571,6 +616,7 @@ var mxIngeniero = (function() {
       if(hardware){
         hardware.fichaActual=fichaActual();
         sistema+=" Si hay [TELEMETRÍA HARDWARE REAL], interpreta únicamente los sensores y campos pertinentes a la categoría activa. Trata cualquier causa como hipótesis y no como diagnóstico seguro; indica incertidumbre, sensores ausentes, tara, montaje, latencia y precisión cuando afecten a la conclusión. No inventes medidas ni relaciones causales.";
+        sistema+=" Para consultas sobre salir a pista, usa exclusivamente hardware.estadoHardware.hwOk y sus valores actuales: con true confirma luz verde; con false explica hwStatus o la primera condición que falte; sin estado en vivo, no autorices la salida.";
         if(hardware.origen!=="en vivo")
           sistema+=" La fuente indicada en TELEMETRÍA HARDWARE REAL no es en vivo: sus muestras son históricas. Nunca las describas como actuales ni las uses como lectura del estado presente; aclara su fecha y origen si resultan pertinentes.";
       }

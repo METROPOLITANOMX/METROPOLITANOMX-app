@@ -365,7 +365,28 @@ var mxTelemetriaBLE = (function() {
     var badge=document.getElementById("bleHardwarePiloto");if(badge)badge.hidden=!activo;
   }
   function wifiEnVivo() {
-    return ultimaMuestraWifiAt>0&&Date.now()-ultimaMuestraWifiAt<=3000;
+    return wifiFirebase&&ultimaMuestraWifiAt>0&&Date.now()-ultimaMuestraWifiAt<=3000;
+  }
+  function estadoHardwareEnVivo() {
+    var ahora=Date.now(),bleEnVivo=!!(dispositivo&&dispositivo.gatt&&dispositivo.gatt.connected&&
+      caracteristica&&ultimaMuestra&&ultimaMuestraTs>0&&ahora-ultimaMuestraTs<=3000&&
+      vehiculoConectado===vehiculo().mxVehiculoId);
+    var wifiActivo=wifiEnVivo()&&ultimaMuestra&&ultimaMuestraTs>0&&ahora-ultimaMuestraTs<=3000;
+    if(!ultimaMuestra||!ultimaMuestraTs||ahora-ultimaMuestraTs>3000||(!bleEnVivo&&!wifiActivo))return null;
+    var wifi=ultimaMuestra.wifiFirebase===true||wifiActivo,
+      ble=ultimaMuestra.ble===true||bleEnVivo;
+    return {
+      hwOk:typeof ultimaMuestra.hwOk==="boolean"?ultimaMuestra.hwOk:null,
+      hwStatus:typeof ultimaMuestra.hwStatus==="string"?ultimaMuestra.hwStatus:"",
+      sats:Number.isFinite(ultimaMuestra.sats)?ultimaMuestra.sats:null,
+      hdop:Number.isFinite(ultimaMuestra.hdop)?ultimaMuestra.hdop:null,
+      hasTrack:typeof ultimaMuestra.hasTrack==="boolean"?ultimaMuestra.hasTrack:null,
+      wifi:wifi,firebase:ultimaMuestra.firebase===true||wifi,ble:ble,
+      linkActive:ultimaMuestra.linkActive===true||wifi||ble,
+      bateriaLiPo:{voltajeV:Number.isFinite(ultimaMuestra.v)?ultimaMuestra.v:null,
+        temperaturaC:Number.isFinite(ultimaMuestra.t3)?ultimaMuestra.t3:null},
+      fuente:bleEnVivo?"BLE":"Wi-Fi",edadMs:ahora-ultimaMuestraTs
+    };
   }
   function esperarWifiEnVivo(timeoutMs) {
     if(wifiEnVivo())return Promise.resolve(true);
@@ -1539,9 +1560,10 @@ var mxTelemetriaBLE = (function() {
     function resumenIngeniero() {
       var idVehiculo=vehiculo().mxVehiculoId;
       if(!idVehiculo)return null;
-      var enVivo=!!(dispositivo && dispositivo.gatt.connected && caracteristica && ultimaMuestra && Date.now()-ultimaMuestraTs<=3000 && vehiculoConectado===idVehiculo);
+      var estadoHardware=estadoHardwareEnVivo();
+      var enVivo=!!estadoHardware;
       var activa=enVivo?sesionTelemetriaActiva():null;
-      var datos=enVivo?ultimaMedicion:null, origen=enVivo?"en vivo":"", fecha=enVivo?ultimaMuestraTs:0,
+      var datos=enVivo?(ultimaMedicion||{}):null, origen=enVivo?"en vivo":"", fecha=enVivo?ultimaMuestraTs:0,
         idResumen=enVivo && ultimaMedicion && activa?String(activa.id):"";
       if(!enVivo){
         mxGar._s.hist.forEach(function(d){(d.tandas||[]).forEach(function(t){
@@ -1576,14 +1598,18 @@ var mxTelemetriaBLE = (function() {
         freno_trasero_pct:estadistica(2,function(x){return Math.max(0,-x);}),
         freno_delantero_pct:estadistica(3),direccion_pct:estadistica(4,function(x){return Math.abs(x);}),
         motor_c:estadistica(9),esc_c:estadistica(10),lipo_c:estadistica(11),voltaje_v:estadistica(20),
+        estadoHardware:estadoHardware,
         circuito:trazado,incidentesBLE:idResumen?resumenIncidentes(idResumen):null,
         nota:"Medias por muestra; signos de roll, pitch y G según el montaje. No se incluyen coordenadas. Gz solo calibrada; incidentes y tiempo observado son aproximados y no equivalen a pérdida competitiva exacta."};
     }
     function lecturaIngeniero() {
-      if(!dispositivo||!dispositivo.gatt.connected||!caracteristica||!ultimaMuestra||Date.now()-ultimaMuestraTs>3000||
-        vehiculoConectado!==vehiculo().mxVehiculoId)return null;
+      var estadoHardware=estadoHardwareEnVivo();
+      if(!estadoHardware)return null;
       return {v:ultimaMuestra.v,t1:ultimaMuestra.t1,t2:ultimaMuestra.t2,spd:ultimaMuestra.spd,
-        roll:ultimaMuestra.roll,pitch:ultimaMuestra.pitch,gx:ultimaMuestra.gx,gy:ultimaMuestra.gy,gz:ultimaMuestra.gz};
+        t3:ultimaMuestra.t3,roll:ultimaMuestra.roll,pitch:ultimaMuestra.pitch,gx:ultimaMuestra.gx,
+        gy:ultimaMuestra.gy,gz:ultimaMuestra.gz,hwOk:estadoHardware.hwOk,hwStatus:estadoHardware.hwStatus,
+        sats:estadoHardware.sats,hdop:estadoHardware.hdop,hasTrack:estadoHardware.hasTrack,
+        wifi:estadoHardware.wifi,ble:estadoHardware.ble,linkActive:estadoHardware.linkActive};
     }
     function avisarMetaGps(texto) {
       var el=document.getElementById("pistaMetaGpsAviso");
@@ -1685,6 +1711,14 @@ var mxTelemetriaBLE = (function() {
     cruda.sats=Number.isSafeInteger(obj.sats) && obj.sats>=0?obj.sats:null;
     cruda.gpsTs=Number.isSafeInteger(obj.gpsTs)&&obj.gpsTs>0?obj.gpsTs:null;
     cruda.gpsTimeValid=obj.gpsTimeValid===true;
+    cruda.hwOk=typeof obj.hwOk==="boolean"?obj.hwOk:null;
+    cruda.hwStatus=typeof obj.hwStatus==="string"?obj.hwStatus.slice(0,100):"";
+    cruda.hasTrack=typeof obj.hasTrack==="boolean"?obj.hasTrack:null;
+    cruda.wifi=typeof obj.wifi==="boolean"?obj.wifi:null;
+    cruda.firebase=typeof obj.firebase==="boolean"?obj.firebase:null;
+    cruda.wifiFirebase=obj.wifiFirebase===true||(obj.wifi===true&&obj.firebase===true);
+    cruda.ble=obj.ble===true;
+    cruda.linkActive=typeof obj.linkActive==="boolean"?obj.linkActive:null;
     if(obj.ts===undefined && obj.buf===undefined && obj.boot===undefined){
       var tiempoDirecto=ahoraSrv(),directa=aplicarTara(cruda,tiempoDirecto);
       var tandaDirecta=prepararRodadaLibre(directa,tiempoDirecto,false)||tanda;

@@ -36,6 +36,7 @@ static const uint8_t MPU_ADDRESS = 0x68;
 static uint8_t mpuAddress = MPU_ADDRESS;
 static const uint8_t MPU_SDA_PIN = 8, MPU_SCL_PIN = 9;
 static const uint8_t BUZZER_PIN = 10;
+static const uint8_t LED_RED_PIN = 0, LED_GREEN_PIN = 1;
 static const char *WIFI_DEFAULT_SSID = "Richi";
 static const uint32_t MPU_SAMPLE_US = 10000;
 static const uint32_t MPU_DLPF_HZ = 42;
@@ -316,13 +317,22 @@ int srxl2ThrottleValue(uint32_t now) {
     srxl2Throttle : -999;
 }
 
+enum HwStatusReason : uint8_t {
+  HW_OK,
+  HW_WAIT_SATELLITES,
+  HW_WAIT_HDOP,
+  HW_WAIT_POSITION,
+  HW_WAIT_TRACK,
+  HW_WAIT_LINK
+};
 struct Sample {
   uint64_t ts;
   uint64_t gpsTs;
   int s, g, fb, sats;
   float roll, pitch, yaw, gx, gy, gz, rx, ry, spd, hdg, hdop;
   double lat, lon;
-  bool buffered, gpsTimeValid, gpsFixFresh;
+  bool buffered, gpsTimeValid, gpsFixFresh, hwOk, hasTrack, wifiFirebase, bleConnected, linkActive;
+  HwStatusReason hwReason;
 };
 void enqueue(const Sample &sample);
 void restoreFront(Sample sample);
@@ -478,6 +488,9 @@ static uint32_t firebasePublishLeaseAt = 0, lastWifiLiveAt = 0, lastWifiCommandA
   lastWifiReconnectAt = 0, firebaseRetryAt = 0, lastFirebaseOkLogAt = 0;
 static char lastCloudCommandId[48] = "";
 static bool buzzerReady = false, buzzerActive = false;
+static uint32_t lastRedLedToggleAt = 0, nextGreenLapToggleAt = 0;
+static uint8_t greenLapTransitionsLeft = 0;
+static bool redLedBlinkOn = true, greenLapLedOn = false;
 struct BeepStep { uint16_t frequency, duration, pause; };
 static BeepStep beepQueue[12] = {};
 static uint8_t beepHead = 0, beepCount = 0;
@@ -1013,6 +1026,59 @@ void printDiagnostics(uint32_t now) {
   gpsPreviewCount = 0;
 }
 
+static bool coordenadasValidas(const Sample &sample) {
+  return sample.gpsFixFresh && sample.lat != MISSING && sample.lon != MISSING &&
+    isfinite(sample.lat) && isfinite(sample.lon) &&
+    fabs(sample.lat) <= 90 && fabs(sample.lon) <= 180;
+}
+
+static void actualizarEstadoHardware(Sample &sample, uint32_t now) {
+  sample.hasTrack = lineaValida(trackConfig.meta);
+  sample.bleConnected = activeConnHandle != BLE_HS_CONN_HANDLE_NONE;
+  sample.wifiFirebase = WiFi.status() == WL_CONNECTED && firebaseServerReady &&
+    lastWifiLiveAt && (uint32_t)(now - lastWifiLiveAt) <= 1500;
+  sample.linkActive = sample.bleConnected || sample.wifiFirebase;
+
+  if (sample.sats < 6) sample.hwReason = HW_WAIT_SATELLITES;
+  else if (!isfinite(sample.hdop) || sample.hdop == MISSING || sample.hdop >= 2.5f)
+    sample.hwReason = HW_WAIT_HDOP;
+  else if (!coordenadasValidas(sample)) sample.hwReason = HW_WAIT_POSITION;
+  else if (!sample.hasTrack) sample.hwReason = HW_WAIT_TRACK;
+  else if (!sample.linkActive) sample.hwReason = HW_WAIT_LINK;
+  else sample.hwReason = HW_OK;
+  sample.hwOk = sample.hwReason == HW_OK;
+}
+
+static void formatoEstadoHardware(const Sample &sample, char *salida, size_t capacidad) {
+  switch (sample.hwReason) {
+    case HW_OK:
+      snprintf(salida, capacidad, "OK: %d sats + Meta lista", sample.sats);
+      break;
+    case HW_WAIT_SATELLITES:
+      if (sample.sats >= 0)
+        snprintf(salida, capacidad, "ESPERA: Buscando satelites (%d sats)", sample.sats);
+      else
+        snprintf(salida, capacidad, "ESPERA: Buscando satelites");
+      break;
+    case HW_WAIT_HDOP:
+      if (isfinite(sample.hdop) && sample.hdop != MISSING)
+        snprintf(salida, capacidad, "ESPERA: HDOP %.1f (max. 2.5)", sample.hdop);
+      else
+        snprintf(salida, capacidad, "ESPERA: Esperando HDOP valido");
+      break;
+    case HW_WAIT_POSITION:
+      snprintf(salida, capacidad, "ESPERA: Esperando coordenadas GPS validas");
+      break;
+    case HW_WAIT_TRACK:
+      snprintf(salida, capacidad, "ESPERA: Falta marcar Meta GPS");
+      break;
+    case HW_WAIT_LINK:
+    default:
+      snprintf(salida, capacidad, "ESPERA: Telemetria desconectada");
+      break;
+  }
+}
+
 Sample captureSample(uint32_t now, bool buffered) {
   Sample sample = {};
   sample.ts = (uint64_t)(esp_timer_get_time() / 1000);
@@ -1068,6 +1134,7 @@ Sample captureSample(uint32_t now, bool buffered) {
     sample.gpsTs = gpsEpochAtReception + elapsed;
     sample.gpsTimeValid = true;
   }
+  actualizarEstadoHardware(sample, now);
   sample.buffered = buffered;
   return sample;
 }
@@ -1661,22 +1728,33 @@ static void enviarMuestraFirebase(const Sample &sample) {
     sample.lat != MISSING && sample.lon != MISSING;
   snprintf(lat, sizeof(lat), gpsVisible ? "%.7f" : "null", sample.lat);
   snprintf(lon, sizeof(lon), gpsVisible ? "%.7f" : "null", sample.lon);
+  char hwStatus[80];
+  formatoEstadoHardware(sample, hwStatus, sizeof(hwStatus));
   String nombre = jsonEscaped(firebaseName);
   String disc = jsonEscaped(firebaseDisc);
   String circuito = jsonEscaped(firebaseCircuit);
   char body[1200];
   int length = snprintf(body, sizeof(body),
     "{\"ts\":{\".sv\":\"timestamp\"},\"nombre\":\"%s\",\"disc\":\"%s\",\"circuito\":\"%s\","
-    "\"wifi\":true,\"lat\":%s,\"lon\":%s,\"vel\":%.2f,\"roll\":%.2f,\"pitch\":%.2f,"
+    "\"wifi\":true,\"firebase\":true,\"ble\":%s,\"linkActive\":%s,\"hasTrack\":%s,"
+    "\"hwOk\":%s,\"hwStatus\":\"%s\",\"lat\":%s,\"lon\":%s,\"vel\":%.2f,\"roll\":%.2f,\"pitch\":%.2f,"
     "\"g\":%d,\"gas\":%d,\"freno\":%d,\"sats\":%d,\"hdop\":%.2f,\"gpsTs\":%llu,"
     "\"muestra\":{\"ts\":%llu,\"gpsTs\":%llu,\"gpsTimeValid\":%s,\"wifi\":true,"
+    "\"firebase\":true,\"wifiFirebase\":%s,\"ble\":%s,\"linkActive\":%s,\"hasTrack\":%s,"
+    "\"hwOk\":%s,\"hwStatus\":\"%s\","
     "\"sats\":%d,\"hdop\":%.2f,\"spd\":%.2f,\"vel\":%.2f,\"lat\":%s,\"lon\":%s,"
     "\"roll\":%.2f,\"pitch\":%.2f,\"g\":%d,\"gas\":%d,\"fb\":%d,\"freno\":%d,"
     "\"gx\":%.3f,\"gy\":%.3f,\"gz\":%.3f,\"rx\":%.2f,\"ry\":%.2f,\"yaw\":%.2f}}",
-    nombre.c_str(), disc.c_str(), circuito.c_str(), lat, lon, sample.spd, sample.roll,
+    nombre.c_str(), disc.c_str(), circuito.c_str(),
+    sample.bleConnected ? "true" : "false", sample.linkActive ? "true" : "false",
+    sample.hasTrack ? "true" : "false", sample.hwOk ? "true" : "false", hwStatus,
+    lat, lon, sample.spd, sample.roll,
     sample.pitch, sample.g, sample.g, sample.fb, sample.sats, sample.hdop,
     (unsigned long long)sample.gpsTs, (unsigned long long)sample.ts,
     (unsigned long long)sample.gpsTs, sample.gpsTimeValid ? "true" : "false",
+    sample.wifiFirebase ? "true" : "false", sample.bleConnected ? "true" : "false",
+    sample.linkActive ? "true" : "false", sample.hasTrack ? "true" : "false",
+    sample.hwOk ? "true" : "false", hwStatus,
     sample.sats, sample.hdop, sample.spd, sample.spd, lat, lon, sample.roll,
     sample.pitch, sample.g, sample.g, sample.fb, sample.fb, sample.gx, sample.gy,
     sample.gz, sample.rx, sample.ry, sample.yaw);
@@ -1901,6 +1979,38 @@ static void finalizarCaida(uint64_t timestamp) {
   fallStartedTs = impactStartedTs = impactStoppedTs = 0;
 }
 
+static void iniciarParpadeoMeta() {
+  greenLapTransitionsLeft = 8;
+  greenLapLedOn = false;
+  nextGreenLapToggleAt = millis();
+}
+
+static void actualizarLedsSemaforo(bool todoOk, bool enlaceActivo, uint32_t now) {
+  bool rojoEncendido = !todoOk;
+  if (!todoOk && !enlaceActivo) {
+    if ((uint32_t)(now - lastRedLedToggleAt) >= 500) {
+      lastRedLedToggleAt = now;
+      redLedBlinkOn = !redLedBlinkOn;
+    }
+    rojoEncendido = redLedBlinkOn;
+  } else {
+    redLedBlinkOn = true;
+    lastRedLedToggleAt = now;
+  }
+  digitalWrite(LED_RED_PIN, rojoEncendido ? HIGH : LOW);
+
+  bool verdeEncendido = todoOk;
+  if (greenLapTransitionsLeft) {
+    if ((int32_t)(now - nextGreenLapToggleAt) >= 100) {
+      nextGreenLapToggleAt = now;
+      greenLapLedOn = !greenLapLedOn;
+      --greenLapTransitionsLeft;
+    }
+    if (greenLapTransitionsLeft) verdeEncendido = greenLapLedOn;
+  }
+  digitalWrite(LED_GREEN_PIN, verdeEncendido ? HIGH : LOW);
+}
+
 static void procesarCrucesGps(const Sample &sample) {
   updateLapMetrics(sample);
   bool posicionValida = sample.gpsFixFresh && sample.gpsTimeValid &&
@@ -1925,6 +2035,7 @@ static void procesarCrucesGps(const Sample &sample) {
       guardarEventoSector(2, cruzaS2, activeLap.sector2Ms, latS2, lonS2);
     }
     if (meta && (!lastMetaCrossTs || cruzaMeta >= lastMetaCrossTs + 8000)) {
+      iniciarParpadeoMeta();
       if (!lapActive) {
         lapActive = true;
         resetActiveLap(cruzaMeta);
@@ -1990,19 +2101,26 @@ static void procesarCrucesGps(const Sample &sample) {
 static Sample sending;
 static Sample pendingLive;
 static bool sendingActive = false, wasSubscribed = false, needLive = false, livePending = false;
-static char jsonLine[960];
+static char jsonLine[1280];
 static size_t jsonLength = 0, jsonOffset = 0;
 static uint32_t lastFragmentAt = 0, lastSampleAt = 0;
 
 void beginSending(const Sample &sample) {
   sending = sample;
+  char hwStatus[80];
+  formatoEstadoHardware(sample, hwStatus, sizeof(hwStatus));
   int n = snprintf(jsonLine, sizeof(jsonLine),
-    "{\"boot\":%lu,\"wifi\":%s,\"firebase\":%s,\"buf\":%d,\"ts\":%llu,\"gpsTs\":%llu,\"gpsTimeValid\":%s,\"hdop\":%.2f,"
+    "{\"boot\":%lu,\"wifi\":%s,\"firebase\":%s,\"wifiFirebase\":%s,\"ble\":%s,"
+    "\"linkActive\":%s,\"hasTrack\":%s,\"hwOk\":%s,\"hwStatus\":\"%s\","
+    "\"buf\":%d,\"ts\":%llu,\"gpsTs\":%llu,\"gpsTimeValid\":%s,\"hdop\":%.2f,"
     "\"t1\":-999,\"t2\":-999,\"t3\":-999,\"v\":-999,"
     "\"s\":%d,\"g\":%d,\"fb\":%d,\"roll\":%.2f,\"pitch\":%.2f,\"yaw\":%.2f,"
     "\"gx\":%.3f,\"gy\":%.3f,\"gz\":%.2f,\"rx\":%.1f,\"ry\":%.1f,\"sats\":%d,\"spd\":%.2f,\"lat\":%.7f,\"lon\":%.7f,\"hdg\":%.2f}\n",
     (unsigned long)bootId, WiFi.status() == WL_CONNECTED ? "true" : "false",
     WiFi.status() == WL_CONNECTED && firebaseServerReady ? "true" : "false",
+    sample.wifiFirebase ? "true" : "false", sample.bleConnected ? "true" : "false",
+    sample.linkActive ? "true" : "false", sample.hasTrack ? "true" : "false",
+    sample.hwOk ? "true" : "false", hwStatus,
     sample.buffered ? 1 : 0, (unsigned long long)sample.ts,
     (unsigned long long)sample.gpsTs, sample.gpsTimeValid ? "true" : "false", sample.hdop,
     sample.s, sample.g, sample.fb, sample.roll, sample.pitch, sample.yaw,
@@ -2087,6 +2205,10 @@ void setup() {
   Monitor.begin(115200);
   bootId = esp_random();
   loadRecorderStorage();
+  pinMode(LED_RED_PIN, OUTPUT);
+  pinMode(LED_GREEN_PIN, OUTPUT);
+  digitalWrite(LED_RED_PIN, HIGH);
+  digitalWrite(LED_GREEN_PIN, LOW);
   pinMode(BUZZER_PIN, OUTPUT);
   buzzerReady = ledcAttach(BUZZER_PIN, 2800, 8);
   if (buzzerReady) {
@@ -2176,6 +2298,7 @@ void loop() {
       enqueue(sample);
     }
   }
+  actualizarLedsSemaforo(firebaseLatestSample.hwOk, firebaseLatestSample.linkActive, now);
   serviceFirebase(now, firebaseLatestSample);
   serviceBuzzer(now);
   serviceBle(now);
