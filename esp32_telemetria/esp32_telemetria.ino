@@ -470,6 +470,7 @@ static String firebaseToken, firebaseUid, firebaseDeviceToken, firebaseUrl, fire
 static String firebaseName = "Piloto", firebaseDisc = "MX", firebaseCircuit;
 static bool firebaseAuthReady = false, firebaseDeviceReady = false,
   firebaseHttpReady = false, firebaseServerReady = false;
+static bool wifiPasswordConfigurada = false;
 static bool firebasePublishEnabled = false, firebaseHideLocation = true, firebaseGpsReadyBeeped = false;
 static bool firebaseClearPublicPending = false;
 static uint16_t firebaseTokenExpected = 0;
@@ -1306,15 +1307,15 @@ static bool procesarComandoTexto(const char *command) {
       Monitor.println("Firebase: vinculacion de dispositivo invalida.");
       return false;
     }
-    if (!wifiPrefs.begin("mxwifi", false)) {
+    if (!wifiPrefs.begin("mx_telemetria", false)) {
       Monitor.println("Firebase: no se pudo abrir Preferences para la vinculacion.");
       return false;
     }
     bool saved = true;
-    if (wifiPrefs.getString("authUid", "") != uid)
-      saved = wifiPrefs.putString("authUid", uid) > 0 && saved;
-    if (wifiPrefs.getString("devToken", "") != token)
-      saved = wifiPrefs.putString("devToken", token) > 0 && saved;
+    if (wifiPrefs.getString("firebaseUid", "") != uid)
+      saved = wifiPrefs.putString("firebaseUid", uid) > 0 && saved;
+    if (wifiPrefs.getString("deviceToken", "") != token)
+      saved = wifiPrefs.putString("deviceToken", token) > 0 && saved;
     if (!wifiPrefs.getBool("fbEnabled", false))
       saved = wifiPrefs.putBool("fbEnabled", true) > 0 && saved;
     wifiPrefs.end();
@@ -1348,17 +1349,18 @@ static bool procesarComandoTexto(const char *command) {
     }
     wifiSsid = ssid;
     wifiPassword = password;
-    if (!wifiPrefs.begin("mxwifi", false)) {
+    if (!wifiPrefs.begin("mx_telemetria", false)) {
       Monitor.println("Wi-Fi: no se pudo abrir Preferences.");
       return false;
     }
     bool saved = wifiPrefs.putString("ssid", wifiSsid) > 0;
-    saved = wifiPrefs.putString("pass", wifiPassword) > 0 && saved;
+    saved = wifiPrefs.putString("password", wifiPassword) > 0 && saved;
     wifiPrefs.end();
     if (!saved) {
       Monitor.println("Wi-Fi: no se pudieron guardar las credenciales.");
       return false;
     }
+    wifiPasswordConfigurada = true;
     WiFi.disconnect();
     WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
     lastWifiReconnectAt = millis();
@@ -1424,7 +1426,7 @@ static bool procesarComandoTexto(const char *command) {
     }
     if (firebaseHideLocation != hideGps) {
       firebaseHideLocation = hideGps;
-      if (wifiPrefs.begin("mxwifi", false)) {
+      if (wifiPrefs.begin("mx_telemetria", false)) {
         wifiPrefs.putBool("hideGps", firebaseHideLocation);
         wifiPrefs.end();
       }
@@ -1545,9 +1547,103 @@ static int enviarFirebase(HTTPClient &http, bool &ready, const char *method,
   return code;
 }
 
+static void cargarPreferenciasTelemetria() {
+  wifiSsid = WIFI_DEFAULT_SSID;
+  wifiPassword = "";
+  wifiPasswordConfigurada = false;
+  if (!wifiPrefs.begin("mx_telemetria", false)) {
+    firebaseDeviceReady = false;
+    firebasePublishEnabled = false;
+    Monitor.println("Preferences: no se pudo abrir mx_telemetria.");
+    return;
+  }
+
+  bool tieneSsid = wifiPrefs.isKey("ssid");
+  bool tienePassword = wifiPrefs.isKey("password");
+  bool tieneUid = wifiPrefs.isKey("firebaseUid");
+  bool tieneToken = wifiPrefs.isKey("deviceToken");
+  bool tienePrivacidad = wifiPrefs.isKey("hideGps");
+  if (tieneSsid) {
+    wifiSsid = wifiPrefs.getString("ssid", "");
+    tieneSsid = wifiSsid.length() > 0;
+  }
+  if (tienePassword) wifiPassword = wifiPrefs.getString("password", "");
+  wifiPasswordConfigurada = tienePassword;
+  if (tieneUid) {
+    firebaseUid = wifiPrefs.getString("firebaseUid", "");
+    tieneUid = firebaseUid.length() > 0;
+  }
+  if (tieneToken) {
+    firebaseDeviceToken = wifiPrefs.getString("deviceToken", "");
+    tieneToken = firebaseDeviceToken.length() > 0;
+  }
+  if (tienePrivacidad) firebaseHideLocation = wifiPrefs.getBool("hideGps", true);
+
+  String previousCommand = wifiPrefs.getString("lastCmd", "");
+  Preferences legacyPrefs;
+  if (legacyPrefs.begin("mxwifi", true)) {
+    if (!tieneSsid && legacyPrefs.isKey("ssid"))
+      wifiSsid = legacyPrefs.getString("ssid", WIFI_DEFAULT_SSID);
+    if (!tienePassword) {
+      if (legacyPrefs.isKey("password")) {
+        wifiPassword = legacyPrefs.getString("password", "");
+        tienePassword = true;
+      } else if (legacyPrefs.isKey("pass")) {
+        wifiPassword = legacyPrefs.getString("pass", "");
+        tienePassword = true;
+      }
+    }
+    if (!tieneUid) firebaseUid = legacyPrefs.getString("authUid", "");
+    if (!tieneToken) firebaseDeviceToken = legacyPrefs.getString("devToken", "");
+    if (!tienePrivacidad && legacyPrefs.isKey("hideGps")) {
+      firebaseHideLocation = legacyPrefs.getBool("hideGps", true);
+      tienePrivacidad = true;
+    }
+    if (!previousCommand.length()) previousCommand = legacyPrefs.getString("lastCmd", "");
+    legacyPrefs.end();
+  }
+
+  wifiPasswordConfigurada = tienePassword;
+  if (!wifiSsid.length()) wifiSsid = WIFI_DEFAULT_SSID;
+  if (!tienePassword) wifiPassword = "";
+  firebaseDeviceReady = uidFirebaseValido(firebaseUid.c_str()) &&
+    deviceTokenValido(firebaseDeviceToken.c_str());
+  firebasePublishEnabled = firebaseDeviceReady;
+  strlcpy(lastCloudCommandId, previousCommand.c_str(), sizeof(lastCloudCommandId));
+
+  bool guardado = true;
+  if (wifiPrefs.getString("ssid", "") != wifiSsid)
+    guardado = wifiPrefs.putString("ssid", wifiSsid) > 0 && guardado;
+  if (tienePassword && (!wifiPrefs.isKey("password") ||
+      wifiPrefs.getString("password", "") != wifiPassword))
+    guardado = wifiPrefs.putString("password", wifiPassword) > 0 && guardado;
+  if (firebaseUid.length() && wifiPrefs.getString("firebaseUid", "") != firebaseUid)
+    guardado = wifiPrefs.putString("firebaseUid", firebaseUid) > 0 && guardado;
+  if (firebaseDeviceToken.length() &&
+      wifiPrefs.getString("deviceToken", "") != firebaseDeviceToken)
+    guardado = wifiPrefs.putString("deviceToken", firebaseDeviceToken) > 0 && guardado;
+  if (firebaseDeviceReady && !wifiPrefs.getBool("fbEnabled", false))
+    guardado = wifiPrefs.putBool("fbEnabled", true) && guardado;
+  if (!tienePrivacidad)
+    guardado = wifiPrefs.putBool("hideGps", firebaseHideLocation) && guardado;
+  if (previousCommand.length() && wifiPrefs.getString("lastCmd", "") != previousCommand)
+    guardado = wifiPrefs.putString("lastCmd", previousCommand) > 0 && guardado;
+  wifiPrefs.end();
+
+  if (firebaseDeviceReady)
+    Monitor.println("Firebase: UID y token recuperados; publicacion automatica preparada.");
+  else
+    Monitor.println("Firebase: falta vincular el dispositivo desde Telemetria.");
+  if (!guardado) Monitor.println("Preferences: no se pudieron persistir todos los valores migrados.");
+}
+
 static void iniciarWiFi() {
   if (!wifiSsid.length()) {
     Monitor.println("Wi-Fi: configura el SSID desde Ajustes de Telemetria.");
+    return;
+  }
+  if (!wifiPasswordConfigurada) {
+    Monitor.println("Wi-Fi: no hay contraseña guardada; configúrala una vez desde Telemetría.");
     return;
   }
   WiFi.mode(WIFI_STA);
@@ -1682,7 +1778,7 @@ static void serviceFirebase(uint32_t now, const Sample &sample) {
       if (!procesarComandoTexto(command)) return;
       strncpy(lastCloudCommandId, commandId, sizeof(lastCloudCommandId) - 1);
       lastCloudCommandId[sizeof(lastCloudCommandId) - 1] = '\0';
-      if (wifiPrefs.begin("mxwifi", false)) {
+      if (wifiPrefs.begin("mx_telemetria", false)) {
         wifiPrefs.putString("lastCmd", lastCloudCommandId);
         wifiPrefs.end();
       }
@@ -2004,29 +2100,7 @@ void setup() {
   }
   escanearBusI2c();
   mpuReady = iniciarMpu();
-  if (wifiPrefs.begin("mxwifi", false)) {
-    wifiSsid = wifiPrefs.getString("ssid", "");
-    wifiPassword = wifiPrefs.getString("pass", "");
-    firebaseUid = wifiPrefs.getString("authUid", "");
-    firebaseDeviceToken = wifiPrefs.getString("devToken", "");
-    firebaseHideLocation = wifiPrefs.getBool("hideGps", true);
-    bool publishSaved = wifiPrefs.getBool("fbEnabled", false);
-    String previousCommand = wifiPrefs.getString("lastCmd", "");
-    strlcpy(lastCloudCommandId, previousCommand.c_str(), sizeof(lastCloudCommandId));
-    wifiPrefs.end();
-    firebaseDeviceReady = uidFirebaseValido(firebaseUid.c_str()) &&
-      deviceTokenValido(firebaseDeviceToken.c_str());
-    firebasePublishEnabled = firebaseDeviceReady && publishSaved;
-    if (firebaseDeviceReady)
-      Monitor.println("Firebase: ruta privada recuperada de Preferences; publicacion lista.");
-    else Monitor.println("Firebase: falta vincular el dispositivo desde Telemetria.");
-  } else Monitor.println("Wi-Fi: no se pudieron leer credenciales guardadas.");
-  if (!wifiSsid.length()) {
-    wifiSsid = WIFI_DEFAULT_SSID;
-    Monitor.println("Wi-Fi: usando SSID predeterminado Richi.");
-  }
-  if (!wifiPassword.length())
-    Monitor.println("Wi-Fi: falta contraseña guardada; configúrala en Telemetría desde la app.");
+  cargarPreferenciasTelemetria();
   WiFi.mode(WIFI_STA);
   WiFi.setTxPower(WIFI_POWER_19_5dBm);
   WiFi.setAutoReconnect(true);

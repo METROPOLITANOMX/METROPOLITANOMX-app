@@ -119,8 +119,9 @@ var mxTelemetriaBLE = (function() {
       ultimaMuestraTs=Date.now();muestrasFrescas=true;
       if(ultimaMuestra.roll!==null)
         maximaEnVivo=maximaEnVivo===null?Math.abs(ultimaMuestra.roll):Math.max(maximaEnVivo,Math.abs(ultimaMuestra.roll));
-      estado("📡 WI-FI EN VIVO",true);
-      document.querySelectorAll(".ble-acceso-estado").forEach(function(el){el.textContent="📡 WI-FI EN VIVO";});
+      estado("📡 Conectado por Wi-Fi",true);
+      document.querySelectorAll(".ble-acceso-estado").forEach(function(el){el.textContent="📡 Conectado por Wi-Fi";});
+      aviso("📡 Conectado por Wi-Fi");
       pintarAlias();pintar(ultimaMuestra,ultimaMedicion);alertar(ultimaMuestra);
       if(recuperada)hablarEstadoTelemetria("Telemetría Wi-Fi conectada");
     } catch(err) {
@@ -362,6 +363,23 @@ var mxTelemetriaBLE = (function() {
     document.getElementById("blePanelP").hidden=!activo;
     document.getElementById("bleMiniHUD").hidden=!activo;
     var badge=document.getElementById("bleHardwarePiloto");if(badge)badge.hidden=!activo;
+  }
+  function wifiEnVivo() {
+    return ultimaMuestraWifiAt>0&&Date.now()-ultimaMuestraWifiAt<=3000;
+  }
+  function esperarWifiEnVivo(timeoutMs) {
+    if(wifiEnVivo())return Promise.resolve(true);
+    return new Promise(function(resolve){
+      var iniciado=Date.now(),intervalo=setInterval(function(){
+        if(wifiEnVivo()) {
+          clearInterval(intervalo);
+          resolve(true);
+        } else if(Date.now()-iniciado>=timeoutMs) {
+          clearInterval(intervalo);
+          resolve(false);
+        }
+      },100);
+    });
   }
   function estadoSinMuestras(texto) {
     document.querySelectorAll(".ble-estado").forEach(function(el){el.textContent=texto;});
@@ -2049,24 +2067,46 @@ var mxTelemetriaBLE = (function() {
       if(estudio)mxTelemetriaVueltas.estudioActualizar();
     },
     conectar:function() {
-      if(typeof modoDemo!=="undefined" && modoDemo){aviso("La telemetría real no está disponible en modo demo. Entra con una cuenta real.");return;}
-      if(!window.isSecureContext || !navigator.bluetooth || typeof navigator.bluetooth.requestDevice!=="function"){
-        aviso("Web Bluetooth no está disponible. Usa HTTPS o localhost y Chrome/Edge en Android o PC, o Bluefy en iOS.");return;
+      if(typeof modoDemo!=="undefined" && modoDemo){aviso("La telemetría real no está disponible en modo demo. Entra con una cuenta real.");return Promise.resolve(false);}
+      if(conectando || seleccionando){aviso("Ya hay una conexión BLE en curso.");return Promise.resolve(false);}
+      if(wifiEnVivo()) {
+        estado("📡 Conectado por Wi-Fi",true);
+        aviso("📡 Conectado por Wi-Fi");
+        return Promise.resolve(true);
       }
-      if(conectando || seleccionando){aviso("Ya hay una conexión BLE en curso.");return;}
       seleccionando=true;var motoElegida=vehiculo();
-      estado("Conectando...",false);
-      navigator.bluetooth.requestDevice({filters:[{services:[UART]},{services:[FFE0]},{namePrefix:"METROPOLITANO"},{namePrefix:"ESP32"}],optionalServices:[UART,FFE0]}).then(function(elegido){
-        if(vehiculo()!==motoElegida)throw new Error("El vehículo cambió durante la selección; vuelve a seleccionar su módulo.");
-        var anterior=motoElegida.bleDeviceId;motoElegida.bleDeviceId=elegido.id;
-        if(!mxGar._saveMotos()){motoElegida.bleDeviceId=anterior;throw new Error("No se pudo guardar la vinculación del módulo.");}
-        desconectar();dispositivo=elegido;vehiculoConectado=motoElegida.mxVehiculoId;reconectar=true;dispositivo.addEventListener("gattserverdisconnected",perdida);
-        estado("Conectando...",false);aviso("Conectando al dispositivo seleccionado...");return abrirConexion(++generacion);
+      estado("Comprobando conexión Wi-Fi...",false);
+      aviso("Comprobando telemetría Wi-Fi antes de abrir Bluetooth...");
+      return esperarWifiEnVivo(2500).then(function(wifiConectado){
+        if(wifiConectado) {
+          estado("📡 Conectado por Wi-Fi",true);
+          aviso("📡 Conectado por Wi-Fi");
+          return true;
+        }
+        if(!window.isSecureContext || !navigator.bluetooth ||
+          typeof navigator.bluetooth.requestDevice!=="function") {
+          estado("Sin conexión",false);
+          aviso("No se recibió telemetría Wi-Fi y Web Bluetooth no está disponible. Usa HTTPS o localhost y Chrome/Edge en Android o PC, o Bluefy en iOS.");
+          return false;
+        }
+        estado("Conectando...",false);
+        return navigator.bluetooth.requestDevice({filters:[{services:[UART]},{services:[FFE0]},{namePrefix:"METROPOLITANO"},{namePrefix:"ESP32"}],optionalServices:[UART,FFE0]}).then(function(elegido){
+          if(vehiculo()!==motoElegida)throw new Error("El vehículo cambió durante la selección; vuelve a seleccionar su módulo.");
+          var anterior=motoElegida.bleDeviceId;motoElegida.bleDeviceId=elegido.id;
+          if(!mxGar._saveMotos()){motoElegida.bleDeviceId=anterior;throw new Error("No se pudo guardar la vinculación del módulo.");}
+          desconectar();dispositivo=elegido;vehiculoConectado=motoElegida.mxVehiculoId;reconectar=true;dispositivo.addEventListener("gattserverdisconnected",perdida);
+          estado("Conectando...",false);aviso("Conectando al dispositivo seleccionado...");return abrirConexion(++generacion);
+        });
       }).catch(function(err){
         console.error("No se pudo seleccionar el dispositivo BLE:",err);
-        estado(dispositivo && dispositivo.gatt.connected?"🟢 En Vivo":"Desconectado",!!(dispositivo && dispositivo.gatt.connected));
+        estado(dispositivo && dispositivo.gatt&&dispositivo.gatt.connected?"🟢 En Vivo":"Desconectado",!!(dispositivo && dispositivo.gatt&&dispositivo.gatt.connected));
         aviso("No se seleccionó un dispositivo BLE: "+err.message);
+        return false;
       }).finally(function(){seleccionando=false;});
+    },
+    alternarConexion:function(){
+      if(dispositivo&&dispositivo.gatt&&dispositivo.gatt.connected)return desconectar();
+      return this.conectar();
     },
     desconectar:desconectar,
     configurarWifi:function(){
