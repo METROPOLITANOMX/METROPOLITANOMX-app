@@ -15,6 +15,9 @@ var mxTelemetriaBLE = (function() {
   var publicar=false, ocultarUbicacion=true, publicacionCola=Promise.resolve(), revisionPublicacion=0, remotoPosible=false, retiradaPendiente=false;
   var wifiDispositivo=false,wifiFirebase=false,firebaseEnvioToken=null,firebaseCloudCola=Promise.resolve(),
     firebaseTokenEnviadoAt=0,timerSesionWifi=null;
+  var escuchaFirebaseWifi=null,estadoFirebaseWifi={},eventosFirebaseWifiProcesados={},
+    revisionEscuchaFirebaseWifi=0,reintentoEscuchaFirebaseWifi=null,renovacionEscuchaFirebaseWifi=null,
+    ultimaMuestraFirebaseWifi="",ultimaMuestraWifiAt=0;
   var relojesBLE={}, esperaBLE=[], ultimaTandaBLE="", publicadasBLE={}, publicadasSesionesBLE={}, timerEmision=0, paginaSuspendida=false;
   var deteccionBLE={id:"",item:null,evento:null,candidatos:{},ultimo:0,indice:0,bloqueado:false};
   var contextoAudio=null, colaVozPista=[], gpsOptimoAnunciado=false, eventosGpsLocal=[], eventosGpsLeidos=false,
@@ -28,6 +31,144 @@ var mxTelemetriaBLE = (function() {
   function estadoPublicacion(texto){var el=document.getElementById("blePublicacionEstado");if(el)el.textContent=texto;}
   function pintarAlias(){var el=document.getElementById("bleAlias");if(el)el.textContent=vehiculo().bleAlias||"Sin etiqueta";}
   function rutaPublica(){return FB_ROOT+"/telemetriaEnVivo/"+encodeURIComponent(uid)+".json";}
+  function aplicarParcheFirebaseWifi(path,valor,reemplazar) {
+    var partes=String(path||"/").split("/").filter(Boolean);
+    if(!partes.length) {
+      if(reemplazar)estadoFirebaseWifi=valor&&typeof valor==="object"?valor:{};
+      else if(valor&&typeof valor==="object")Object.keys(valor).forEach(function(k){estadoFirebaseWifi[k]=valor[k];});
+      return;
+    }
+    var destino=estadoFirebaseWifi;
+    partes.slice(0,-1).forEach(function(parte){
+      if(!destino[parte]||typeof destino[parte]!=="object")destino[parte]={};
+      destino=destino[parte];
+    });
+    var ultima=partes[partes.length-1];
+    if(reemplazar)destino[ultima]=valor;
+    else if(valor&&typeof valor==="object") {
+      if(!destino[ultima]||typeof destino[ultima]!=="object")destino[ultima]={};
+      Object.keys(valor).forEach(function(k){destino[ultima][k]=valor[k];});
+    } else destino[ultima]=valor;
+  }
+  function procesarMuestraFirebaseWifi() {
+    var raiz=estadoFirebaseWifi,muestra=raiz&&raiz.muestra,fechaServidor=Number(raiz&&raiz.ts);
+    if(!muestra||typeof muestra!=="object"||Array.isArray(muestra)||raiz.wifi!==true||
+      !Number.isFinite(fechaServidor)||Math.abs(ahoraSrv()-fechaServidor)>3000)return;
+    var clave=String(fechaServidor)+":"+JSON.stringify(muestra);
+    if(clave===ultimaMuestraFirebaseWifi)return;
+    ultimaMuestraFirebaseWifi=clave;
+    ultimaMuestraWifiAt=Date.now();
+    wifiDispositivo=true;wifiFirebase=true;pintarEstadoWifi();
+    if(dispositivo&&dispositivo.gatt.connected&&caracteristica&&ultimaMuestra&&
+      Date.now()-ultimaMuestraTs<=3000)return;
+    var paquete=Object.assign({},muestra,{wifi:true,firebase:true});
+    delete paquete.ts;
+    ["lat","lon","vel","roll","pitch","g","gas","freno","sats","hdop","gpsTs"].forEach(function(k){
+      if(paquete[k]===undefined)paquete[k]=raiz[k];
+    });
+    if(paquete.spd===undefined&&Number.isFinite(Number(paquete.vel)))paquete.spd=Number(paquete.vel);
+    try {
+      var tanda=contextoTanda(),procesada=procesarObjeto(paquete,tanda);
+      if(!procesada)return;
+      procesarMuestraEnPista(procesada,tanda);
+      var recuperada=!muestrasFrescas;
+      ultimaMuestra=procesada.muestra;ultimaCruda=procesada.cruda;ultimaMedicion=procesada.datos;
+      ultimaMuestraTs=Date.now();muestrasFrescas=true;
+      if(ultimaMuestra.roll!==null)
+        maximaEnVivo=maximaEnVivo===null?Math.abs(ultimaMuestra.roll):Math.max(maximaEnVivo,Math.abs(ultimaMuestra.roll));
+      estado("📡 WI-FI EN VIVO",true);
+      document.querySelectorAll(".ble-acceso-estado").forEach(function(el){el.textContent="📡 WI-FI EN VIVO";});
+      pintarAlias();pintar(ultimaMuestra,ultimaMedicion);alertar(ultimaMuestra);
+      if(recuperada)hablarEstadoTelemetria("Telemetría Wi-Fi conectada");
+    } catch(err) {
+      console.error("No se pudo procesar una muestra Wi-Fi de Firebase:",err);
+    }
+  }
+  function procesarEventosFirebaseWifi() {
+    var eventos=estadoFirebaseWifi&&estadoFirebaseWifi.esp32Events;
+    if(!eventos||typeof eventos!=="object"||Array.isArray(eventos))return;
+    Object.keys(eventos).forEach(function(id){
+      var evento=eventos[id];
+      if(!evento||typeof evento!=="object"||Array.isArray(evento))return;
+      var firma=JSON.stringify(evento);
+      if(eventosFirebaseWifiProcesados[id]===firma)return;
+      eventosFirebaseWifiProcesados[id]=firma;
+      var claves=Object.keys(eventosFirebaseWifiProcesados);
+      if(claves.length>200)delete eventosFirebaseWifiProcesados[claves[0]];
+      var fecha=Number(evento.timestampGpsMs);
+      var antiguo=!Number.isFinite(fecha)||fecha<=0||Math.abs(ahoraSrv()-fecha)>3000;
+      try {eventoEnDatos(evento,ultimaMuestra,ultimaMedicion,antiguo,false);}
+      catch(err) {
+        console.error("No se pudo integrar un evento GPS de Firebase:",err);
+      }
+    });
+  }
+  function cerrarEscuchaFirebaseWifi() {
+    revisionEscuchaFirebaseWifi++;
+    if(reintentoEscuchaFirebaseWifi)clearTimeout(reintentoEscuchaFirebaseWifi);
+    if(renovacionEscuchaFirebaseWifi)clearTimeout(renovacionEscuchaFirebaseWifi);
+    reintentoEscuchaFirebaseWifi=renovacionEscuchaFirebaseWifi=null;
+    if(escuchaFirebaseWifi)escuchaFirebaseWifi.close();
+    escuchaFirebaseWifi=null;
+  }
+  function reintentarEscuchaFirebaseWifi(revision,err) {
+    if(revision!==revisionEscuchaFirebaseWifi||reintentoEscuchaFirebaseWifi)return;
+    if(err) {
+      console.error("Se perdió la suscripción Wi-Fi autenticada de telemetría:",err);
+      estadoWifi("No se pudo escuchar telemetría Wi-Fi: "+err.message);
+    }
+    reintentoEscuchaFirebaseWifi=setTimeout(function(){
+      reintentoEscuchaFirebaseWifi=null;
+      if(revision===revisionEscuchaFirebaseWifi)conectarEscuchaFirebaseWifi();
+    },3000);
+  }
+  function conectarEscuchaFirebaseWifi() {
+    if(!uid||typeof modoDemo!=="undefined"&&modoDemo||
+      typeof EventSource==="undefined"||typeof mxAuthAnonimo==="undefined")return;
+    if(reintentoEscuchaFirebaseWifi)clearTimeout(reintentoEscuchaFirebaseWifi);
+    reintentoEscuchaFirebaseWifi=null;
+    if(escuchaFirebaseWifi)escuchaFirebaseWifi.close();
+    if(renovacionEscuchaFirebaseWifi)clearTimeout(renovacionEscuchaFirebaseWifi);
+    var revision=++revisionEscuchaFirebaseWifi;
+    mxAuthAnonimo.token().then(function(token){
+      if(revision!==revisionEscuchaFirebaseWifi)return;
+      var fuente=new EventSource(mxFirebaseUrlConToken(rutaPublica(),token));
+      escuchaFirebaseWifi=fuente;
+      function recibirActualizacion(evento) {
+        if(escuchaFirebaseWifi!==fuente)return;
+        try {
+          var mensaje=JSON.parse(evento.data),path=String(mensaje.path||"/");
+          if(!mensaje||!Object.prototype.hasOwnProperty.call(mensaje,"data"))return;
+          aplicarParcheFirebaseWifi(path,mensaje.data,evento.type==="put");
+          if(path==="/"||path==="/muestra"||path.indexOf("/muestra/")===0)
+            procesarMuestraFirebaseWifi();
+          if(path==="/"||path==="/esp32Events"||path.indexOf("/esp32Events/")===0)
+            procesarEventosFirebaseWifi();
+        } catch(err) {
+          console.error("No se pudo aplicar la actualización Wi-Fi de Firebase:",err);
+        }
+      }
+      fuente.addEventListener("put",recibirActualizacion);
+      fuente.addEventListener("patch",recibirActualizacion);
+      ["cancel","auth_revoked"].forEach(function(tipo){
+        fuente.addEventListener(tipo,function(){
+          if(escuchaFirebaseWifi!==fuente)return;
+          fuente.close();escuchaFirebaseWifi=null;
+          reintentarEscuchaFirebaseWifi(revision,new Error("Firebase cerró el listener ("+tipo+")."));
+        });
+      });
+      fuente.onerror=function(){
+        if(escuchaFirebaseWifi!==fuente||fuente.readyState!==2)return;
+        fuente.close();escuchaFirebaseWifi=null;
+        reintentarEscuchaFirebaseWifi(revision,new Error("La conexión SSE de Firebase terminó."));
+      };
+      renovacionEscuchaFirebaseWifi=setTimeout(function(){
+        if(revision===revisionEscuchaFirebaseWifi)conectarEscuchaFirebaseWifi();
+      },45*60*1000);
+    }).catch(function(err){
+      reintentarEscuchaFirebaseWifi(revision,err);
+    });
+  }
   function estadoWifi(texto) {
     var el=document.getElementById("bleWifiEstado");
     if(el)el.textContent=texto;
@@ -330,7 +471,7 @@ var mxTelemetriaBLE = (function() {
       throw new Error("No se guardó localmente el evento GPS; no se enviará ACK: "+err.message);
     }
   }
-  function eventoEnDatos(evento, muestra, datos, buffered) {
+  function eventoEnDatos(evento, muestra, datos, buffered, confirmar) {
     if(!evento||["lap","sector","fall"].indexOf(evento.kind)<0||
       !Number.isSafeInteger(Number(evento.lapSeq))||Number(evento.lapSeq)<=0)
       throw new Error("El evento GPS recibido no tiene tipo o lapSeq válido.");
@@ -344,7 +485,7 @@ var mxTelemetriaBLE = (function() {
         {modelo:vehiculo().modelo||"",dorsal:vehiculo().dorsal||"1",disc:item.categoria},
       setup_snapshot:item.meta.setup_snapshot||null,fin:Number(item.meta.fin)||0};
     var persistido=persistirEventoGps(eventoPersistente);
-    confirmarEventoGps(evento);
+    if(confirmar!==false)confirmarEventoGps(evento);
     if(item) {
       mejorAntes=Number(item.datos.mejorVueltaGpsMs)||Infinity;
       if(!Array.isArray(item.datos.eventosGps))item.datos.eventosGps=[];
@@ -420,7 +561,7 @@ var mxTelemetriaBLE = (function() {
     if(evento.kind==="lap") {
       var sectores=mxTrazadoGps.aprenderSectores(evento,fecha-(Number(evento.tiempoVueltaMs)||0),
         item&&item.datos.muestrasCron?item.datos.muestrasCron.map(muestraMapa).filter(Boolean):[]);
-      if(sectores)enviarComandoDispositivo(sectores).then(function(){
+      if(sectores&&(confirmar!==false||wifiFirebase))enviarComandoDispositivo(sectores).then(function(){
         trackGpsSincronizado=true;trackReintentoAt=0;mxTrazadoGps.confirmarMeta();
       }).catch(function(err){
         trackGpsSincronizado=false;trackReintentoAt=Date.now()+5000;
@@ -611,12 +752,16 @@ var mxTelemetriaBLE = (function() {
   }
   function revisarVigencia() {
     var conectada=!!(dispositivo && dispositivo.gatt.connected && caracteristica);
-    var fresca=conectada && ultimaMuestra && ultimaMuestraTs>0 && Date.now()-ultimaMuestraTs<=3000;
+    var ahora=Date.now(),wifiFresca=ultimaMuestraWifiAt>0&&ahora-ultimaMuestraWifiAt<=3000;
+    var bleFresca=conectada&&ultimaMuestra&&ultimaMuestraTs>0&&ahora-ultimaMuestraTs<=3000;
+    var fresca=bleFresca||wifiFresca;
     if(fresca) {
       if(!muestrasFrescas){muestrasFrescas=true;hablarEstadoTelemetria("Telemetría conectada");}
-    } else if(conectada && Date.now()-(ultimaMuestraTs||conexionDesde)>3000) {
+    } else if(conectada&&ahora-(ultimaMuestraTs||conexionDesde)>3000||
+      ultimaMuestraWifiAt>0&&ahora-ultimaMuestraWifiAt>3000) {
       if(muestrasFrescas) {
         muestrasFrescas=false;ultimaMuestra=null;ultimaCruda=null;ultimaMedicion=null;ultimaMuestraTs=0;
+        wifiDispositivo=false;wifiFirebase=false;pintarEstadoWifi();
         mxTrazadoGps.perdida();
         var vacia={sats:null};Object.keys(rangos).forEach(function(k){vacia[k]=null;});
         pintar(vacia,null);estadoSinMuestras("🔴 DESCONECTADO");
@@ -1544,7 +1689,9 @@ var mxTelemetriaBLE = (function() {
       if(buffer.length>65536){buffer="";decoder=new TextDecoder();throw new Error("Paquete BLE incompleto demasiado largo.");}
       if(ultima){var recuperada=!muestrasFrescas;ultimaMuestra=ultima.muestra;ultimaCruda=ultima.cruda;ultimaMedicion=ultima.datos;ultimaMuestraTs=Date.now();muestrasFrescas=true;
         if(ultima.muestra.roll!==null)maximaEnVivo=maximaEnVivo===null?Math.abs(ultima.muestra.roll):Math.max(maximaEnVivo,Math.abs(ultima.muestra.roll));
-        estado("🟢 EN VIVO",true);pintarAlias();pintar(ultima.muestra,ultima.datos);alertar(ultima.muestra);
+        estado("🟢 EN VIVO",true);
+        document.querySelectorAll(".ble-acceso-estado").forEach(function(el){el.textContent="🟢 EN VIVO";});
+        pintarAlias();pintar(ultima.muestra,ultima.datos);alertar(ultima.muestra);
         if(recuperada)hablarEstadoTelemetria("Telemetría conectada");}
     } catch(err){console.error("No se pudo procesar la telemetría BLE:",err);aviso("Error de telemetría: "+err.message);}
   }
@@ -1678,6 +1825,8 @@ var mxTelemetriaBLE = (function() {
   window.addEventListener("online",function(){if(ocultarUbicacion && localStorage.getItem("mxp_ble_retirar_gps_"+uid)==="1" && !(typeof modoDemo!=="undefined" && modoDemo))retirarGpsPublico();});
   ultimoVehiculoHUD=vehiculo().mxVehiculoId||"";
   rehidratarEventosGps();
+  conectarEscuchaFirebaseWifi();
+  if(vehiculo().bleDeviceId&&navigator.bluetooth&&typeof navigator.bluetooth.getDevices==="function")recuperar();
   pintarAlias();timerEmision=setInterval(emitir,1500);timerVigencia=setInterval(revisarVigencia,500);
   timerSesionWifi=setInterval(function(){
     if(!dispositivo||!dispositivo.gatt.connected||!caracteristicaRx)return;
@@ -1705,6 +1854,7 @@ var mxTelemetriaBLE = (function() {
   });
   window.addEventListener("pagehide",function(){
     paginaSuspendida=true;
+    cerrarEscuchaFirebaseWifi();
     if(caracteristicaRx&&dispositivo&&dispositivo.gatt.connected)
       enviarComandoBLE(payloadSesionWifi(false)).catch(function(err){
         console.error("No se pudo pausar la publicación Wi-Fi al cerrar la app:",err);
@@ -1718,6 +1868,7 @@ var mxTelemetriaBLE = (function() {
   window.addEventListener("pageshow",function(ev){
     if(!ev.persisted)return;
     paginaSuspendida=false;
+    conectarEscuchaFirebaseWifi();
     if(!timerEmision)timerEmision=setInterval(emitir,1500);
     if(!timerVigencia)timerVigencia=setInterval(revisarVigencia,500);
   });
