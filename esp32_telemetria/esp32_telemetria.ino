@@ -17,6 +17,7 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
+#include <esp_wifi.h>
 #include <string>
 #include <esp_random.h>
 #include <esp_timer.h>
@@ -45,9 +46,8 @@ static const uint32_t MPU_DLPF_HZ = 42;
 static const uint8_t PWM_PINS[] = {2, 4};
 static const size_t PWM_CHANNEL_COUNT = sizeof(PWM_PINS) / sizeof(PWM_PINS[0]);
 static const uint32_t SAMPLE_MS = 100;
-static const uint32_t WIFI_LIVE_MS = 200;
+static const uint32_t WIFI_LIVE_MS = 500;
 static const uint32_t WIFI_COMMAND_MS = 1500;
-static const uint32_t WIFI_RETRY_MS = 10000;
 static const uint32_t WIFI_PUBLISH_LEASE_MS = 60000;
 static const uint32_t FIREBASE_TIMEOUT_MS = 1200;
 static const char *FIREBASE_ROOT = "https://metropolitano2-fb8ff-default-rtdb.europe-west1.firebasedatabase.app/mx_pro";
@@ -553,7 +553,7 @@ static bool firebasePublishEnabled = false, firebaseHideLocation = true, firebas
 static bool firebaseClearPublicPending = false;
 static uint16_t firebaseTokenExpected = 0;
 static uint32_t firebasePublishLeaseAt = 0, lastWifiLiveAt = 0, lastWifiCommandAt = 0,
-  lastWifiReconnectAt = 0, firebaseRetryAt = 0, lastFirebaseOkLogAt = 0;
+  firebaseRetryAt = 0, lastFirebaseOkLogAt = 0;
 static char lastCloudCommandId[48] = "";
 static bool buzzerReady = false, buzzerActive = false;
 static uint32_t lastRedLedToggleAt = 0, nextGreenLapToggleAt = 0;
@@ -1810,7 +1810,6 @@ static bool procesarComandoTexto(const char *command) {
     wifiPasswordConfigurada = true;
     WiFi.disconnect();
     WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
-    lastWifiReconnectAt = millis();
     Monitor.println("Wi-Fi: credenciales guardadas en Preferences; conectando.");
     bleWifiConfigAckPending = true;
     return true;
@@ -2386,6 +2385,13 @@ static void cargarPreferenciasTelemetria() {
 }
 
 static void iniciarWiFi() {
+  WiFi.mode(WIFI_STA);
+  WiFi.setTxPower(WIFI_POWER_19_5dBm);
+  WiFi.setAutoReconnect(true);
+  esp_err_t powerSaveResult = esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+  if (powerSaveResult != ESP_OK)
+    Monitor.printf("Wi-Fi/BLE: no se pudo activar ahorro minimo (%s).\n",
+      esp_err_to_name(powerSaveResult));
   if (!wifiSsid.length()) {
     Monitor.println("Wi-Fi: configura el SSID desde Ajustes de Telemetria.");
     return;
@@ -2394,11 +2400,7 @@ static void iniciarWiFi() {
     Monitor.println("Wi-Fi: no hay contraseña guardada; configúrala una vez desde Telemetría.");
     return;
   }
-  WiFi.mode(WIFI_STA);
-  WiFi.setTxPower(WIFI_POWER_19_5dBm);
-  WiFi.setAutoReconnect(true);
   WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
-  lastWifiReconnectAt = millis();
   Monitor.printf("Wi-Fi: conectando a SSID guardado (%u caracteres).\n",
     (unsigned)wifiSsid.length());
 }
@@ -2506,12 +2508,8 @@ static void publicarEventoFirebase(const RecorderRecord &event) {
 }
 
 static void serviceFirebase(uint32_t now, const Sample &sample) {
-  if (wifiSsid.length() && WiFi.status() != WL_CONNECTED &&
-      (uint32_t)(now - lastWifiReconnectAt) >= WIFI_RETRY_MS) {
-    WiFi.reconnect();
-    lastWifiReconnectAt = now;
-  }
-  if (WiFi.status() != WL_CONNECTED) {
+  wl_status_t wifiStatus = WiFi.status();
+  if (wifiStatus != WL_CONNECTED) {
     if (firebaseHttpReady) cerrarFirebaseHttp();
     firebaseServerReady = false;
     return;
@@ -2937,6 +2935,8 @@ void serviceBle(uint32_t now) {
 
 void setup() {
   Monitor.begin(115200);
+  cargarPreferenciasTelemetria();
+  iniciarWiFi();
   bootId = esp_random();
   rxBuffer.reserve(sizeof(rxCommand) - 1);
   loadRecorderStorage();
@@ -2964,11 +2964,6 @@ void setup() {
   }
   escanearBusI2c();
   mpuReady = iniciarMpu();
-  cargarPreferenciasTelemetria();
-  WiFi.mode(WIFI_STA);
-  WiFi.setTxPower(WIFI_POWER_19_5dBm);
-  WiFi.setAutoReconnect(true);
-  iniciarWiFi();
   NimBLEDevice::init("METROPOLITANO-BLE");
   NimBLEDevice::setMTU(256);
   if (!NimBLEDevice::setPower(ESP_PWR_LVL_P9)) Monitor.println("BLE: no se pudo fijar potencia +9 dBm.");
@@ -2983,8 +2978,8 @@ void setup() {
   rxCharacteristic->setCallbacks(&rxCallbacks);
   bleServer->start();
   NimBLEAdvertising *advertising = NimBLEDevice::getAdvertising();
-  advertising->setMinInterval(0x20);
-  advertising->setMaxInterval(0x30);
+  advertising->setMinInterval(0xA0);
+  advertising->setMaxInterval(0x140);
   advertising->enableScanResponse(true);
   if (!advertising->addServiceUUID(SERVICE_UUID)) Monitor.println("BLE: service advertising failed");
   if (!advertising->setName("METROPOLITANO-BLE")) Monitor.println("BLE: advertising name failed");

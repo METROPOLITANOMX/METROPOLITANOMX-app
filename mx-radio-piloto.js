@@ -121,9 +121,9 @@ var mxTelemetriaBLE = (function() {
       ultimaMuestraTs=Date.now();muestrasFrescas=true;
       if(ultimaMuestra.roll!==null)
         maximaEnVivo=maximaEnVivo===null?Math.abs(ultimaMuestra.roll):Math.max(maximaEnVivo,Math.abs(ultimaMuestra.roll));
-      estado("📡 Conectado por Wi-Fi",true);
-      document.querySelectorAll(".ble-acceso-estado").forEach(function(el){el.textContent="📡 Conectado por Wi-Fi";});
-      aviso("📡 Conectado por Wi-Fi");
+      estado("📡 WI-FI EN VIVO",true);
+      document.querySelectorAll(".ble-acceso-estado").forEach(function(el){el.textContent="📡 WI-FI EN VIVO";});
+      aviso("📡 WI-FI EN VIVO");
       pintarAlias();pintar(ultimaMuestra,ultimaMedicion);alertar(ultimaMuestra);
       if(recuperada)hablarEstadoTelemetria("Telemetría Wi-Fi conectada");
     } catch(err) {
@@ -401,7 +401,7 @@ var mxTelemetriaBLE = (function() {
   function pintarEstadoWifi() {
     estadoWifi(!wifiDispositivo?"Wi-Fi ESP32: desconectado":
       !wifiFirebase?"Wi-Fi conectado; Firebase aún no verificado":
-      "Wi-Fi y Firebase ESP32: conectados");
+      "📡 WI-FI EN VIVO · Firebase ESP32 conectado");
   }
   function payloadSesionWifi(compartir) {
     return {cmd:"fb_session",share:compartir===undefined?!!publicar:!!compartir,hideGps:false,

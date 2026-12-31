@@ -1599,6 +1599,11 @@ function volverPiloto() {
     actualizarAtrasModalPilotoP();
     return;
   }
+  if(document.body.classList.contains("vista-en-pista") &&
+      typeof volverPistaLaneP==="function") {
+    volverPistaLaneP();
+    return;
+  }
   if (_vistaPiloto === "garaje") {
     var panelGaraje = document.querySelector("#sec_garaje #slotGaraje .garaje-acordeon[open], #sec_garaje>#parqueBateriasP[open]");
     if (panelGaraje) {

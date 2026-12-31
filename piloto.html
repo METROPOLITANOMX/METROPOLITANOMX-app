@@ -198,7 +198,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
   <div class="tabs">
     <div id="avisoDemoP" role="status" hidden style="position:relative;z-index:3;background:#302600;color:#fff;padding:7px;text-align:center;font-size:14px"></div>
     <button id="tShow" class="tab act" onclick="vibrar();verTab('showroom')"><span aria-hidden="true">🏍️</span><span>Showroom</span></button>
-    <button id="tSala" class="tab" onclick="vibrar();desbloquearAudioP(false);verTab('sala')"><span aria-hidden="true">🏁</span><span>PISTA</span></button>
+    <button id="tSala" class="tab" onclick="vibrar();desbloquearAudioP(false);verTab('sala')"><span aria-hidden="true">🏁</span><span>PIT LANE</span></button>
     <button id="tGar" class="tab" onclick="vibrar();verTab('garaje')"><span aria-hidden="true">🏍️</span><span>GARAJE</span></button>
     <button id="tIng" class="tab" onclick="vibrar();verTab('ingeniero')"><span aria-hidden="true">🎙️</span><span>INGENIERO</span></button>
     <button id="tTmp" class="tab" onclick="vibrar();verTab('tiempos')"><span aria-hidden="true">📊</span><span>DATOS</span></button>
@@ -937,7 +937,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   ["mx-auth.js?v=202612160400","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612281515-hw-status",
    "mx-radio.js?v=202612190213","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612181330",
    "mx-garaje.js?v=202612271530-garage-wizard","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612281800-blackbox","mx-piloto.js?v=202612281500-phase3-data-engineer","mx-telemetria-trazado.js?v=202612281423-gps-private-marker-ride-filter","mx-radio-piloto.js?v=202612281800-blackbox",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612281800-blackbox","mx-piloto.js?v=202612312123-pit-lane-back","mx-telemetria-trazado.js?v=202612281423-gps-private-marker-ride-filter","mx-radio-piloto.js?v=202612312123-wifi-pit-lane",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
