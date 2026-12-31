@@ -46,10 +46,11 @@ static const uint32_t MPU_DLPF_HZ = 42;
 static const uint8_t PWM_PINS[] = {2, 4};
 static const size_t PWM_CHANNEL_COUNT = sizeof(PWM_PINS) / sizeof(PWM_PINS[0]);
 static const uint32_t SAMPLE_MS = 100;
-static const uint32_t WIFI_LIVE_MS = 500;
-static const uint32_t WIFI_COMMAND_MS = 1500;
+static const uint32_t WIFI_LIVE_MS = 600;
+static const uint32_t WIFI_COMMAND_MS = 4000;
 static const uint32_t WIFI_PUBLISH_LEASE_MS = 60000;
-static const uint32_t FIREBASE_TIMEOUT_MS = 1200;
+static const uint32_t FIREBASE_TIMEOUT_MS = 800;
+static const uint32_t FIREBASE_MIN_REQUEST_GAP_MS = 100;
 static const char *FIREBASE_ROOT = "https://metropolitano2-fb8ff-default-rtdb.europe-west1.firebasedatabase.app/mx_pro";
 static const char GTS_ROOT_R1[] =
   "-----BEGIN CERTIFICATE-----\n"
@@ -553,7 +554,7 @@ static bool firebasePublishEnabled = false, firebaseHideLocation = true, firebas
 static bool firebaseClearPublicPending = false;
 static uint16_t firebaseTokenExpected = 0;
 static uint32_t firebasePublishLeaseAt = 0, lastWifiLiveAt = 0, lastWifiCommandAt = 0,
-  firebaseRetryAt = 0, lastFirebaseOkLogAt = 0;
+  firebaseRetryAt = 0, lastFirebaseOkLogAt = 0, lastFirebaseRequestAt = 0;
 static char lastCloudCommandId[48] = "";
 static bool buzzerReady = false, buzzerActive = false;
 static uint32_t lastRedLedToggleAt = 0, nextGreenLapToggleAt = 0;
@@ -563,7 +564,8 @@ struct BeepStep { uint16_t frequency, duration, pause; };
 static BeepStep beepQueue[12] = {};
 static uint8_t beepHead = 0, beepCount = 0;
 static uint32_t beepEndsAt = 0, beepNextAt = 0;
-static uint32_t gpsOverflows = 0, lastDiagnosticAt = 0, lastDroppedReported = 0, lastGpsByteAt = 0;
+static uint32_t gpsOverflows = 0, lastDiagnosticAt = 0, lastHeapDiagnosticAt = 0,
+  lastDroppedReported = 0, lastGpsByteAt = 0;
 static bool haveGpsBytes = false;
 static const uint32_t GPS_BAUDS[] = {115200, 9600, 38400, 57600, 4800};
 static uint8_t gpsBaudIndex = 0;
@@ -1063,7 +1065,6 @@ void printDiagnostics(uint32_t now) {
     !firebaseDeviceReady ? "sin vincular" :
       firebaseServerReady ? "OK (200)" : "ruta vinculada; pendiente",
     buzzerReady ? "listo" : "no disponible");
-
   Monitor.printf("GPS GPIO6 RX / GPIO7 TX: %lu baud bytes=%lu checksum_ok=%lu checksum_error=%lu fix=%lu overflow=%lu tipo=%s\n",
     (unsigned long)gpsCurrentBaud,
     (unsigned long)gps.charsProcessed(), (unsigned long)gps.passedChecksum(),
@@ -2062,6 +2063,7 @@ static bool prepararFirebaseHttp(const String &endpoint) {
 static int enviarFirebase(HTTPClient &http, bool &ready, const char *method,
     const String &body, String *response = nullptr) {
   int code = body.length() ? http.sendRequest(method, body) : http.sendRequest(method);
+  lastFirebaseRequestAt = millis();
   if (code < 0) {
     Monitor.printf("Firebase %s: error de transporte %d (%s).\n",
       method, code, http.errorToString(code).c_str());
@@ -2145,6 +2147,7 @@ static void blackboxSubirFirebase(uint32_t now) {
       (unsigned)LittleFS.usedBytes(), (unsigned)LittleFS.totalBytes());
     blackboxLastStatusAt = now;
     blackboxEnviarFirebase("_state", "PUT", String(blackboxFirebaseBody));
+    return;
   }
   if (blackboxDeleteCloudId.length()) {
     if (blackboxEnviarFirebase(blackboxDeleteCloudId, "DELETE", "") == 200) {
@@ -2385,8 +2388,14 @@ static void cargarPreferenciasTelemetria() {
 }
 
 static void iniciarWiFi() {
+  WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
+    if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+      Monitor.printf("Wi-Fi STA desconectado: motivo=%u heap=%u bytes\n",
+        (unsigned)info.wifi_sta_disconnected.reason, (unsigned)ESP.getFreeHeap());
+    }
+  });
   WiFi.mode(WIFI_STA);
-  WiFi.setTxPower(WIFI_POWER_19_5dBm);
+  WiFi.setTxPower(WIFI_POWER_15dBm);
   WiFi.setAutoReconnect(true);
   esp_err_t powerSaveResult = esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
   if (powerSaveResult != ESP_OK)
@@ -2515,46 +2524,59 @@ static void serviceFirebase(uint32_t now, const Sample &sample) {
     return;
   }
   if (firebaseRetryAt && (int32_t)(now - firebaseRetryAt) < 0) return;
+  if (lastFirebaseRequestAt &&
+      (uint32_t)(now - lastFirebaseRequestAt) < FIREBASE_MIN_REQUEST_GAP_MS) return;
   if (!firebaseDeviceReady && firebasePublishEnabled &&
       (int32_t)(now - firebasePublishLeaseAt) >= 0) {
     firebasePublishEnabled = false;
     firebaseClearPublicPending = true;
     Monitor.println("Firebase: expiró el permiso temporal para compartir.");
   }
-  if (!prepararFirebaseHttp(firebaseUrl)) return;
-  if (firebaseClearPublicPending) retirarMuestraFirebase();
+  if (firebaseClearPublicPending) {
+    if (prepararFirebaseHttp(firebaseUrl)) retirarMuestraFirebase();
+    return;
+  }
   if (firebasePublishEnabled && (uint32_t)(now - lastWifiLiveAt) >= WIFI_LIVE_MS) {
-    enviarMuestraFirebase(sample);
+    if (prepararFirebaseHttp(firebaseUrl)) enviarMuestraFirebase(sample);
+    return;
   }
   if (firebaseDeviceReady && firebasePublishEnabled) {
     const RecorderRecord *event = siguienteEventoPendiente();
-    if (event) publicarEventoFirebase(*event);
-  }
-  if (firebaseDeviceReady) blackboxSubirFirebase(now);
-  if (!prepararFirebaseHttp(firebaseCommandsUrl)) return;
-  if ((uint32_t)(now - lastWifiCommandAt) >= WIFI_COMMAND_MS) {
-    lastWifiCommandAt = now;
-    String response;
-    if (enviarFirebase(firebaseHttp, firebaseHttpReady, "GET", "", &response) != 200) return;
-    char command[sizeof(rxCommand)], commandId[sizeof(lastCloudCommandId)];
-    if (!jsonObjectField(response.c_str(), "command", command, sizeof(command)) ||
-        !jsonStringField(command, "id", commandId, sizeof(commandId)) || !commandId[0]) return;
-    if (strcmp(commandId, lastCloudCommandId) != 0) {
-      if (!procesarComandoTexto(command)) return;
-      strncpy(lastCloudCommandId, commandId, sizeof(lastCloudCommandId) - 1);
-      lastCloudCommandId[sizeof(lastCloudCommandId) - 1] = '\0';
-      if (wifiPrefs.begin("mx_telemetria", false)) {
-        wifiPrefs.putString("lastCmd", lastCloudCommandId);
-        wifiPrefs.end();
-      }
+    if (event) {
+      publicarEventoFirebase(*event);
+      return;
     }
-    String ack = "{\"ack\":\"" + jsonEscaped(String(commandId)) +
-      "\",\"wifi\":true,\"firebase\":true,\"ts\":{\".sv\":\"timestamp\"}}";
-    if (prepararFirebaseHttp(firebaseStatusUrl))
-      enviarFirebase(firebaseHttp, firebaseHttpReady, "PATCH", ack);
-    if (prepararFirebaseHttp(firebaseCommandsUrl))
-      enviarFirebase(firebaseHttp, firebaseHttpReady, "PATCH", "{\"command\":null}");
   }
+  if (firebaseDeviceReady) {
+    uint32_t requestBeforeBlackbox = lastFirebaseRequestAt;
+    blackboxSubirFirebase(now);
+    if (lastFirebaseRequestAt != requestBeforeBlackbox) return;
+    if (firebaseRetryAt && (int32_t)(now - firebaseRetryAt) < 0) return;
+  }
+  if (!firebaseDeviceReady ||
+      (uint32_t)(now - lastWifiCommandAt) < WIFI_COMMAND_MS) return;
+  if (!prepararFirebaseHttp(firebaseCommandsUrl)) return;
+  lastWifiCommandAt = now;
+  String response;
+  if (enviarFirebase(firebaseHttp, firebaseHttpReady, "GET", "", &response) != 200) return;
+  char command[sizeof(rxCommand)], commandId[sizeof(lastCloudCommandId)];
+  if (!jsonObjectField(response.c_str(), "command", command, sizeof(command)) ||
+      !jsonStringField(command, "id", commandId, sizeof(commandId)) || !commandId[0]) return;
+  if (strcmp(commandId, lastCloudCommandId) != 0) {
+    if (!procesarComandoTexto(command)) return;
+    strncpy(lastCloudCommandId, commandId, sizeof(lastCloudCommandId) - 1);
+    lastCloudCommandId[sizeof(lastCloudCommandId) - 1] = '\0';
+    if (wifiPrefs.begin("mx_telemetria", false)) {
+      wifiPrefs.putString("lastCmd", lastCloudCommandId);
+      wifiPrefs.end();
+    }
+  }
+  String ack = "{\"ack\":\"" + jsonEscaped(String(commandId)) +
+    "\",\"wifi\":true,\"firebase\":true,\"ts\":{\".sv\":\"timestamp\"}}";
+  if (prepararFirebaseHttp(firebaseStatusUrl))
+    enviarFirebase(firebaseHttp, firebaseHttpReady, "PATCH", ack);
+  if (prepararFirebaseHttp(firebaseCommandsUrl))
+    enviarFirebase(firebaseHttp, firebaseHttpReady, "PATCH", "{\"command\":null}");
 }
 
 static double productoCruz(double ax, double ay, double bx, double by) {
@@ -3043,5 +3065,9 @@ void loop() {
   serviceBuzzer(now);
   serviceBle(now);
   printDiagnostics(now);
+  if ((uint32_t)(now - lastHeapDiagnosticAt) >= 1000) {
+    lastHeapDiagnosticAt = now;
+    Monitor.printf("Heap libre: %u bytes\n", (unsigned)ESP.getFreeHeap());
+  }
   delay(1);
 }

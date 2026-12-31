@@ -2170,7 +2170,7 @@ var mxTelemetriaBLE = (function() {
   }
   function recuperar() {
     var m=vehiculo(), id=m.bleDeviceId, turno=generacion;
-    if(!id || dispositivo || conectando || seleccionando || typeof modoDemo!=="undefined" && modoDemo)return;
+    if(!reconectar || !id || dispositivo || conectando || seleccionando || typeof modoDemo!=="undefined" && modoDemo)return;
     if(!navigator.bluetooth || typeof navigator.bluetooth.getDevices!=="function"){
       aviso("Este navegador no permite recuperar automáticamente el módulo. Pulsa TELEMETRÍA BLE y selecciónalo.");return;
     }
@@ -2191,7 +2191,6 @@ var mxTelemetriaBLE = (function() {
   ultimoVehiculoHUD=vehiculo().mxVehiculoId||"";
   rehidratarEventosGps();
   conectarEscuchaFirebaseWifi();
-  if(vehiculo().bleDeviceId&&navigator.bluetooth&&typeof navigator.bluetooth.getDevices==="function")recuperar();
   pintarAlias();timerEmision=setInterval(emitir,1500);timerVigencia=setInterval(revisarVigencia,500);
   timerSesionWifi=setInterval(function(){
     if(!dispositivo||!dispositivo.gatt.connected||!caracteristicaRx)return;
@@ -2336,7 +2335,7 @@ var mxTelemetriaBLE = (function() {
       seleccionando=true;var motoElegida=vehiculo();
       estado("Comprobando conexión Wi-Fi...",false);
       aviso("Comprobando telemetría Wi-Fi antes de abrir Bluetooth...");
-      return esperarWifiEnVivo(2500).then(function(wifiConectado){
+      return esperarWifiEnVivo(4000).then(function(wifiConectado){
         if(wifiConectado) {
           estado("📡 Conectado por Wi-Fi",true);
           aviso("📡 Conectado por Wi-Fi");
@@ -2408,7 +2407,6 @@ var mxTelemetriaBLE = (function() {
       }
       pintarAlias();
       if(vehiculoConectado && vehiculoConectado!==vehiculo().mxVehiculoId)desconectar();
-      if(vehiculo().bleDeviceId&&navigator.bluetooth&&typeof navigator.bluetooth.getDevices==="function")recuperar();
     },
     etiquetar:function(){
       var m=vehiculo(), nombre=prompt("Etiqueta del módulo de este vehículo:",m.bleAlias||"");
