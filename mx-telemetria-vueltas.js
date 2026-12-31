@@ -384,7 +384,10 @@ var mxTelemetriaVueltas = (function() {
     try {locales=propias(disc,circ);}
     catch(err){console.error("No se pudieron cargar las vueltas propias:",err);estudioEstado(err.message);estudioDibujar();return;}
     locales.forEach(function(v,i){
-      var id="local"+i, etiqueta="Vuelta propia · "+fmt(v.ms)+" · "+new Date(Number(v.inicio)||Date.now()).toLocaleString("es-ES");
+      var id="local"+i, etiqueta=v.tipo==="cajaNegra"?
+        "📦 "+new Date(Number(v.inicio)||Date.now()).toLocaleString("es-ES",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+
+          " · Caja Negra ("+Math.floor(Number(v.ms)/60000)+"m "+String(Math.floor(Number(v.ms)/1000)%60).padStart(2,"0")+"s)":
+        "Vuelta propia · "+fmt(v.ms)+" · "+new Date(Number(v.inicio)||Date.now()).toLocaleString("es-ES");
       estudioOpciones[id]={vuelta:v};estudioOpcion(a,id,etiqueta);estudioOpcion(b,id,etiqueta);
     });
     if(locales.length){
@@ -617,6 +620,24 @@ var mxTelemetriaVueltas = (function() {
           estudioTips.forEach(function(t,i){
             var lat=estudioValor(v,7,t.progreso),lon=estudioValor(v,8,t.progreso);
             if(lat!==null&&lon!==null)L.marker([lat,lon],{icon:L.divIcon({className:"ble-estudio-tip-marker",html:String(i+1),iconSize:[26,26],iconAnchor:[13,13]})}).addTo(estudioLeafletTrazadas);
+          });
+          v.muestras.forEach(function(m,j){
+            var flags=Number(m[16])||0;
+            [[1,"META","🏁"],[2,"CAÍDA","⚠️"],[4,"SALTO","🚀"]].forEach(function(evento){
+              if(!(flags&evento[0])||!Number.isFinite(m[7])||!Number.isFinite(m[8]))return;
+              var marcador=L.marker([m[7],m[8]],{icon:L.divIcon({
+                className:"ble-estudio-event-marker",html:evento[2],iconSize:[28,28],iconAnchor:[14,14]
+              })}).bindTooltip(evento[1]);
+              marcador.on("click",function(){
+                var progreso=estudioProgresoMuestra(v,j);
+                if(progreso===null)return;
+                estudioCursor=progreso;
+                var control=document.getElementById("bleEstudioCursor");
+                if(control)control.value=Math.round(progreso*1000);
+                estudioDibujar();
+              });
+              marcador.addTo(estudioLeafletTrazadas);
+            });
           });
         }
       });

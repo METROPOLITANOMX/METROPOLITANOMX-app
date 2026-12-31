@@ -10,6 +10,7 @@
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 #include <Preferences.h>
+#include <LittleFS.h>
 #include <TinyGPSPlus.h>
 #include <SoftwareSerial.h>
 #include <Wire.h>
@@ -22,6 +23,7 @@
 #include <math.h>
 struct Sample;
 struct RecorderRecord;
+struct BlackboxTransfer;
 #if ARDUINO_USB_CDC_ON_BOOT
 #define Monitor Serial
 #else
@@ -400,6 +402,34 @@ struct RecorderRecord {
   float fullThrottlePct;
   double lat, lon;
 };
+#pragma pack(push, 1)
+struct BlackboxHeader {
+  char magic[4];
+  uint16_t version;
+  uint16_t sampleSize;
+  uint64_t startTimestampMs;
+  uint32_t reserved;
+};
+struct BlackboxSample {
+  uint64_t timestampMs;
+  int32_t latitudeE7, longitudeE7;
+  uint16_t speedCentiKmh;
+  int16_t rollCentiDeg, pitchCentiDeg;
+  int16_t gxMilli, gyMilli, gzMilli;
+  uint8_t gasPct, rearBrakePct, frontBrakePct;
+  int8_t directionPct;
+  uint8_t eventFlags;
+};
+#pragma pack(pop)
+static_assert(sizeof(BlackboxSample) == 33, "Blackbox sample format changed");
+static const uint8_t BLACKBOX_EVENT_META = 1, BLACKBOX_EVENT_FALL = 2,
+  BLACKBOX_EVENT_JUMP = 4;
+static const size_t BLACKBOX_WIFI_RECORDS_PER_CHUNK = 24;
+static const size_t BLACKBOX_BLE_RECORDS_PER_CHUNK = 4;
+static const uint32_t BLACKBOX_STOP_MS = 30000;
+static const uint32_t BLACKBOX_JUMP_CONFIRM_MS = 200;
+static const uint32_t BLACKBOX_RETRY_MS = 30000;
+static const uint32_t BLACKBOX_WIFI_CHUNK_MS = 200;
 static const size_t RECORDER_CAPACITY = 50;
 static TrackConfig trackConfig = {};
 static RecorderRecord recorderRecords[RECORDER_CAPACITY] = {};
@@ -407,6 +437,30 @@ static Sample firebaseLatestSample = {};
 static size_t recorderHead = 0, recorderCount = 0;
 static uint32_t recorderSequence = 0, recorderAckSequence = 0;
 static bool recorderReady = false;
+struct BlackboxTransfer {
+  bool active, metaSent, waitingAck;
+  String id, path;
+  uint32_t sampleCount, chunkCount, nextChunk, lastActivityAt;
+  uint64_t startTimestampMs, endTimestampMs;
+  File file;
+};
+static bool blackboxFsReady = false, blackboxRecording = false;
+static bool blackboxJumpLatched = false;
+static uint32_t blackboxStoppedAt = 0, blackboxLowGStartedAt = 0,
+  blackboxLastFlushAt = 0, blackboxWifiNextAt = 0, blackboxLastStatusAt = 0;
+static uint32_t blackboxSessionRecords = 0;
+static uint64_t blackboxLastTimestampMs = 0;
+static String blackboxActivePath, blackboxDeleteCloudId;
+static File blackboxActiveFile;
+static BlackboxTransfer blackboxWifiTransfer = {}, blackboxBleTransfer = {};
+static bool blackboxSyncEmptyPending = false, sendingBlackboxChunk = false;
+static uint8_t blackboxPendingEvents = 0;
+static double blackboxEventLatitude = MISSING, blackboxEventLongitude = MISSING;
+static bool blackboxBleTurn = true;
+static uint8_t blackboxBleFrameKind = 0;
+static bool sendingActive = false;
+static char jsonLine[1280];
+static size_t jsonLength = 0, jsonOffset = 0;
 static float manualRollOffset = 0, manualPitchOffset = 0;
 static bool manualTareSet = false;
 static uint64_t gpsEpochAtReception = 0, gpsMonotonicAtReception = 0;
@@ -1379,6 +1433,314 @@ static bool deviceTokenValido(const char *value) {
   return true;
 }
 
+static bool blackboxGpsValido(const Sample &sample) {
+  return sample.gpsFixFresh && sample.sats >= 5 &&
+    sample.lat != MISSING && sample.lon != MISSING &&
+    isfinite(sample.lat) && isfinite(sample.lon) &&
+    fabs(sample.lat) <= 90 && fabs(sample.lon) <= 180;
+}
+
+static String blackboxNombreArchivo(uint64_t timestampMs) {
+  char nombre[48];
+  if (timestampMs >= 1700000000000ULL) {
+    time_t seconds = (time_t)(timestampMs / 1000);
+    struct tm utc = {};
+    if (gmtime_r(&seconds, &utc)) {
+      snprintf(nombre, sizeof(nombre), "/bb_%04d%02d%02d_%02d%02d%02d.bin",
+        utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday,
+        utc.tm_hour, utc.tm_min, utc.tm_sec);
+      return String(nombre);
+    }
+  }
+  snprintf(nombre, sizeof(nombre), "/bb_utc_unknown_%010lu.bin", (unsigned long)millis());
+  return String(nombre);
+}
+
+static void blackboxLimpiarDescargados() {
+  if (!blackboxFsReady) return;
+  size_t total = LittleFS.totalBytes();
+  if (!total) return;
+  size_t usado = LittleFS.usedBytes();
+  while (usado * 100 / total > 80) {
+    File root = LittleFS.open("/");
+    if (!root) return;
+    String masAntiguo;
+    File entry = root.openNextFile();
+    while (entry) {
+      String nombre = String(entry.name());
+      entry.close();
+      if (nombre.endsWith(".done") && (!masAntiguo.length() || nombre < masAntiguo))
+        masAntiguo = nombre;
+      entry = root.openNextFile();
+    }
+    root.close();
+    if (!masAntiguo.length()) break;
+    if (!LittleFS.remove(masAntiguo)) {
+      Monitor.printf("Caja negra: no se pudo borrar archivo descargado %s.\n",
+        masAntiguo.c_str());
+      break;
+    }
+    usado = LittleFS.usedBytes();
+  }
+}
+
+static bool blackboxIniciarFS() {
+  blackboxFsReady = LittleFS.begin(true);
+  if (!blackboxFsReady) {
+    Monitor.println("Caja negra LittleFS: error al montar/crear el sistema de archivos.");
+    return false;
+  }
+  blackboxLimpiarDescargados();
+  size_t total = LittleFS.totalBytes(), usado = LittleFS.usedBytes();
+  Monitor.printf("LittleFS montado: %u/%u bytes usados; grabacion autonoma lista.\n",
+    (unsigned)usado, (unsigned)total);
+  return true;
+}
+
+static bool blackboxBuscarPendiente(String &salida) {
+  if (!blackboxFsReady) return false;
+  File root = LittleFS.open("/");
+  if (!root) return false;
+  String masAntiguo;
+  File entry = root.openNextFile();
+  while (entry) {
+    String nombre = String(entry.name());
+    entry.close();
+    if (nombre.startsWith("/bb_") && nombre.endsWith(".bin") &&
+        nombre != blackboxActivePath &&
+        (!masAntiguo.length() || nombre < masAntiguo)) masAntiguo = nombre;
+    entry = root.openNextFile();
+  }
+  root.close();
+  if (!masAntiguo.length()) return false;
+  salida = masAntiguo;
+  return true;
+}
+
+static bool blackboxInspeccionar(const String &path, uint32_t &cantidad,
+    uint64_t &inicio, uint64_t &fin) {
+  File file = LittleFS.open(path, "r");
+  if (!file) return false;
+  BlackboxHeader header = {};
+  bool valido = file.read((uint8_t *)&header, sizeof(header)) == sizeof(header) &&
+    memcmp(header.magic, "MXBB", 4) == 0 && header.version == 1 &&
+    header.sampleSize == sizeof(BlackboxSample);
+  if (!valido || file.size() < sizeof(header) + sizeof(BlackboxSample)) {
+    file.close();
+    return false;
+  }
+  cantidad = (uint32_t)((file.size() - sizeof(header)) / sizeof(BlackboxSample));
+  inicio = header.startTimestampMs;
+  BlackboxSample ultimo = {};
+  size_t offset = sizeof(header) + (size_t)(cantidad - 1) * sizeof(BlackboxSample);
+  valido = file.seek(offset) &&
+    file.read((uint8_t *)&ultimo, sizeof(ultimo)) == sizeof(ultimo);
+  file.close();
+  if (!valido || !cantidad) return false;
+  if (!inicio) inicio = ultimo.timestampMs;
+  fin = ultimo.timestampMs;
+  return true;
+}
+
+static String blackboxIdDeRuta(const String &path) {
+  if (!path.startsWith("/bb_") || !path.endsWith(".bin")) return "";
+  return path.substring(1, path.length() - 4);
+}
+
+static void blackboxCerrarTransferencia(BlackboxTransfer &transfer) {
+  transfer.file.close();
+  transfer.active = transfer.metaSent = transfer.waitingAck = false;
+  transfer.id = "";
+  transfer.path = "";
+  transfer.sampleCount = transfer.chunkCount = transfer.nextChunk = 0;
+  transfer.lastActivityAt = 0;
+  transfer.startTimestampMs = transfer.endTimestampMs = 0;
+}
+
+static bool blackboxAbrirTransferencia(BlackboxTransfer &transfer, size_t recordsPerChunk) {
+  String path;
+  if (!blackboxBuscarPendiente(path)) return false;
+  uint32_t cantidad = 0;
+  uint64_t inicio = 0, fin = 0;
+  if (!blackboxInspeccionar(path, cantidad, inicio, fin)) {
+    Monitor.printf("Caja negra: archivo pendiente invalido: %s.\n", path.c_str());
+    LittleFS.rename(path, path + ".corrupt");
+    return false;
+  }
+  transfer.file = LittleFS.open(path, "r");
+  if (!transfer.file) return false;
+  transfer.active = true;
+  transfer.metaSent = false;
+  transfer.waitingAck = false;
+  transfer.path = path;
+  transfer.id = blackboxIdDeRuta(path);
+  transfer.sampleCount = cantidad;
+  transfer.chunkCount = (cantidad + recordsPerChunk - 1) / recordsPerChunk;
+  transfer.nextChunk = 0;
+  transfer.startTimestampMs = inicio;
+  transfer.endTimestampMs = fin;
+  transfer.lastActivityAt = millis();
+  return true;
+}
+
+static bool blackboxIdValido(const char *id) {
+  if (strncmp(id, "bb_", 3) != 0 || strlen(id) > 40) return false;
+  for (const char *c = id; *c; ++c)
+    if (!((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '_')) return false;
+  return true;
+}
+
+static bool blackboxConfirmarDescarga(const char *id) {
+  if (!blackboxFsReady || !blackboxIdValido(id)) return false;
+  String path = String("/") + id + ".bin";
+  String descargado = String("/") + id + ".done";
+  blackboxCerrarTransferencia(blackboxWifiTransfer);
+  blackboxCerrarTransferencia(blackboxBleTransfer);
+  bool confirmado = LittleFS.exists(descargado) ||
+    (LittleFS.exists(path) && LittleFS.rename(path, descargado));
+  if (!confirmado) return false;
+  blackboxDeleteCloudId = id;
+  blackboxLimpiarDescargados();
+  Monitor.printf("Caja negra: %s confirmada como descargada; archivo local conservado.\n", id);
+  return true;
+}
+
+static int16_t blackboxEscalar(float value, float scale) {
+  if (!isfinite(value) || value == MISSING) return INT16_MIN;
+  float scaled = roundf(value * scale);
+  if (scaled < -32767) scaled = -32767;
+  if (scaled > 32767) scaled = 32767;
+  return (int16_t)scaled;
+}
+
+static bool blackboxAbrirSesion(const Sample &sample) {
+  if (!blackboxFsReady || !blackboxGpsValido(sample)) return false;
+  blackboxLimpiarDescargados();
+  size_t total = LittleFS.totalBytes(), usado = LittleFS.usedBytes();
+  if (!total || usado * 100 / total >= 95) {
+    Monitor.println("Caja negra: sin espacio seguro; no se inicio una tanda nueva.");
+    return false;
+  }
+  String path = blackboxNombreArchivo(sample.gpsTs);
+  String base = path.substring(0, path.length() - 4);
+  for (uint16_t indice = 1; LittleFS.exists(path) && indice < 1000; ++indice)
+    path = base + "_" + String(indice) + ".bin";
+  BlackboxHeader header = {{'M','X','B','B'}, 1, sizeof(BlackboxSample),
+    sample.gpsTs, 0};
+  File file = LittleFS.open(path, "w");
+  if (!file || file.write((const uint8_t *)&header, sizeof(header)) != sizeof(header)) {
+    if (file) file.close();
+    LittleFS.remove(path);
+    Monitor.println("Caja negra: no se pudo crear el archivo de tanda.");
+    return false;
+  }
+  file.flush();
+  file.close();
+  blackboxActiveFile = LittleFS.open(path, "a");
+  if (!blackboxActiveFile) {
+    LittleFS.remove(path);
+    Monitor.println("Caja negra: no se pudo abrir el archivo para grabacion.");
+    return false;
+  }
+  blackboxActivePath = path;
+  blackboxRecording = true;
+  blackboxSessionRecords = 0;
+  blackboxLastTimestampMs = 0;
+  blackboxStoppedAt = 0;
+  blackboxLastFlushAt = millis();
+  blackboxJumpLatched = false;
+  blackboxLowGStartedAt = 0;
+  Monitor.printf("Caja negra: grabando %s a 10 Hz.\n", path.c_str());
+  return true;
+}
+
+static void blackboxCerrarSesion() {
+  if (!blackboxRecording) return;
+  blackboxActiveFile.flush();
+  blackboxActiveFile.close();
+  blackboxRecording = false;
+  blackboxStoppedAt = 0;
+  Monitor.printf("Caja negra: tanda cerrada; %lu muestras pendientes de descarga (%s).\n",
+    (unsigned long)blackboxSessionRecords, blackboxActivePath.c_str());
+  blackboxActivePath = "";
+  blackboxLimpiarDescargados();
+}
+
+static void blackboxGrabarMuestra(const Sample &sample, uint32_t now, uint8_t eventFlags) {
+  if (!blackboxFsReady) return;
+  bool gpsValido = blackboxGpsValido(sample);
+  bool movimientoReal = gpsValido && sample.spd != MISSING &&
+    isfinite(sample.spd) && sample.spd >= 10.0f;
+  if (!blackboxRecording && movimientoReal && !blackboxAbrirSesion(sample)) return;
+  if (!blackboxRecording) return;
+
+  bool aceleracionValida = sample.gx != MISSING && sample.gy != MISSING &&
+    sample.gz != MISSING && isfinite(sample.gx) && isfinite(sample.gy) && isfinite(sample.gz);
+  float magnitudG = aceleracionValida ?
+    sqrtf(sample.gx * sample.gx + sample.gy * sample.gy + sample.gz * sample.gz) : 1.0f;
+  bool posibleSalto = aceleracionValida && sample.spd != MISSING &&
+    sample.spd >= 10.0f && magnitudG < 0.45f;
+  if (posibleSalto) {
+    if (!blackboxLowGStartedAt) blackboxLowGStartedAt = now;
+    if (!blackboxJumpLatched &&
+        (uint32_t)(now - blackboxLowGStartedAt) >= BLACKBOX_JUMP_CONFIRM_MS) {
+      eventFlags |= BLACKBOX_EVENT_JUMP;
+      blackboxJumpLatched = true;
+    }
+  } else if (!aceleracionValida || magnitudG > 0.7f || sample.spd < 3.0f) {
+    blackboxLowGStartedAt = 0;
+    blackboxJumpLatched = false;
+  }
+
+  BlackboxSample record = {};
+  record.timestampMs = sample.gpsTs ? sample.gpsTs :
+    (blackboxLastTimestampMs ? blackboxLastTimestampMs + SAMPLE_MS :
+      (uint64_t)(esp_timer_get_time() / 1000));
+  if (record.timestampMs <= blackboxLastTimestampMs)
+    record.timestampMs = blackboxLastTimestampMs + SAMPLE_MS;
+  blackboxLastTimestampMs = record.timestampMs;
+  if (gpsValido) {
+    double latitude = (eventFlags & BLACKBOX_EVENT_META) &&
+      isfinite(blackboxEventLatitude) && isfinite(blackboxEventLongitude) ?
+      blackboxEventLatitude : sample.lat;
+    double longitude = (eventFlags & BLACKBOX_EVENT_META) &&
+      isfinite(blackboxEventLatitude) && isfinite(blackboxEventLongitude) ?
+      blackboxEventLongitude : sample.lon;
+    record.latitudeE7 = (int32_t)llround(latitude * 10000000.0);
+    record.longitudeE7 = (int32_t)llround(longitude * 10000000.0);
+  } else record.latitudeE7 = record.longitudeE7 = INT32_MIN;
+  record.speedCentiKmh = sample.spd != MISSING && isfinite(sample.spd) ?
+    (uint16_t)constrain((int)roundf(sample.spd * 100.0f), 0, 40000) : UINT16_MAX;
+  record.rollCentiDeg = blackboxEscalar(sample.roll, 100.0f);
+  record.pitchCentiDeg = blackboxEscalar(sample.pitch, 100.0f);
+  record.gxMilli = blackboxEscalar(sample.gx, 1000.0f);
+  record.gyMilli = blackboxEscalar(sample.gy, 1000.0f);
+  record.gzMilli = blackboxEscalar(sample.gz, 1000.0f);
+  record.gasPct = sample.g == MISSING ? UINT8_MAX :
+    (uint8_t)constrain(sample.g, 0, 100);
+  record.rearBrakePct = sample.g == MISSING ? UINT8_MAX :
+    (uint8_t)constrain(-sample.g, 0, 100);
+  record.frontBrakePct = sample.fb == MISSING ? UINT8_MAX :
+    (uint8_t)constrain(sample.fb, 0, 100);
+  record.directionPct = sample.s == MISSING ? INT8_MIN :
+    (int8_t)constrain(sample.s, -100, 100);
+  record.eventFlags = eventFlags;
+  if (blackboxActiveFile.write((const uint8_t *)&record, sizeof(record)) != sizeof(record)) {
+    Monitor.println("Caja negra: error escribiendo Flash; se cerro la tanda incompleta.");
+    blackboxCerrarSesion();
+    return;
+  }
+  ++blackboxSessionRecords;
+  if ((uint32_t)(now - blackboxLastFlushAt) >= 1000) {
+    blackboxActiveFile.flush();
+    blackboxLastFlushAt = now;
+  }
+  if (sample.spd != MISSING && isfinite(sample.spd) && sample.spd < 3.0f) {
+    if (!blackboxStoppedAt) blackboxStoppedAt = now;
+    if ((uint32_t)(now - blackboxStoppedAt) >= BLACKBOX_STOP_MS) blackboxCerrarSesion();
+  } else blackboxStoppedAt = 0;
+}
+
 static bool procesarComandoTexto(const char *command) {
   if (jsonCommandIs(command, "firebase_device_config")) {
     char uid[80], token[80];
@@ -1523,8 +1885,27 @@ static bool procesarComandoTexto(const char *command) {
     if (jsonStringField(command, "circuit", text, sizeof(text))) firebaseCircuit = text;
     return true;
   }
-  if (jsonCommandIs(command, "track") || jsonCommandIs(command, "meta"))
+  if (jsonCommandIs(command, "blackbox_sync")) {
+    blackboxCerrarTransferencia(blackboxBleTransfer);
+    blackboxSyncEmptyPending = true;
+    return true;
+  }
+  if (jsonCommandIs(command, "blackbox_ack")) {
+    char id[48];
+    return jsonStringField(command, "id", id, sizeof(id)) &&
+      blackboxConfirmarDescarga(id);
+  }
+  if (jsonCommandIs(command, "track") || jsonCommandIs(command, "meta")) {
+    char blackboxAck[48];
+    bool blackboxSync = false;
+    if (jsonStringField(command, "blackboxAck", blackboxAck, sizeof(blackboxAck)))
+      return blackboxConfirmarDescarga(blackboxAck);
+    if (jsonBoolField(command, "blackboxSync", blackboxSync) && blackboxSync) {
+      blackboxCerrarTransferencia(blackboxWifiTransfer);
+      return true;
+    }
     return aplicarConfiguracionPista(command);
+  }
   if (jsonCommandIs(command, "ack")) {
     double sequence;
     if (jsonNumber(command, "lapSeq", sequence) && sequence >= recorderAckSequence &&
@@ -1702,6 +2083,210 @@ static int enviarFirebase(HTTPClient &http, bool &ready, const char *method,
     firebaseRetryAt = 0;
   }
   return code;
+}
+
+static const char BLACKBOX_BASE64[] =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+static uint8_t blackboxTransferBytes[BLACKBOX_WIFI_RECORDS_PER_CHUNK * sizeof(BlackboxSample)];
+static char blackboxEncodedData[((sizeof(blackboxTransferBytes) + 2) / 3) * 4 + 1];
+static char blackboxFirebaseBody[1400];
+
+static size_t blackboxBase64(const uint8_t *input, size_t length, char *output, size_t capacity) {
+  size_t required = ((length + 2) / 3) * 4;
+  if (capacity <= required) return 0;
+  size_t in = 0, out = 0;
+  while (in < length) {
+    uint32_t value = (uint32_t)input[in++] << 16;
+    bool hasSecond = in < length;
+    if (hasSecond) value |= (uint32_t)input[in++] << 8;
+    bool hasThird = in < length;
+    if (hasThird) value |= input[in++];
+    output[out++] = BLACKBOX_BASE64[(value >> 18) & 63];
+    output[out++] = BLACKBOX_BASE64[(value >> 12) & 63];
+    output[out++] = hasSecond ? BLACKBOX_BASE64[(value >> 6) & 63] : '=';
+    output[out++] = hasThird ? BLACKBOX_BASE64[value & 63] : '=';
+  }
+  output[out] = '\0';
+  return out;
+}
+
+static bool blackboxLeerChunk(BlackboxTransfer &transfer, size_t recordsPerChunk,
+    size_t &recordsInChunk, size_t &bytesInChunk) {
+  if (!transfer.active || transfer.nextChunk >= transfer.chunkCount) return false;
+  size_t first = (size_t)transfer.nextChunk * recordsPerChunk;
+  recordsInChunk = min(recordsPerChunk, (size_t)transfer.sampleCount - first);
+  bytesInChunk = recordsInChunk * sizeof(BlackboxSample);
+  size_t offset = sizeof(BlackboxHeader) + first * sizeof(BlackboxSample);
+  if (!transfer.file.seek(offset) ||
+      transfer.file.read(blackboxTransferBytes, bytesInChunk) != bytesInChunk) return false;
+  return blackboxBase64(blackboxTransferBytes, bytesInChunk,
+    blackboxEncodedData, sizeof(blackboxEncodedData)) > 0;
+}
+
+static String blackboxFirebaseBase(const String &id) {
+  return String(FIREBASE_ROOT) + "/telemetria_esp/" + firebaseUid + "/" +
+    firebaseDeviceToken + "/status/blackbox/" + id;
+}
+
+static int blackboxEnviarFirebase(const String &path, const char *method, const String &body) {
+  String endpoint = blackboxFirebaseBase(path) + ".json";
+  if (!prepararFirebaseHttp(endpoint)) return -1;
+  return enviarFirebase(firebaseHttp, firebaseHttpReady, method, body);
+}
+
+static void blackboxSubirFirebase(uint32_t now) {
+  if (!blackboxFsReady || !firebaseDeviceReady || WiFi.status() != WL_CONNECTED) return;
+  if (!blackboxLastStatusAt || (uint32_t)(now - blackboxLastStatusAt) >= 5000) {
+    String pendiente;
+    bool hayPendiente = blackboxBuscarPendiente(pendiente);
+    snprintf(blackboxFirebaseBody, sizeof(blackboxFirebaseBody),
+      "{\"recording\":%s,\"pending\":%s,\"fsReady\":true,\"usedBytes\":%u,"
+      "\"totalBytes\":%u,\"ts\":{\".sv\":\"timestamp\"}}",
+      blackboxRecording ? "true" : "false", hayPendiente ? "true" : "false",
+      (unsigned)LittleFS.usedBytes(), (unsigned)LittleFS.totalBytes());
+    blackboxLastStatusAt = now;
+    blackboxEnviarFirebase("_state", "PUT", String(blackboxFirebaseBody));
+  }
+  if (blackboxDeleteCloudId.length()) {
+    if (blackboxEnviarFirebase(blackboxDeleteCloudId, "DELETE", "") == 200) {
+      Monitor.printf("Caja negra: copia Firebase %s retirada tras confirmacion.\n",
+        blackboxDeleteCloudId.c_str());
+      blackboxDeleteCloudId = "";
+    }
+    return;
+  }
+  if ((int32_t)(now - blackboxWifiNextAt) < 0) return;
+  blackboxWifiNextAt = now + BLACKBOX_WIFI_CHUNK_MS;
+
+  String pendiente;
+  bool hayPendiente = blackboxBuscarPendiente(pendiente);
+  if (blackboxSyncEmptyPending && !hayPendiente) {
+    blackboxSyncEmptyPending = false;
+    snprintf(blackboxFirebaseBody, sizeof(blackboxFirebaseBody),
+      "{\"pending\":0,\"ts\":{\".sv\":\"timestamp\"}}");
+    blackboxEnviarFirebase("_sync", "PUT", String(blackboxFirebaseBody));
+    return;
+  }
+  if (!blackboxWifiTransfer.active) {
+    if (!blackboxAbrirTransferencia(blackboxWifiTransfer, BLACKBOX_WIFI_RECORDS_PER_CHUNK)) return;
+    hayPendiente = true;
+  }
+  BlackboxTransfer &transfer = blackboxWifiTransfer;
+  if (transfer.waitingAck) {
+    if ((uint32_t)(now - transfer.lastActivityAt) < BLACKBOX_RETRY_MS) return;
+    transfer.waitingAck = false;
+    transfer.metaSent = false;
+    transfer.nextChunk = 0;
+    Monitor.printf("Caja negra: reintentando transferencia Firebase de %s.\n",
+      transfer.id.c_str());
+  }
+  if (!transfer.metaSent) {
+    snprintf(blackboxFirebaseBody, sizeof(blackboxFirebaseBody),
+      "{\"id\":\"%s\",\"format\":\"mxbb1\",\"startMs\":%llu,\"endMs\":%llu,"
+      "\"sampleCount\":%lu,\"chunkCount\":%lu,\"complete\":false}",
+      transfer.id.c_str(), (unsigned long long)transfer.startTimestampMs,
+      (unsigned long long)transfer.endTimestampMs, (unsigned long)transfer.sampleCount,
+      (unsigned long)transfer.chunkCount);
+    if (blackboxEnviarFirebase(transfer.id + "/meta", "PUT",
+        String(blackboxFirebaseBody)) == 200) {
+      transfer.metaSent = true;
+      transfer.lastActivityAt = now;
+      Monitor.printf("Caja negra: enviando %s por Firebase (%lu muestras).\n",
+        transfer.id.c_str(), (unsigned long)transfer.sampleCount);
+    }
+    return;
+  }
+  if (transfer.nextChunk < transfer.chunkCount) {
+    size_t recordsInChunk = 0, bytesInChunk = 0;
+    if (!blackboxLeerChunk(transfer, BLACKBOX_WIFI_RECORDS_PER_CHUNK,
+        recordsInChunk, bytesInChunk)) {
+      Monitor.println("Caja negra: no se pudo leer un bloque para Firebase.");
+      return;
+    }
+    snprintf(blackboxFirebaseBody, sizeof(blackboxFirebaseBody),
+      "{\"data\":\"%s\"}", blackboxEncodedData);
+    String path = transfer.id + "/chunks/" + String(transfer.nextChunk);
+    if (blackboxEnviarFirebase(path, "PUT", String(blackboxFirebaseBody)) == 200) {
+      ++transfer.nextChunk;
+      transfer.lastActivityAt = now;
+    }
+    return;
+  }
+  snprintf(blackboxFirebaseBody, sizeof(blackboxFirebaseBody),
+    "{\"id\":\"%s\",\"format\":\"mxbb1\",\"startMs\":%llu,\"endMs\":%llu,"
+    "\"sampleCount\":%lu,\"chunkCount\":%lu,\"complete\":true}",
+    transfer.id.c_str(), (unsigned long long)transfer.startTimestampMs,
+    (unsigned long long)transfer.endTimestampMs, (unsigned long)transfer.sampleCount,
+    (unsigned long)transfer.chunkCount);
+  if (blackboxEnviarFirebase(transfer.id + "/meta", "PUT",
+      String(blackboxFirebaseBody)) == 200) {
+    transfer.waitingAck = true;
+    transfer.lastActivityAt = now;
+    Monitor.printf("Caja negra: %s completa en Firebase; esperando ACK del piloto.\n",
+      transfer.id.c_str());
+  }
+}
+
+static bool blackboxPrepararFrameBle(uint32_t now) {
+  if (!subscribed) return false;
+  if (!blackboxBleTransfer.active) {
+    String path;
+    if (!blackboxBuscarPendiente(path)) {
+      if (!blackboxSyncEmptyPending) return false;
+      blackboxSyncEmptyPending = false;
+      int n = snprintf(jsonLine, sizeof(jsonLine), "{\"blackbox\":{\"kind\":\"empty\"}}\n");
+      if (n < 0 || (size_t)n >= sizeof(jsonLine)) return false;
+      jsonLength = (size_t)n;
+      blackboxBleFrameKind = 4;
+    } else if (!blackboxAbrirTransferencia(blackboxBleTransfer,
+        BLACKBOX_BLE_RECORDS_PER_CHUNK)) {
+      return false;
+    }
+    if (blackboxBleFrameKind == 4) {
+      jsonOffset = 0;
+      sendingActive = sendingBlackboxChunk = true;
+      return true;
+    }
+  }
+
+  BlackboxTransfer &transfer = blackboxBleTransfer;
+  if (transfer.waitingAck) {
+    if ((uint32_t)(now - transfer.lastActivityAt) < BLACKBOX_RETRY_MS) return false;
+    transfer.waitingAck = false;
+    transfer.metaSent = false;
+    transfer.nextChunk = 0;
+  }
+  int n = -1;
+  if (!transfer.metaSent) {
+    n = snprintf(jsonLine, sizeof(jsonLine),
+      "{\"blackbox\":{\"kind\":\"meta\",\"id\":\"%s\",\"format\":\"mxbb1\","
+      "\"startMs\":%llu,\"endMs\":%llu,\"sampleCount\":%lu,\"chunkCount\":%lu}}\n",
+      transfer.id.c_str(), (unsigned long long)transfer.startTimestampMs,
+      (unsigned long long)transfer.endTimestampMs, (unsigned long)transfer.sampleCount,
+      (unsigned long)transfer.chunkCount);
+    blackboxBleFrameKind = 1;
+  } else if (transfer.nextChunk < transfer.chunkCount) {
+    size_t recordsInChunk = 0, bytesInChunk = 0;
+    if (!blackboxLeerChunk(transfer, BLACKBOX_BLE_RECORDS_PER_CHUNK,
+        recordsInChunk, bytesInChunk)) return false;
+    n = snprintf(jsonLine, sizeof(jsonLine),
+      "{\"blackbox\":{\"kind\":\"chunk\",\"id\":\"%s\",\"index\":%lu,\"data\":\"%s\"}}\n",
+      transfer.id.c_str(), (unsigned long)transfer.nextChunk, blackboxEncodedData);
+    blackboxBleFrameKind = 2;
+  } else {
+    n = snprintf(jsonLine, sizeof(jsonLine),
+      "{\"blackbox\":{\"kind\":\"complete\",\"id\":\"%s\"}}\n", transfer.id.c_str());
+    blackboxBleFrameKind = 3;
+  }
+  if (n < 0 || (size_t)n >= sizeof(jsonLine)) {
+    blackboxBleFrameKind = 0;
+    Monitor.println("Caja negra: paquete BLE excede el buffer disponible.");
+    return false;
+  }
+  jsonLength = (size_t)n;
+  jsonOffset = 0;
+  sendingActive = sendingBlackboxChunk = true;
+  return true;
 }
 
 static void cargarPreferenciasTelemetria() {
@@ -1947,6 +2532,7 @@ static void serviceFirebase(uint32_t now, const Sample &sample) {
     const RecorderRecord *event = siguienteEventoPendiente();
     if (event) publicarEventoFirebase(*event);
   }
+  if (firebaseDeviceReady) blackboxSubirFirebase(now);
   if (!prepararFirebaseHttp(firebaseCommandsUrl)) return;
   if ((uint32_t)(now - lastWifiCommandAt) >= WIFI_COMMAND_MS) {
     lastWifiCommandAt = now;
@@ -2066,6 +2652,9 @@ static void registrarCaida(uint64_t timestamp, const Sample &sample) {
   event.lat = sample.lat;
   event.lon = sample.lon;
   currentFallRecord = guardarEvento(event);
+  blackboxPendingEvents |= BLACKBOX_EVENT_FALL;
+  blackboxEventLatitude = sample.lat;
+  blackboxEventLongitude = sample.lon;
   queueBeep(2700, 250, 80);
   queueBeep(3300, 250, 60);
   fallActive = true;
@@ -2139,6 +2728,9 @@ static void procesarCrucesGps(const Sample &sample) {
     }
     if (meta && (!lastMetaCrossTs || cruzaMeta >= lastMetaCrossTs + 8000)) {
       iniciarParpadeoMeta();
+      blackboxPendingEvents |= BLACKBOX_EVENT_META;
+      blackboxEventLatitude = latMeta;
+      blackboxEventLongitude = lonMeta;
       if (!lapActive) {
         lapActive = true;
         resetActiveLap(cruzaMeta);
@@ -2203,18 +2795,21 @@ static void procesarCrucesGps(const Sample &sample) {
 
 static Sample sending;
 static Sample pendingLive;
-static bool sendingActive = false, wasSubscribed = false, needLive = false, livePending = false;
-static char jsonLine[1280];
-static size_t jsonLength = 0, jsonOffset = 0;
+static bool wasSubscribed = false, needLive = false, livePending = false;
 static uint32_t lastFragmentAt = 0, lastSampleAt = 0;
 
 void beginSending(const Sample &sample) {
+  sendingBlackboxChunk = false;
+  blackboxBleFrameKind = 0;
   sending = sample;
   char hwStatus[80];
+  String blackboxPendingPath;
+  bool blackboxPending = blackboxBuscarPendiente(blackboxPendingPath);
   formatoEstadoHardware(sample, hwStatus, sizeof(hwStatus));
   int n = snprintf(jsonLine, sizeof(jsonLine),
     "{\"boot\":%lu,\"wifi\":%s,\"firebase\":%s,\"wifiFirebase\":%s,\"ble\":%s,"
     "\"linkActive\":%s,\"hasTrack\":%s,\"hwOk\":%s,\"hwStatus\":\"%s\","
+    "\"blackboxStatus\":{\"recording\":%s,\"pending\":%s,\"fsReady\":%s},"
     "\"buf\":%d,\"ts\":%llu,\"gpsTs\":%llu,\"gpsTimeValid\":%s,\"hdop\":%.2f,"
     "\"t1\":-999,\"t2\":-999,\"t3\":-999,\"v\":-999,"
     "\"s\":%d,\"g\":%d,\"fb\":%d,\"roll\":%.2f,\"pitch\":%.2f,\"yaw\":%.2f,"
@@ -2223,7 +2818,8 @@ void beginSending(const Sample &sample) {
     WiFi.status() == WL_CONNECTED && firebaseServerReady ? "true" : "false",
     sample.wifiFirebase ? "true" : "false", sample.bleConnected ? "true" : "false",
     sample.linkActive ? "true" : "false", sample.hasTrack ? "true" : "false",
-    sample.hwOk ? "true" : "false", hwStatus,
+    sample.hwOk ? "true" : "false", hwStatus, blackboxRecording ? "true" : "false",
+    blackboxPending ? "true" : "false", blackboxFsReady ? "true" : "false",
     sample.buffered ? 1 : 0, (unsigned long long)sample.ts,
     (unsigned long long)sample.gpsTs, sample.gpsTimeValid ? "true" : "false", sample.hdop,
     sample.s, sample.g, sample.fb, sample.roll, sample.pitch, sample.yaw,
@@ -2264,8 +2860,13 @@ void serviceBle(uint32_t now) {
   bool ready = subscribed;
   if (ready != wasSubscribed) {
     if (!ready && sendingActive) {
-      restoreFront(sending);
+      if (!sendingBlackboxChunk) restoreFront(sending);
       sendingActive = false;
+    }
+    if (!ready) {
+      blackboxCerrarTransferencia(blackboxBleTransfer);
+      sendingBlackboxChunk = false;
+      blackboxBleFrameKind = 0;
     }
     if (livePending) {
       pendingLive.buffered = true;
@@ -2292,6 +2893,7 @@ void serviceBle(uint32_t now) {
   if (!sendingActive && needLive) {
     beginSending(captureSample(now, false));
     needLive = false;
+  } else if (!sendingActive && blackboxBleTurn && blackboxPrepararFrameBle(now)) {
   } else if (!sendingActive && livePending) {
     beginSending(pendingLive);
     livePending = false;
@@ -2300,6 +2902,8 @@ void serviceBle(uint32_t now) {
     queueHead = (queueHead + 1) % 80;
     --queueCount;
     beginSending(sample);
+  } else if (!sendingActive) {
+    blackboxPrepararFrameBle(now);
   }
   if (!sendingActive || (uint32_t)(now - lastFragmentAt) < 5) return;
   size_t remaining = jsonLength - jsonOffset;
@@ -2311,7 +2915,21 @@ void serviceBle(uint32_t now) {
   if (txCharacteristic->notify((const uint8_t *)jsonLine + jsonOffset, chunk)) {
     jsonOffset += chunk;
     lastFragmentAt = now;
-    if (jsonOffset == jsonLength) sendingActive = false;
+    if (jsonOffset == jsonLength) {
+      if (sendingBlackboxChunk) {
+        BlackboxTransfer &transfer = blackboxBleTransfer;
+        if (blackboxBleFrameKind == 1) transfer.metaSent = true;
+        else if (blackboxBleFrameKind == 2) ++transfer.nextChunk;
+        else if (blackboxBleFrameKind == 3) {
+          transfer.waitingAck = true;
+          transfer.lastActivityAt = now;
+        }
+        sendingBlackboxChunk = false;
+        blackboxBleFrameKind = 0;
+        blackboxBleTurn = false;
+      } else blackboxBleTurn = true;
+      sendingActive = false;
+    }
   } else {
     lastFragmentAt = now;
   }
@@ -2322,6 +2940,7 @@ void setup() {
   bootId = esp_random();
   rxBuffer.reserve(sizeof(rxCommand) - 1);
   loadRecorderStorage();
+  blackboxIniciarFS();
   pinMode(LED_RED_PIN, OUTPUT);
   pinMode(LED_GREEN_PIN, OUTPUT);
   digitalWrite(LED_RED_PIN, HIGH);
@@ -2329,11 +2948,17 @@ void setup() {
   pinMode(BUZZER_PIN, OUTPUT);
   buzzerReady = ledcAttach(BUZZER_PIN, 2800, 8);
   if (buzzerReady) {
-    queueBeep(2800, 100, 100);
-    serviceBuzzer(millis());
-    delay(80);
-    serviceBuzzer(millis());
-    Monitor.println("Buzzer GPIO10 inicializado; tono de arranque enviado.");
+    ledcWriteTone(BUZZER_PIN, 2800);
+    ledcWrite(BUZZER_PIN, 128);
+    delay(60);
+    ledcWriteTone(BUZZER_PIN, 0);
+    ledcWrite(BUZZER_PIN, 0);
+    digitalWrite(BUZZER_PIN, LOW);
+    buzzerActive = false;
+    beepHead = 0;
+    beepCount = 0;
+    beepNextAt = 0;
+    Monitor.println("Buzzer GPIO10: pulso de arranque de 60 ms; salida silenciada.");
   } else {
     Monitor.println("Buzzer GPIO10: no se pudo inicializar LEDC.");
   }
@@ -2397,6 +3022,9 @@ void loop() {
     Sample sample = captureSample(now, !subscribed);
     firebaseLatestSample = sample;
     procesarCrucesGps(sample);
+    uint8_t blackboxEvents = blackboxPendingEvents;
+    blackboxPendingEvents = 0;
+    blackboxGrabarMuestra(sample, now, blackboxEvents);
     if (!firebaseGpsReadyBeeped && sample.sats >= 6 && lineaValida(trackConfig.meta)) {
       queueBeep(2700, 150, 70);
       queueBeep(3300, 150, 60);

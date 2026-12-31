@@ -22,6 +22,8 @@ var mxTelemetriaBLE = (function() {
     revisionEscuchaFirebaseWifi=0,reintentoEscuchaFirebaseWifi=null,renovacionEscuchaFirebaseWifi=null,
     ultimaMuestraFirebaseWifi="",ultimaMuestraWifiAt=0,firebaseOwnerUid="",firebaseDeviceToken="",
     firebaseVinculoPromise=null,firebaseVinculoClave="";
+  var cajaNegraProcesando={},cajaNegraAckPendiente={},cajaNegraImportadas={},cajaNegraBLE={},
+    cajaNegraTransferenciaActiva=false;
   var relojesBLE={}, esperaBLE=[], ultimaTandaBLE="", publicadasBLE={}, publicadasSesionesBLE={}, timerEmision=0, paginaSuspendida=false;
   var deteccionBLE={id:"",item:null,evento:null,candidatos:{},ultimo:0,indice:0,bloqueado:false};
   var contextoAudio=null, colaVozPista=[], gpsOptimoAnunciado=false, eventosGpsLocal=[], eventosGpsLeidos=false,
@@ -147,6 +149,178 @@ var mxTelemetriaBLE = (function() {
       }
     });
   }
+  function estadoCajaNegra(texto) {
+    var el=document.getElementById("bleBlackboxEstado");
+    if(el)el.textContent=texto;
+  }
+  function decodificarBase64(texto) {
+    var binario=atob(texto),bytes=new Uint8Array(binario.length);
+    for(var i=0;i<binario.length;i++)bytes[i]=binario.charCodeAt(i);
+    return bytes;
+  }
+  function cajaNegraFecha(ts) {
+    return new Date(ts).toLocaleString("es-ES",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+  }
+  function confirmarCajaNegra(id) {
+    if(cajaNegraAckPendiente[id])return cajaNegraAckPendiente[id];
+    var trabajo=enviarComandoDispositivo({cmd:"blackbox_ack",id:id}).then(function(){
+      cajaNegraImportadas[id]=true;
+      estadoCajaNegra("✅ Caja Negra sincronizada y confirmada · "+id);
+      return true;
+    }).catch(function(err){
+      console.error("No se pudo confirmar la descarga de la Caja Negra:",err);
+      estadoCajaNegra("Tanda guardada; esperando enlace para liberar la memoria del ESP32.");
+      setTimeout(function(){
+        delete cajaNegraAckPendiente[id];
+        confirmarCajaNegra(id).catch(function(){});
+      },5000);
+      throw err;
+    }).finally(function(){delete cajaNegraAckPendiente[id];});
+    cajaNegraAckPendiente[id]=trabajo;
+    return trabajo;
+  }
+  function importarCajaNegra(meta,chunks) {
+    if(!meta||meta.format!=="mxbb1"||!meta.complete||!meta.id)return Promise.resolve(false);
+    var id=String(meta.id),cantidad=Number(meta.sampleCount),chunkCount=Number(meta.chunkCount),
+      inicio=Number(meta.startMs),fin=Number(meta.endMs);
+    if(!/^bb_[a-zA-Z0-9_]{1,36}$/.test(id)||!Number.isSafeInteger(cantidad)||cantidad<1||
+      !Number.isSafeInteger(chunkCount)||chunkCount<1||!Number.isFinite(inicio)||!Number.isFinite(fin)||fin<=inicio)
+      throw new Error("Los metadatos de la Caja Negra no son válidos.");
+    if(cajaNegraProcesando[id])return cajaNegraProcesando[id];
+    estadoCajaNegra("📥 Recibiendo Caja Negra · "+id+"…");
+    var bytes=[];
+    for(var i=0;i<chunkCount;i++){
+      var parte=chunks&&chunks[String(i)];
+      if(!parte||typeof parte.data!=="string")return Promise.resolve(false);
+      bytes.push(decodificarBase64(parte.data));
+    }
+    var totalBytes=bytes.reduce(function(total,parte){return total+parte.length;},0);
+    if(totalBytes!==cantidad*33)throw new Error("La Caja Negra está incompleta o tiene un tamaño inválido.");
+    var combinado=new Uint8Array(totalBytes),desplazamiento=0;
+    bytes.forEach(function(parte){combinado.set(parte,desplazamiento);desplazamiento+=parte.length;});
+    var vista=new DataView(combinado.buffer),muestras=[],velocidadMax=0,inclinacionMax=0,
+      inclinacionIzqMax=null,inclinacionDerMax=null,fuerzaMax=0,gasSuma=0,frenoTrasSuma=0,
+      frenoDelSuma=0,cuentaGas=0,cuentaDel=0;
+    for(var n=0;n<cantidad;n++){
+      var o=n*33,ts=Number(vista.getUint32(o+4,true))*4294967296+vista.getUint32(o,true),
+        latRaw=vista.getInt32(o+8,true),lonRaw=vista.getInt32(o+12,true),
+        velocidad=vista.getUint16(o+16,true),rollRaw=vista.getInt16(o+18,true),
+        pitchRaw=vista.getInt16(o+20,true),gxRaw=vista.getInt16(o+22,true),
+        gyRaw=vista.getInt16(o+24,true),gzRaw=vista.getInt16(o+26,true),
+        gasRaw=vista.getUint8(o+28),trasRaw=vista.getUint8(o+29),delRaw=vista.getUint8(o+30),
+        dirRaw=vista.getInt8(o+31),eventos=vista.getUint8(o+32),
+        spd=velocidad===65535?null:velocidad/100,roll=rollRaw===-32768?null:rollRaw/100,
+        pitch=pitchRaw===-32768?null:pitchRaw/100,gx=gxRaw===-32768?null:gxRaw/1000,
+        gy=gyRaw===-32768?null:gyRaw/1000,gz=gzRaw===-32768?null:gzRaw/1000,
+        gas=gasRaw===255?null:gasRaw,tras=trasRaw===255?null:trasRaw,
+        del=delRaw===255?null:delRaw,dir=dirRaw===-128?null:dirRaw,
+        lat=latRaw===-2147483648?null:latRaw/10000000,
+        lon=lonRaw===-2147483648?null:lonRaw/10000000;
+      var mando=gas===null&&tras===null?null:(gas||0)>0?gas:- (tras||0);
+      muestras.push([Math.max(0,ts-inicio),spd,mando,del,dir,roll,pitch,lat,lon,
+        gx,gy,gz,null,null,null,0,eventos]);
+      if(spd!==null)velocidadMax=Math.max(velocidadMax,spd);
+      if(roll!==null){
+        inclinacionMax=Math.max(inclinacionMax,Math.abs(roll));
+        if(roll<0)inclinacionIzqMax=Math.max(inclinacionIzqMax||0,Math.abs(roll));
+        else inclinacionDerMax=Math.max(inclinacionDerMax||0,roll);
+      }
+      if(gx!==null&&gy!==null)fuerzaMax=Math.max(fuerzaMax,Math.hypot(gx,gy));
+      if(gas!==null&&tras!==null){gasSuma+=gas;frenoTrasSuma+=tras;cuentaGas++;}
+      if(del!==null){frenoDelSuma+=del;cuentaDel++;}
+    }
+    var duracion=fin-inicio,disc=String(vehiculo().disc||"MX"),telemetria={
+      vehiculoId:vehiculo().mxVehiculoId||"",intervalosBLE:[{inicio:0,fin:duracion}],
+      muestrasCron:muestras.map(function(m){return m.slice(0,16);}),
+      trazada:muestras.filter(function(m){return Number.isFinite(m[7])&&Number.isFinite(m[8]);})
+        .map(function(m){return {lat:m[7],lon:m[8]};}),
+      vueltasBLE:[{tipo:"cajaNegra",inicio:inicio,fin:fin,ms:duracion,velocidadMax:velocidadMax,
+        inclinacionMax:inclinacionMax,inclinacionIzqMax:inclinacionIzqMax,
+        inclinacionDerMax:inclinacionDerMax,frenadaAceleracionMaxG:fuerzaMax,
+        gasMedio:cuentaGas?gasSuma/cuentaGas:null,frenoTrasMedio:cuentaGas?frenoTrasSuma/cuentaGas:null,
+        frenoDelMedio:cuentaDel?frenoDelSuma/cuentaDel:null,muestras:muestras}],
+      cajaNegra:{id:id,formato:"mxbb1",inicio:inicio,fin:fin,muestras:cantidad}
+    },metaLocal={id:id,inicio:inicio,fin:fin,circuito:circNom||"Circuito activo",
+      moto:JSON.parse(JSON.stringify(vehiculo())),setup_snapshot:null};
+    cajaNegraProcesando[id]=Promise.resolve(mxGar.guardarTelemetriaTanda(metaLocal,telemetria,disc))
+      .then(function(){
+        var duracionS=Math.floor(duracion/1000),duracionTexto=Math.floor(duracionS/60)+"m "+String(duracionS%60).padStart(2,"0")+"s";
+        estadoCajaNegra("✅ "+cajaNegraFecha(inicio)+" · Caja Negra ("+duracionTexto+") guardada en el Estudio.");
+        if(document.getElementById("bleVistaEstudio")&&!document.getElementById("bleVistaEstudio").hidden)
+          mxTelemetriaVueltas.estudioActualizar(false);
+        return confirmarCajaNegra(id);
+      }).finally(function(){delete cajaNegraProcesando[id];});
+    return cajaNegraProcesando[id];
+  }
+  function procesarFrameCajaNegra(frame) {
+    if(!frame||typeof frame!=="object")return Promise.resolve(false);
+    if(frame.kind==="empty"){cajaNegraTransferenciaActiva=false;estadoCajaNegra("📦 No hay tandas pendientes en la Caja Negra.");return Promise.resolve(true);}
+    if(frame.kind==="meta"){
+      if(typeof frame.id==="string")cajaNegraBLE[frame.id]={meta:frame,chunks:{}};
+      cajaNegraTransferenciaActiva=true;
+      estadoCajaNegra("📥 Descargando Caja Negra · "+cajaNegraFecha(Number(frame.startMs))+"…");
+      return Promise.resolve(true);
+    }
+    if(frame.kind==="chunk"&&typeof frame.id==="string"&&Number.isSafeInteger(Number(frame.index))&&
+      typeof frame.data==="string") {
+      var transferencia=cajaNegraBLE[frame.id]||(cajaNegraBLE[frame.id]={meta:null,chunks:{}});
+      transferencia.chunks[String(Number(frame.index))]={data:frame.data};
+      cajaNegraTransferenciaActiva=true;
+      estadoCajaNegra("📥 Descargando Caja Negra · bloque "+(Number(frame.index)+1)+"…");
+      return Promise.resolve(true);
+    }
+    if(frame.kind==="complete"&&frame.id) {
+      var id=String(frame.id),transfer=cajaNegraBLE[id]||
+        (estadoFirebaseWifi.status&&estadoFirebaseWifi.status.blackbox&&estadoFirebaseWifi.status.blackbox[id]);
+      if(!transfer)return Promise.resolve(false);
+      if(transfer.meta)transfer.meta.complete=true;
+      cajaNegraTransferenciaActiva=true;
+      return importarCajaNegra(transfer.meta,transfer.chunks).finally(function(){
+        cajaNegraTransferenciaActiva=false;
+        if(cajaNegraBLE[id])delete cajaNegraBLE[id];
+      });
+    }
+    return Promise.resolve(false);
+  }
+  function procesarCajaNegraFirebase() {
+    var registros=estadoFirebaseWifi.status&&estadoFirebaseWifi.status.blackbox;
+    if(!registros||typeof registros!=="object")return;
+    var estadoRemoto=registros._state;
+    if(estadoRemoto&&!cajaNegraTransferenciaActiva) {
+      estadoCajaNegra(estadoRemoto.recording?"🔴 Grabando tanda en LittleFS · 10 Hz":
+        estadoRemoto.pending?"📦 Caja Negra lista · tandas pendientes de descarga":
+          "✅ Caja Negra lista · sin tandas pendientes.");
+    }
+    if(registros._sync&&Number(registros._sync.pending)===0) {
+      if(!estadoRemoto||!estadoRemoto.recording)estadoCajaNegra("📦 No hay tandas pendientes en la Caja Negra.");
+      return;
+    }
+    Object.keys(registros).forEach(function(id){
+      if(id==="_sync")return;
+      var registro=registros[id];
+      if(registro&&registro.meta&&registro.meta.complete===true)try {
+        cajaNegraTransferenciaActiva=true;
+        importarCajaNegra(registro.meta,registro.chunks).catch(function(err){
+          console.error("No se pudo importar la Caja Negra:",err);
+          estadoCajaNegra("No se pudo guardar la Caja Negra: "+err.message);
+        }).finally(function(){cajaNegraTransferenciaActiva=false;});
+      } catch(err) {
+        console.error("Metadatos de Caja Negra rechazados:",err);
+        estadoCajaNegra("Caja Negra inválida: "+err.message);
+      }
+    });
+  }
+  function sincronizarCajaNegra() {
+    estadoCajaNegra("Solicitando descarga de tandas pendientes…");
+    return enviarComandoDispositivo({cmd:"blackbox_sync"}).then(function(){
+      estadoCajaNegra("Solicitud enviada; se importarán las tandas cuando termine la descarga.");
+      return true;
+    }).catch(function(err){
+      estadoCajaNegra("No se pudo solicitar la descarga: "+err.message);
+      console.error("No se pudo solicitar la sincronización de Caja Negra:",err);
+      return false;
+    });
+  }
   function cerrarEscuchaFirebaseWifi() {
     revisionEscuchaFirebaseWifi++;
     if(reintentoEscuchaFirebaseWifi)clearTimeout(reintentoEscuchaFirebaseWifi);
@@ -193,6 +367,8 @@ var mxTelemetriaBLE = (function() {
             procesarMuestraFirebaseWifi();
           if(path==="/"||path==="/events"||path.indexOf("/events/")===0)
             procesarEventosFirebaseWifi();
+          if(path==="/"||path==="/status/blackbox"||path.indexOf("/status/blackbox/")===0)
+            procesarCajaNegraFirebase();
         } catch(err) {
           console.error("No se pudo aplicar la actualización Wi-Fi de Firebase:",err);
         }
@@ -1824,6 +2000,18 @@ var mxTelemetriaBLE = (function() {
     var obj=JSON.parse(linea);
     if(!obj||typeof obj!=="object"||Array.isArray(obj))
       throw new Error("La trama BLE no contiene un objeto JSON.");
+    if(obj.blackboxStatus&&typeof obj.blackboxStatus==="object"&&!cajaNegraTransferenciaActiva) {
+      estadoCajaNegra(obj.blackboxStatus.recording?"🔴 Grabando tanda en LittleFS · 10 Hz":
+        obj.blackboxStatus.pending?"📦 Caja Negra lista · tandas pendientes de descarga":
+          "✅ Caja Negra lista · sin tandas pendientes.");
+    }
+    if(obj.blackbox&&typeof obj.blackbox==="object") {
+      procesarFrameCajaNegra(obj.blackbox).catch(function(err){
+        console.error("No se pudo procesar una trama de Caja Negra BLE:",err);
+        estadoCajaNegra("No se pudo procesar la Caja Negra: "+err.message);
+      });
+      return null;
+    }
     var muestraPresente=
       ["spd","roll","pitch","t1","t2","t3","g","fb","gx","gy","gz"].some(function(k){
         return Object.prototype.hasOwnProperty.call(obj,k);
@@ -2175,6 +2363,7 @@ var mxTelemetriaBLE = (function() {
         return false;
       }).finally(function(){seleccionando=false;});
     },
+    sincronizarCajaNegra:sincronizarCajaNegra,
     alternarConexion:function(){
       if(dispositivo&&dispositivo.gatt&&dispositivo.gatt.connected)return desconectar();
       return this.conectar();

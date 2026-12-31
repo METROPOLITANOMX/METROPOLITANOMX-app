@@ -52,6 +52,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
   .ble-centrar-moto{grid-column:1/-1;justify-self:start;min-height:36px;padding:7px 11px;border:1px solid #087f94;border-radius:8px;background:linear-gradient(180deg,#66d9e8,#1098ad);color:#061317;font-size:12px;font-weight:800}
   .ble-limpiar-banderas{grid-column:1/-1;justify-self:end;min-height:34px;padding:6px 10px;border:1px solid rgba(255,92,108,.5);border-radius:8px;background:#31171c;color:#ff7885;font-size:12px;font-weight:700}
   .ble-limpiar-banderas:hover{background:#4a1c24;color:#fff}
+  .ble-estudio-event-marker{display:grid;place-items:center;border:1px solid #fff;border-radius:50%;background:#a82032;color:#fff;font-size:16px;box-shadow:0 0 10px #ff475788}
   body.piloto-hud .pista-meta-modal-box{width:min(520px,100%);max-height:92vh;overflow:auto}
   body.piloto-hud .pista-meta-mapa{height:170px;min-height:150px;overflow:hidden;border:1px solid #35424d;border-radius:8px;background:#101820}
   body.piloto-hud #pistaMetaGpsMapaEstado{min-height:18px;color:#aab5c2;font-size:11px}
@@ -317,6 +318,11 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         <input id="bleWifiPassword" type="password" maxlength="63" autocomplete="new-password" placeholder="Se guarda solo en el ESP32">
         <button type="button" onclick="mxTelemetriaBLE.configurarWifi()" style="background:#16834a;color:#fff;border-color:#26c76a">💾 GUARDAR WI-FI EN ESP32</button>
         <div id="bleWifiEstado" role="status" aria-live="polite">Wi-Fi ESP32: desconectado</div>
+      </section>
+      <section class="card" aria-label="Caja Negra autónoma">
+        <strong>📦 Caja Negra autónoma · grabación local a 10 Hz</strong>
+        <div id="bleBlackboxEstado" role="status" aria-live="polite">Esperando tandas pendientes del ESP32.</div>
+        <button id="bleBlackboxSync" type="button" onclick="mxTelemetriaBLE.sincronizarCajaNegra()">📥 Sincronizar Caja Negra</button>
       </section>
       <div id="bleAjustes" class="ble-ajustes-cajon" hidden>
         <label><input id="bleCompartir" type="checkbox" onchange="mxTelemetriaBLE.cambiarPrivacidad('compartir')"> 📡 Compartir telemetría y vueltas de la tanda actual, incluidos datos anteriores</label>
@@ -931,7 +937,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   ["mx-auth.js?v=202612160400","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612281515-hw-status",
    "mx-radio.js?v=202612190213","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612181330",
    "mx-garaje.js?v=202612271530-garage-wizard","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612281500-phase3-data-engineer","mx-piloto.js?v=202612281500-phase3-data-engineer","mx-telemetria-trazado.js?v=202612281423-gps-private-marker-ride-filter","mx-radio-piloto.js?v=202612281517-firebase-validation",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612281800-blackbox","mx-piloto.js?v=202612281500-phase3-data-engineer","mx-telemetria-trazado.js?v=202612281423-gps-private-marker-ride-filter","mx-radio-piloto.js?v=202612281800-blackbox",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
