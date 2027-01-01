@@ -48,7 +48,6 @@ static const size_t PWM_CHANNEL_COUNT = sizeof(PWM_PINS) / sizeof(PWM_PINS[0]);
 static const uint32_t SAMPLE_MS = 100;
 static const uint32_t WIFI_LIVE_MS = 600;
 static const uint32_t WIFI_COMMAND_MS = 4000;
-static const uint32_t WIFI_RETRY_MS = 10000;
 static const uint32_t WIFI_PUBLISH_LEASE_MS = 60000;
 static const uint32_t FIREBASE_TIMEOUT_MS = 800;
 static const uint32_t FIREBASE_MIN_REQUEST_GAP_MS = 100;
@@ -555,7 +554,6 @@ static bool firebasePublishEnabled = false, firebaseHideLocation = true, firebas
 static bool firebaseClearPublicPending = false;
 static uint16_t firebaseTokenExpected = 0;
 static uint32_t firebasePublishLeaseAt = 0, lastWifiLiveAt = 0, lastWifiCommandAt = 0,
-  lastWifiReconnectAt = 0,
   firebaseRetryAt = 0, lastFirebaseOkLogAt = 0, lastFirebaseRequestAt = 0;
 static char lastCloudCommandId[48] = "";
 static bool buzzerReady = false, buzzerActive = false;
@@ -1813,7 +1811,6 @@ static bool procesarComandoTexto(const char *command) {
     wifiPasswordConfigurada = true;
     WiFi.disconnect();
     WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
-    lastWifiReconnectAt = millis();
     Monitor.println("Wi-Fi: credenciales guardadas en Preferences; conectando.");
     bleWifiConfigAckPending = true;
     return true;
@@ -2396,7 +2393,6 @@ static void iniciarWiFi() {
   WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
     if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
       IPAddress ip = WiFi.localIP();
-      lastWifiReconnectAt = millis();
       Monitor.printf("Wi-Fi GOT_IP: %u.%u.%u.%u RSSI=%d dBm.\n",
         ip[0], ip[1], ip[2], ip[3], WiFi.RSSI());
     } else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
@@ -2406,7 +2402,7 @@ static void iniciarWiFi() {
   });
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
-  WiFi.setTxPower(WIFI_POWER_19_5dBm);
+  WiFi.setTxPower(WIFI_POWER_11dBm);
   WiFi.setAutoReconnect(true);
   if (!wifiSsid.length()) {
     Monitor.println("Wi-Fi: configura el SSID desde Ajustes de Telemetria.");
@@ -2417,7 +2413,6 @@ static void iniciarWiFi() {
     return;
   }
   WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
-  lastWifiReconnectAt = millis();
   Monitor.printf("Wi-Fi: conectando a SSID guardado (%u caracteres).\n",
     (unsigned)wifiSsid.length());
 }
@@ -2527,13 +2522,6 @@ static void publicarEventoFirebase(const RecorderRecord &event) {
 static void serviceFirebase(uint32_t now, const Sample &sample) {
   wl_status_t wifiStatus = WiFi.status();
   if (wifiStatus != WL_CONNECTED) {
-    if (wifiSsid.length() && wifiPasswordConfigurada &&
-        (uint32_t)(now - lastWifiReconnectAt) >= WIFI_RETRY_MS) {
-      bool retryStarted = WiFi.reconnect();
-      lastWifiReconnectAt = now;
-      Monitor.printf("Wi-Fi: reintento explicito de asociacion %s.\n",
-        retryStarted ? "iniciado" : "fallido");
-    }
     if (firebaseHttpReady) cerrarFirebaseHttp();
     firebaseServerReady = false;
     return;
