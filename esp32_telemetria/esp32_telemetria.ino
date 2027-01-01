@@ -2031,8 +2031,8 @@ static void cerrarFirebaseHttp() {
 
 static bool prepararFirebaseHttp(const String &endpoint) {
   if (!firebaseDeviceReady || WiFi.status() != WL_CONNECTED) return false;
-  String baseUrl = String(FIREBASE_ROOT) + "/telemetria_esp/" +
-    firebaseUid + "/" + firebaseDeviceToken;
+  String baseUrl = String(FIREBASE_ROOT) + "/telemetria_esp/devices/" +
+    firebaseDeviceToken;
   String liveUrl = baseUrl + "/live.json";
   String eventsUrl = baseUrl + "/events.json";
   String commandsUrl = baseUrl + "/commands.json";
@@ -2128,7 +2128,7 @@ static bool blackboxLeerChunk(BlackboxTransfer &transfer, size_t recordsPerChunk
 }
 
 static String blackboxFirebaseBase(const String &id) {
-  return String(FIREBASE_ROOT) + "/telemetria_esp/" + firebaseUid + "/" +
+  return String(FIREBASE_ROOT) + "/telemetria_esp/devices/" +
     firebaseDeviceToken + "/status/blackbox/" + id;
 }
 
@@ -2467,9 +2467,9 @@ static void enviarMuestraFirebase(const Sample &sample) {
   if (!firebaseFirstWriteReported) {
     firebaseFirstWriteReported = true;
     if (code >= 0)
-      Monitor.printf("Firebase primer PATCH UID=%s: HTTP %d.\n", firebaseUid.c_str(), code);
+      Monitor.printf("Firebase primer PATCH canal de dispositivo: HTTP %d.\n", code);
     else
-      Monitor.printf("Firebase primer PATCH UID=%s: transporte %d.\n", firebaseUid.c_str(), code);
+      Monitor.printf("Firebase primer PATCH canal de dispositivo: transporte %d.\n", code);
   }
   if (code == 200) {
     lastWifiLiveAt = millis();

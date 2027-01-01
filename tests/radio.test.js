@@ -43,6 +43,21 @@ test("los alias fonéticos no sustituyen el nombre configurado y se preservan ca
   assert.equal(analizarAlias("boxes entro",["boxes"]).tipo,"boxes");
   assert.equal(analizarAlias("pilotos pista limpia",["pilotos"]).tipo,"aviso");
 });
+test("la ruta privada del ESP32 permanece estable al cambiar el UID anónimo",()=>{
+  const codigo=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8"),
+    inicio=codigo.indexOf("function rutaTelemetriaHardware("),
+    fin=codigo.indexOf("function marcarWifiEnVivo()",inicio),
+    c={FB_ROOT:"https://example.test/mx_pro",encodeURIComponent};
+  assert.notEqual(inicio,-1);
+  assert.notEqual(fin,-1);
+  vm.createContext(c);
+  vm.runInContext(codigo.slice(inicio,fin),c);
+  const token="a".repeat(64);
+  assert.equal(c.rutaTelemetriaHardware(token,"live"),
+    "https://example.test/mx_pro/telemetria_esp/devices/"+token+"/live.json");
+  assert.equal(c.rutaTelemetriaHardware(token,""),
+    "https://example.test/mx_pro/telemetria_esp/devices/"+token+".json");
+});
 test("el wake word admite una sola variación fonética cercana",()=>{
   const codigo=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8"),c={
     normalizarAliasIngenieroP:t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim(),
