@@ -1886,7 +1886,8 @@ static bool procesarComandoTexto(const char *command) {
   }
   if (jsonCommandIs(command, "blackbox_ack")) {
     char id[48];
-    return jsonStringField(command, "id", id, sizeof(id)) &&
+    return (jsonStringField(command, "recordId", id, sizeof(id)) ||
+        jsonStringField(command, "id", id, sizeof(id))) &&
       blackboxConfirmarDescarga(id);
   }
   if (jsonCommandIs(command, "track") || jsonCommandIs(command, "meta")) {
@@ -2061,6 +2062,9 @@ static int enviarFirebase(HTTPClient &http, bool &ready, const char *method,
   if (code < 0) {
     Monitor.printf("Firebase %s: error de transporte %d (%s).\n",
       method, code, http.errorToString(code).c_str());
+    char tlsError[96] = {};
+    int tlsErrorCode = firebaseTls.lastError(tlsError, sizeof(tlsError));
+    Monitor.printf("Firebase TLS: %d (%s).\n", tlsErrorCode, tlsError);
     http.end();
     ready = false;
     firebaseServerReady = false;
@@ -2994,26 +2998,9 @@ void setup() {
   }
   escanearBusI2c();
   mpuReady = iniciarMpu();
-  NimBLEDevice::init("METROPOLITANO-BLE");
-  NimBLEDevice::setMTU(256);
-  if (!NimBLEDevice::setPower(ESP_PWR_LVL_P9)) Monitor.println("BLE: no se pudo fijar potencia +9 dBm.");
-  bleServer = NimBLEDevice::createServer();
-  bleServer->setCallbacks(&serverCallbacks);
-  bleServer->advertiseOnDisconnect(true);
-  NimBLEService *service = bleServer->createService(SERVICE_UUID);
-  txCharacteristic = service->createCharacteristic(TX_UUID, NIMBLE_PROPERTY::NOTIFY);
-  txCharacteristic->setCallbacks(&txCallbacks);
-  rxCharacteristic = service->createCharacteristic(RX_UUID,
-    NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
-  rxCharacteristic->setCallbacks(&rxCallbacks);
-  bleServer->start();
-  NimBLEAdvertising *advertising = NimBLEDevice::getAdvertising();
-  advertising->setMinInterval(0xA0);
-  advertising->setMaxInterval(0x140);
-  advertising->enableScanResponse(true);
-  if (!advertising->addServiceUUID(SERVICE_UUID)) Monitor.println("BLE: service advertising failed");
-  if (!advertising->setName("METROPOLITANO-BLE")) Monitor.println("BLE: advertising name failed");
-  if (!advertising->start()) Monitor.println("BLE: advertising failed");
+  subscribed = false;
+  activeConnHandle = BLE_HS_CONN_HANDLE_NONE;
+  Monitor.println("Bluetooth desactivado; telemetria y comandos usan solo Wi-Fi.");
 
   for (size_t i = 0; i < PWM_CHANNEL_COUNT; ++i) {
     pulses[i].pin = PWM_PINS[i];
@@ -3030,7 +3017,6 @@ void setup() {
   configurarReceptorGps();
   gpsRestartAt = millis();
   lastSampleAt = millis();
-  Monitor.println("METROPOLITANO-BLE ready");
   Monitor.println("SRXL2 RX GPIO3 115200 baud CH2; direccion PWM GPIO2; freno delantero PWM GPIO4.");
   Monitor.println("MPU: tara exclusivamente manual desde la app; GPS: UART en GPIO6/7.");
   Monitor.println("Diagnostico cada 5 segundos; Monitor USB 115200 baud.");

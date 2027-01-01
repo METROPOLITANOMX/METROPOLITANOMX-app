@@ -18,9 +18,7 @@ var mxTelemetriaBLE = (function() {
   var claveTaraLeida="", historialTara=[], timerTara=null, ultimoVehiculoHUD="";
   var publicar=false, ocultarUbicacion=true, publicacionCola=Promise.resolve(), revisionPublicacion=0, remotoPosible=false, retiradaPendiente=false;
   var wifiDispositivo=false,wifiFirebase=false,firebaseSyncError="",firebaseLiveHttpStatusBle=null,
-    firebaseVinculacionAckResolve=null,firebaseVinculacionAckTimer=null,
-    firebaseEnvioToken=null,firebaseCloudCola=Promise.resolve(),
-    firebaseTokenEnviadoAt=0,timerSesionWifi=null;
+    firebaseCloudCola=Promise.resolve(),timerSesionWifi=null;
   var escuchaFirebaseWifi=null,estadoFirebaseWifi={},eventosFirebaseWifiProcesados={},
     revisionEscuchaFirebaseWifi=0,reintentoEscuchaFirebaseWifi=null,renovacionEscuchaFirebaseWifi=null,
     ultimaMuestraFirebaseWifi="",ultimaMuestraWifiAt=0,firebaseOwnerUid="",firebaseDeviceToken="",
@@ -64,7 +62,7 @@ var mxTelemetriaBLE = (function() {
     diagnosticoFirebaseWifiTimer=null;
     firebaseSyncError="";
     firebaseLiveHttpStatusBle=200;
-    mostrarBotonSincronizarBle(false);
+    mostrarAyudaWifi(false);
     estado("📡 WI-FI EN VIVO",true);
     document.querySelectorAll(".ble-acceso-estado").forEach(function(el){el.textContent="📡 WI-FI EN VIVO";});
     actualizarBotonWifi("📡 WI-FI EN VIVO");
@@ -353,7 +351,7 @@ var mxTelemetriaBLE = (function() {
       firebaseSyncError="La sesión Firebase todavía no entrega UID/deviceToken; se reintentará automáticamente.";
       estadoWifi(firebaseSyncError);
       actualizarBotonWifi("📡 CONECTAR TELEMETRÍA");
-      mostrarBotonSincronizarBle(true);
+      mostrarAyudaWifi(true);
       return Promise.resolve(false);
     }
     if(diagnosticoFirebaseWifiPromise)return diagnosticoFirebaseWifiPromise;
@@ -377,9 +375,9 @@ var mxTelemetriaBLE = (function() {
       if(revision!==revisionEscuchaFirebaseWifi)return false;
       var mensaje=String(err&&err.message||err);
       if(/HTTP 401|HTTP 403/.test(mensaje)) {
-        firebaseSyncError="Firebase rechazó el acceso al canal. Comprueba el vínculo UID/deviceToken; puedes sincronizarlo una vez por BLE.";
+        firebaseSyncError="Firebase rechazó el canal Wi-Fi (HTTP 401/403). Comprueba que las reglas publicadas permiten el token del dispositivo.";
         actualizarBotonWifi("📡 CONECTAR TELEMETRÍA");
-        mostrarBotonSincronizarBle(true);
+        mostrarAyudaWifi(true);
         estadoWifi(firebaseSyncError);
       } else {
         firebaseSyncError="No se pudo comprobar la ruta de telemetría Firebase: "+mensaje;
@@ -484,7 +482,7 @@ var mxTelemetriaBLE = (function() {
     var boton=document.getElementById("btnTelemetriaWifiP");
     if(boton)boton.textContent=texto;
   }
-  function mostrarBotonSincronizarBle(mostrar) {
+  function mostrarAyudaWifi(mostrar) {
     var boton=document.getElementById("bleWifiVincular");
     if(boton)boton.hidden=!mostrar;
     var ayuda=document.getElementById("bleWifiVincularAyuda");
@@ -514,67 +512,6 @@ var mxTelemetriaBLE = (function() {
     if(!caracteristicaRx||!dispositivo||!dispositivo.gatt.connected)return Promise.resolve(false);
     return enviarComandoBLE(payloadSesionWifi()).then(function(){return true;});
   }
-  function esperarAckVinculacionFirebase() {
-    return new Promise(function(resolve,reject){
-      if(firebaseVinculacionAckTimer)clearTimeout(firebaseVinculacionAckTimer);
-      firebaseVinculacionAckResolve=resolve;
-      firebaseVinculacionAckTimer=setTimeout(function(){
-        firebaseVinculacionAckTimer=null;
-        firebaseVinculacionAckResolve=null;
-        reject(new Error("El ESP32 no confirmó por BLE que guardó el UID/deviceToken."));
-      },10000);
-    });
-  }
-  function confirmarAckVinculacionFirebase() {
-    if(!firebaseVinculacionAckResolve)return;
-    if(firebaseVinculacionAckTimer)clearTimeout(firebaseVinculacionAckTimer);
-    firebaseVinculacionAckTimer=null;
-    var resolver=firebaseVinculacionAckResolve;
-    firebaseVinculacionAckResolve=null;
-    resolver(true);
-  }
-  function cancelarAckVinculacionFirebase() {
-    if(firebaseVinculacionAckTimer)clearTimeout(firebaseVinculacionAckTimer);
-    firebaseVinculacionAckTimer=null;
-    firebaseVinculacionAckResolve=null;
-  }
-  function sincronizarFirebaseConESP32() {
-    if(firebaseEnvioToken)return firebaseEnvioToken;
-    if(!caracteristicaRx||!dispositivo||!dispositivo.gatt.connected)
-      return Promise.reject(new Error("Conecta el ESP32 por BLE antes de sincronizar Firebase."));
-    firebaseSyncError="";
-    estadoWifi("Vinculando acceso Firebase seguro del ESP32...");
-    firebaseEnvioToken=prepararVinculoFirebase().then(function(vinculo){
-      var ack=esperarAckVinculacionFirebase();
-      return enviarComandoBleSeguro({cmd:"firebase_device_config",uid:vinculo.uid,deviceToken:vinculo.deviceToken})
-        .then(function(){return ack;},function(err){cancelarAckVinculacionFirebase();throw err;});
-    }).then(function(){
-      firebaseTokenEnviadoAt=Date.now();
-      return enviarSesionWifi();
-    }).then(function(sesionEnviada){
-      if(!sesionEnviada)throw new Error("No se pudo enviar la sesión al ESP32 por BLE.");
-      estadoWifi("Acceso Firebase del ESP32 guardado; esperando telemetría Wi-Fi...");
-      return esperarWifiEnVivo(WIFI_TELEMETRIA_GRACIA_MS);
-    }).then(function(verificado){
-      if(!verificado) {
-        var status=firebaseLiveHttpStatusBle;
-        if(status===401||status===403)
-          throw new Error("El ESP32 guardó el vínculo, pero Firebase rechazó la escritura (HTTP "+status+").");
-        if(Number.isInteger(status)&&status<0)
-          throw new Error("El ESP32 guardó el vínculo, pero falló el transporte hacia Firebase ("+status+").");
-        if(status===200)
-          throw new Error("El ESP32 informa HTTP 200, pero la app no recibió una muestra reciente en Firebase; revisar la escucha y la ruta de telemetría.");
-        throw new Error("El ESP32 guardó el vínculo, pero no llegó una muestra reciente confirmada por Firebase.");
-      }
-      return true;
-    }).catch(function(err){
-      cancelarAckVinculacionFirebase();
-      firebaseSyncError="No se pudo sincronizar Firebase con el ESP32: "+err.message;
-      estadoWifi(firebaseSyncError);
-      throw err;
-    }).finally(function(){firebaseEnvioToken=null;});
-    return firebaseEnvioToken;
-  }
   function esperarAckFirebase(id,inicio) {
     return fbJson(rutaTelemetriaHardware(firebaseDeviceToken,"status/ack")).then(function(ack){
       if(String(ack||"")===id)return true;
@@ -584,19 +521,23 @@ var mxTelemetriaBLE = (function() {
       });
     });
   }
-  function enviarComandoFirebase(comando) {
+  function enviarComandoFirebase(comando,esperarConfirmacion) {
     var id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10),
       mensaje=Object.assign({},comando,{id:id});
+    if(comando.cmd==="blackbox_ack")mensaje.recordId=comando.id;
     firebaseCloudCola=firebaseCloudCola.catch(function(){}).then(function(){
       if(!wifiFirebase)throw new Error("Firebase por Wi-Fi no está listo.");
       if(!firebaseOwnerUid||!firebaseDeviceToken)throw new Error("El ESP32 aún no está vinculado a esta sesión Firebase.");
       return fbJson(rutaTelemetriaHardware(firebaseDeviceToken,"commands"),
         {method:"PATCH",body:JSON.stringify({command:mensaje})});
-    }).then(function(){return esperarAckFirebase(id,Date.now());});
+    }).then(function(){
+      return esperarConfirmacion===false?true:esperarAckFirebase(id,Date.now());
+    });
     return firebaseCloudCola;
   }
   function enviarComandoDispositivo(comando) {
-    return wifiFirebase?enviarComandoFirebase(comando):enviarComandoBleSeguro(comando);
+    if(!wifiFirebase)return Promise.reject(new Error("Firebase por Wi-Fi no está verificado; no se abrirá Bluetooth."));
+    return enviarComandoFirebase(comando);
   }
   function encolarPublicacion(datos,revision,fechaMuestra,idTanda) {
     publicacionCola=publicacionCola.catch(function(){}).then(function(){
@@ -750,8 +691,8 @@ var mxTelemetriaBLE = (function() {
           return true;
         }
         actualizarBotonWifi("📡 CONECTAR TELEMETRÍA");
-        mostrarBotonSincronizarBle(true);
-        estadoWifi("Sin muestra Wi-Fi reciente. Si Firebase rechaza el canal, sincroniza UID/deviceToken una vez por BLE; la red guardada no cambia.");
+        mostrarAyudaWifi(true);
+        estadoWifi("Sin muestra Wi-Fi reciente. La app seguirá escuchando Firebase; no es necesario conectar por Bluetooth.");
         return false;
       });
     });
@@ -898,17 +839,17 @@ var mxTelemetriaBLE = (function() {
   }
   function confirmarEventoGps(evento) {
     var secuencia=Number(evento.lapSeq);
-    if(!caracteristicaRx) {
+    if(!wifiFirebase&&!caracteristicaRx) {
       var avisoPrevio=Number(ackGpsAvisos[secuencia]||0);
       if(Date.now()-avisoPrevio>10000) {
         ackGpsAvisos[secuencia]=Date.now();
-        aviso("Evento GPS persistido; el canal RX BLE no está disponible para confirmar.");
+        aviso("Evento GPS persistido; se confirmará cuando vuelva el canal Wi-Fi.");
       }
       return;
     }
     if(ackGpsPendientes[secuencia])return;
     ackGpsPendientes[secuencia]=true;
-    enviarComandoBLE({cmd:"ack",lapSeq:secuencia}).then(function(){
+    enviarComandoDispositivo({cmd:"ack",lapSeq:secuencia}).then(function(){
       delete ackGpsPendientes[secuencia];
       delete ackGpsAvisos[secuencia];
     }).catch(function(err){
@@ -2228,7 +2169,7 @@ var mxTelemetriaBLE = (function() {
       while((pos=buffer.indexOf("\n"))>=0){
         var linea=buffer.slice(0,pos).trim();buffer=buffer.slice(pos+1);
         if(!linea)continue;
-        if(linea==="VINCULACION_OK"){confirmarAckVinculacionFirebase();estadoWifi("VINCULACION_OK: UID y deviceToken confirmados en NVS del ESP32.");continue;}
+        if(linea==="VINCULACION_OK"){estadoWifi("VINCULACION_OK: vínculo Firebase confirmado en el ESP32.");continue;}
         if(linea==="WIFI_CONFIG_OK"){estadoWifi("WIFI_CONFIG_OK: SSID y contraseña confirmados en NVS del ESP32.");continue;}
         try {var procesada=procesarLinea(linea,tanda);if(procesada && !procesada.retrasada){ultima=procesada;procesarMuestraEnPista(procesada,tanda);}}catch(err){console.error("No se pudo procesar una línea BLE:",err);aviso("No se pudo procesar una línea BLE: "+err.message);}
       }
@@ -2376,9 +2317,6 @@ var mxTelemetriaBLE = (function() {
       conexionDesde=Date.now();muestrasFrescas=false;
       estado("🟢 Conectado",true);aviso("Conectado · esperando datos.");
       celdas();
-      sincronizarFirebaseConESP32().catch(function(err){
-        console.error("No se pudo sincronizar Firebase con el ESP32:",err);
-      });
     }).catch(function(err){
       if(turno!==generacion)return;
       console.error("No se pudo conectar la telemetría BLE:",err);
@@ -2438,12 +2376,7 @@ var mxTelemetriaBLE = (function() {
   timerSesionWifi=setInterval(function(){
     if(!dispositivo||!dispositivo.gatt.connected||!caracteristicaRx)return;
     if(paginaSuspendida||document.visibilityState!=="visible")return;
-    if(firebaseEnvioToken)return;
-    if(firebaseTokenEnviadoAt&&Date.now()-firebaseTokenEnviadoAt>=45*60*1000) {
-      sincronizarFirebaseConESP32().catch(function(err){
-        console.error("No se pudo renovar el token Firebase del ESP32:",err);
-      });
-    } else enviarSesionWifi().catch(function(err){
+    enviarSesionWifi().catch(function(err){
       console.error("No se pudo renovar la sesión Wi-Fi del ESP32:",err);
     });
   },25000);
@@ -2568,7 +2501,7 @@ var mxTelemetriaBLE = (function() {
       if(estudio)mxTelemetriaVueltas.estudioActualizar();
     },
     conectarWifi:solicitarWifi,
-    conectar:conectarBLEManual,
+    conectar:solicitarWifi,
     sincronizarCajaNegra:sincronizarCajaNegra,
     alternarConexion:function(){
       if(dispositivo&&dispositivo.gatt&&dispositivo.gatt.connected)return desconectar();
@@ -2584,18 +2517,17 @@ var mxTelemetriaBLE = (function() {
         estadoWifi("Introduce un SSID válido (1-32 caracteres) y una contraseña de hasta 63.");
         return Promise.resolve(false);
       }
-      return sincronizarFirebaseConESP32().then(function(){
-        return enviarComandoBleSeguro({cmd:"wifi_config",ssid:ssid,password:password});
-      }).then(function(){
+      return enviarComandoFirebase({cmd:"wifi_config",ssid:ssid,password:password},false).then(function(){
         if(passwordEl)passwordEl.value="";
-        estadoWifi("Credenciales enviadas; el ESP32 las guardará y conectará a Wi-Fi.");
+        estadoWifi("Credenciales enviadas por Firebase; el ESP32 guardará la red y se reconectará.");
+        return true;
       }).catch(function(err){
         estadoWifi("No se pudo guardar la configuración Wi-Fi: "+err.message);
         console.error("No se pudo guardar la configuración Wi-Fi del ESP32:",err);
         return false;
       });
     },
-    conectado:function(){return !!(dispositivo && dispositivo.gatt.connected);},
+    conectado:function(){return wifiEnVivo()||!!(dispositivo && dispositivo.gatt.connected);},
     recuperar:recuperar,
     calibrar:calibrarMpu,
     reiniciarTara:function(){guardarTara(true);},

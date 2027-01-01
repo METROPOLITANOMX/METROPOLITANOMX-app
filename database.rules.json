@@ -59,11 +59,11 @@
       "telemetria_esp": {
         "$uid": {
           "$deviceToken": {
-            ".read": "auth != null && (auth.uid === $uid || ($uid === 'devices' && root.child('mx_pro').child('telemetria_esp_tokens').child('devices').child($deviceToken).val() === true))",
+            ".read": "(auth != null && (auth.uid === $uid || ($uid === 'devices' && root.child('mx_pro').child('telemetria_esp_tokens').child('devices').child($deviceToken).val() === true))) || ($uid === 'devices' && $deviceToken.matches(/^[0-9a-f]{64}$/))",
             ".write": "auth != null && auth.uid === $uid",
             "live": {
-              ".read": "auth != null && (auth.uid === $uid || ($uid === 'devices' && root.child('mx_pro').child('telemetria_esp_tokens').child('devices').child($deviceToken).val() === true))",
-              ".write": "(auth != null && auth.uid === $uid) || root.child('mx_pro').child('telemetria_esp_tokens').child($uid).child($deviceToken).val() === true",
+              ".read": "(auth != null && (auth.uid === $uid || ($uid === 'devices' && root.child('mx_pro').child('telemetria_esp_tokens').child('devices').child($deviceToken).val() === true))) || ($uid === 'devices' && $deviceToken.matches(/^[0-9a-f]{64}$/))",
+              ".write": "(auth != null && auth.uid === $uid) || root.child('mx_pro').child('telemetria_esp_tokens').child($uid).child($deviceToken).val() === true || ($uid === 'devices' && $deviceToken.matches(/^[0-9a-f]{64}$/))",
               ".validate": "newData.hasChildren(['ts','wifi','muestra']) && newData.child('ts').isNumber() && newData.child('wifi').val() === true && newData.child('muestra').hasChildren(['ts','wifi','spd','sats','hdop']) && newData.child('muestra').child('ts').isNumber() && newData.child('muestra').child('wifi').val() === true && newData.child('muestra').child('spd').isNumber() && newData.child('muestra').child('sats').isNumber() && newData.child('muestra').child('hdop').isNumber()",
               "ts": { ".validate": "newData.isNumber()" },
               "nombre": { ".validate": "newData.isString() && newData.val().length <= 40" },
@@ -123,23 +123,23 @@
               "$other": { ".validate": false }
             },
             "events": {
-              ".read": "auth != null && (auth.uid === $uid || ($uid === 'devices' && root.child('mx_pro').child('telemetria_esp_tokens').child('devices').child($deviceToken).val() === true))",
-              ".write": "(auth != null && auth.uid === $uid) || root.child('mx_pro').child('telemetria_esp_tokens').child($uid).child($deviceToken).val() === true",
+              ".read": "(auth != null && (auth.uid === $uid || ($uid === 'devices' && root.child('mx_pro').child('telemetria_esp_tokens').child('devices').child($deviceToken).val() === true))) || ($uid === 'devices' && $deviceToken.matches(/^[0-9a-f]{64}$/))",
+              ".write": "(auth != null && auth.uid === $uid) || root.child('mx_pro').child('telemetria_esp_tokens').child($uid).child($deviceToken).val() === true || ($uid === 'devices' && $deviceToken.matches(/^[0-9a-f]{64}$/))",
               "$eventId": {
                 ".validate": "$eventId.matches(/^[0-9]+$/) && newData.hasChildren(['kind','lapSeq','timestampGpsMs']) && (newData.child('kind').val() === 'lap' || newData.child('kind').val() === 'sector' || newData.child('kind').val() === 'fall') && newData.child('lapSeq').isNumber() && newData.child('lapSeq').val() > 0 && newData.child('lapSeq').val() % 1 === 0 && newData.child('timestampGpsMs').isNumber() && newData.child('timestampGpsMs').val() > 0"
               }
             },
             "commands": {
-              ".read": "auth != null && auth.uid === $uid || root.child('mx_pro').child('telemetria_esp_tokens').child($uid).child($deviceToken).val() === true",
-              ".write": "auth != null && (auth.uid === $uid || ($uid === 'devices' && root.child('mx_pro').child('telemetria_esp_tokens').child('devices').child($deviceToken).val() === true))",
+              ".read": "(auth != null && auth.uid === $uid) || root.child('mx_pro').child('telemetria_esp_tokens').child($uid).child($deviceToken).val() === true || ($uid === 'devices' && $deviceToken.matches(/^[0-9a-f]{64}$/))",
+              ".write": "(auth != null && auth.uid === $uid) || ($uid === 'devices' && $deviceToken.matches(/^[0-9a-f]{64}$/)) || root.child('mx_pro').child('telemetria_esp_tokens').child('devices').child($deviceToken).val() === true",
               ".validate": "newData.hasChildren(['command'])",
               "command": {
-                ".validate": "newData.hasChildren(['cmd','id']) && (newData.child('cmd').val() === 'track' || newData.child('cmd').val() === 'meta' || newData.child('cmd').val() === 'tara') && newData.child('id').isString() && newData.child('id').val().length <= 47"
+                ".validate": "newData.hasChildren(['cmd','id']) && (newData.child('cmd').val() === 'track' || newData.child('cmd').val() === 'meta' || newData.child('cmd').val() === 'tara' || newData.child('cmd').val() === 'blackbox_sync' || (newData.child('cmd').val() === 'blackbox_ack' && newData.child('recordId').isString() && newData.child('recordId').val().length <= 47) || (newData.child('cmd').val() === 'ack' && newData.child('lapSeq').isNumber() && newData.child('lapSeq').val() >= 0 && newData.child('lapSeq').val() % 1 === 0) || (newData.child('cmd').val() === 'fb_session' && newData.child('share').isBoolean() && newData.child('hideGps').isBoolean()) || (newData.child('cmd').val() === 'wifi_config' && newData.child('ssid').isString() && newData.child('ssid').val().length > 0 && newData.child('ssid').val().length <= 32 && newData.child('password').isString() && newData.child('password').val().length <= 63)) && newData.child('id').isString() && newData.child('id').val().length <= 47"
               }
             },
             "status": {
-              ".read": "auth != null && (auth.uid === $uid || ($uid === 'devices' && root.child('mx_pro').child('telemetria_esp_tokens').child('devices').child($deviceToken).val() === true))",
-              ".write": "(auth != null && auth.uid === $uid) || root.child('mx_pro').child('telemetria_esp_tokens').child($uid).child($deviceToken).val() === true"
+              ".read": "(auth != null && (auth.uid === $uid || ($uid === 'devices' && root.child('mx_pro').child('telemetria_esp_tokens').child('devices').child($deviceToken).val() === true))) || ($uid === 'devices' && $deviceToken.matches(/^[0-9a-f]{64}$/))",
+              ".write": "(auth != null && auth.uid === $uid) || root.child('mx_pro').child('telemetria_esp_tokens').child($uid).child($deviceToken).val() === true || ($uid === 'devices' && $deviceToken.matches(/^[0-9a-f]{64}$/))"
             }
           }
         }
