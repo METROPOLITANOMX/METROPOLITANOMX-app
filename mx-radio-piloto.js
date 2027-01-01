@@ -6,6 +6,7 @@ var mxTelemetriaBLE = (function() {
   var UART="6e400001-b5a3-f393-e0a9-e50e24dcca9e", UART_TX="6e400003-b5a3-f393-e0a9-e50e24dcca9e",
     UART_RX="6e400002-b5a3-f393-e0a9-e50e24dcca9e";
   var FFE0="0000ffe0-0000-1000-8000-00805f9b34fb", FFE1="0000ffe1-0000-1000-8000-00805f9b34fb";
+  var WIFI_TELEMETRIA_FRESCA_MS=5000,WIFI_TELEMETRIA_GRACIA_MS=30000;
   var dispositivo=null, caracteristica=null, caracteristicaRx=null, colaEscrituraBLE=Promise.resolve(),
     reconectar=false, timerReconexion=null, conectando=false, seleccionando=false, generacion=0;
   var decoder=new TextDecoder(), buffer="", sesiones={}, timerGuardado=null, ultimaAlerta={motor:0,voltaje:0}, ultimoTrazo=0, ultimaSesionTrazo="";
@@ -22,8 +23,7 @@ var mxTelemetriaBLE = (function() {
     revisionEscuchaFirebaseWifi=0,reintentoEscuchaFirebaseWifi=null,renovacionEscuchaFirebaseWifi=null,
     ultimaMuestraFirebaseWifi="",ultimaMuestraWifiAt=0,firebaseOwnerUid="",firebaseDeviceToken="",
     firebaseVinculoPromise=null,firebaseVinculoClave="",diagnosticoFirebaseWifiTimer=null,
-    diagnosticoFirebaseWifiPromise=null,
-    rutaWifiRequiereRebind=false;
+    diagnosticoFirebaseWifiPromise=null;
   var cajaNegraProcesando={},cajaNegraAckPendiente={},cajaNegraImportadas={},cajaNegraBLE={},
     cajaNegraTransferenciaActiva=false;
   var relojesBLE={}, esperaBLE=[], ultimaTandaBLE="", publicadasBLE={}, publicadasSesionesBLE={}, timerEmision=0, paginaSuspendida=false;
@@ -60,7 +60,6 @@ var mxTelemetriaBLE = (function() {
   function marcarWifiEnVivo() {
     if(diagnosticoFirebaseWifiTimer)clearTimeout(diagnosticoFirebaseWifiTimer);
     diagnosticoFirebaseWifiTimer=null;
-    rutaWifiRequiereRebind=false;
     estado("📡 WI-FI EN VIVO",true);
     document.querySelectorAll(".ble-acceso-estado").forEach(function(el){el.textContent="📡 WI-FI EN VIVO";});
     actualizarBotonWifi("📡 WI-FI EN VIVO");
@@ -109,7 +108,7 @@ var mxTelemetriaBLE = (function() {
     var raiz=estadoFirebaseWifi,live=raiz&&raiz.live,muestra=live&&live.muestra,
       fechaServidor=Number(live&&live.ts);
     if(!muestra||typeof muestra!=="object"||Array.isArray(muestra)||live.wifi!==true||
-      !Number.isFinite(fechaServidor)||Math.abs(ahoraSrv()-fechaServidor)>=5000)return;
+      !Number.isFinite(fechaServidor)||Math.abs(ahoraSrv()-fechaServidor)>=WIFI_TELEMETRIA_FRESCA_MS)return;
     var clave=String(fechaServidor)+":"+JSON.stringify(muestra);
     if(clave===ultimaMuestraFirebaseWifi)return;
     ultimaMuestraFirebaseWifi=clave;
@@ -356,23 +355,20 @@ var mxTelemetriaBLE = (function() {
       estadoFirebaseWifi.live=live&&typeof live==="object"?live:{};
       var fecha=Number(live&&live.ts),
         edad=Number.isFinite(fecha)?Math.abs(ahoraSrv()-fecha):Infinity;
-      if(live&&live.wifi===true&&Number.isFinite(fecha)&&edad<5000) {
+      if(live&&live.wifi===true&&Number.isFinite(fecha)&&edad<WIFI_TELEMETRIA_FRESCA_MS) {
         procesarMuestraFirebaseWifi();
         return wifiEnVivo();
       }
-      rutaWifiRequiereRebind=true;
-      actualizarBotonWifi("🔁 RE-SINCRONIZAR POR BLE");
-      var tokenCorto=firebaseDeviceToken.slice(-6),
-        motivo=live?"La ruta tiene datos, pero no un paquete reciente (<5 s).":"La ruta privada está vacía.";
-      estadoWifi(motivo+" Canal fijo del dispositivo …"+tokenCorto+
-        ". La identidad anónima del navegador ya no cambia esta ruta.");
-      aviso("La app buscará automáticamente en el canal guardado; BLE solo sería necesario si cambió el token del dispositivo.");
+      var edadTexto=Number.isFinite(edad)?Math.max(0,Math.round(edad/1000))+" s":"sin timestamp válido",
+        motivo=live?"La ruta tiene datos; el último paquete es de hace "+edadTexto+".":"La ruta aún no tiene paquetes del ESP32.";
+      actualizarBotonWifi("📡 CONECTAR TELEMETRÍA");
+      estadoWifi(motivo+" Firebase sigue escuchando; esperando una muestra nueva por Wi-Fi.");
+      aviso("Sigo esperando telemetría Wi-Fi; un paquete antiguo no abrirá BLE.");
       return false;
     }).catch(function(err) {
       if(revision!==revisionEscuchaFirebaseWifi)return false;
       var mensaje=String(err&&err.message||err);
       if(/HTTP 401|HTTP 403/.test(mensaje)) {
-        rutaWifiRequiereRebind=false;
         actualizarBotonWifi("📡 CONECTAR TELEMETRÍA");
         estadoWifi("Firebase rechazó la lectura del canal del dispositivo. Revisa la sesión Firebase; no hace falta re-vincular por BLE.");
       } else {
@@ -392,7 +388,7 @@ var mxTelemetriaBLE = (function() {
     diagnosticoFirebaseWifiTimer=setTimeout(function() {
       diagnosticoFirebaseWifiTimer=null;
       diagnosticarRutaFirebaseWifi(revision);
-    },5000);
+    },WIFI_TELEMETRIA_GRACIA_MS);
   }
   function reintentarEscuchaFirebaseWifi(revision,err) {
     if(revision!==revisionEscuchaFirebaseWifi||reintentoEscuchaFirebaseWifi)return;
@@ -619,11 +615,11 @@ var mxTelemetriaBLE = (function() {
     var badge=document.getElementById("bleHardwarePiloto");if(badge)badge.hidden=!activo;
   }
   function wifiEnVivo() {
-    return wifiFirebase&&ultimaMuestraWifiAt>0&&Date.now()-ultimaMuestraWifiAt<5000;
+    return wifiFirebase&&ultimaMuestraWifiAt>0&&Date.now()-ultimaMuestraWifiAt<WIFI_TELEMETRIA_FRESCA_MS;
   }
   function estadoHardwareEnVivo() {
     var ahora=Date.now(),wifiActivo=wifiEnVivo()&&ultimaMuestra&&ultimaMuestraTs>0&&
-      ahora-ultimaMuestraTs<5000;
+      ahora-ultimaMuestraTs<WIFI_TELEMETRIA_FRESCA_MS;
     var bleEnVivo=!!(dispositivo&&dispositivo.gatt&&dispositivo.gatt.connected&&
       caracteristica&&ultimaMuestra&&ultimaMuestraTs>0&&ahora-ultimaMuestraTs<=3000&&
       vehiculoConectado===vehiculo().mxVehiculoId);
@@ -667,14 +663,13 @@ var mxTelemetriaBLE = (function() {
       estadoWifi("📡 WI-FI EN VIVO · Firebase ESP32 conectado");
       return Promise.resolve(true);
     }
-    if(rutaWifiRequiereRebind)return conectarBLEManual();
     actualizarBotonWifi("⏳ COMPROBANDO WI-FI...");
     estadoWifi("Comprobando paquetes recientes de Firebase; Bluetooth no se abrirá durante esta comprobación.");
     aviso("Comprobando la telemetría Wi-Fi; la escucha ya funciona en segundo plano.");
     if(!escuchaFirebaseWifi&&!reintentoEscuchaFirebaseWifi&&!firebaseVinculoPromise)
       conectarEscuchaFirebaseWifi();
     var revision=revisionEscuchaFirebaseWifi;
-    return esperarWifiEnVivo(5000).then(function(conectada) {
+    return esperarWifiEnVivo(WIFI_TELEMETRIA_GRACIA_MS).then(function(conectada) {
       if(conectada) {
         marcarWifiEnVivo();
         aviso("📡 Conectado por Wi-Fi; Bluetooth no fue necesario.");
@@ -1201,13 +1196,19 @@ var mxTelemetriaBLE = (function() {
   }
   function revisarVigencia() {
     var conectada=!!(dispositivo && dispositivo.gatt.connected && caracteristica);
-    var ahora=Date.now(),wifiFresca=ultimaMuestraWifiAt>0&&ahora-ultimaMuestraWifiAt<5000;
+    var ahora=Date.now(),edadWifi=ultimaMuestraWifiAt>0?ahora-ultimaMuestraWifiAt:Infinity,
+      wifiFresca=ultimaMuestraWifiAt>0&&edadWifi<WIFI_TELEMETRIA_FRESCA_MS;
     var bleFresca=conectada&&ultimaMuestra&&ultimaMuestraTs>0&&ahora-ultimaMuestraTs<=3000;
     var fresca=bleFresca||wifiFresca;
     if(fresca) {
       if(!muestrasFrescas){muestrasFrescas=true;hablarEstadoTelemetria("Telemetría conectada");}
+    } else if(wifiFirebase&&ultimaMuestraWifiAt>0&&edadWifi<WIFI_TELEMETRIA_GRACIA_MS) {
+      var edadSegundos=Math.max(1,Math.round(edadWifi/1000));
+      actualizarBotonWifi("⏳ ESPERANDO WI-FI...");
+      estado("⌛ DATOS WI-FI ATRASADOS",true);
+      estadoWifi("Último paquete hace "+edadSegundos+" s; conservando la telemetría mientras espero una muestra nueva.");
     } else if(conectada&&ahora-(ultimaMuestraTs||conexionDesde)>3000||
-      ultimaMuestraWifiAt>0&&ahora-ultimaMuestraWifiAt>=5000) {
+      ultimaMuestraWifiAt>0&&edadWifi>=WIFI_TELEMETRIA_GRACIA_MS) {
       if(!wifiFresca)actualizarBotonWifi("📡 CONECTAR TELEMETRÍA");
       if(muestrasFrescas) {
         muestrasFrescas=false;ultimaMuestra=null;ultimaCruda=null;ultimaMedicion=null;ultimaMuestraTs=0;

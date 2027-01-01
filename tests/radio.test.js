@@ -58,6 +58,27 @@ test("la ruta privada del ESP32 permanece estable al cambiar el UID anónimo",()
   assert.equal(c.rutaTelemetriaHardware(token,""),
     "https://example.test/mx_pro/telemetria_esp/devices/"+token+".json");
 });
+test("la espera Wi-Fi da 30 segundos y no abre BLE por una ruta atrasada",async()=>{
+  const codigo=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8"),
+    inicio=codigo.indexOf("function solicitarWifi()"),
+    fin=codigo.indexOf("\n  function ",inicio+1);
+  let conexionesBle=0;
+  assert.notEqual(inicio,-1);
+  assert.notEqual(fin,-1);
+  const c={
+    modoDemo:false,wifiEnVivo:()=>false,rutaWifiRequiereRebind:true,
+    WIFI_TELEMETRIA_GRACIA_MS:30000,
+    actualizarBotonWifi:()=>{},estadoWifi:()=>{},aviso:()=>{},
+    escuchaFirebaseWifi:{},reintentoEscuchaFirebaseWifi:null,firebaseVinculoPromise:null,
+    revisionEscuchaFirebaseWifi:7,conectarBLEManual:()=>{conexionesBle++;return Promise.resolve(true);},
+    esperarWifiEnVivo:timeout=>{assert.equal(timeout,30000);return Promise.resolve(false);},
+    diagnosticarRutaFirebaseWifi:()=>Promise.resolve(false)
+  };
+  vm.createContext(c);
+  vm.runInContext(codigo.slice(inicio,fin),c);
+  assert.equal(await c.solicitarWifi(),false);
+  assert.equal(conexionesBle,0);
+});
 test("el wake word admite una sola variación fonética cercana",()=>{
   const codigo=fs.readFileSync(path.join(__dirname,"..","mx-radio-piloto.js"),"utf8"),c={
     normalizarAliasIngenieroP:t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim(),
