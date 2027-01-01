@@ -48,6 +48,7 @@ static const size_t PWM_CHANNEL_COUNT = sizeof(PWM_PINS) / sizeof(PWM_PINS[0]);
 static const uint32_t SAMPLE_MS = 100;
 static const uint32_t WIFI_LIVE_MS = 600;
 static const uint32_t WIFI_COMMAND_MS = 4000;
+static const uint32_t WIFI_RETRY_MS = 10000;
 static const uint32_t WIFI_PUBLISH_LEASE_MS = 60000;
 static const uint32_t FIREBASE_TIMEOUT_MS = 800;
 static const uint32_t FIREBASE_MIN_REQUEST_GAP_MS = 100;
@@ -294,7 +295,9 @@ void srxl2ReceiveByte(uint8_t byte, uint32_t now) {
 }
 
 void serviceSrxl2(uint32_t now) {
-  while (Serial0.available()) {
+  uint8_t bytesRead = 0;
+  while (Serial0.available() && bytesRead < 64) {
+    ++bytesRead;
     int byte = Serial0.read();
     if (byte >= 0) {
       ++srxl2RxBytes;
@@ -542,7 +545,8 @@ static bool firebasePublishEnabled = false, firebaseHideLocation = true, firebas
 static bool firebaseClearPublicPending = false;
 static uint16_t firebaseTokenExpected = 0;
 static uint32_t firebasePublishLeaseAt = 0, lastWifiLiveAt = 0, lastWifiCommandAt = 0,
-  firebaseRetryAt = 0, lastFirebaseOkLogAt = 0, lastFirebaseRequestAt = 0;
+  lastWifiReconnectAt = 0, firebaseRetryAt = 0, lastFirebaseOkLogAt = 0,
+  lastFirebaseRequestAt = 0;
 static char lastCloudCommandId[48] = "";
 static bool buzzerReady = false, buzzerActive = false;
 static uint32_t lastRedLedToggleAt = 0, nextGreenLapToggleAt = 0;
@@ -957,8 +961,12 @@ void serviceGps() {
     lastGpsByteAt = 0;
     Monitor.printf("GPS: reinicio automático a %lu baud\n", (unsigned long)GPS_BAUDS[gpsBaudIndex]);
   }
-  while (gpsSerial.available()) {
-    uint8_t byte = (uint8_t)gpsSerial.read();
+  uint8_t bytesRead = 0;
+  while (gpsSerial.available() && bytesRead < 128) {
+    ++bytesRead;
+    int value = gpsSerial.read();
+    if (value < 0) continue;
+    uint8_t byte = (uint8_t)value;
     lastGpsByteAt = millis();
     haveGpsBytes = true;
     feedUbx(byte);
@@ -1794,6 +1802,7 @@ static bool procesarComandoTexto(const char *command) {
     wifiPasswordConfigurada = true;
     WiFi.disconnect();
     WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
+    lastWifiReconnectAt = millis();
     Monitor.println("Wi-Fi: credenciales guardadas en Preferences; conectando.");
     bleWifiConfigAckPending = true;
     return true;
@@ -2376,6 +2385,7 @@ static void iniciarWiFi() {
   WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
     if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
       IPAddress ip = WiFi.localIP();
+      lastWifiReconnectAt = millis();
       Monitor.printf("Wi-Fi GOT_IP: %u.%u.%u.%u RSSI=%d dBm.\n",
         ip[0], ip[1], ip[2], ip[3], WiFi.RSSI());
     } else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
@@ -2396,6 +2406,7 @@ static void iniciarWiFi() {
     return;
   }
   WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
+  lastWifiReconnectAt = millis();
   Monitor.printf("Wi-Fi: conectando a SSID guardado (%u caracteres).\n",
     (unsigned)wifiSsid.length());
 }
@@ -2505,6 +2516,13 @@ static void publicarEventoFirebase(const RecorderRecord &event) {
 static void serviceFirebase(uint32_t now, const Sample &sample) {
   wl_status_t wifiStatus = WiFi.status();
   if (wifiStatus != WL_CONNECTED) {
+    if (wifiSsid.length() && wifiPasswordConfigurada &&
+        (uint32_t)(now - lastWifiReconnectAt) >= WIFI_RETRY_MS) {
+      bool retryStarted = WiFi.reconnect();
+      lastWifiReconnectAt = now;
+      Monitor.printf("Wi-Fi: reintento explícito de asociación %s.\n",
+        retryStarted ? "iniciado" : "fallido");
+    }
     if (firebaseHttpReady) cerrarFirebaseHttp();
     firebaseServerReady = false;
     return;

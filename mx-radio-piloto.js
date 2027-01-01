@@ -60,6 +60,7 @@ var mxTelemetriaBLE = (function() {
   function marcarWifiEnVivo() {
     if(diagnosticoFirebaseWifiTimer)clearTimeout(diagnosticoFirebaseWifiTimer);
     diagnosticoFirebaseWifiTimer=null;
+    mostrarBotonSincronizarBle(false);
     estado("📡 WI-FI EN VIVO",true);
     document.querySelectorAll(".ble-acceso-estado").forEach(function(el){el.textContent="📡 WI-FI EN VIVO";});
     actualizarBotonWifi("📡 WI-FI EN VIVO");
@@ -370,7 +371,7 @@ var mxTelemetriaBLE = (function() {
       var mensaje=String(err&&err.message||err);
       if(/HTTP 401|HTTP 403/.test(mensaje)) {
         actualizarBotonWifi("📡 CONECTAR TELEMETRÍA");
-        estadoWifi("Firebase rechazó la lectura del canal del dispositivo. Revisa la sesión Firebase; no hace falta re-vincular por BLE.");
+        estadoWifi("Firebase rechazó el acceso al canal. Comprueba el vínculo UID/deviceToken; puedes sincronizarlo una vez por BLE.");
       } else {
         estadoWifi("No se pudo comprobar la ruta de telemetría Firebase: "+mensaje);
         actualizarBotonWifi("📡 CONECTAR TELEMETRÍA");
@@ -471,6 +472,12 @@ var mxTelemetriaBLE = (function() {
   function actualizarBotonWifi(texto) {
     var boton=document.getElementById("btnTelemetriaWifiP");
     if(boton)boton.textContent=texto;
+  }
+  function mostrarBotonSincronizarBle(mostrar) {
+    var boton=document.getElementById("bleWifiVincular");
+    if(boton)boton.hidden=!mostrar;
+    var ayuda=document.getElementById("bleWifiVincularAyuda");
+    if(ayuda)ayuda.hidden=!mostrar;
   }
   function pintarEstadoWifi() {
     estadoWifi(!wifiDispositivo?"Wi-Fi ESP32: desconectado":
@@ -659,8 +666,7 @@ var mxTelemetriaBLE = (function() {
       return Promise.resolve(false);
     }
     if(wifiEnVivo()) {
-      actualizarBotonWifi("📡 WI-FI EN VIVO");
-      estadoWifi("📡 WI-FI EN VIVO · Firebase ESP32 conectado");
+      marcarWifiEnVivo();
       return Promise.resolve(true);
     }
     actualizarBotonWifi("⏳ COMPROBANDO WI-FI...");
@@ -680,6 +686,9 @@ var mxTelemetriaBLE = (function() {
           aviso("📡 Conectado por Wi-Fi; Bluetooth no fue necesario.");
           return true;
         }
+        actualizarBotonWifi("📡 CONECTAR TELEMETRÍA");
+        mostrarBotonSincronizarBle(true);
+        estadoWifi("Sin muestra Wi-Fi reciente. Si Firebase rechaza el canal, sincroniza UID/deviceToken una vez por BLE; la red guardada no cambia.");
         return false;
       });
     });
