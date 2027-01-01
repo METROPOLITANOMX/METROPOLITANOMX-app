@@ -3,8 +3,8 @@
  * NimBLE-Arduino 2.x, TinyGPSPlus and EspSoftwareSerial.
  *
  * MPU I2C: SDA GPIO8, SCL GPIO9 at 400 kHz. GPS UART: TX -> GPIO6,
- * RX -> GPIO7. SRXL2 throttle CH1: RX -> GPIO3 at 115200 baud.
- * Steering PWM -> GPIO2; front-brake PWM -> GPIO4; piezo -> GPIO10.
+ * RX -> GPIO7. SRXL2 channel data RX -> GPIO3 at 115200 baud,
+ * steering PWM -> GPIO2, front-brake PWM -> GPIO4, piezo -> GPIO10.
  * All signals must be 3.3 V and share ground.
  */
 #include <Arduino.h>
@@ -95,12 +95,7 @@ static const uint8_t SRXL2_FRAME_HEADER = 0xA6;
 static const uint8_t SRXL2_CONTROL_PACKET = 0xCD;
 static const uint8_t SRXL2_CHANNEL_CMD = 0x00;
 static const uint8_t SRXL2_FAILSAFE_CMD = 0x01;
-static const uint8_t SRXL2_THROTTLE_CHANNEL = 0; // Spektrum CH1, zero-based.
-static const uint16_t SRXL2_THROTTLE_MIN = 13664;
-static const uint16_t SRXL2_THROTTLE_CENTER = 33056;
-static const uint16_t SRXL2_THROTTLE_MAX = 53968;
-static const uint16_t SRXL2_THROTTLE_DEADBAND = 500;
-static const uint16_t FRONT_BRAKE_FULL_SCALE_US = 500;
+static const uint8_t SRXL2_THROTTLE_CHANNEL = 1;
 static const uint8_t SRXL2_MAX_FRAME_LENGTH = 80;
 static const bool SRXL2_THROTTLE_INVERTED = false;
 
@@ -118,13 +113,12 @@ static portMUX_TYPE pulseMux = portMUX_INITIALIZER_UNLOCKED;
 static uint8_t srxl2Frame[SRXL2_MAX_FRAME_LENGTH] = {};
 static uint8_t srxl2FrameLength = 0, srxl2ExpectedLength = 0;
 static uint32_t srxl2LastByteAt = 0, srxl2LastThrottleAt = 0, srxl2ValidFrames = 0;
+static uint32_t srxl2RxBytes = 0, srxl2BadCrc = 0, srxl2BadFrame = 0;
 static uint16_t srxl2RawThrottle = 0;
 static uint16_t srxl2ChannelRaw[32] = {};
 static uint32_t srxl2ChannelMask = 0;
-static uint8_t srxl2LastCommand = 0xFF;
 static int srxl2Throttle = -999;
 static bool srxl2HasThrottle = false;
-static uint16_t frontBrakeNeutralWidth = 0;
 
 uint16_t medianPulseWidth(uint16_t *samples, uint8_t count) {
   for (uint8_t i = 1; i < count; ++i) {
@@ -186,21 +180,8 @@ uint16_t pwmPulseWidth(size_t channel) {
 int pwmValue(size_t channel) {
   uint16_t width = pwmPulseWidth(channel);
   if (!width) return -999;
+  if (channel == 1) return constrain((int)(((int32_t)width - 1000) / 10), 0, 100);
   return constrain((int)((width - 1500L) / 5), -100, 100);
-}
-
-int frontBrakeValue(int throttle) {
-  uint16_t width = pwmPulseWidth(1);
-  if (!width || throttle == -999) return -999;
-  if (!frontBrakeNeutralWidth && throttle == 0) {
-    frontBrakeNeutralWidth = width;
-    Monitor.printf("Freno delantero GPIO4: neutro calibrado en %u us\n",
-      (unsigned)frontBrakeNeutralWidth);
-  }
-  if (!frontBrakeNeutralWidth || throttle >= 0) return 0;
-  int32_t delta = (int32_t)width - frontBrakeNeutralWidth;
-  if (delta < 0) delta = -delta;
-  return constrain((int)(delta * 100 / FRONT_BRAKE_FULL_SCALE_US), 0, 100);
 }
 
 uint16_t srxl2ReadU16(const uint8_t *data) {
@@ -224,21 +205,31 @@ uint16_t srxl2Crc16(const uint8_t *data, uint8_t length) {
 
 bool srxl2DecodeFrame(const uint8_t *frame, uint8_t length, uint32_t now) {
   if (length < 14 || frame[0] != SRXL2_FRAME_HEADER ||
-      frame[1] != SRXL2_CONTROL_PACKET || frame[2] != length) return false;
+      frame[1] != SRXL2_CONTROL_PACKET || frame[2] != length) {
+    ++srxl2BadFrame;
+    return false;
+  }
   uint16_t crc = srxl2Crc16(frame, length);
-  if ((((uint16_t)frame[length - 2] << 8) | frame[length - 1]) != crc) return false;
-
+  if ((((uint16_t)frame[length - 2] << 8) | frame[length - 1]) != crc) {
+    ++srxl2BadCrc;
+    return false;
+  }
   uint8_t command = frame[3];
-  if (command != SRXL2_CHANNEL_CMD && command != SRXL2_FAILSAFE_CMD) return false;
+  if (command != SRXL2_CHANNEL_CMD && command != SRXL2_FAILSAFE_CMD) {
+    ++srxl2BadFrame;
+    return false;
+  }
 
   uint32_t channelMask = srxl2ReadU32(frame + 8);
-  srxl2LastCommand = command;
-  srxl2ChannelMask = channelMask;
-  for (uint8_t channel = 0; channel < 32; ++channel) srxl2ChannelRaw[channel] = 0;
   uint8_t channelCount = 0;
   for (uint8_t channel = 0; channel < 32; ++channel)
     if (channelMask & ((uint32_t)1 << channel)) ++channelCount;
-  if (length != (uint8_t)(14 + 2 * channelCount)) return false;
+  if (length != (uint8_t)(14 + 2 * channelCount)) {
+    ++srxl2BadFrame;
+    return false;
+  }
+  srxl2ChannelMask = channelMask;
+  memset(srxl2ChannelRaw, 0, sizeof(srxl2ChannelRaw));
   if (command == SRXL2_FAILSAFE_CMD) {
     srxl2Throttle = 0;
     srxl2RawThrottle = 32768;
@@ -254,17 +245,11 @@ bool srxl2DecodeFrame(const uint8_t *frame, uint8_t length, uint32_t now) {
     uint16_t raw = srxl2ReadU16(frame + valueOffset);
     srxl2ChannelRaw[channel] = raw;
     if (channel == SRXL2_THROTTLE_CHANNEL) {
-      int32_t delta = (int32_t)raw - SRXL2_THROTTLE_CENTER;
+      int32_t delta = (int32_t)raw - 32768;
       if (SRXL2_THROTTLE_INVERTED) delta = -delta;
-      if (delta > SRXL2_THROTTLE_DEADBAND) {
-        int32_t span = SRXL2_THROTTLE_MAX - SRXL2_THROTTLE_CENTER - SRXL2_THROTTLE_DEADBAND;
-        srxl2Throttle = (int)((delta - SRXL2_THROTTLE_DEADBAND) * 100 / span);
-      } else if (delta < -(int32_t)SRXL2_THROTTLE_DEADBAND) {
-        int32_t span = SRXL2_THROTTLE_CENTER - SRXL2_THROTTLE_MIN - SRXL2_THROTTLE_DEADBAND;
-        srxl2Throttle = -(int)((-delta - SRXL2_THROTTLE_DEADBAND) * 100 / span);
-      } else {
-        srxl2Throttle = 0;
-      }
+      if (delta >= -327 && delta <= 327) delta = 0;
+      srxl2Throttle = delta >= 0 ?
+        (int)(delta * 100 / 32767) : (int)(delta * 100 / 32768);
       srxl2Throttle = constrain(srxl2Throttle, -100, 100);
       srxl2RawThrottle = raw;
       srxl2LastThrottleAt = now;
@@ -311,7 +296,10 @@ void srxl2ReceiveByte(uint8_t byte, uint32_t now) {
 void serviceSrxl2(uint32_t now) {
   while (Serial0.available()) {
     int byte = Serial0.read();
-    if (byte >= 0) srxl2ReceiveByte((uint8_t)byte, now);
+    if (byte >= 0) {
+      ++srxl2RxBytes;
+      srxl2ReceiveByte((uint8_t)byte, now);
+    }
   }
 }
 
@@ -1040,17 +1028,12 @@ static void beepLap(bool personalBest) {
 void printDiagnostics(uint32_t now) {
   if ((uint32_t)(now - lastDiagnosticAt) < 5000) return;
   lastDiagnosticAt = now;
-  Monitor.printf("SRXL2 GPIO3 RX: 115200 baud tramas=%lu CH1 gas raw=%u acelerador/freno=%d%%\n",
-    (unsigned long)srxl2ValidFrames, (unsigned)srxl2RawThrottle, srxl2ThrottleValue(now));
-  Monitor.printf("SRXL2 canales: cmd=0x%02X mask=0x%08lX", srxl2LastCommand,
-    (unsigned long)srxl2ChannelMask);
-  if (srxl2LastCommand == SRXL2_CHANNEL_CMD) {
-    for (uint8_t channel = 0; channel < 32; ++channel) {
-      if (srxl2ChannelMask & ((uint32_t)1 << channel))
-        Monitor.printf(" CH%u=%u", channel + 1, (unsigned)srxl2ChannelRaw[channel]);
-    }
-  }
-  Monitor.println();
+  Monitor.printf("SRXL2 GPIO3 RX 115200: bytes=%lu tramas_ok=%lu CRC_error=%lu trama_error=%lu CH2_raw=%u gas/freno=%d%%\n",
+    (unsigned long)srxl2RxBytes, (unsigned long)srxl2ValidFrames,
+    (unsigned long)srxl2BadCrc, (unsigned long)srxl2BadFrame,
+    (unsigned)srxl2RawThrottle, srxl2ThrottleValue(now));
+  Monitor.printf("Mandos: direccion GPIO2=%d%% freno delantero GPIO4=%d%%\n",
+    pwmValue(0), pwmValue(1));
   const bool imuActual = mpuReady && haveAttitude &&
     (uint32_t)(now - attitudeAt) <= SENSOR_TIMEOUT_MS;
   Monitor.printf("MPU I2C 0x%02X SDA8/SCL9: %s DLPF=%lu Hz muestreo=100 Hz roll=%.2f pitch=%.2f gx=%.3f gy=%.3f gz=%.3f G\n",
@@ -1153,7 +1136,7 @@ Sample captureSample(uint32_t now, bool buffered) {
   sample.ts = (uint64_t)(esp_timer_get_time() / 1000);
   sample.s = pwmValue(0);
   sample.g = srxl2ThrottleValue(now);
-  sample.fb = frontBrakeValue(sample.g);
+  sample.fb = pwmValue(1);
   bool attitudeValid = haveAttitude && (uint32_t)(now - attitudeAt) <= SENSOR_TIMEOUT_MS;
   bool accelValid = haveAccel && (uint32_t)(now - accelAt) <= SENSOR_TIMEOUT_MS;
   bool gyroValid = haveGyro && (uint32_t)(now - gyroAt) <= SENSOR_TIMEOUT_MS;
@@ -2438,7 +2421,7 @@ static void enviarMuestraFirebase(const Sample &sample) {
     "\"firebase\":true,\"wifiFirebase\":%s,\"ble\":%s,\"linkActive\":%s,\"hasTrack\":%s,"
     "\"hwOk\":%s,\"hwStatus\":\"%s\","
     "\"sats\":%d,\"hdop\":%.2f,\"spd\":%.2f,\"vel\":%.2f,\"lat\":%s,\"lon\":%s,"
-    "\"roll\":%.2f,\"pitch\":%.2f,\"g\":%d,\"gas\":%d,\"fb\":%d,\"freno\":%d,"
+    "\"roll\":%.2f,\"pitch\":%.2f,\"s\":%d,\"g\":%d,\"gas\":%d,\"fb\":%d,\"freno\":%d,"
     "\"gx\":%.3f,\"gy\":%.3f,\"gz\":%.3f,\"rx\":%.2f,\"ry\":%.2f,\"yaw\":%.2f}}",
     nombre.c_str(), disc.c_str(), circuito.c_str(),
     sample.bleConnected ? "true" : "false", sample.linkActive ? "true" : "false",
@@ -2451,7 +2434,7 @@ static void enviarMuestraFirebase(const Sample &sample) {
     sample.linkActive ? "true" : "false", sample.hasTrack ? "true" : "false",
     sample.hwOk ? "true" : "false", hwStatus,
     sample.sats, sample.hdop, sample.spd, sample.spd, lat, lon, sample.roll,
-    sample.pitch, sample.g, sample.g, sample.fb, sample.fb, sample.gx, sample.gy,
+    sample.pitch, sample.s, sample.g, sample.g, sample.fb, sample.fb, sample.gx, sample.gy,
     sample.gz, sample.rx, sample.ry, sample.yaw);
   if (length < 0 || (size_t)length >= sizeof(body)) {
     Monitor.println("Firebase: muestra demasiado larga; se omite.");
@@ -3026,7 +3009,7 @@ void setup() {
   gpsRestartAt = millis();
   lastSampleAt = millis();
   Monitor.println("METROPOLITANO-BLE ready");
-  Monitor.println("SRXL2 en GPIO3 RX 115200, CH1=acelerador/freno; Direccion GPIO2 y freno delantero GPIO4 por PWM.");
+  Monitor.println("SRXL2 RX GPIO3 115200 baud CH2; direccion PWM GPIO2; freno delantero PWM GPIO4.");
   Monitor.println("MPU: tara exclusivamente manual desde la app; GPS: UART en GPIO6/7.");
   Monitor.println("Diagnostico cada 5 segundos; Monitor USB 115200 baud.");
 }
