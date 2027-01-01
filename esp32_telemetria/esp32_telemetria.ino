@@ -17,6 +17,8 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
+#include <DNSServer.h>
+#include <WebServer.h>
 #include <esp_wifi.h>
 #include <string>
 #include <esp_random.h>
@@ -531,6 +533,9 @@ static float gyroX = MISSING, gyroY = MISSING, gyroZ = MISSING;
 static uint32_t attitudeAt = 0, accelAt = 0, gyroAt = 0, lastMpuReadAt = 0;
 static bool mpuReady = false, haveAttitude = false, haveAccel = false, haveGyro = false, imuFilterReady = false;
 static Preferences wifiPrefs;
+static DNSServer wifiSetupDns;
+static WebServer wifiSetupServer(80);
+static bool wifiSetupPortalReady = false;
 static WiFiClientSecure firebaseTls;
 static HTTPClient firebaseHttp;
 static String firebaseToken, firebaseUid, firebaseDeviceToken, firebaseUrl, firebaseEventsUrl,
@@ -2383,6 +2388,92 @@ static void cargarPreferenciasTelemetria() {
   if (!guardado) Monitor.println("Preferences: no se pudieron persistir todos los valores migrados.");
 }
 
+static void iniciarPortalWifi() {
+  WiFi.mode(WIFI_AP_STA);
+  if (!WiFi.softAP("METROPOLITANO-SETUP", "metropilot")) {
+    Monitor.println("Wi-Fi setup: no se pudo iniciar el punto de acceso.");
+    return;
+  }
+  IPAddress portalIp = WiFi.softAPIP();
+  wifiSetupDns.start(53, "*", portalIp);
+  wifiSetupServer.on("/", HTTP_GET, []() {
+    static const char page[] =
+      "<!doctype html><html lang='es'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+      "<meta charset='utf-8'><title>Configurar METROPOLITANO</title>"
+      "<body style='font:16px system-ui;max-width:520px;margin:2rem auto;padding:0 1rem;background:#10151b;color:#f5f7fa'>"
+      "<h1>Configurar Wi-Fi del ESP32</h1><p>Desde Telemetría, usa «Guardar Wi-Fi en ESP32». "
+      "También puedes completar estos campos manualmente.</p>"
+      "<form method='post' action='/configure'>"
+      "<label>Red Wi-Fi (SSID)<br><input name='ssid' maxlength='32' required></label><br><br>"
+      "<label>Contraseña Wi-Fi<br><input name='password' type='password' maxlength='63'></label><br><br>"
+      "<label>UID Firebase<br><input name='uid' maxlength='64' required></label><br><br>"
+      "<label>Token del dispositivo<br><input name='deviceToken' minlength='64' maxlength='64' required></label><br><br>"
+      "<button type='submit'>Guardar y conectar</button></form></body></html>";
+    wifiSetupServer.send(200, "text/html; charset=utf-8", page);
+  });
+  wifiSetupServer.on("/configure", HTTP_POST, []() {
+    String ssid = wifiSetupServer.arg("ssid");
+    String password = wifiSetupServer.arg("password");
+    String uid = wifiSetupServer.arg("uid");
+    String token = wifiSetupServer.arg("deviceToken");
+    if (!ssid.length() || ssid.length() > 32 || password.length() > 63 ||
+        !uidFirebaseValido(uid.c_str()) || !deviceTokenValido(token.c_str())) {
+      wifiSetupServer.send(400, "text/plain; charset=utf-8",
+        "Configuracion invalida: revisa red, UID y token.");
+      return;
+    }
+    if (!wifiPrefs.begin("mx_telemetria", false)) {
+      wifiSetupServer.send(500, "text/plain; charset=utf-8",
+        "No se pudo abrir el almacenamiento del ESP32.");
+      return;
+    }
+    bool saved = wifiPrefs.putString("ssid", ssid) > 0;
+    saved = wifiPrefs.putString("password", password) > 0 && saved;
+    saved = wifiPrefs.putString("firebaseUid", uid) > 0 && saved;
+    saved = wifiPrefs.putString("deviceToken", token) > 0 && saved;
+    saved = wifiPrefs.putBool("fbEnabled", true) && saved;
+    wifiPrefs.end();
+    if (!saved) {
+      wifiSetupServer.send(500, "text/plain; charset=utf-8",
+        "No se pudieron guardar todas las credenciales.");
+      return;
+    }
+    wifiSsid = ssid;
+    wifiPassword = password;
+    wifiPasswordConfigurada = true;
+    firebaseUid = uid;
+    firebaseDeviceToken = token;
+    firebaseDeviceReady = true;
+    firebasePublishEnabled = true;
+    firebaseServerReady = false;
+    firebaseFirstWriteReported = false;
+    firebaseLiveHttpStatus = 0;
+    lastWifiLiveAt = 0;
+    firebaseRetryAt = 0;
+    firebaseUrl = "";
+    firebaseEventsUrl = "";
+    firebaseCommandsUrl = "";
+    firebaseStatusUrl = "";
+    cerrarFirebaseHttp();
+    wifiSetupServer.send(200, "text/html; charset=utf-8",
+      "<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
+      "<h1>Configuracion guardada</h1><p>El ESP32 se conectara a la red indicada. "
+      "Puedes volver a Telemetria.</p>");
+    WiFi.disconnect();
+    WiFi.begin(wifiSsid.c_str(), wifiPassword.c_str());
+    lastWifiReconnectAt = millis();
+    Monitor.println("Wi-Fi setup: SSID y acceso Firebase recibidos por el portal local.");
+  });
+  wifiSetupServer.onNotFound([]() {
+    wifiSetupServer.sendHeader("Location", "http://192.168.4.1/");
+    wifiSetupServer.send(302, "text/plain", "");
+  });
+  wifiSetupServer.begin();
+  wifiSetupPortalReady = true;
+  Monitor.printf("Wi-Fi setup: AP METROPOLITANO-SETUP, clave metropilot, portal http://%u.%u.%u.%u/.\n",
+    portalIp[0], portalIp[1], portalIp[2], portalIp[3]);
+}
+
 static void iniciarWiFi() {
   WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
     if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
@@ -2395,7 +2486,7 @@ static void iniciarWiFi() {
         (unsigned)info.wifi_sta_disconnected.reason);
     }
   });
-  WiFi.mode(WIFI_STA);
+  WiFi.mode(WIFI_AP_STA);
   WiFi.setSleep(false);
   WiFi.setTxPower(WIFI_POWER_11dBm);
   WiFi.setAutoReconnect(true);
@@ -2966,6 +3057,7 @@ void serviceBle(uint32_t now) {
 void setup() {
   Monitor.begin(115200);
   cargarPreferenciasTelemetria();
+  iniciarPortalWifi();
   iniciarWiFi();
   bootId = esp_random();
   rxBuffer.reserve(sizeof(rxCommand) - 1);
@@ -3038,6 +3130,10 @@ void setup() {
 
 void loop() {
   uint32_t now = millis();
+  if (wifiSetupPortalReady) {
+    wifiSetupDns.processNextRequest();
+    wifiSetupServer.handleClient();
+  }
   serviceSrxl2(now);
   serviceGps();
   serviceMpu(now);
