@@ -50,7 +50,7 @@ static const uint32_t WIFI_LIVE_MS = 600;
 static const uint32_t WIFI_COMMAND_MS = 4000;
 static const uint32_t WIFI_RETRY_MS = 10000;
 static const uint32_t WIFI_PUBLISH_LEASE_MS = 60000;
-static const uint32_t FIREBASE_TIMEOUT_MS = 800;
+static const uint32_t FIREBASE_TIMEOUT_MS = 5000;
 static const uint32_t FIREBASE_MIN_REQUEST_GAP_MS = 100;
 static const char *FIREBASE_ROOT = "https://metropolitano2-fb8ff-default-rtdb.europe-west1.firebasedatabase.app/mx_pro";
 static const char GTS_ROOT_R1[] =
@@ -539,6 +539,7 @@ static String firebaseName = "Piloto", firebaseDisc = "MX", firebaseCircuit;
 static bool firebaseAuthReady = false, firebaseDeviceReady = false,
   firebaseHttpReady = false, firebaseServerReady = false;
 static bool firebaseFirstWriteReported = false;
+static int firebaseLiveHttpStatus = 0;
 static bool bleVinculacionAckPending = false, bleWifiConfigAckPending = false;
 static bool wifiPasswordConfigurada = false;
 static bool firebasePublishEnabled = false, firebaseHideLocation = true, firebaseGpsReadyBeeped = false;
@@ -1766,6 +1767,7 @@ static bool procesarComandoTexto(const char *command) {
     firebaseClearPublicPending = false;
     firebaseServerReady = false;
     firebaseFirstWriteReported = false;
+    firebaseLiveHttpStatus = 0;
     lastWifiLiveAt = 0;
     firebaseRetryAt = 0;
     firebaseUrl = "";
@@ -2453,6 +2455,7 @@ static void enviarMuestraFirebase(const Sample &sample) {
   }
   String payload(body);
   int code = enviarFirebase(firebaseHttp, firebaseHttpReady, "PATCH", payload);
+  firebaseLiveHttpStatus = code;
   if (!firebaseFirstWriteReported) {
     firebaseFirstWriteReported = true;
     if (code >= 0)
@@ -2831,7 +2834,7 @@ void beginSending(const Sample &sample) {
   bool blackboxPending = blackboxBuscarPendiente(blackboxPendingPath);
   formatoEstadoHardware(sample, hwStatus, sizeof(hwStatus));
   int n = snprintf(jsonLine, sizeof(jsonLine),
-    "{\"boot\":%lu,\"wifi\":%s,\"firebase\":%s,\"wifiFirebase\":%s,\"ble\":%s,"
+    "{\"boot\":%lu,\"wifi\":%s,\"firebase\":%s,\"firebaseHttpStatus\":%d,\"wifiFirebase\":%s,\"ble\":%s,"
     "\"linkActive\":%s,\"hasTrack\":%s,\"hwOk\":%s,\"hwStatus\":\"%s\","
     "\"blackboxStatus\":{\"recording\":%s,\"pending\":%s,\"fsReady\":%s},"
     "\"buf\":%d,\"ts\":%llu,\"gpsTs\":%llu,\"gpsTimeValid\":%s,\"hdop\":%.2f,"
@@ -2840,6 +2843,7 @@ void beginSending(const Sample &sample) {
     "\"gx\":%.3f,\"gy\":%.3f,\"gz\":%.2f,\"rx\":%.1f,\"ry\":%.1f,\"sats\":%d,\"spd\":%.2f,\"lat\":%.7f,\"lon\":%.7f,\"hdg\":%.2f}\n",
     (unsigned long)bootId, WiFi.status() == WL_CONNECTED ? "true" : "false",
     WiFi.status() == WL_CONNECTED && firebaseServerReady ? "true" : "false",
+    firebaseLiveHttpStatus,
     sample.wifiFirebase ? "true" : "false", sample.bleConnected ? "true" : "false",
     sample.linkActive ? "true" : "false", sample.hasTrack ? "true" : "false",
     sample.hwOk ? "true" : "false", hwStatus, blackboxRecording ? "true" : "false",
