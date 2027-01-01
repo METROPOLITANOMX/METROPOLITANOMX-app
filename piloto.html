@@ -312,17 +312,17 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
       <div class="ble-connection-status" role="status" aria-live="polite">ESTADO DE TELEMETRÍA · <span class="ble-estado">Esperando Wi-Fi automático</span> · MÓDULO <span id="bleAlias">SIN ETIQUETA</span></div>
       <section class="card" aria-labelledby="bleWifiTitulo">
         <h3 id="bleWifiTitulo">📶 Wi-Fi automático del ESP32</h3>
-        <p>El ESP32 abre el portal METROPOLITANO-SETUP (clave: metropilot). Conecta el móvil a esa red, vuelve a esta pantalla e introduce la red y contraseña que usará la moto. La configuración se envía por Wi-Fi, sin fragmentos BLE.</p>
+        <p>La red y la contraseña guardadas en la memoria Flash se reutilizan al encender. No tienes que volver a escribirlas ni conectar por Bluetooth para recibir telemetría.</p>
         <div id="bleWifiEstado" role="status" aria-live="polite">Esperando telemetría Wi-Fi automática...</div>
-        <button id="bleWifiVincular" type="button" class="pista-btn-tech" style="width:100%;margin-top:8px" onclick="window.location.href='http://192.168.4.1/'">🌐 Abrir portal Wi-Fi del ESP32</button>
-        <small id="bleWifiVincularAyuda">Primero conecta el móvil a METROPOLITANO-SETUP; luego vuelve a Telemetría para guardar las credenciales.</small>
+        <button id="bleWifiVincular" type="button" class="pista-btn-tech" style="width:100%;margin-top:8px" onclick="mxTelemetriaBLE.conectar()">🔵 Re-sincronizar acceso Firebase por BLE (solo si no conecta)</button>
+        <small id="bleWifiVincularAyuda">Es una recuperación puntual de UID/token; no cambia ni vuelve a pedir la configuración Wi-Fi.</small>
         <details>
           <summary>Cambiar la red guardada (solo si cambias de hotspot)</summary>
           <label for="bleWifiSsid">SSID Red Wi-Fi</label>
           <input id="bleWifiSsid" type="text" maxlength="32" autocomplete="off" placeholder="Nombre de la red">
           <label for="bleWifiPassword">Contraseña</label>
           <input id="bleWifiPassword" type="password" maxlength="63" autocomplete="new-password" placeholder="Se guarda solo en el ESP32">
-          <button type="button" onclick="mxTelemetriaBLE.configurarWifi()" style="background:#16834a;color:#fff;border-color:#26c76a">💾 GUARDAR WI-FI POR PORTAL</button>
+          <button type="button" onclick="mxTelemetriaBLE.configurarWifi()" style="background:#16834a;color:#fff;border-color:#26c76a">💾 GUARDAR WI-FI EN ESP32</button>
         </details>
       </section>
       <section class="card" aria-label="Caja Negra autónoma">
@@ -943,7 +943,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   ["mx-auth.js?v=202701010154-persistent-anon","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612281515-hw-status",
    "mx-radio.js?v=202612190213","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612181330",
    "mx-garaje.js?v=202612271530-garage-wizard","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612281800-blackbox","mx-piloto.js?v=202612312123-pit-lane-back","mx-telemetria-trazado.js?v=202612281423-gps-private-marker-ride-filter","mx-radio-piloto.js?v=202701012242-wifi-portal",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612281800-blackbox","mx-piloto.js?v=202612312123-pit-lane-back","mx-telemetria-trazado.js?v=202612281423-gps-private-marker-ride-filter","mx-radio-piloto.js?v=202701012200-firebase-ack",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });
