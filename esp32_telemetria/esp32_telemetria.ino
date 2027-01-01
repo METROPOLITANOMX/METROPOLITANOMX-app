@@ -2388,14 +2388,8 @@ static void cargarPreferenciasTelemetria() {
 }
 
 static void iniciarWiFi() {
-  WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
-    if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
-      Monitor.printf("Wi-Fi STA desconectado: motivo=%u heap=%u bytes\n",
-        (unsigned)info.wifi_sta_disconnected.reason, (unsigned)ESP.getFreeHeap());
-    }
-  });
   WiFi.mode(WIFI_STA);
-  WiFi.setTxPower(WIFI_POWER_15dBm);
+  WiFi.setTxPower(WIFI_POWER_19_5dBm);
   WiFi.setAutoReconnect(true);
   esp_err_t powerSaveResult = esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
   if (powerSaveResult != ESP_OK)
