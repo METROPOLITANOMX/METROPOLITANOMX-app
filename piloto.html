@@ -309,15 +309,19 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         <button type="button" class="ble-ajustes-boton" aria-label="Ajustes de telemetría" aria-expanded="false" aria-controls="bleAjustes" onclick="mxTelemetriaBLE.alternarAjustes(this)">⚙️ AJUSTES</button>
         </div>
       </details>
-      <div class="ble-connection-status" role="status" aria-live="polite">ESTADO BLE · <span class="ble-estado">Desconectado</span> · MÓDULO <span id="bleAlias">SIN ETIQUETA</span></div>
+      <div class="ble-connection-status" role="status" aria-live="polite">ESTADO DE TELEMETRÍA · <span class="ble-estado">Esperando Wi-Fi automático</span> · MÓDULO <span id="bleAlias">SIN ETIQUETA</span></div>
       <section class="card" aria-labelledby="bleWifiTitulo">
-        <h3 id="bleWifiTitulo">📶 Configuración Wi-Fi ESP32</h3>
-        <label for="bleWifiSsid">SSID Red Wi-Fi</label>
-        <input id="bleWifiSsid" type="text" maxlength="32" autocomplete="off" placeholder="Nombre de la red">
-        <label for="bleWifiPassword">Contraseña</label>
-        <input id="bleWifiPassword" type="password" maxlength="63" autocomplete="new-password" placeholder="Se guarda solo en el ESP32">
-        <button type="button" onclick="mxTelemetriaBLE.configurarWifi()" style="background:#16834a;color:#fff;border-color:#26c76a">💾 GUARDAR WI-FI EN ESP32</button>
-        <div id="bleWifiEstado" role="status" aria-live="polite">Wi-Fi ESP32: desconectado</div>
+        <h3 id="bleWifiTitulo">📶 Wi-Fi automático del ESP32</h3>
+        <p>La red y la contraseña guardadas en la memoria Flash se reutilizan al encender. No tienes que volver a escribirlas ni conectar por Bluetooth para recibir telemetría.</p>
+        <div id="bleWifiEstado" role="status" aria-live="polite">Esperando telemetría Wi-Fi automática...</div>
+        <details>
+          <summary>Cambiar la red guardada (solo si cambias de hotspot)</summary>
+          <label for="bleWifiSsid">SSID Red Wi-Fi</label>
+          <input id="bleWifiSsid" type="text" maxlength="32" autocomplete="off" placeholder="Nombre de la red">
+          <label for="bleWifiPassword">Contraseña</label>
+          <input id="bleWifiPassword" type="password" maxlength="63" autocomplete="new-password" placeholder="Se guarda solo en el ESP32">
+          <button type="button" onclick="mxTelemetriaBLE.configurarWifi()" style="background:#16834a;color:#fff;border-color:#26c76a">💾 GUARDAR WI-FI EN ESP32</button>
+        </details>
       </section>
       <section class="card" aria-label="Caja Negra autónoma">
         <strong>📦 Caja Negra autónoma · grabación local a 10 Hz</strong>
@@ -545,7 +549,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         <div style="font-size:14px;font-weight:bold;color:#20c997;margin-top:3px"><span id="lblUltimaVivo">Última: --</span> · <span id="lblMejorVivo">Mejor: --</span></div>
       </div>
       <div class="grid3 pista-acciones">
-        <button type="button" class="ble-connection-toggle ble-conectar ble-desconectar pista-btn-connect" title="Conectar por Wi-Fi; Bluetooth queda como respaldo" onclick="mxTelemetriaBLE.alternarConexion()"><span class="ble-connect-label">📡 CONECTAR TELEMETRÍA</span><span class="ble-disconnect-label">⏏ DESCONECTAR BLE</span></button>
+        <button id="btnTelemetriaWifiP" type="button" class="pista-btn-connect" title="Escucha Wi-Fi automática; no abre Bluetooth" onclick="mxTelemetriaBLE.conectarWifi()">📡 WI-FI AUTOMÁTICO</button>
         <button id="bleMarcarMetaGps" class="pista-btn-connect" type="button" onclick="mxTelemetriaBLE.marcarMetaGps()">📍 MARCAR META GPS</button>
         <button id="btnMicroPistaP" class="pista-btn-neutral" type="button" aria-pressed="false" onclick="document.getElementById('btnMicroRadioP').click()" style="padding:10px">🎙️ MICRO INGENIERO: OFF</button>
         <button onclick="vibrar();abrirBolsillo()" class="pista-btn-neutral" style="font-size:14px;padding:11px 4px">🔒 MODO BOLSILLO</button>
@@ -772,7 +776,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
 
   </div>
 
-  <div id="sec_garaje" style="display:none"><button type="button" onclick="mxTelemetriaBLE.conectar()">📡 TELEMETRÍA BLE · <span class="ble-estado">Desconectado</span></button><button type="button" onclick="abrirConfigIngenieroP()">🎙️ Configurar Ingeniero</button>
+  <div id="sec_garaje" style="display:none"><button type="button" onclick="mxTelemetriaBLE.conectar()">🔵 VINCULAR BLE MANUAL · <span class="ble-estado">Desconectado</span></button><button type="button" onclick="abrirConfigIngenieroP()">🎙️ Configurar Ingeniero</button>
     <div id="bleAvisoGar" role="status" aria-live="polite"></div>
     <div id="bleGuardadoGar" role="status" aria-live="polite"></div>
     <div id="slotGaraje"></div>
@@ -934,10 +938,10 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
     document.write('<script src="vendor/firebase/firebase-app-compat.js"><\/script>');
     document.write('<script src="vendor/firebase/firebase-database-compat.js"><\/script>');
   }
-  ["mx-auth.js?v=202612160400","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612281515-hw-status",
+  ["mx-auth.js?v=202701010154-persistent-anon","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612281515-hw-status",
    "mx-radio.js?v=202612190213","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612181330",
    "mx-garaje.js?v=202612271530-garage-wizard","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612281800-blackbox","mx-piloto.js?v=202612312123-pit-lane-back","mx-telemetria-trazado.js?v=202612281423-gps-private-marker-ride-filter","mx-radio-piloto.js?v=202612312343-wifi-ble-tls",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612281800-blackbox","mx-piloto.js?v=202612312123-pit-lane-back","mx-telemetria-trazado.js?v=202612281423-gps-private-marker-ride-filter","mx-radio-piloto.js?v=202701010154-wifi-only-auto",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });

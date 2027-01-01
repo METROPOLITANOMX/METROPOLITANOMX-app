@@ -2374,9 +2374,11 @@ static void cargarPreferenciasTelemetria() {
     guardado = wifiPrefs.putString("lastCmd", previousCommand) > 0 && guardado;
   wifiPrefs.end();
 
-  Monitor.printf("NVS telemetria: SSID=%s; password=%s; UID=%s; deviceToken=%s\n",
+  Monitor.printf("NVS telemetria: SSID=%s (%u caracteres); password=%s (%u caracteres, oculta); UID=%s; deviceToken=%s\n",
     wifiSsid.length() ? wifiSsid.c_str() : "ausente",
+    (unsigned)wifiSsid.length(),
     wifiPasswordConfigurada ? "guardada" : "ausente",
+    (unsigned)wifiPassword.length(),
     firebaseUid.length() ? firebaseUid.c_str() : "ausente",
     deviceTokenValido(firebaseDeviceToken.c_str()) ? "guardado (64 hex)" :
       firebaseDeviceToken.length() ? "presente pero invalido" : "ausente");
@@ -2388,13 +2390,16 @@ static void cargarPreferenciasTelemetria() {
 }
 
 static void iniciarWiFi() {
+  WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
+    if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+      Monitor.printf("Wi-Fi STA desconectado: reason=%u\n",
+        (unsigned)info.wifi_sta_disconnected.reason);
+    }
+  });
   WiFi.mode(WIFI_STA);
-  WiFi.setTxPower(WIFI_POWER_19_5dBm);
+  WiFi.setSleep(false);
+  WiFi.setTxPower(WIFI_POWER_11dBm);
   WiFi.setAutoReconnect(true);
-  esp_err_t powerSaveResult = esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
-  if (powerSaveResult != ESP_OK)
-    Monitor.printf("Wi-Fi/BLE: no se pudo activar ahorro minimo (%s).\n",
-      esp_err_to_name(powerSaveResult));
   if (!wifiSsid.length()) {
     Monitor.println("Wi-Fi: configura el SSID desde Ajustes de Telemetria.");
     return;

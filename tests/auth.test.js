@@ -73,15 +73,15 @@ test("las peticiones administrativas envían auth y renuevan un token rechazado"
   assert.deepEqual(autorizaciones,["primero","segundo"]);
 });
 test("la sesión anónima se renueva sin crear otra identidad",async()=>{
-  const valores=new Map(), almacenamiento={
+  const valoresLocal=new Map(), valoresSesion=new Map(), crearAlmacenamiento=valores=>({
     getItem:k=>valores.get(k)||null,
     setItem:(k,v)=>valores.set(k,v),
     removeItem:k=>valores.delete(k)
-  };
+  });
   let altas=0, renovaciones=0;
   const c={
     FB_API_KEY:"test",MX_ADMIN_UID:"admin",Date,Promise,Number,encodeURIComponent,
-    window:{sessionStorage:almacenamiento},
+    window:{localStorage:crearAlmacenamiento(valoresLocal),sessionStorage:crearAlmacenamiento(valoresSesion)},
     fetch:async url=>{
       if(url.includes("accounts:signUp")){
         altas++;
@@ -95,9 +95,37 @@ test("la sesión anónima se renueva sin crear otra identidad",async()=>{
   vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-auth.js"),"utf8"),c);
   assert.equal(await c.mxAuthAnonimo.token(),"anon-1");
   assert.equal(await c.mxAuthAnonimo.token(),"anon-1");
+  assert.equal(valoresLocal.get("mxp_firebase_anon_refresh"),"refresh-1");
   assert.equal(altas,1);
+  c.window.sessionStorage=crearAlmacenamiento(new Map());
   const siguiente=c.mxCrearAuthAnonima();
   assert.equal(await siguiente.token(),"anon-2");
+  assert.equal(siguiente.uid(),"anon");
+  assert.equal(valoresLocal.get("mxp_firebase_anon_refresh"),"refresh-2");
   assert.equal(altas,1);
   assert.equal(renovaciones,1);
+});
+test("migra la sesión Firebase anónima heredada de sessionStorage",async()=>{
+  const valoresLocal=new Map(),valoresSesion=new Map([["mxp_firebase_anon_refresh","refresh-viejo"]]);
+  function almacenamiento(valores) {
+    return {
+      getItem:k=>valores.get(k)||null,
+      setItem:(k,v)=>valores.set(k,v),
+      removeItem:k=>valores.delete(k)
+    };
+  }
+  const c={
+    FB_API_KEY:"test",MX_ADMIN_UID:"admin",Date,Promise,Number,encodeURIComponent,
+    window:{localStorage:almacenamiento(valoresLocal),sessionStorage:almacenamiento(valoresSesion)},
+    fetch:async()=>({ok:true,json:async()=>({
+      user_id:"anon",id_token:"anon-renovado",refresh_token:"refresh-nuevo",expires_in:"3600"
+    })})
+  };
+  vm.createContext(c);
+  vm.runInContext(fs.readFileSync(path.join(__dirname,"..","mx-auth.js"),"utf8"),c);
+  assert.equal(valoresLocal.get("mxp_firebase_anon_refresh"),"refresh-viejo");
+  assert.equal(valoresSesion.has("mxp_firebase_anon_refresh"),false);
+  assert.equal(await c.mxAuthAnonimo.token(),"anon-renovado");
+  assert.equal(c.mxAuthAnonimo.uid(),"anon");
+  assert.equal(valoresLocal.get("mxp_firebase_anon_refresh"),"refresh-nuevo");
 });

@@ -159,24 +159,59 @@ function mxCrearAuthAdmin() {
 
 function mxCrearAuthAnonima() {
   var idToken = "", refreshToken = "", uid = "", expira = 0, renovacion = null, revision = 0;
-  var almacenamiento = null, claveAlmacenamiento = "mxp_firebase_anon_refresh";
+  var almacenamientoLocal = null, almacenamientoSesion = null,
+    claveAlmacenamiento = "mxp_firebase_anon_refresh";
   if (typeof window !== "undefined") {
-    try { almacenamiento = window.sessionStorage; } catch (err) {
+    try { almacenamientoLocal = window.localStorage; } catch (err) {
+      if (typeof console !== "undefined") console.warn("No se pudo acceder al almacenamiento persistente Firebase:", err);
+    }
+    try { almacenamientoSesion = window.sessionStorage; } catch (err) {
       if (typeof console !== "undefined") console.warn("No se pudo acceder al almacenamiento de sesión Firebase:", err);
     }
   }
-  if (almacenamiento) {
-    try { refreshToken = almacenamiento.getItem(claveAlmacenamiento) || ""; } catch (err) {
-      if (typeof console !== "undefined") console.warn("No se pudo recuperar la sesión anónima de Firebase:", err);
+  if (almacenamientoLocal) {
+    try { refreshToken = almacenamientoLocal.getItem(claveAlmacenamiento) || ""; } catch (err) {
+      if (typeof console !== "undefined") console.warn("No se pudo recuperar la sesión persistente Firebase:", err);
     }
   }
-  function limpiar() {
-    idToken = ""; refreshToken = ""; uid = ""; expira = 0; renovacion = null; revision++;
-    if (almacenamiento) {
+  if (!refreshToken && almacenamientoSesion) {
+    try {
+      refreshToken = almacenamientoSesion.getItem(claveAlmacenamiento) || "";
+      if (refreshToken && almacenamientoLocal) {
+        almacenamientoLocal.setItem(claveAlmacenamiento, refreshToken);
+        almacenamientoSesion.removeItem(claveAlmacenamiento);
+      }
+    } catch (err) {
+      if (typeof console !== "undefined") console.warn("No se pudo migrar la sesión anónima de Firebase:", err);
+    }
+  }
+  function guardarRefreshToken(refresh) {
+    if (almacenamientoLocal) {
+      try {
+        almacenamientoLocal.setItem(claveAlmacenamiento, refresh);
+        if (almacenamientoSesion) almacenamientoSesion.removeItem(claveAlmacenamiento);
+        return;
+      } catch (err) {
+        if (typeof console !== "undefined") console.warn("No se pudo persistir la sesión anónima de Firebase:", err);
+      }
+    }
+    if (almacenamientoSesion) {
+      try { almacenamientoSesion.setItem(claveAlmacenamiento, refresh); } catch (err) {
+        if (typeof console !== "undefined") console.warn("No se pudo conservar la sesión anónima de Firebase:", err);
+      }
+    }
+  }
+  function borrarRefreshToken() {
+    [almacenamientoLocal, almacenamientoSesion].forEach(function(almacenamiento) {
+      if (!almacenamiento) return;
       try { almacenamiento.removeItem(claveAlmacenamiento); } catch (err) {
         if (typeof console !== "undefined") console.warn("No se pudo borrar la sesión anónima de Firebase:", err);
       }
-    }
+    });
+  }
+  function limpiar() {
+    idToken = ""; refreshToken = ""; uid = ""; expira = 0; renovacion = null; revision++;
+    borrarRefreshToken();
   }
   function leerRespuesta(res) {
     return res.json().then(function(data) {
@@ -201,11 +236,7 @@ function mxCrearAuthAnonima() {
     if (!id || !refresh || !usuario || !Number.isFinite(duracion) || duracion <= 0)
       throw new Error("Respuesta de autenticación anónima incompleta.");
     idToken = id; refreshToken = refresh; uid = usuario; expira = Date.now() + duracion * 1000;
-    if (almacenamiento) {
-      try { almacenamiento.setItem(claveAlmacenamiento, refresh); } catch (err) {
-        if (typeof console !== "undefined") console.warn("No se pudo conservar la sesión anónima de Firebase:", err);
-      }
-    }
+    guardarRefreshToken(refresh);
   }
   function crearSesion() {
     if (!FB_API_KEY) return Promise.reject(new Error("Falta configurar la Web API Key de Firebase."));

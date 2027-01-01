@@ -123,6 +123,8 @@ var mxTelemetriaBLE = (function() {
         maximaEnVivo=maximaEnVivo===null?Math.abs(ultimaMuestra.roll):Math.max(maximaEnVivo,Math.abs(ultimaMuestra.roll));
       estado("📡 WI-FI EN VIVO",true);
       document.querySelectorAll(".ble-acceso-estado").forEach(function(el){el.textContent="📡 WI-FI EN VIVO";});
+      actualizarBotonWifi("📡 WI-FI EN VIVO");
+      estadoWifi("📡 WI-FI EN VIVO · Firebase ESP32 conectado");
       aviso("📡 WI-FI EN VIVO");
       pintarAlias();pintar(ultimaMuestra,ultimaMedicion);alertar(ultimaMuestra);
       if(recuperada)hablarEstadoTelemetria("Telemetría Wi-Fi conectada");
@@ -398,6 +400,10 @@ var mxTelemetriaBLE = (function() {
     var el=document.getElementById("bleWifiEstado");
     if(el)el.textContent=texto;
   }
+  function actualizarBotonWifi(texto) {
+    var boton=document.getElementById("btnTelemetriaWifiP");
+    if(boton)boton.textContent=texto;
+  }
   function pintarEstadoWifi() {
     estadoWifi(!wifiDispositivo?"Wi-Fi ESP32: desconectado":
       !wifiFirebase?"Wi-Fi conectado; Firebase aún no verificado":
@@ -576,6 +582,34 @@ var mxTelemetriaBLE = (function() {
           resolve(false);
         }
       },100);
+    });
+  }
+  function solicitarWifi() {
+    if(typeof modoDemo!=="undefined"&&modoDemo) {
+      aviso("La telemetría Wi-Fi real no está disponible en modo demo.");
+      return Promise.resolve(false);
+    }
+    if(wifiEnVivo()) {
+      actualizarBotonWifi("📡 WI-FI EN VIVO");
+      estadoWifi("📡 WI-FI EN VIVO · Firebase ESP32 conectado");
+      return Promise.resolve(true);
+    }
+    actualizarBotonWifi("⏳ BUSCANDO WI-FI...");
+    estadoWifi("Escucha Wi-Fi automática activa; no hace falta abrir Bluetooth ni volver a guardar la red.");
+    aviso("Buscando telemetría Wi-Fi automáticamente; no se abrirá Bluetooth.");
+    if(!escuchaFirebaseWifi&&!reintentoEscuchaFirebaseWifi&&!firebaseVinculoPromise)
+      conectarEscuchaFirebaseWifi();
+    return esperarWifiEnVivo(60000).then(function(conectada) {
+      if(conectada) {
+        actualizarBotonWifi("📡 WI-FI EN VIVO");
+        estadoWifi("📡 WI-FI EN VIVO · Firebase ESP32 conectado");
+        aviso("📡 Conectado por Wi-Fi; Bluetooth no fue necesario.");
+        return true;
+      }
+      actualizarBotonWifi("🔄 REINTENTAR WI-FI");
+      estadoWifi("Sin datos Wi-Fi recientes. El ESP32 sigue intentando conectarse; Bluetooth no se abrió.");
+      aviso("Aún no llegan datos por Wi-Fi. El intento automático continúa; no se abrió Bluetooth.");
+      return false;
     });
   }
   function estadoSinMuestras(texto) {
@@ -1097,6 +1131,7 @@ var mxTelemetriaBLE = (function() {
       if(!muestrasFrescas){muestrasFrescas=true;hablarEstadoTelemetria("Telemetría conectada");}
     } else if(conectada&&ahora-(ultimaMuestraTs||conexionDesde)>3000||
       ultimaMuestraWifiAt>0&&ahora-ultimaMuestraWifiAt>3000) {
+      if(!wifiFresca)actualizarBotonWifi("📡 WI-FI AUTOMÁTICO");
       if(muestrasFrescas) {
         muestrasFrescas=false;ultimaMuestra=null;ultimaCruda=null;ultimaMedicion=null;ultimaMuestraTs=0;
         wifiDispositivo=false;wifiFirebase=false;pintarEstadoWifi();
@@ -2190,6 +2225,8 @@ var mxTelemetriaBLE = (function() {
   window.addEventListener("online",function(){if(ocultarUbicacion && localStorage.getItem("mxp_ble_retirar_gps_"+uid)==="1" && !(typeof modoDemo!=="undefined" && modoDemo))retirarGpsPublico();});
   ultimoVehiculoHUD=vehiculo().mxVehiculoId||"";
   rehidratarEventosGps();
+  actualizarBotonWifi("📡 WI-FI AUTOMÁTICO");
+  estadoWifi("La escucha Wi-Fi inicia automáticamente; no es necesario conectar BLE ni volver a guardar la red.");
   conectarEscuchaFirebaseWifi();
   pintarAlias();timerEmision=setInterval(emitir,1500);timerVigencia=setInterval(revisarVigencia,500);
   timerSesionWifi=setInterval(function(){
@@ -2324,6 +2361,7 @@ var mxTelemetriaBLE = (function() {
       document.getElementById("bleTabEstudio").setAttribute("aria-pressed",String(estudio));
       if(estudio)mxTelemetriaVueltas.estudioActualizar();
     },
+    conectarWifi:solicitarWifi,
     conectar:function() {
       if(typeof modoDemo!=="undefined" && modoDemo){aviso("La telemetría real no está disponible en modo demo. Entra con una cuenta real.");return Promise.resolve(false);}
       if(conectando || seleccionando){aviso("Ya hay una conexión BLE en curso.");return Promise.resolve(false);}
