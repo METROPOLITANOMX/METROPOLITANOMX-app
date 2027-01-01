@@ -2023,6 +2023,19 @@ static void cerrarFirebaseHttp() {
 
 static bool prepararFirebaseHttp(const String &endpoint) {
   if (!firebaseDeviceReady || WiFi.status() != WL_CONNECTED) return false;
+  static bool firebaseDnsLogged = false;
+  if (!firebaseDnsLogged) {
+    IPAddress address;
+    int resolved = WiFi.hostByName(
+      "metropolitano2-fb8ff-default-rtdb.europe-west1.firebasedatabase.app",
+      address);
+    Monitor.printf("Firebase DNS: %s",
+      resolved == 1 ? "resuelto" : "fallo");
+    if (resolved == 1)
+      Monitor.printf(" %u.%u.%u.%u", address[0], address[1], address[2], address[3]);
+    Monitor.println(".");
+    firebaseDnsLogged = true;
+  }
   String baseUrl = String(FIREBASE_ROOT) + "/telemetria_esp/devices/" +
     firebaseDeviceToken;
   String liveUrl = baseUrl + "/live.json";
@@ -2064,7 +2077,10 @@ static int enviarFirebase(HTTPClient &http, bool &ready, const char *method,
       method, code, http.errorToString(code).c_str());
     char tlsError[96] = {};
     int tlsErrorCode = firebaseTls.lastError(tlsError, sizeof(tlsError));
-    Monitor.printf("Firebase TLS: %d (%s).\n", tlsErrorCode, tlsError);
+    if (tlsErrorCode == -0x0050)
+      Monitor.println("Firebase TLS: el servidor reinicio la conexion TCP.");
+    else
+      Monitor.printf("Firebase TLS: %d (%s).\n", tlsErrorCode, tlsError);
     http.end();
     ready = false;
     firebaseServerReady = false;
@@ -3030,7 +3046,7 @@ void loop() {
   procesarComandoRx();
   if ((uint32_t)(now - lastSampleAt) >= SAMPLE_MS) {
     lastSampleAt = now;
-    Sample sample = captureSample(now, !subscribed);
+    Sample sample = captureSample(now, false);
     firebaseLatestSample = sample;
     procesarCrucesGps(sample);
     uint8_t blackboxEvents = blackboxPendingEvents;
@@ -3049,7 +3065,7 @@ void loop() {
       }
       pendingLive = sample;
       livePending = true;
-    } else {
+    } else if (activeConnHandle != BLE_HS_CONN_HANDLE_NONE) {
       sample.buffered = true;
       enqueue(sample);
     }
