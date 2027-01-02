@@ -314,8 +314,8 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         <h3 id="bleWifiTitulo">📶 Wi-Fi automático del ESP32</h3>
         <p>La red y la contraseña guardadas en la memoria Flash se reutilizan al encender. No tienes que volver a escribirlas ni conectar por Bluetooth para recibir telemetría.</p>
         <div id="bleWifiEstado" role="status" aria-live="polite">Esperando telemetría Wi-Fi automática...</div>
-        <button id="bleWifiVincular" type="button" class="pista-btn-tech" style="width:100%;margin-top:8px" onclick="mxTelemetriaBLE.conectarWifi()">📡 Comprobar conexión Wi-Fi</button>
-        <small id="bleWifiVincularAyuda">La aplicación no necesita Bluetooth para recibir telemetría ni validar Firebase.</small>
+        <button id="bleWifiVincular" type="button" class="pista-btn-tech" style="width:100%;margin-top:8px" onclick="mxTelemetriaBLE.conectarWifi()">📡 Conectar telemetría por Wi-Fi</button>
+        <small id="bleWifiVincularAyuda">Al abrir la aplicación se conecta automáticamente; el botón reinicia la escucha Wi-Fi si hace falta.</small>
         <details>
           <summary>Cambiar la red guardada (requiere la conexión Firebase actual)</summary>
           <small>El ESP32 recibe el cambio por Wi-Fi/Firebase y se reconecta. Para la primera configuración, la placa debe tener ya una red con acceso a Internet guardada.</small>
@@ -552,7 +552,7 @@ if (mxMostrarModelos3D) import("https://ajax.googleapis.com/ajax/libs/model-view
         <div style="font-size:14px;font-weight:bold;color:#20c997;margin-top:3px"><span id="lblUltimaVivo">Última: --</span> · <span id="lblMejorVivo">Mejor: --</span></div>
       </div>
       <div class="grid3 pista-acciones">
-        <button id="btnTelemetriaWifiP" type="button" class="pista-btn-connect" title="Comprueba telemetría Wi-Fi del ESP32" onclick="mxTelemetriaBLE.conectarWifi()">📡 COMPROBAR WI-FI</button>
+        <button id="btnTelemetriaWifiP" type="button" class="pista-btn-connect" title="Conecta o reinicia la escucha Wi-Fi del ESP32" onclick="mxTelemetriaBLE.conectarWifi()">📡 CONECTAR WI-FI</button>
         <button id="bleMarcarMetaGps" class="pista-btn-connect" type="button" onclick="mxTelemetriaBLE.marcarMetaGps()">📍 MARCAR META GPS</button>
         <button id="btnMicroPistaP" class="pista-btn-neutral" type="button" aria-pressed="false" onclick="document.getElementById('btnMicroRadioP').click()" style="padding:10px">🎙️ MICRO INGENIERO: OFF</button>
         <button onclick="vibrar();abrirBolsillo()" class="pista-btn-neutral" style="font-size:14px;padding:11px 4px">🔒 MODO BOLSILLO</button>
@@ -944,7 +944,7 @@ if (mxAccesoPilotoPermitido && (!modoDemo || (typeof mxDemo !== "undefined" && m
   ["mx-auth.js?v=202701010154-persistent-anon","mx-core.js?v=202612190209","mx-modelos.js?v=202612081410","mx-ficha.js?v=202612060900","mx-ingeniero.js?v=202612281515-hw-status",
    "mx-radio.js?v=202612190213","mx-presencia.js?v=202611300200","mx-monitor.js?v=202612181330",
    "mx-garaje.js?v=202612271530-garage-wizard","mx-garaje-color.js?v=202612070600","mx-tiempos.js?v=202612190200",
-   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612281800-blackbox","mx-piloto.js?v=202612312123-pit-lane-back","mx-telemetria-trazado.js?v=202612281423-gps-private-marker-ride-filter","mx-radio-piloto.js?v=202701012200-wifi-token",
+   "mx-baterias.js?v=202612080600","mx-telemetria-visual.js?v=202612211500-free-ride","mx-telemetria-vueltas.js?v=202612281800-blackbox","mx-piloto.js?v=202612312123-pit-lane-back","mx-telemetria-trazado.js?v=202612281423-gps-private-marker-ride-filter","mx-radio-piloto.js?v=202701020050-wifi-autoconnect",
    "mx-atajos.js?v=202612100600","mx-jefa.js?v=202612100700","mx-permisos.js?v=202612121900"].forEach(function(src){
     document.write('<script src="'+src+'"><\/script>');
   });

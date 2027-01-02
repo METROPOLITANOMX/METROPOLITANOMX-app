@@ -350,7 +350,7 @@ var mxTelemetriaBLE = (function() {
     if(!firebaseOwnerUid||!firebaseDeviceToken) {
       firebaseSyncError="La sesión Firebase todavía no entrega UID/deviceToken; se reintentará automáticamente.";
       estadoWifi(firebaseSyncError);
-      actualizarBotonWifi("📡 CONECTAR TELEMETRÍA");
+      actualizarBotonWifi("📡 CONECTAR WI-FI");
       mostrarAyudaWifi(true);
       return Promise.resolve(false);
     }
@@ -367,7 +367,7 @@ var mxTelemetriaBLE = (function() {
       }
       var edadTexto=Number.isFinite(edad)?Math.max(0,Math.round(edad/1000))+" s":"sin timestamp válido",
         motivo=live?"La ruta tiene datos; el último paquete es de hace "+edadTexto+".":"La ruta aún no tiene paquetes del ESP32.";
-      actualizarBotonWifi("📡 CONECTAR TELEMETRÍA");
+      actualizarBotonWifi("📡 CONECTAR WI-FI");
       estadoWifi(motivo+" Firebase sigue escuchando; esperando una muestra nueva por Wi-Fi.");
       aviso("Sigo esperando telemetría Wi-Fi; un paquete antiguo no abrirá BLE.");
       return false;
@@ -376,13 +376,13 @@ var mxTelemetriaBLE = (function() {
       var mensaje=String(err&&err.message||err);
       if(/HTTP 401|HTTP 403/.test(mensaje)) {
         firebaseSyncError="Firebase rechazó el canal Wi-Fi (HTTP 401/403). Comprueba que las reglas publicadas permiten el token del dispositivo.";
-        actualizarBotonWifi("📡 CONECTAR TELEMETRÍA");
+        actualizarBotonWifi("📡 CONECTAR WI-FI");
         mostrarAyudaWifi(true);
         estadoWifi(firebaseSyncError);
       } else {
         firebaseSyncError="No se pudo comprobar la ruta de telemetría Firebase: "+mensaje;
         estadoWifi("No se pudo comprobar la ruta de telemetría Firebase: "+mensaje);
-        actualizarBotonWifi("📡 CONECTAR TELEMETRÍA");
+        actualizarBotonWifi("📡 CONECTAR WI-FI");
       }
       return false;
     });
@@ -673,11 +673,12 @@ var mxTelemetriaBLE = (function() {
       marcarWifiEnVivo();
       return Promise.resolve(true);
     }
-    actualizarBotonWifi("⏳ COMPROBANDO WI-FI...");
-    estadoWifi("Comprobando paquetes recientes de Firebase; Bluetooth no se abrirá durante esta comprobación.");
-    aviso("Comprobando la telemetría Wi-Fi; la escucha ya funciona en segundo plano.");
-    if(!escuchaFirebaseWifi&&!reintentoEscuchaFirebaseWifi&&!firebaseVinculoPromise)
-      conectarEscuchaFirebaseWifi();
+    actualizarBotonWifi("⏳ CONECTANDO WI-FI...");
+    estadoWifi("Reiniciando la escucha autenticada de telemetría Wi-Fi...");
+    aviso("Conectando telemetría por Wi-Fi; no se abrirá Bluetooth.");
+    cerrarEscuchaFirebaseWifi();
+    firebaseSyncError="";
+    conectarEscuchaFirebaseWifi();
     var revision=revisionEscuchaFirebaseWifi;
     return esperarWifiEnVivo(WIFI_TELEMETRIA_GRACIA_MS).then(function(conectada) {
       if(conectada) {
@@ -690,7 +691,7 @@ var mxTelemetriaBLE = (function() {
           aviso("📡 Conectado por Wi-Fi; Bluetooth no fue necesario.");
           return true;
         }
-        actualizarBotonWifi("📡 CONECTAR TELEMETRÍA");
+        actualizarBotonWifi("📡 CONECTAR WI-FI");
         mostrarAyudaWifi(true);
         estadoWifi("Sin muestra Wi-Fi reciente. La app seguirá escuchando Firebase; no es necesario conectar por Bluetooth.");
         return false;
@@ -1222,7 +1223,7 @@ var mxTelemetriaBLE = (function() {
       estadoWifi("Último paquete hace "+edadSegundos+" s; conservando la telemetría mientras espero una muestra nueva.");
     } else if(conectada&&ahora-(ultimaMuestraTs||conexionDesde)>3000||
       ultimaMuestraWifiAt>0&&edadWifi>=WIFI_TELEMETRIA_GRACIA_MS) {
-      if(!wifiFresca)actualizarBotonWifi("📡 CONECTAR TELEMETRÍA");
+      if(!wifiFresca)actualizarBotonWifi("📡 CONECTAR WI-FI");
       if(muestrasFrescas) {
         muestrasFrescas=false;ultimaMuestra=null;ultimaCruda=null;ultimaMedicion=null;ultimaMuestraTs=0;
         wifiDispositivo=false;wifiFirebase=false;pintarEstadoWifi();
@@ -2369,7 +2370,7 @@ var mxTelemetriaBLE = (function() {
   window.addEventListener("online",function(){if(ocultarUbicacion && localStorage.getItem("mxp_ble_retirar_gps_"+uid)==="1" && !(typeof modoDemo!=="undefined" && modoDemo))retirarGpsPublico();});
   ultimoVehiculoHUD=vehiculo().mxVehiculoId||"";
   rehidratarEventosGps();
-  actualizarBotonWifi("📡 CONECTAR TELEMETRÍA");
+  actualizarBotonWifi("📡 CONECTAR WI-FI");
   estadoWifi("Escucha Firebase iniciada automáticamente; buscando paquetes recientes del ESP32.");
   conectarEscuchaFirebaseWifi();
   pintarAlias();timerEmision=setInterval(emitir,1500);timerVigencia=setInterval(revisarVigencia,500);

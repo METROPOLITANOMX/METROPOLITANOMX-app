@@ -2054,6 +2054,7 @@ static bool prepararFirebaseHttp(const String &endpoint) {
   if (!firebaseHttpReady) {
     firebaseTls.setCACert(GTS_ROOT_R1);
     firebaseTls.setTimeout(FIREBASE_TIMEOUT_MS);
+    firebaseTls.setHandshakeTimeout(15);
     firebaseHttp.setReuse(true);
     firebaseHttp.setTimeout(FIREBASE_TIMEOUT_MS);
     if (!firebaseHttp.begin(firebaseTls, endpoint)) {
